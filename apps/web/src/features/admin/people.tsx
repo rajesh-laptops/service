@@ -330,7 +330,7 @@ export function AdminDealers() {
   const pending = (subs.data ?? []).filter((s) => ["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFORMATION", "ACCEPTED"].includes(s.status)).length;
   return (
     <PortalPage title={t("nav.items.dealers")} description={t("dealers.description")} actions={has("dealers.manage") ? (
-      <ActionDialog command="createDealer" title={t("dealers.add")} description={t("dealers.addHint")} triggerLabel={t("dealers.add")} triggerTestId="add-dealer" triggerSize="default" wide schema={S.createDealerAccountSchema} success={(d: { code: string }) => t("dealers.toasts.created", { code: d.code })} onDone={(d: { invitePath: string | null }) => d.invitePath && setInvite(d.invitePath)} initial={{ businessType: "retail_shop", createLogin: true }} fields={[
+      <ActionDialog command="createDealer" title={t("dealers.add")} description={t("dealers.addHint")} triggerLabel={t("dealers.add")} triggerTestId="add-dealer" triggerSize="default" wide schema={S.createDealerAccountSchema} success={(d: { code: string; invitePath: string | null }) => t("dealers.toasts.created", { code: d.code })} onDone={(d: { code: string; invitePath: string | null }) => d.invitePath && setInvite(d.invitePath)} initial={{ businessType: "retail_shop", createLogin: true }} fields={[
         { name: "businessName", label: t("dealers.business"), type: "text", required: true },
         { name: "ownerName", label: t("dealers.owner"), type: "text", required: true },
         { name: "phone", label: t("fields.mobile"), type: "phone", required: true },

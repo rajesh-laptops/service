@@ -173,8 +173,8 @@ export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean })
       wide
       schema={S.createWalkInServiceSchema}
       extra={{ clientRequestId: requestId }}
-      success={(d: { code: string }) => t("services.toasts.created", { code: d.code })}
-      onDone={(d: { serviceId: string }) => router.push(`/admin/services/${d.serviceId}`)}
+      success={(d: { code: string; serviceId: string }) => t("services.toasts.created", { code: d.code })}
+      onDone={(d: { code: string; serviceId: string }) => router.push(`/admin/services/${d.serviceId}`)}
       initial={{ "customer.preferredLocale": "en", "intake.deviceCondition": "good", "intake.screenCondition": "good", "intake.bodyCondition": "good", "intake.keyboardCondition": "good", "intake.powerCondition": "powers_on" }}
       fields={[
         { name: "customer.name", label: t("fields.customerName"), type: "text", required: true },

@@ -64,7 +64,7 @@ export function AdminDashboard() {
 
   return (
     <PortalPage
-      title={<span data-testid="dashboard-greeting">{t("dashboard.greeting", { greeting, name: profile?.displayName ?? "" })}</span>}
+      title={<span data-testid="dashboard-greeting">{t("dashboard.greetingLine", { greeting, name: profile?.displayName ?? "" })}</span>}
       description={t("dashboard.subtitle")}
       actions={
         <>

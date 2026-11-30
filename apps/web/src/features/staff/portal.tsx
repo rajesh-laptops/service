@@ -24,13 +24,13 @@ import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatDate, toBusinessDateKey } from "@/lib/utils/format";
 
-export const STAFF_QUEUES: Record<string, ServiceStatus[]> = {
+export const STAFF_QUEUES = {
   diagnosis: ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"],
   estimates: ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED"],
   repair: ["APPROVED", "REPAIR_PENDING", "REPAIR_IN_PROGRESS", "PARTS_RECEIVED", "TESTING_FAILED"],
   testing: ["REPAIR_COMPLETED", "QUALITY_TESTING", "TESTING_PASSED"],
   parts: ["PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED"],
-};
+} satisfies Record<string, ServiceStatus[]>;
 
 function useMyJobs() {
   const { profile } = useAuth();

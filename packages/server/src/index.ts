@@ -12,4 +12,5 @@ export { setWhatsAppProvider, MetaCloudProvider, type WhatsAppProvider, type Sen
 export { readWhatsAppConfig, whatsappPublicStatus, isSendConfigured } from "./whatsapp/config";
 export { DEFAULT_TEMPLATES } from "./whatsapp/defaults";
 export { DEFAULT_SETTINGS, getSettings } from "./settings";
+export { getPublicBusinessProfile } from "./modules/settings";
 export { renderInvoicePdf } from "./pdf/invoice";

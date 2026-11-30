@@ -10,6 +10,9 @@ const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   NOT_IMPLEMENTED: 501,
   RATE_LIMITED: 429,
   INTERNAL: 500,
+  INVALID_TRANSITION: 409,
+  ACCOUNT_INACTIVE: 403,
+  BUSINESS_RULE: 422,
 };
 
 /** Domain error carrying a stable code that maps to an HTTP status and an i18n key. */

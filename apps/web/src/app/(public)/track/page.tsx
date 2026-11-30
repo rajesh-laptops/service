@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import { TrackForm } from "@/features/public/forms";
+import { PageHero, Section } from "@/features/public/section";
+import { getServerTranslator } from "@/lib/i18n/server";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getServerTranslator();
+  return { title: t("site.nav.track") };
+}
+
+export default async function TrackPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
+  const { t } = await getServerTranslator();
+  const { id } = await searchParams;
+  return (
+    <>
+      <PageHero eyebrow={t("site.nav.track")} title={t("track.title")} description={t("track.description")} />
+      <Section className="max-w-2xl pt-10 sm:pt-12">
+        <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+          <TrackForm initialCode={typeof id === "string" ? id.slice(0, 32).toUpperCase() : ""} />
+        </div>
+      </Section>
+    </>
+  );
+}

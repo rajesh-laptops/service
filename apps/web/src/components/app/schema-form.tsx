@@ -70,14 +70,17 @@ export interface SchemaFormProps {
   submitLabel: string;
   /** Reshape the converted input before validation and submit (e.g. map → array). */
   transform?: (input: Values) => Values;
-  onSubmit: (input: Values) => Promise<boolean | void>;
+  /** May return server field errors (`{ field: ["validation.key"] }`) to show inline. */
+  onSubmit: (input: Values) => Promise<boolean | void | Record<string, string[]> | undefined>;
+  /** Return false to block submission (e.g. a required control outside the form). */
+  beforeSubmit?: () => boolean;
   footer?: ReactNode;
   className?: string;
   testId?: string;
   columns?: 1 | 2;
 }
 
-export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLabel, transform, onSubmit, footer, className, testId, columns = 1 }: SchemaFormProps) {
+export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLabel, transform, onSubmit, beforeSubmit, footer, className, testId, columns = 1 }: SchemaFormProps) {
   const { t, tm } = useI18n();
   const formId = useId();
   const [values, setValues] = useState<Values>(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? (f.type === "files" ? [] : f.type === "switch" || f.type === "checkbox" ? false : "")])));
@@ -91,6 +94,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (beforeSubmit && !beforeSubmit()) return;
     const converted = toInput(fields, values, extra);
     const input = transform ? transform(converted) : converted;
     const parsed = schema.safeParse(input);
@@ -108,7 +112,15 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
     }
     setBusy(true);
     try {
-      await onSubmit(input);
+      const result = await onSubmit(input);
+      if (result && typeof result === "object") {
+        const next: Record<string, string> = {};
+        for (const [key, msgs] of Object.entries(result)) {
+          const field = fields.find((f) => key === f.name || key.startsWith(`${f.name}.`));
+          if (field && msgs[0] && !next[field.name]) next[field.name] = msgs[0];
+        }
+        if (Object.keys(next).length) setErrors(next);
+      }
     } finally {
       setBusy(false);
     }
@@ -228,7 +240,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
             );
             break;
           default:
-            control = <Input {...common} type={f.type === "phone" ? "tel" : f.type} value={v as string} min={f.min} max={f.max} placeholder={f.placeholder} autoComplete={f.type === "password" ? "new-password" : undefined} onChange={(e) => set(f.name, e.target.value)} />;
+            control = <Input {...common} type={f.type} value={v as string} min={f.min} max={f.max} placeholder={f.placeholder} autoComplete={f.type === "password" ? "new-password" : undefined} onChange={(e) => set(f.name, e.target.value)} />;
         }
         return (
           <div key={f.name} className={cn("grid content-start gap-1.5", f.wide && "sm:col-span-2")}>

@@ -1,0 +1,18 @@
+import "server-only";
+import { cache } from "react";
+import { getPublicBusinessProfile, isAdminConfigured } from "@lsc/server";
+import { createLogger } from "@/lib/logging";
+
+export type PublicProfile = Awaited<ReturnType<typeof getPublicBusinessProfile>>;
+const log = createLogger("public-profile");
+
+/** Business details exactly as configured by the admin in Settings — never invented. */
+export const loadPublicProfile = cache(async (): Promise<PublicProfile | null> => {
+  if (!isAdminConfigured()) return null;
+  try {
+    return await getPublicBusinessProfile();
+  } catch (error) {
+    log.warn("profile.load_failed", { error: error instanceof Error ? error.message : String(error) });
+    return null;
+  }
+});
