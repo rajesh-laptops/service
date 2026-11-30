@@ -1,0 +1,29 @@
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+functions/lib/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & secrets — never commit
+.env
+.env.*
+!.env.example
+*.serviceAccount.json
+service-account*.json
+.runtimeconfig.json
+
+# Firebase
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+emulator-data/
+
+.DS_Store
+*.log

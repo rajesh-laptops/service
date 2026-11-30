@@ -1,0 +1,15 @@
+export { executeCommand, COMMANDS, type CommandName, type ExecuteOptions } from "./commands";
+export { AppError, isAppError, toAppError, statusForCode } from "./errors";
+export { db, adminAuth, adminStorage, getAdminApp, isAdminConfigured, resolveAdminCredentials, EMULATOR_PROJECT_ID } from "./firebase";
+export type { Caller, CommandContext } from "./context";
+export { loadCaller, verifyIdTokenStrict, bootstrapFirstAdmin, syncClaims } from "./modules/users";
+export { getInvoicePdf, storeInvoicePdf } from "./modules/finance";
+export { rebuildDashboardAggregates } from "./modules/reports";
+export { processNotificationJob, sweepNotificationJobs, enqueueApprovalReminders } from "./notifications/processor";
+export { processWhatsAppWebhook, markWebhookVerified, getVerifyToken, getAppSecret, getWhatsAppStatus } from "./whatsapp/service";
+export { verifyMetaSignature, verifySubscription } from "./whatsapp/signature";
+export { setWhatsAppProvider, MetaCloudProvider, type WhatsAppProvider, type SendResult } from "./whatsapp/provider";
+export { readWhatsAppConfig, whatsappPublicStatus, isSendConfigured } from "./whatsapp/config";
+export { DEFAULT_TEMPLATES } from "./whatsapp/defaults";
+export { DEFAULT_SETTINGS, getSettings } from "./settings";
+export { renderInvoicePdf } from "./pdf/invoice";

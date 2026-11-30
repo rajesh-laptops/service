@@ -1,0 +1,30 @@
+{
+  "name": "@lsc/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./errors": "./src/errors.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:integration": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@lsc/business-rules": "workspace:*",
+    "@lsc/constants": "workspace:*",
+    "@lsc/shared-types": "workspace:*",
+    "@lsc/validation": "workspace:*",
+    "firebase-admin": "^13.6.0",
+    "pdf-lib": "^1.17.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

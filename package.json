@@ -1,0 +1,29 @@
+{
+  "name": "laptop-service-center-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Laptop Service Center Management Platform — monorepo (web admin, Cloud Functions, shared packages).",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @lsc/web dev",
+    "build": "pnpm --filter @lsc/web build && pnpm --filter @lsc/functions build",
+    "start": "pnpm --filter @lsc/web start",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "lint": "pnpm -r --parallel lint",
+    "test": "pnpm --filter @lsc/web test",
+    "test:e2e": "pnpm --filter @lsc/web test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+    "emulators": "firebase emulators:start --project demo-lsc",
+    "test:integration": "firebase emulators:exec --only auth,firestore,storage --project demo-lsc \"pnpm --filter @lsc/server test:integration\""
+  },
+  "devDependencies": {
+    "firebase-tools": "15.37.0",
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.3"
+  }
+}

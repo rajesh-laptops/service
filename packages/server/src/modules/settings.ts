@@ -1,0 +1,50 @@
+import { settingsUpdateSchema, type z } from "@lsc/validation";
+import { FieldValue } from "firebase-admin/firestore";
+import { writeAudit } from "../audit";
+import { actorOf, type CommandContext } from "../context";
+import { db } from "../firebase";
+import { mergeSettings, settingsRef } from "../settings";
+
+/** Validated, audited settings update. Each section replaces its previous value. */
+export async function updateBusinessSettings(ctx: CommandContext, input: z.output<typeof settingsUpdateSchema>) {
+  const actor = actorOf(ctx);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(settingsRef());
+    const before = mergeSettings(snap.data());
+    const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid };
+    for (const [k, v] of Object.entries(input)) if (v !== undefined) patch[k] = k === "automation" ? { ...before.automation, ...(v as object) } : v;
+    tx.set(settingsRef(), patch, { merge: true });
+    writeAudit(tx, {
+      action: "settings.update",
+      actor,
+      targetType: "settings",
+      targetId: "main",
+      summary: `Updated: ${Object.keys(input).join(", ")}`,
+      before: Object.fromEntries(Object.keys(input).map((k) => [k, (before as unknown as Record<string, unknown>)[k] ?? null])),
+      after: input,
+      requestId: ctx.requestId,
+    });
+    return { updated: Object.keys(input) };
+  });
+}
+
+/** Public, non-sensitive business profile for the website. */
+export async function getPublicBusinessProfile() {
+  const s = mergeSettings((await settingsRef().get()).data());
+  const p = s.profile;
+  return {
+    configured: !!p,
+    businessName: p?.businessName ?? null,
+    tagline: p?.tagline ?? null,
+    phone: p?.phone ?? null,
+    whatsappNumber: p?.whatsappNumber ?? null,
+    email: p?.email ?? null,
+    address: p ? `${p.address}, ${p.city}, ${p.state} ${p.pincode}` : null,
+    mapUrl: p?.mapUrl ?? null,
+    workingHours: s.workingHours,
+    holidays: s.holidays,
+    slots: s.booking.slots,
+    maxDaysAhead: s.booking.maxDaysAhead,
+    warrantyDays: s.warranty.defaultDays,
+  };
+}

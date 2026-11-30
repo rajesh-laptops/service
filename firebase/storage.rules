@@ -1,0 +1,26 @@
+rules_version = '2';
+
+// =============================================================================
+// Laptop Service Center — Cloud Storage Security Rules (Phase 1 baseline)
+// Deny by default. Uploads (business logo, job photos) are enabled in later phases
+// with size/content-type validation; until then only Admin may READ branding assets
+// and no client uploads are permitted.
+// =============================================================================
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() { return request.auth != null && request.auth.token.get('role', '') == 'admin'; }
+
+    match /branding/{fileName} {
+      allow read: if isAdmin();
+      allow write: if false; // Phase 2: admin upload, image/* only, < 2 MB
+    }
+
+    match /serviceJobs/{jobId}/{fileName} {
+      allow read, write: if false; // Phase 3: technician photo uploads
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

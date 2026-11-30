@@ -1,0 +1,618 @@
+/**
+ * @lsc/shared-types — Firestore document and API contracts.
+ * Timestamps are Firestore Timestamps (client or admin SDK) — both satisfy `TimestampLike`.
+ * Money is integer paise (`Paise`). Document ids are Firestore ids; human-readable business
+ * numbers (BK-2026-000125 …) live in `code` fields.
+ */
+import type {
+  AccountStatus,
+  BookingStatus,
+  ConsentStatus,
+  DealerTxnType,
+  EstimateLineType,
+  EstimateStatus,
+  InventoryTxnType,
+  Locale,
+  NotificationChannel,
+  NotificationEvent,
+  NotificationJobStatus,
+  PaymentMethod,
+  PaymentType,
+  Permission,
+  ProblemCategory,
+  ServiceSource,
+  ServiceStatus,
+  StaffDesignation,
+  SubmissionStatus,
+  TemplateApprovalStatus,
+  TimelineVisibility,
+  UserRole,
+  WhatsAppMessageStatus,
+  WhatsAppTemplateCategory,
+} from "@lsc/constants";
+
+export interface TimestampLike {
+  toMillis(): number;
+  toDate(): Date;
+}
+export type Paise = number;
+
+export interface Audited {
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface Actor {
+  uid: string;
+  name: string;
+  role: UserRole | "system" | "public";
+}
+
+/* --------------------------------- users ------------------------------------ */
+
+export interface UserDoc extends Audited {
+  uid: string;
+  role: UserRole;
+  status: AccountStatus;
+  displayName: string;
+  email: string | null;
+  phone: string | null;
+  permissions: Permission[];
+  preferredLocale: Locale;
+  customerId?: string | null;
+  dealerId?: string | null;
+  designation?: StaffDesignation | null;
+  lastLoginAt?: TimestampLike | null;
+}
+
+export interface CustomerProfile extends Audited {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  uid: string | null;
+  preferredLocale: Locale;
+  whatsapp: { consent: ConsentStatus; optedOut: boolean; source: string | null; updatedAt: TimestampLike | null };
+  stats: { bookings: number; services: number; totalPaidPaise: Paise };
+  notes?: string | null;
+}
+
+export interface StaffProfile extends Audited {
+  id: string; // = uid
+  name: string;
+  email: string;
+  phone: string;
+  designation: StaffDesignation;
+  status: AccountStatus;
+  activeJobs: number;
+}
+
+export interface DealerProfile extends Audited {
+  id: string;
+  code: string;
+  uid: string | null;
+  businessName: string;
+  ownerName: string;
+  phone: string;
+  email: string;
+  address: string;
+  city: string;
+  businessType: "retail_shop" | "service_center" | "corporate" | "other";
+  status: AccountStatus;
+  discountBps: number;
+  notes: string | null;
+  /** Derived from dealerTransactions inside the same transaction; never edited directly. */
+  balancePaise: Paise;
+  totalSubmissions: number;
+}
+
+/* -------------------------------- bookings ---------------------------------- */
+
+export interface LaptopInfo {
+  brand: string;
+  model: string;
+  serialNumber: string | null;
+}
+
+export interface BookingDoc extends Audited {
+  id: string;
+  code: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  laptop: LaptopInfo;
+  problemCategory: ProblemCategory;
+  description: string;
+  preferredDate: string;
+  preferredSlot: string;
+  preferredLocale: Locale;
+  whatsappConsent: boolean;
+  notes: string | null;
+  images: string[];
+  status: BookingStatus;
+  assignedStaffId: string | null;
+  serviceId: string | null;
+  serviceCode: string | null;
+  cancellationReason: string | null;
+}
+
+/* -------------------------------- services ---------------------------------- */
+
+export interface ServiceJobDoc extends Audited {
+  id: string;
+  code: string;
+  source: { type: ServiceSource; refId: string | null; refCode: string | null };
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  dealerId: string | null;
+  dealerName: string | null;
+  laptop: LaptopInfo;
+  problemCategory: ProblemCategory;
+  problemDescription: string;
+  preferredLocale: Locale;
+  /** Agreed dealer price for dealer-sourced jobs (billed to the dealer ledger). */
+  dealerPricePaise: Paise | null;
+  latestDiagnosisId?: string | null;
+  collectedBy?: string | null;
+  status: ServiceStatus;
+  holdFromStatus: ServiceStatus | null;
+  assignedTechnicianId: string | null;
+  assignedTechnicianName: string | null;
+  intakeCompleted: boolean;
+  receivedAt: TimestampLike | null;
+  currentEstimateId: string | null;
+  approvedEstimateId: string | null;
+  approvedEstimateVersion: number | null;
+  repairDeclined: boolean;
+  testingPassed: boolean;
+  finance: { chargesTotalPaise: Paise; netPaidPaise: Paise; invoiceId: string | null; invoiceCode: string | null };
+  warranty: { days: number; until: TimestampLike | null } | null;
+  deliveredAt: TimestampLike | null;
+  readyAt: TimestampLike | null;
+  lastStatusAt: TimestampLike;
+}
+
+export interface TimelineEvent {
+  id: string;
+  serviceId: string;
+  customerId: string;
+  dealerId: string | null;
+  type: "status" | "note" | "repair_update" | "diagnosis" | "estimate" | "approval" | "payment" | "parts" | "testing" | "intake" | "assignment" | "invoice" | "delivery";
+  fromStatus: ServiceStatus | null;
+  toStatus: ServiceStatus | null;
+  message: string;
+  visibility: TimelineVisibility;
+  attachments: string[];
+  actor: Actor;
+  at: TimestampLike;
+}
+
+export interface IntakeDoc extends Audited {
+  serviceId: string;
+  customerId: string;
+  deviceCondition: string;
+  screenCondition: string;
+  bodyCondition: string;
+  keyboardCondition: string;
+  powerCondition: string;
+  visibleDamage: string | null;
+  waterDamageIndicators: boolean;
+  chargerReceived: boolean;
+  bagReceived: boolean;
+  otherAccessories: string | null;
+  customerReportedIssue: string;
+  photos: string[];
+  customerAcknowledged: boolean;
+  receivedBy: string;
+  receivedAt: TimestampLike;
+}
+
+export interface DiagnosisDoc extends Audited {
+  id: string;
+  serviceId: string;
+  customerId: string;
+  inspectionFindings: string;
+  rootCause: string;
+  recommendedRepair: string;
+  partsRequired: string[];
+  estimatedLabourPaise: Paise;
+  estimatedHours: number;
+  riskNotes: string | null;
+  attachments: string[];
+  technicianId: string;
+  technicianName: string;
+}
+
+export interface EstimateLine {
+  type: EstimateLineType;
+  description: string;
+  quantity: number;
+  unitPricePaise: Paise;
+  inventoryItemId?: string | null;
+}
+
+export interface EstimateDoc extends Audited {
+  id: string;
+  code: string;
+  serviceId: string;
+  serviceCode: string;
+  customerId: string;
+  dealerId: string | null;
+  version: number;
+  previousEstimateId: string | null;
+  lines: EstimateLine[];
+  subtotalPaise: Paise;
+  discountPaise: Paise;
+  taxRateBps: number;
+  taxPaise: Paise;
+  totalPaise: Paise;
+  currency: "INR";
+  validUntil: string;
+  notes: string | null;
+  status: EstimateStatus;
+  decision: { decision: "approve" | "reject"; by: Actor; at: TimestampLike; channel: string; note: string | null } | null;
+}
+
+/* -------------------------------- dealers ----------------------------------- */
+
+export interface DealerSubmissionDoc extends Audited {
+  id: string;
+  code: string;
+  dealerId: string;
+  dealerName: string;
+  endCustomerName: string;
+  endCustomerPhone: string;
+  laptop: LaptopInfo;
+  problemCategory: ProblemCategory;
+  description: string;
+  physicalCondition: string;
+  accessories: string | null;
+  images: string[];
+  voiceNote: string | null;
+  preferredLocale: Locale;
+  notes: string | null;
+  status: SubmissionStatus;
+  reviewNote: string | null;
+  dealerPricePaise: Paise | null;
+  serviceId: string | null;
+  serviceCode: string | null;
+  serviceStatus: ServiceStatus | null;
+}
+
+export interface DealerTransactionDoc {
+  id: string;
+  dealerId: string;
+  serviceId: string | null;
+  type: DealerTxnType;
+  amountPaise: Paise;
+  currency: "INR";
+  reference: string | null;
+  notes: string | null;
+  status: "POSTED" | "VOID";
+  balanceAfterPaise: Paise;
+  createdBy: string;
+  createdAt: TimestampLike;
+}
+
+/* -------------------------------- finance ----------------------------------- */
+
+export interface PaymentDoc {
+  id: string;
+  code: string;
+  serviceId: string;
+  serviceCode: string;
+  customerId: string;
+  type: PaymentType;
+  amountPaise: Paise;
+  method: PaymentMethod;
+  reference: string | null;
+  notes: string | null;
+  status: "COMPLETED" | "PENDING" | "FAILED";
+  reversesPaymentId: string | null;
+  reversed: boolean;
+  receivedBy: Actor;
+  createdAt: TimestampLike;
+}
+
+export interface InvoiceDoc extends Audited {
+  id: string;
+  code: string;
+  serviceId: string;
+  serviceCode: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  laptop: LaptopInfo;
+  diagnosisSummary: string | null;
+  lines: EstimateLine[];
+  subtotalPaise: Paise;
+  discountPaise: Paise;
+  taxPaise: Paise;
+  taxRateBps: number;
+  totalPaise: Paise;
+  paidPaise: Paise;
+  balancePaise: Paise;
+  paymentMethods: PaymentMethod[];
+  warrantyDays: number;
+  pdfPath: string | null;
+  issuedAt: TimestampLike;
+}
+
+/* ------------------------------- inventory ---------------------------------- */
+
+export interface InventoryItemDoc extends Audited {
+  id: string;
+  code: string;
+  name: string;
+  sku: string;
+  category: string;
+  brand: string | null;
+  compatibleModels: string[];
+  supplierId: string | null;
+  purchaseCostPaise: Paise;
+  sellingPricePaise: Paise;
+  stock: number;
+  reserved: number;
+  minStock: number;
+  location: string | null;
+  active: boolean;
+}
+
+export interface InventoryTransactionDoc {
+  id: string;
+  itemId: string;
+  itemName: string;
+  type: InventoryTxnType;
+  quantity: number;
+  stockAfter: number;
+  reservedAfter: number;
+  serviceId: string | null;
+  reason: string | null;
+  unitCostPaise: Paise | null;
+  actor: Actor;
+  createdAt: TimestampLike;
+}
+
+export interface SupplierDoc extends Audited {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+}
+
+/* ------------------------------- attendance --------------------------------- */
+
+export interface AttendanceDoc {
+  id: string; // `${staffId}_${date}`
+  staffId: string;
+  staffName: string;
+  date: string;
+  checkInAt: TimestampLike | null;
+  checkOutAt: TimestampLike | null;
+  workedMinutes: number;
+  late: boolean;
+  corrected: boolean;
+  updatedAt: TimestampLike;
+}
+
+export interface LeaveRequestDoc extends Audited {
+  id: string;
+  staffId: string;
+  staffName: string;
+  from: string;
+  to: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  decisionNote: string | null;
+}
+
+/* -------------------------------- whatsapp ---------------------------------- */
+
+export interface WhatsAppConversationDoc {
+  id: string; // E.164 digits without '+'
+  phone: string;
+  customerId: string | null;
+  customerName: string | null;
+  lastMessageAt: TimestampLike | null;
+  lastMessagePreview: string | null;
+  lastInboundAt: TimestampLike | null;
+  unreadCount: number;
+  status: "open" | "resolved";
+  assignedTo: string | null;
+  optedOut: boolean;
+  serviceIds: string[];
+}
+
+export interface WhatsAppMessageDoc {
+  id: string;
+  conversationId: string;
+  direction: "outbound" | "inbound";
+  to: string | null;
+  from: string | null;
+  kind: "template" | "text" | "media" | "interactive" | "other";
+  templateId: string | null;
+  templateName: string | null;
+  language: Locale | null;
+  body: string;
+  status: WhatsAppMessageStatus;
+  waMessageId: string | null;
+  error: { code: string; message: string } | null;
+  attempts: number;
+  serviceId: string | null;
+  event: NotificationEvent | null;
+  sentBy: Actor | null;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
+}
+
+export interface WhatsAppTemplateDoc extends Audited {
+  id: string;
+  name: string;
+  metaName: string;
+  event: NotificationEvent | null;
+  language: Locale;
+  category: WhatsAppTemplateCategory;
+  header: string | null;
+  body: string;
+  footer: string | null;
+  variables: string[];
+  approvalStatus: TemplateApprovalStatus;
+  enabled: boolean;
+}
+
+export interface NotificationJobDoc {
+  id: string; // dedupe key
+  event: NotificationEvent;
+  channel: NotificationChannel;
+  recipientPhone: string | null;
+  customerId: string | null;
+  serviceId: string | null;
+  bookingId: string | null;
+  variables: Record<string, string>;
+  locale: Locale;
+  status: NotificationJobStatus;
+  attempts: number;
+  lastError: string | null;
+  messageId: string | null;
+  createdAt: TimestampLike;
+  sentAt: TimestampLike | null;
+  nextAttemptAt: TimestampLike | null;
+}
+
+export interface InAppNotificationDoc {
+  id: string;
+  recipientUid: string;
+  title: string;
+  body: string;
+  link: string | null;
+  read: boolean;
+  createdAt: TimestampLike;
+}
+
+/* --------------------------------- system ----------------------------------- */
+
+export interface AuditLogDoc {
+  id: string;
+  action: string;
+  actor: Actor;
+  targetType: string;
+  targetId: string | null;
+  summary: string;
+  before?: unknown;
+  after?: unknown;
+  reason: string | null;
+  requestId: string | null;
+  at: TimestampLike;
+}
+
+export interface BusinessSettingsDoc {
+  profile: {
+    businessName: string;
+    legalName?: string | null;
+    tagline?: string | null;
+    phone: string;
+    whatsappNumber?: string | null;
+    email: string;
+    address: string;
+    city: string;
+    state: string;
+    pincode: string;
+    gstin?: string | null;
+    mapUrl?: string | null;
+    logoPath?: string | null;
+    defaultLocale: Locale;
+    timezone: string;
+    currency: string;
+  } | null;
+  workingHours: { day: number; open: boolean; from: string; to: string }[];
+  holidays: string[];
+  booking: { maxPerSlot: number; maxDaysAhead: number; slots: string[] };
+  numbering: Record<"booking" | "service" | "dealer" | "submission" | "invoice" | "payment" | "estimate", string>;
+  tax: { gstRateBps: number; pricesIncludeTax: boolean; taxLabel: string };
+  warranty: { defaultDays: number; terms: string | null };
+  payments: { allowAdvance: boolean; methods: PaymentMethod[] };
+  attendance: { shiftStart: string; graceMinutes: number };
+  automation: Partial<Record<NotificationEvent, boolean>>;
+  invoiceTerms: string | null;
+  updatedAt?: TimestampLike;
+}
+
+export interface DashboardAggregateDoc {
+  bookingsByStatus: Partial<Record<BookingStatus, number>>;
+  servicesByStatus: Partial<Record<ServiceStatus, number>>;
+  totals: { bookings: number; services: number; customers: number; dealers: number; staff: number; completedServices: number };
+  outstandingPaise: Paise;
+  dealerOutstandingPaise: Paise;
+  updatedAt?: TimestampLike;
+}
+
+export interface DailyRevenueDoc {
+  date: string;
+  collectedPaise: Paise;
+  refundedPaise: Paise;
+  payments: number;
+  bookings: number;
+  servicesCreated: number;
+  servicesDelivered: number;
+}
+
+/* ----------------------------------- API ------------------------------------ */
+
+export type ApiErrorCode =
+  | "VALIDATION_FAILED"
+  | "UNAUTHENTICATED"
+  | "FORBIDDEN"
+  | "ACCOUNT_INACTIVE"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "INVALID_TRANSITION"
+  | "BUSINESS_RULE"
+  | "NOT_CONFIGURED"
+  | "NOT_IMPLEMENTED"
+  | "RATE_LIMITED"
+  | "INTERNAL";
+
+export interface ApiError {
+  code: ApiErrorCode;
+  message: string;
+  /** Business-rule code from @lsc/business-rules, e.g. BALANCE_OUTSTANDING. */
+  rule?: string;
+  fieldErrors?: Record<string, string[]>;
+  requestId?: string;
+}
+
+export type ApiResponse<T> = { ok: true; data: T; requestId?: string } | { ok: false; error: ApiError };
+
+export interface HealthStatus {
+  status: "ok";
+  environment: string;
+  firebase: { clientConfigured: boolean; adminConfigured: boolean; emulator: boolean; projectId: string | null };
+  whatsappConfigured: boolean;
+  time: string;
+}
+
+export interface PublicTrackingResult {
+  serviceCode: string;
+  status: ServiceStatus;
+  laptop: string;
+  receivedAt: string | null;
+  lastUpdatedAt: string;
+  readyForCollection: boolean;
+}
+
+export interface ReportResult {
+  type: string;
+  from: string;
+  to: string;
+  columns: string[];
+  rows: (string | number)[][];
+  summary: Record<string, number>;
+  truncated: boolean;
+}

@@ -1,0 +1,535 @@
+/**
+ * @lsc/validation — Zod schemas shared by browser forms and server command handlers.
+ * Error messages are i18n KEYS (e.g. "validation.required") so every client can translate them.
+ * Money crosses the API as integer paise.
+ */
+import { z } from "zod";
+import {
+  ACCOUNT_STATUSES,
+  DEALER_TXN_TYPES,
+  DEFAULT_CURRENCY,
+  DEFAULT_GRAPH_API_VERSION,
+  DEFAULT_TIMEZONE,
+  ESTIMATE_LINE_TYPES,
+  INVENTORY_CATEGORIES,
+  INVENTORY_TXN_TYPES,
+  NOTIFICATION_EVENTS,
+  PAYMENT_METHODS,
+  PERMISSIONS,
+  PROBLEM_CATEGORIES,
+  SERVICE_STATUSES,
+  STAFF_DESIGNATIONS,
+  SUPPORTED_LOCALES,
+  TEMPLATE_APPROVAL_STATUSES,
+  TIME_SLOTS,
+  TIMELINE_VISIBILITY,
+  WHATSAPP_TEMPLATE_CATEGORIES,
+} from "@lsc/constants";
+
+export const V = {
+  required: "validation.required",
+  tooShort: "validation.tooShort",
+  tooLong: "validation.tooLong",
+  invalidEmail: "validation.invalidEmail",
+  invalidPhone: "validation.invalidPhone",
+  invalidPincode: "validation.invalidPincode",
+  invalidGstin: "validation.invalidGstin",
+  invalidNumericId: "validation.invalidNumericId",
+  invalidApiVersion: "validation.invalidApiVersion",
+  invalidTime: "validation.invalidTime",
+  invalidDate: "validation.invalidDate",
+  invalidOption: "validation.invalidOption",
+  invalidTimeRange: "validation.invalidTimeRange",
+  invalidAmount: "validation.invalidAmount",
+  invalidQuantity: "validation.invalidQuantity",
+  consentRequired: "validation.consentRequired",
+  descriptionLength: "validation.descriptionLength",
+  dateInPast: "validation.dateInPast",
+  passwordWeak: "validation.passwordWeak",
+  invalidPrefix: "validation.invalidPrefix",
+} as const;
+export type ValidationMessageKey = (typeof V)[keyof typeof V];
+
+/* -------------------------------- primitives -------------------------------- */
+
+export function normalizeIndianMobile(input: string): string {
+  const digits = input.replace(/[^\d+]/g, "");
+  return digits.replace(/^\+?91(?=\d{10}$)/, "").replace(/^0(?=\d{10}$)/, "");
+}
+
+/** Indian mobile numbers (10 digits, 6-9 prefix), normalized to E.164 +91XXXXXXXXXX. */
+export const indianMobileSchema = z
+  .string({ error: V.required })
+  .trim()
+  .min(1, V.required)
+  .transform(normalizeIndianMobile)
+  .refine((v) => /^[6-9]\d{9}$/.test(v), V.invalidPhone)
+  .transform((v) => `+91${v}`);
+
+export function isValidIndianMobile(input: string): boolean {
+  return indianMobileSchema.safeParse(input).success;
+}
+
+/** E.164 for WhatsApp recipients (any country). */
+export const e164Schema = z.string().trim().regex(/^\+[1-9]\d{7,14}$/, V.invalidPhone);
+
+export const requiredText = (min = 1, max = 120) =>
+  z.string({ error: V.required }).trim().min(1, V.required).min(min, V.tooShort).max(max, V.tooLong);
+
+export const optionalText = (max = 200) =>
+  z
+    .string()
+    .trim()
+    .max(max, V.tooLong)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+export const emailSchema = z.string({ error: V.required }).trim().min(1, V.required).pipe(z.email(V.invalidEmail));
+export const optionalEmailSchema = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || z.email().safeParse(v).success, V.invalidEmail)
+  .transform((v) => (v === "" ? undefined : v.toLowerCase()))
+  .optional();
+
+export const pincodeSchema = z.string().trim().regex(/^[1-9]\d{5}$/, V.invalidPincode);
+export const gstinSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .refine((v) => v === "" || /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v), V.invalidGstin)
+  .transform((v) => (v === "" ? undefined : v))
+  .optional();
+
+export const localeSchema = z.enum(SUPPORTED_LOCALES, { error: V.invalidOption });
+export const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, V.invalidTime);
+export const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, V.invalidDate);
+export const idSchema = z.string().trim().min(1, V.required).max(128).regex(/^[A-Za-z0-9_-]+$/, V.invalidOption);
+export const paiseSchema = z.number({ error: V.invalidAmount }).int(V.invalidAmount).min(0, V.invalidAmount).max(100_000_000_00, V.invalidAmount);
+export const positivePaiseSchema = paiseSchema.refine((v) => v > 0, V.invalidAmount);
+export const quantitySchema = z.number({ error: V.invalidQuantity }).int(V.invalidQuantity).min(1, V.invalidQuantity).max(100_000, V.invalidQuantity);
+/** Storage object path uploaded by the client; validated against an allowed prefix server-side. */
+export const storagePathSchema = z.string().trim().min(1).max(400).regex(/^[A-Za-z0-9/_.-]+$/, V.invalidOption);
+export const attachmentsSchema = z.array(storagePathSchema).max(12).default([]);
+export const passwordSchema = z
+  .string()
+  .min(10, V.passwordWeak)
+  .max(128, V.tooLong)
+  .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), V.passwordWeak);
+export const requestIdSchema = z.string().trim().min(8).max(80).regex(/^[A-Za-z0-9_-]+$/);
+
+const problemDescription = z.string({ error: V.required }).trim().min(20, V.descriptionLength).max(1500, V.descriptionLength);
+
+export const laptopSchema = z.object({
+  brand: requiredText(1, 40),
+  model: requiredText(1, 80),
+  serialNumber: optionalText(60),
+});
+
+export const customerContactSchema = z.object({
+  name: requiredText(2, 80),
+  phone: indianMobileSchema,
+  email: optionalEmailSchema,
+  preferredLocale: localeSchema.default("en"),
+  whatsappConsent: z.boolean().default(false),
+});
+
+/* --------------------------------- bookings --------------------------------- */
+
+export const createBookingSchema = z.object({
+  name: requiredText(2, 80),
+  phone: indianMobileSchema,
+  email: optionalEmailSchema,
+  brand: requiredText(1, 40),
+  model: requiredText(1, 80),
+  serialNumber: optionalText(60),
+  problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }),
+  description: problemDescription,
+  preferredDate: dateKeySchema,
+  preferredSlot: z.enum(TIME_SLOTS, { error: V.invalidOption }),
+  preferredLocale: localeSchema,
+  whatsappConsent: z.boolean(),
+  termsAccepted: z.literal(true, { error: V.consentRequired }),
+  notes: optionalText(500),
+  images: z.array(storagePathSchema).max(6).default([]),
+  clientRequestId: requestIdSchema,
+});
+export type CreateBookingInput = z.input<typeof createBookingSchema>;
+
+export const bookingIdSchema = z.object({ bookingId: idSchema });
+export const confirmBookingSchema = z.object({ bookingId: idSchema, note: optionalText(500) });
+export const rescheduleBookingSchema = z.object({ bookingId: idSchema, preferredDate: dateKeySchema, preferredSlot: z.enum(TIME_SLOTS), reason: requiredText(3, 300) });
+export const reasonedBookingSchema = z.object({ bookingId: idSchema, reason: requiredText(3, 300) });
+export const updateBookingSchema = z.object({ bookingId: idSchema, assignedStaffId: idSchema.nullable().optional(), internalNote: optionalText(1000) });
+export const convertBookingSchema = z.object({ bookingId: idSchema, assignedStaffId: idSchema.optional() });
+
+/* ------------------------------ service intake ------------------------------ */
+
+const condition = z.enum(["good", "minor_wear", "damaged", "not_working", "not_checked"], { error: V.invalidOption });
+
+export const intakeChecklistSchema = z.object({
+  deviceCondition: condition,
+  screenCondition: condition,
+  bodyCondition: condition,
+  keyboardCondition: condition,
+  powerCondition: z.enum(["powers_on", "no_power", "intermittent", "not_checked"], { error: V.invalidOption }),
+  visibleDamage: optionalText(500),
+  waterDamageIndicators: z.boolean().default(false),
+  chargerReceived: z.boolean().default(false),
+  bagReceived: z.boolean().default(false),
+  otherAccessories: optionalText(300),
+  customerReportedIssue: requiredText(5, 1500),
+  photos: attachmentsSchema,
+  customerAcknowledged: z.literal(true, { error: V.consentRequired }),
+  receivedBy: optionalText(80),
+});
+export type IntakeChecklistInput = z.input<typeof intakeChecklistSchema>;
+
+export const completeIntakeSchema = z.object({ serviceId: idSchema, intake: intakeChecklistSchema, serialNumber: optionalText(60) });
+
+export const createWalkInServiceSchema = z.object({
+  customer: customerContactSchema,
+  laptop: laptopSchema,
+  problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }),
+  problemDescription: problemDescription,
+  intake: intakeChecklistSchema,
+  assignedTechnicianId: idSchema.optional(),
+  clientRequestId: requestIdSchema,
+});
+export type CreateWalkInServiceInput = z.input<typeof createWalkInServiceSchema>;
+
+export const assignTechnicianSchema = z.object({ serviceId: idSchema, technicianId: idSchema, note: optionalText(300) });
+export const updateServiceStatusSchema = z.object({
+  serviceId: idSchema,
+  to: z.enum(SERVICE_STATUSES, { error: V.invalidOption }),
+  note: optionalText(1000),
+  visibility: z.enum(TIMELINE_VISIBILITY).default("customer"),
+  overrideReason: optionalText(500),
+});
+export const timelineNoteSchema = z.object({
+  serviceId: idSchema,
+  note: requiredText(2, 1000),
+  visibility: z.enum(TIMELINE_VISIBILITY),
+  attachments: attachmentsSchema,
+});
+export const internalNoteSchema = z.object({ serviceId: idSchema, note: requiredText(2, 2000) });
+
+export const diagnosisSchema = z.object({
+  serviceId: idSchema,
+  inspectionFindings: requiredText(5, 2000),
+  rootCause: requiredText(3, 1000),
+  recommendedRepair: requiredText(3, 1000),
+  partsRequired: z.array(requiredText(1, 120)).max(20).default([]),
+  estimatedLabourPaise: paiseSchema,
+  estimatedHours: z.number().min(0).max(500),
+  riskNotes: optionalText(1000),
+  attachments: attachmentsSchema,
+});
+export type DiagnosisInput = z.input<typeof diagnosisSchema>;
+
+export const estimateLineSchema = z.object({
+  type: z.enum(ESTIMATE_LINE_TYPES),
+  description: requiredText(2, 200),
+  quantity: quantitySchema,
+  unitPricePaise: paiseSchema,
+  inventoryItemId: idSchema.optional(),
+});
+export const publishEstimateSchema = z.object({
+  serviceId: idSchema,
+  lines: z.array(estimateLineSchema).min(1, V.required).max(50),
+  discountPaise: paiseSchema.default(0),
+  validUntil: dateKeySchema,
+  notes: optionalText(1000),
+});
+export type PublishEstimateInput = z.input<typeof publishEstimateSchema>;
+
+export const estimateDecisionSchema = z.object({
+  estimateId: idSchema,
+  version: z.number().int().min(1),
+  decision: z.enum(["approve", "reject"]),
+  note: optionalText(500),
+  /** Admin recording a decision given in person / by phone. */
+  channel: z.enum(["portal", "in_person", "phone", "whatsapp"]).default("portal"),
+});
+
+export const repairUpdateSchema = z.object({
+  serviceId: idSchema,
+  message: requiredText(3, 1000),
+  visibility: z.enum(TIMELINE_VISIBILITY).default("customer"),
+  attachments: attachmentsSchema,
+  startRepair: z.boolean().default(false),
+  markCompleted: z.boolean().default(false),
+  partsDelayed: z.boolean().default(false),
+});
+export const requestPartsSchema = z.object({
+  serviceId: idSchema,
+  items: z.array(z.object({ inventoryItemId: idSchema.optional(), description: requiredText(2, 160), quantity: quantitySchema })).min(1).max(20),
+  note: optionalText(500),
+  ordered: z.boolean().default(false),
+});
+export const partsReceivedSchema = z.object({ serviceId: idSchema, note: optionalText(300) });
+export const partsUsageSchema = z.object({ serviceId: idSchema, inventoryItemId: idSchema, quantity: quantitySchema, fromReservation: z.boolean().default(false) });
+export const qualityTestingSchema = z.object({
+  serviceId: idSchema,
+  result: z.enum(["passed", "failed"]),
+  checks: z.record(z.string().max(40), z.boolean()).default({}),
+  notes: optionalText(1000),
+  attachments: attachmentsSchema,
+});
+export const serviceIdSchema = z.object({ serviceId: idSchema, note: optionalText(500) });
+export const deliverySchema = z.object({ serviceId: idSchema, collectedBy: requiredText(2, 80), handoverNote: optionalText(500), warrantyDays: z.number().int().min(0).max(730).optional(), overrideReason: optionalText(500) });
+
+/* ---------------------------------- dealers --------------------------------- */
+
+export const dealerProfileSchema = z.object({
+  businessName: requiredText(2, 100),
+  ownerName: requiredText(2, 80),
+  phone: indianMobileSchema,
+  email: emailSchema,
+  address: requiredText(5, 250),
+  city: requiredText(2, 60),
+  businessType: z.enum(["retail_shop", "service_center", "corporate", "other"], { error: V.invalidOption }),
+  discountBps: z.number().int().min(0).max(10000).default(0),
+  notes: optionalText(1000),
+});
+export type DealerProfileInput = z.input<typeof dealerProfileSchema>;
+export const updateDealerSchema = dealerProfileSchema.partial().extend({ dealerId: idSchema });
+
+export const dealerSubmissionSchema = z.object({
+  endCustomerName: requiredText(2, 80),
+  endCustomerPhone: indianMobileSchema,
+  laptop: laptopSchema,
+  problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }),
+  description: problemDescription,
+  physicalCondition: requiredText(3, 500),
+  accessories: optionalText(300),
+  images: z.array(storagePathSchema).max(8).default([]),
+  voiceNote: storagePathSchema.optional(),
+  preferredLocale: localeSchema,
+  notes: optionalText(500),
+  asDraft: z.boolean().default(false),
+  clientRequestId: requestIdSchema,
+});
+export type DealerSubmissionInput = z.input<typeof dealerSubmissionSchema>;
+export const updateDealerSubmissionSchema = dealerSubmissionSchema.omit({ clientRequestId: true }).partial().extend({ submissionId: idSchema, submit: z.boolean().default(false) });
+export const reviewSubmissionSchema = z.object({
+  submissionId: idSchema,
+  action: z.enum(["under_review", "request_info", "accept", "reject", "cancel"]),
+  note: optionalText(1000),
+  dealerPricePaise: paiseSchema.optional(),
+});
+export const convertSubmissionSchema = z.object({ submissionId: idSchema, assignedTechnicianId: idSchema.optional() });
+export const dealerLedgerSchema = z.object({
+  dealerId: idSchema,
+  type: z.enum(DEALER_TXN_TYPES),
+  amountPaise: z.number().int(V.invalidAmount),
+  serviceId: idSchema.optional(),
+  reference: optionalText(120),
+  notes: optionalText(500),
+  clientRequestId: requestIdSchema,
+});
+
+/* --------------------------------- finance ---------------------------------- */
+
+export const createPaymentSchema = z.object({
+  serviceId: idSchema,
+  amountPaise: positivePaiseSchema,
+  method: z.enum(PAYMENT_METHODS, { error: V.invalidOption }),
+  reference: optionalText(120),
+  notes: optionalText(500),
+  clientRequestId: requestIdSchema,
+});
+export type CreatePaymentInput = z.input<typeof createPaymentSchema>;
+export const refundSchema = z.object({
+  serviceId: idSchema,
+  amountPaise: positivePaiseSchema,
+  method: z.enum(PAYMENT_METHODS),
+  reason: requiredText(3, 500),
+  reference: optionalText(120),
+  clientRequestId: requestIdSchema,
+});
+export const reversalSchema = z.object({ paymentId: idSchema, reason: requiredText(3, 500), clientRequestId: requestIdSchema });
+export const generateInvoiceSchema = z.object({ serviceId: idSchema, notes: optionalText(500) });
+
+/* -------------------------------- inventory --------------------------------- */
+
+export const inventoryItemSchema = z.object({
+  name: requiredText(2, 120),
+  sku: requiredText(2, 40),
+  category: z.enum(INVENTORY_CATEGORIES, { error: V.invalidOption }),
+  brand: optionalText(40),
+  compatibleModels: z.array(requiredText(1, 80)).max(50).default([]),
+  supplierId: idSchema.optional(),
+  purchaseCostPaise: paiseSchema,
+  sellingPricePaise: paiseSchema,
+  minStock: z.number().int().min(0).max(100_000),
+  location: optionalText(60),
+});
+export type InventoryItemInput = z.input<typeof inventoryItemSchema>;
+export const updateInventoryItemSchema = inventoryItemSchema.partial().extend({ itemId: idSchema, active: z.boolean().optional() });
+export const stockMovementSchema = z.object({
+  itemId: idSchema,
+  type: z.enum(INVENTORY_TXN_TYPES),
+  quantity: z.number().int().refine((v) => v !== 0, V.invalidQuantity),
+  serviceId: idSchema.optional(),
+  reason: optionalText(300),
+  unitCostPaise: paiseSchema.optional(),
+  clientRequestId: requestIdSchema,
+});
+export const supplierSchema = z.object({ name: requiredText(2, 100), phone: indianMobileSchema.optional(), email: optionalEmailSchema, address: optionalText(250), notes: optionalText(500) });
+
+/* -------------------------------- attendance -------------------------------- */
+
+export const attendanceCorrectionSchema = z.object({
+  staffId: idSchema,
+  date: dateKeySchema,
+  checkIn: timeOfDaySchema,
+  checkOut: timeOfDaySchema.optional(),
+  reason: requiredText(5, 300),
+});
+export const leaveRequestSchema = z
+  .object({ from: dateKeySchema, to: dateKeySchema, reason: requiredText(3, 300) })
+  .refine((d) => d.from <= d.to, { message: V.invalidTimeRange, path: ["to"] });
+export const leaveDecisionSchema = z.object({ leaveId: idSchema, decision: z.enum(["approved", "rejected"]), note: optionalText(300) });
+
+/* ------------------------------ users & profiles ---------------------------- */
+
+export const createManagedUserSchema = z.object({
+  role: z.enum(["staff", "admin"]),
+  displayName: requiredText(2, 80),
+  email: emailSchema,
+  phone: indianMobileSchema,
+  designation: z.enum(STAFF_DESIGNATIONS).default("technician"),
+  permissions: z.array(z.enum(PERMISSIONS)).optional(),
+});
+export type CreateManagedUserInput = z.input<typeof createManagedUserSchema>;
+export const updateManagedUserSchema = z.object({
+  uid: idSchema,
+  displayName: requiredText(2, 80).optional(),
+  phone: indianMobileSchema.optional(),
+  designation: z.enum(STAFF_DESIGNATIONS).optional(),
+});
+export const userStatusSchema = z.object({ uid: idSchema, status: z.enum(ACCOUNT_STATUSES).exclude(["invited"]), reason: requiredText(3, 300) });
+export const uidSchema = z.object({ uid: idSchema });
+export const updatePermissionsSchema = z.object({ uid: idSchema, permissions: z.array(z.enum(PERMISSIONS)) });
+export const completeInvitationSchema = z.object({ token: z.string().min(20).max(200), password: passwordSchema });
+export const createDealerAccountSchema = dealerProfileSchema.extend({ createLogin: z.boolean().default(true) });
+export const updateMyProfileSchema = z.object({
+  displayName: requiredText(2, 80).optional(),
+  preferredLocale: localeSchema.optional(),
+  email: optionalEmailSchema,
+  whatsappConsent: z.boolean().optional(),
+});
+
+/* --------------------------------- whatsapp --------------------------------- */
+
+export const whatsappConfigSchema = z.object({
+  phoneNumberId: z.string().trim().min(1, V.required).regex(/^\d{8,20}$/, V.invalidNumericId),
+  businessAccountId: z.string().trim().min(1, V.required).regex(/^\d{8,20}$/, V.invalidNumericId),
+  apiVersion: z.string().trim().regex(/^v\d{1,2}\.\d$/, V.invalidApiVersion).default(DEFAULT_GRAPH_API_VERSION),
+});
+export type WhatsAppConfigInput = z.input<typeof whatsappConfigSchema>;
+
+export const sendWhatsAppSchema = z
+  .object({
+    conversationId: idSchema,
+    text: optionalText(4096),
+    templateId: idSchema.optional(),
+    variables: z.array(z.string().max(500)).max(10).default([]),
+    clientRequestId: requestIdSchema,
+  })
+  .refine((v) => !!v.text || !!v.templateId, { message: V.required, path: ["text"] });
+export const retryWhatsAppSchema = z.object({ messageId: idSchema });
+export const whatsappTemplateSchema = z.object({
+  templateId: idSchema.optional(),
+  name: requiredText(2, 80),
+  metaName: z.string().trim().regex(/^[a-z0-9_]{1,512}$/, V.invalidOption),
+  event: z.enum(NOTIFICATION_EVENTS).optional(),
+  language: localeSchema,
+  category: z.enum(WHATSAPP_TEMPLATE_CATEGORIES),
+  header: optionalText(60),
+  body: requiredText(5, 1024),
+  footer: optionalText(60),
+  variables: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/)).max(10).default([]),
+  approvalStatus: z.enum(TEMPLATE_APPROVAL_STATUSES).default("NOT_SUBMITTED"),
+  enabled: z.boolean().default(true),
+});
+export type WhatsAppTemplateInput = z.input<typeof whatsappTemplateSchema>;
+export const conversationActionSchema = z.object({
+  conversationId: idSchema,
+  action: z.enum(["assign", "resolve", "reopen", "mark_read", "note"]),
+  assigneeUid: idSchema.nullable().optional(),
+  note: optionalText(1000),
+});
+export const optOutSchema = z.object({ phone: e164Schema, action: z.enum(["opt_out", "opt_in"]), source: optionalText(80) });
+
+/* --------------------------------- settings --------------------------------- */
+
+export const businessProfileSchema = z.object({
+  businessName: requiredText(2, 80),
+  legalName: optionalText(120),
+  tagline: optionalText(120),
+  phone: indianMobileSchema,
+  whatsappNumber: indianMobileSchema.optional(),
+  email: emailSchema,
+  address: requiredText(5, 200),
+  city: requiredText(2, 60),
+  state: requiredText(2, 60),
+  pincode: pincodeSchema,
+  gstin: gstinSchema,
+  mapUrl: z.url().optional().or(z.literal("").transform(() => undefined)),
+  defaultLocale: localeSchema,
+  timezone: z.literal(DEFAULT_TIMEZONE),
+  currency: z.literal(DEFAULT_CURRENCY),
+});
+export type BusinessProfileInput = z.input<typeof businessProfileSchema>;
+export type BusinessProfileOutput = z.output<typeof businessProfileSchema>;
+
+export const workingHoursDaySchema = z
+  .object({ day: z.number().int().min(0).max(6), open: z.boolean(), from: timeOfDaySchema, to: timeOfDaySchema })
+  .refine((d) => !d.open || d.from < d.to, { message: V.invalidTimeRange, path: ["to"] });
+export const workingHoursSchema = z.array(workingHoursDaySchema).length(7);
+
+const prefix = z.string().trim().toUpperCase().regex(/^[A-Z]{1,6}$/, V.invalidPrefix);
+
+export const settingsUpdateSchema = z.object({
+  profile: businessProfileSchema.optional(),
+  workingHours: workingHoursSchema.optional(),
+  holidays: z.array(dateKeySchema).max(100).optional(),
+  booking: z.object({ maxPerSlot: z.number().int().min(1).max(50), maxDaysAhead: z.number().int().min(1).max(180), slots: z.array(timeOfDaySchema).min(1).max(24) }).optional(),
+  numbering: z.object({ booking: prefix, service: prefix, dealer: prefix, submission: prefix, invoice: prefix, payment: prefix, estimate: prefix }).optional(),
+  tax: z.object({ gstRateBps: z.number().int().min(0).max(5000), pricesIncludeTax: z.boolean(), taxLabel: requiredText(2, 20) }).optional(),
+  warranty: z.object({ defaultDays: z.number().int().min(0).max(730), terms: optionalText(2000) }).optional(),
+  payments: z.object({ allowAdvance: z.boolean(), methods: z.array(z.enum(PAYMENT_METHODS)).min(1) }).optional(),
+  attendance: z.object({ shiftStart: timeOfDaySchema, graceMinutes: z.number().int().min(0).max(120) }).optional(),
+  automation: z.record(z.enum(NOTIFICATION_EVENTS), z.boolean()).optional(),
+  invoiceTerms: optionalText(2000),
+});
+export type SettingsUpdateInput = z.input<typeof settingsUpdateSchema>;
+
+export const reportSchema = z
+  .object({
+    type: z.enum(["bookings", "services", "technicians", "dealers", "revenue", "payments", "inventory", "whatsapp"]),
+    from: dateKeySchema,
+    to: dateKeySchema,
+    technicianId: idSchema.optional(),
+    dealerId: idSchema.optional(),
+    status: z.string().max(40).optional(),
+  })
+  .refine((d) => d.from <= d.to, { message: V.invalidTimeRange, path: ["to"] });
+
+export const trackServiceSchema = z.object({ serviceCode: z.string().trim().toUpperCase().regex(/^[A-Z]{1,6}-\d{4}-\d{6}$/, V.invalidOption), phone: indianMobileSchema });
+export const contactRequestSchema = z.object({ name: requiredText(2, 80), phone: indianMobileSchema, message: requiredText(10, 1000), clientRequestId: requestIdSchema });
+export const notificationReadSchema = z.object({ notificationId: idSchema });
+
+/** Flatten Zod issues into `{ "a.b": ["validation.required"] }`. */
+export function toFieldErrors(error: z.ZodError): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.join(".") || "_root";
+    (out[key] ??= []).push(issue.message);
+  }
+  return out;
+}
+
+export { z };

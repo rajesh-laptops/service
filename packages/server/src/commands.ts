@@ -1,0 +1,208 @@
+import { can } from "@lsc/business-rules";
+import { COLLECTIONS, type Permission, type UserRole } from "@lsc/constants";
+import * as S from "@lsc/validation";
+import { toFieldErrors, z } from "@lsc/validation";
+import { writeSecurityEvent } from "./audit";
+import type { Caller, CommandContext } from "./context";
+import { AppError, forbidden } from "./errors";
+import { db } from "./firebase";
+import * as attendance from "./modules/attendance";
+import * as bookings from "./modules/bookings";
+import * as dealers from "./modules/dealers";
+import * as finance from "./modules/finance";
+import * as inventory from "./modules/inventory";
+import * as pub from "./modules/public";
+import * as reports from "./modules/reports";
+import * as services from "./modules/services";
+import * as settings from "./modules/settings";
+import * as users from "./modules/users";
+import { processRecentJobs } from "./notifications/processor";
+import * as wa from "./whatsapp/service";
+
+type Access =
+  | { kind: "public" }
+  | { kind: "token" } // verified token, profile may not exist yet
+  | { kind: "user"; roles: readonly UserRole[]; permission?: Permission };
+
+interface CommandDef {
+  schema: z.ZodType;
+  access: Access;
+  handler: (ctx: CommandContext, input: never, token?: unknown) => Promise<unknown>;
+}
+
+const empty = z.object({}).strict();
+const ADMIN: readonly UserRole[] = ["admin"];
+const STAFF: readonly UserRole[] = ["admin", "staff"];
+const ANY: readonly UserRole[] = ["admin", "staff", "dealer", "customer"];
+const staff = (permission: Permission): Access => ({ kind: "user", roles: STAFF, permission });
+const admin: Access = { kind: "user", roles: ADMIN };
+
+/**
+ * Every backend operation, its input schema and who may call it. Handlers additionally enforce
+ * record ownership and business-state rules. Unknown names are rejected.
+ */
+export const COMMANDS: Record<string, CommandDef> = {
+  // ---- public ----
+  createBooking: { schema: S.createBookingSchema, access: { kind: "public" }, handler: bookings.createBooking as never },
+  getSlotAvailability: { schema: z.object({ date: z.string() }), access: { kind: "public" }, handler: bookings.getSlotAvailability as never },
+  trackService: { schema: S.trackServiceSchema, access: { kind: "public" }, handler: pub.trackService as never },
+  submitContactRequest: { schema: S.contactRequestSchema, access: { kind: "public" }, handler: pub.submitContactRequest as never },
+  completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
+  getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
+
+  // ---- session ----
+  getCurrentUserProfile: { schema: empty, access: { kind: "token" }, handler: (async (_ctx: CommandContext, _i: unknown, token: unknown) => users.getCurrentUserProfile(token as never)) as never },
+  updateMyProfile: { schema: S.updateMyProfileSchema, access: { kind: "user", roles: ANY }, handler: users.updateMyProfile as never },
+  markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
+
+  // ---- users ----
+  createManagedUser: { schema: S.createManagedUserSchema, access: { kind: "user", roles: ADMIN }, handler: users.createManagedUser as never },
+  updateManagedUser: { schema: S.updateManagedUserSchema, access: staff("staff.manage"), handler: users.updateManagedUser as never },
+  setUserStatus: { schema: S.userStatusSchema, access: admin, handler: users.setUserStatus as never },
+  revokeUserSessions: { schema: S.uidSchema, access: admin, handler: users.revokeUserSessions as never },
+  resendInvitation: { schema: S.uidSchema, access: admin, handler: users.resendInvitation as never },
+  updateUserPermissions: { schema: S.updatePermissionsSchema, access: admin, handler: users.updateUserPermissions as never },
+
+  // ---- bookings ----
+  confirmBooking: { schema: S.confirmBookingSchema, access: staff("bookings.update"), handler: bookings.confirmBooking as never },
+  rescheduleBooking: { schema: S.rescheduleBookingSchema, access: staff("bookings.update"), handler: bookings.rescheduleBooking as never },
+  requestBookingReschedule: { schema: S.rescheduleBookingSchema, access: { kind: "user", roles: ["customer"] }, handler: bookings.requestBookingReschedule as never },
+  cancelBooking: { schema: S.reasonedBookingSchema, access: { kind: "user", roles: ANY }, handler: cancelBookingGuarded as never },
+  rejectBooking: { schema: S.reasonedBookingSchema, access: staff("bookings.update"), handler: bookings.rejectBooking as never },
+  restoreBooking: { schema: S.reasonedBookingSchema, access: admin, handler: bookings.restoreBooking as never },
+  updateBooking: { schema: S.updateBookingSchema, access: staff("bookings.update"), handler: bookings.updateBooking as never },
+  convertBookingToService: { schema: S.convertBookingSchema, access: staff("services.create"), handler: bookings.convertBookingToService as never },
+
+  // ---- services ----
+  createWalkInService: { schema: S.createWalkInServiceSchema, access: staff("services.create"), handler: services.createWalkInService as never },
+  completeServiceIntake: { schema: S.completeIntakeSchema, access: staff("services.update"), handler: services.completeServiceIntake as never },
+  assignTechnician: { schema: S.assignTechnicianSchema, access: staff("services.assign"), handler: services.assignTechnician as never },
+  updateServiceStatus: { schema: S.updateServiceStatusSchema, access: staff("services.update"), handler: services.updateServiceStatus as never },
+  addServiceTimelineEvent: { schema: S.timelineNoteSchema, access: staff("services.update"), handler: services.addServiceTimelineEvent as never },
+  addInternalNote: { schema: S.internalNoteSchema, access: staff("services.view"), handler: services.addInternalNote as never },
+  createDiagnosis: { schema: S.diagnosisSchema, access: staff("diagnosis.create"), handler: services.createDiagnosis as never },
+  publishEstimate: { schema: S.publishEstimateSchema, access: staff("estimates.create"), handler: services.publishEstimate as never },
+  recordCustomerApproval: { schema: S.estimateDecisionSchema, access: { kind: "user", roles: ANY }, handler: services.recordCustomerApproval as never },
+  recordRepairUpdate: { schema: S.repairUpdateSchema, access: staff("services.update"), handler: services.recordRepairUpdate as never },
+  requestParts: { schema: S.requestPartsSchema, access: staff("services.update"), handler: services.requestParts as never },
+  markPartsReceived: { schema: S.partsReceivedSchema, access: staff("services.update"), handler: services.markPartsReceived as never },
+  recordPartsConsumption: { schema: S.partsUsageSchema, access: staff("services.update"), handler: inventory.recordPartsConsumption as never },
+  completeQualityTesting: { schema: S.qualityTestingSchema, access: staff("services.update"), handler: services.completeQualityTesting as never },
+  markReadyForCollection: { schema: S.serviceIdSchema, access: staff("services.update"), handler: services.markReadyForCollection as never },
+  completeServiceDelivery: { schema: S.deliverySchema, access: staff("services.update"), handler: services.completeServiceDelivery as never },
+
+  // ---- dealers ----
+  createDealer: { schema: S.createDealerAccountSchema, access: staff("dealers.manage"), handler: dealers.createDealer as never },
+  updateDealer: { schema: S.updateDealerSchema, access: staff("dealers.manage"), handler: dealers.updateDealer as never },
+  createDealerSubmission: { schema: S.dealerSubmissionSchema, access: { kind: "user", roles: ["dealer"] }, handler: dealers.createDealerSubmission as never },
+  updateDealerSubmission: { schema: S.updateDealerSubmissionSchema, access: { kind: "user", roles: ["dealer"] }, handler: dealers.updateDealerSubmission as never },
+  reviewDealerSubmission: { schema: S.reviewSubmissionSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: reviewSubmissionGuarded as never },
+  convertDealerSubmissionToService: { schema: S.convertSubmissionSchema, access: staff("services.create"), handler: dealers.convertDealerSubmissionToService as never },
+  createDealerLedgerTransaction: { schema: S.dealerLedgerSchema, access: admin, handler: dealers.createDealerLedgerTransaction as never },
+  recordDealerSettlement: { schema: S.dealerLedgerSchema.omit({ type: true }), access: admin, handler: dealers.recordDealerSettlement as never },
+
+  // ---- finance ----
+  createPayment: { schema: S.createPaymentSchema, access: staff("payments.create"), handler: finance.createPayment as never },
+  recordRefund: { schema: S.refundSchema, access: staff("payments.refund"), handler: finance.recordRefund as never },
+  createPaymentAdjustment: { schema: S.reversalSchema, access: admin, handler: finance.createPaymentAdjustment as never },
+  generateInvoice: { schema: S.generateInvoiceSchema, access: staff("invoices.create"), handler: finance.generateInvoice as never },
+
+  // ---- inventory ----
+  createInventoryItem: { schema: S.inventoryItemSchema, access: staff("inventory.manage"), handler: inventory.createInventoryItem as never },
+  updateInventoryItem: { schema: S.updateInventoryItemSchema, access: staff("inventory.manage"), handler: inventory.updateInventoryItem as never },
+  recordStockMovement: { schema: S.stockMovementSchema, access: staff("inventory.view"), handler: inventory.recordStockMovement as never },
+  createSupplier: { schema: S.supplierSchema, access: staff("inventory.manage"), handler: inventory.createSupplier as never },
+
+  // ---- attendance ----
+  checkIn: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
+  checkOut: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkOut as never },
+  correctAttendance: { schema: S.attendanceCorrectionSchema, access: staff("attendance.manage"), handler: attendance.correctAttendance as never },
+  requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },
+  decideLeave: { schema: S.leaveDecisionSchema, access: staff("attendance.manage"), handler: attendance.decideLeave as never },
+
+  // ---- whatsapp ----
+  getWhatsAppStatus: { schema: empty, access: staff("whatsapp.view"), handler: wa.getWhatsAppStatus as never },
+  sendWhatsAppMessage: { schema: S.sendWhatsAppSchema, access: staff("whatsapp.send"), handler: wa.sendWhatsAppMessage as never },
+  retryWhatsAppMessage: { schema: S.retryWhatsAppSchema, access: staff("whatsapp.send"), handler: wa.retryWhatsAppMessage as never },
+  upsertWhatsAppTemplate: { schema: S.whatsappTemplateSchema, access: staff("whatsapp.manage"), handler: wa.upsertWhatsAppTemplate as never },
+  installDefaultTemplates: { schema: empty, access: staff("whatsapp.manage"), handler: wa.installDefaultTemplates as never },
+  syncWhatsAppTemplates: { schema: empty, access: staff("whatsapp.manage"), handler: wa.syncWhatsAppTemplates as never },
+  conversationAction: { schema: S.conversationActionSchema, access: staff("whatsapp.send"), handler: wa.conversationAction as never },
+  handleWhatsAppOptOut: { schema: S.optOutSchema, access: staff("whatsapp.manage"), handler: wa.handleWhatsAppOptOut as never },
+
+  // ---- system ----
+  updateBusinessSettings: { schema: S.settingsUpdateSchema, access: staff("settings.manage"), handler: settings.updateBusinessSettings as never },
+  generateBusinessReport: { schema: S.reportSchema, access: staff("reports.view"), handler: reports.generateBusinessReport as never },
+  rebuildDashboardAggregates: { schema: empty, access: admin, handler: reports.rebuildDashboardAggregates as never },
+};
+
+export type CommandName = keyof typeof COMMANDS;
+
+async function cancelBookingGuarded(ctx: CommandContext, input: z.output<typeof S.reasonedBookingSchema>) {
+  const c = ctx.caller!;
+  if (c.role === "dealer") throw forbidden();
+  if (c.role === "staff" && !c.permissions.includes("bookings.update")) throw forbidden();
+  return bookings.cancelBooking(ctx, input);
+}
+
+async function reviewSubmissionGuarded(ctx: CommandContext, input: z.output<typeof S.reviewSubmissionSchema>) {
+  const c = ctx.caller!;
+  if (c.role === "staff" && !c.permissions.includes("dealers.manage")) throw forbidden();
+  return dealers.reviewDealerSubmission(ctx, input);
+}
+
+async function markNotificationRead(ctx: CommandContext, input: z.output<typeof S.notificationReadSchema>) {
+  const ref = db().collection(COLLECTIONS.notifications).doc(input.notificationId);
+  const snap = await ref.get();
+  const c = ctx.caller!;
+  if (!snap.exists || !(snap.get("recipientUid") === c.uid || (snap.get("recipientRole") === "admin" && c.role === "admin"))) throw new AppError("NOT_FOUND", "Notification not found.");
+  await ref.update({ read: true });
+  return { notificationId: input.notificationId };
+}
+
+export interface ExecuteOptions {
+  idToken: string | null;
+  ip: string | null;
+  requestId: string;
+  /** Process notifications created by the command before returning (default true). */
+  processNotifications?: boolean;
+}
+
+/** Central command gateway used by the Next.js API and the Cloud Functions callable. */
+export async function executeCommand(name: string, rawInput: unknown, opts: ExecuteOptions): Promise<unknown> {
+  const def = Object.prototype.hasOwnProperty.call(COMMANDS, name) ? COMMANDS[name] : undefined;
+  if (!def) throw new AppError("NOT_FOUND", "Unknown operation.");
+  const started = Date.now();
+  let caller: Caller | null = null;
+  let token: Awaited<ReturnType<typeof users.verifyIdTokenStrict>> | null = null;
+
+  if (opts.idToken) token = await users.verifyIdTokenStrict(opts.idToken);
+  if (def.access.kind !== "public" && !token) throw new AppError("UNAUTHENTICATED", "Please sign in to continue.");
+  if (token && def.access.kind !== "token") caller = await users.loadCaller(token.uid);
+
+  if (def.access.kind === "user") {
+    if (!caller) throw new AppError("UNAUTHENTICATED", "Your account is not registered.");
+    if (caller.status !== "active") {
+      await writeSecurityEvent("inactive_account_blocked", { uid: caller.uid, status: caller.status, command: name });
+      throw new AppError("ACCOUNT_INACTIVE", "Your account is not active. Contact the administrator.");
+    }
+    if (!def.access.roles.includes(caller.role)) {
+      await writeSecurityEvent("role_denied", { uid: caller.uid, role: caller.role, command: name });
+      throw forbidden();
+    }
+    if (def.access.permission && caller.role === "staff" && !can(caller, def.access.permission)) {
+      await writeSecurityEvent("permission_denied", { uid: caller.uid, permission: def.access.permission, command: name });
+      throw forbidden();
+    }
+  }
+
+  const parsed = def.schema.safeParse(rawInput ?? {});
+  if (!parsed.success) throw new AppError("VALIDATION_FAILED", "Some fields are invalid.", { fieldErrors: toFieldErrors(parsed.error) });
+
+  const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
+  const result = await def.handler(ctx, parsed.data as never, token);
+  if (opts.processNotifications !== false && name !== "trackService" && name !== "getSlotAvailability") {
+    await processRecentJobs(started).catch(() => undefined);
+  }
+  return result;
+}

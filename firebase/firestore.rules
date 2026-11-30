@@ -1,0 +1,89 @@
+rules_version = '2';
+
+// =============================================================================
+// Laptop Service Center — Cloud Firestore Security Rules (Phase 1 baseline)
+//
+// Principles
+//  1. DENY BY DEFAULT. Anything not matched below is denied.
+//  2. Roles come ONLY from Firebase Auth custom claims (request.auth.token.role),
+//     set by trusted server code (Admin SDK). Users can never assign their own role.
+//  3. Privileged writes (staff accounts, settings, WhatsApp config, status changes,
+//     counters, audit logs) go through server code (Next.js route handlers / Cloud
+//     Functions with the Admin SDK), so client writes are disabled everywhere in Phase 1.
+//  4. Customer contact data is readable only by Admin and active Staff.
+//  5. Secrets (WhatsApp tokens) are never stored in Firestore.
+// =============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function role() { return signedIn() ? request.auth.token.get('role', '') : ''; }
+    function isAdmin() { return role() == 'admin'; }
+    function isStaff() { return role() == 'staff'; }
+    function isDealer() { return role() == 'dealer'; }
+    function isCustomer() { return role() == 'customer'; }
+    function isAdminOrStaff() { return isAdmin() || isStaff(); }
+    // Linked domain record id (dealer id / customer id) set as a custom claim.
+    function linkedId() { return request.auth.token.get('linkedRecordId', ''); }
+
+    // ---------- users (profile per auth uid) ----------
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if false; // server only
+    }
+
+    // ---------- customers (private contact data) ----------
+    match /customers/{customerId} {
+      allow read: if isAdminOrStaff() || (isCustomer() && linkedId() == customerId);
+      allow write: if false; // server only (validated + audited)
+    }
+
+    // ---------- staff (admin only) ----------
+    match /staff/{staffId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ---------- dealers ----------
+    match /dealers/{dealerId} {
+      allow read: if isAdmin() || (isDealer() && linkedId() == dealerId);
+      allow write: if false;
+    }
+
+    // ---------- bookings ----------
+    match /bookings/{bookingId} {
+      allow read: if isAdminOrStaff();
+      allow write: if false;
+    }
+
+    // ---------- service jobs ----------
+    match /serviceJobs/{jobId} {
+      allow read: if isAdminOrStaff()
+        || (isDealer() && resource.data.dealerId == linkedId())
+        || (isCustomer() && resource.data.customerId == linkedId());
+      allow write: if false;
+
+      match /events/{eventId} {
+        allow read: if isAdminOrStaff();
+        allow write: if false;
+      }
+    }
+
+    // ---------- WhatsApp (admin only; tokens never stored here) ----------
+    match /whatsappMessages/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /whatsappTemplates/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /whatsappWebhookEvents/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /automationRules/{id} { allow read: if isAdmin(); allow write: if false; }
+
+    // ---------- audit, settings, counters ----------
+    match /activityLogs/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /settings/{docId} { allow read: if isAdmin(); allow write: if false; }
+    match /counters/{docId} { allow read, write: if false; }
+
+    // ---------- default deny ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

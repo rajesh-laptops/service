@@ -1,0 +1,10 @@
+packages:
+  - apps/web
+  - functions
+  - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+  - protobufjs
+  - sharp
+  - unrs-resolver

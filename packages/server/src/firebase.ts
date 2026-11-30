@@ -1,0 +1,75 @@
+import { applicationDefault, cert, getApps, initializeApp, type App, type ServiceAccount } from "firebase-admin/app";
+import { getAuth, type Auth } from "firebase-admin/auth";
+import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getStorage, type Storage } from "firebase-admin/storage";
+import { AppError } from "./errors";
+
+/**
+ * Firebase Admin SDK — SERVER ONLY. It bypasses security rules, so every command authorizes
+ * the caller itself before touching data.
+ */
+const APP_NAME = "lsc-server";
+export const EMULATOR_PROJECT_ID = "demo-lsc";
+
+type Env = Record<string, string | undefined>;
+
+export type AdminCredentialSource = "emulator" | "service-account-json" | "service-account-fields" | "application-default";
+
+export function resolveAdminCredentials(env: Env = process.env): { configured: true; source: AdminCredentialSource; projectId?: string } | { configured: false; reason: string } {
+  const projectId = env.FIREBASE_ADMIN_PROJECT_ID || env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT;
+  if (env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_AUTH_EMULATOR_HOST) return { configured: true, source: "emulator", projectId: projectId || EMULATOR_PROJECT_ID };
+  if (env.FIREBASE_SERVICE_ACCOUNT_JSON) return { configured: true, source: "service-account-json", projectId };
+  if (env.FIREBASE_ADMIN_CLIENT_EMAIL && env.FIREBASE_ADMIN_PRIVATE_KEY && projectId) return { configured: true, source: "service-account-fields", projectId };
+  // Cloud Functions / App Hosting / Cloud Run provide Application Default Credentials.
+  if (env.K_SERVICE || env.FUNCTION_TARGET || env.FIREBASE_CONFIG || env.GOOGLE_APPLICATION_CREDENTIALS) return { configured: true, source: "application-default", projectId };
+  return { configured: false, reason: "Firebase Admin credentials are not configured (set FIREBASE_SERVICE_ACCOUNT_JSON)." };
+}
+
+export function isAdminConfigured(env: Env = process.env): boolean {
+  return resolveAdminCredentials(env).configured;
+}
+
+function parseServiceAccount(raw: string): ServiceAccount {
+  const text = raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
+  const json = JSON.parse(text) as { project_id?: string; client_email?: string; private_key?: string };
+  if (!json.client_email || !json.private_key) throw new AppError("NOT_CONFIGURED", "Service account JSON is missing client_email or private_key.");
+  return { projectId: json.project_id, clientEmail: json.client_email, privateKey: json.private_key };
+}
+
+export function getAdminApp(env: Env = process.env): App {
+  const existing = getApps().find((a) => a.name === APP_NAME);
+  if (existing) return existing;
+  const resolved = resolveAdminCredentials(env);
+  if (!resolved.configured) throw new AppError("NOT_CONFIGURED", resolved.reason);
+  const storageBucket = env.FIREBASE_STORAGE_BUCKET || env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || undefined;
+  switch (resolved.source) {
+    case "emulator":
+      return initializeApp({ projectId: resolved.projectId, storageBucket: storageBucket ?? `${resolved.projectId}.appspot.com` }, APP_NAME);
+    case "service-account-json": {
+      const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON!);
+      return initializeApp({ credential: cert(sa), projectId: sa.projectId ?? resolved.projectId, storageBucket }, APP_NAME);
+    }
+    case "service-account-fields":
+      return initializeApp(
+        { credential: cert({ projectId: resolved.projectId!, clientEmail: env.FIREBASE_ADMIN_CLIENT_EMAIL!, privateKey: env.FIREBASE_ADMIN_PRIVATE_KEY!.replace(/\\n/g, "\n") }), projectId: resolved.projectId, storageBucket },
+        APP_NAME,
+      );
+    case "application-default":
+      return initializeApp({ credential: applicationDefault(), projectId: resolved.projectId, storageBucket }, APP_NAME);
+  }
+}
+
+let dbInstance: Firestore | null = null;
+export function db(): Firestore {
+  if (!dbInstance) {
+    dbInstance = getFirestore(getAdminApp());
+    dbInstance.settings({ ignoreUndefinedProperties: true });
+  }
+  return dbInstance;
+}
+export function adminAuth(): Auth {
+  return getAuth(getAdminApp());
+}
+export function adminStorage(): Storage {
+  return getStorage(getAdminApp());
+}
