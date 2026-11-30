@@ -99,7 +99,7 @@ export async function recordPartsConsumption(ctx: CommandContext, input: z.outpu
     writeMovement(tx, snap.ref, item, "CONSUME", input.quantity, { serviceId: job.id, fromReservation: input.fromReservation, unitCostPaise: item.purchaseCostPaise, actor, reason: `Used on ${job.code}` });
     const uRef = db().collection(COLLECTIONS.partsUsage).doc();
     tx.create(uRef, { id: uRef.id, serviceId: job.id, serviceCode: job.code, itemId: item.id, itemName: item.name, sku: item.sku, quantity: input.quantity, unitCostPaise: item.purchaseCostPaise, unitPricePaise: item.sellingPricePaise, technicianId: actor.uid, actor, createdAt: FieldValue.serverTimestamp() });
-    tx.update(jobRef, { "costs.partsCostPaise": FieldValue.increment(item.purchaseCostPaise * input.quantity), updatedAt: FieldValue.serverTimestamp() });
+    tx.update(jobRef, { updatedAt: FieldValue.serverTimestamp() });
     addTimeline(tx, job, { type: "parts", message: `Used ${input.quantity} × ${item.name} (${item.sku})`, visibility: "internal", actor });
     writeAudit(tx, { action: "inventory.consume", actor, targetType: "serviceJob", targetId: job.id, summary: `${input.quantity} × ${item.name} on ${job.code}`, requestId: ctx.requestId });
     return { usageId: uRef.id };

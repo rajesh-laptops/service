@@ -1,22 +1,55 @@
 rules_version = '2';
 
 // =============================================================================
-// Laptop Service Center — Cloud Storage Security Rules (Phase 1 baseline)
-// Deny by default. Uploads (business logo, job photos) are enabled in later phases
-// with size/content-type validation; until then only Admin may READ branding assets
-// and no client uploads are permitted.
+// Rajesh Laptop Repairs — Cloud Storage Security Rules
+//  * Private by default; no public URLs for customer documents.
+//  * Uploads: authenticated, active accounts only, scoped to their own folders,
+//    images ≤ 10 MB (audio ≤ 15 MB for dealer voice notes), allowed content types only.
+//  * Invoices are server-generated and downloaded through an authorized API route only.
 // =============================================================================
 service firebase.storage {
   match /b/{bucket}/o {
-    function isAdmin() { return request.auth != null && request.auth.token.get('role', '') == 'admin'; }
+    function claim(name, fallback) { return request.auth != null ? request.auth.token.get(name, fallback) : fallback; }
+    function active() { return claim('st', '') == 'active'; }
+    function isAdmin() { return active() && claim('role', '') == 'admin'; }
+    function staffCan(p) { return isAdmin() || (active() && claim('role', '') == 'staff' && p in claim('perms', [])); }
+    function isImage() { return request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)') && request.resource.size <= 10 * 1024 * 1024; }
+    function isAudio() { return request.resource.contentType.matches('audio/(webm|ogg|mpeg|mp4|aac|wav|x-m4a)') && request.resource.size <= 15 * 1024 * 1024; }
+    function noOverwrite() { return resource == null; }
 
-    match /branding/{fileName} {
-      allow read: if isAdmin();
-      allow write: if false; // Phase 2: admin upload, image/* only, < 2 MB
+    // Customer attachments for bookings (signed-in customer, own folder).
+    match /customers/{customerId}/uploads/{fileName} {
+      allow read: if (active() && claim('cid', '') == customerId) || staffCan('bookings.view');
+      allow create: if active() && claim('role', '') == 'customer' && claim('cid', '') == customerId && isImage() && noOverwrite();
     }
 
-    match /serviceJobs/{jobId}/{fileName} {
-      allow read, write: if false; // Phase 3: technician photo uploads
+    // Service evidence (intake, diagnosis, repair, testing) uploaded by staff.
+    match /customers/{customerId}/services/{serviceId}/{stage}/{fileName} {
+      allow read: if staffCan('services.view') || (active() && claim('cid', '') == customerId && stage in ['intake', 'testing']);
+      allow create: if staffCan('services.update') && stage in ['intake', 'diagnosis', 'repair', 'testing'] && isImage() && noOverwrite();
+    }
+
+    // Walk-in intake photos uploaded before the job id exists.
+    match /customers/pending/{requestId}/intake/{fileName} {
+      allow read: if staffCan('services.view');
+      allow create: if staffCan('services.create') && isImage() && noOverwrite();
+    }
+
+    // Dealer submission images and voice notes — dealer's own folder only.
+    match /dealers/{dealerId}/submissions/{key}/{fileName} {
+      allow read: if (active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId) || staffCan('dealers.view');
+      allow create: if active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId && (isImage() || isAudio()) && noOverwrite();
+    }
+
+    // Business logo shown on the public website and invoices.
+    match /branding/{fileName} {
+      allow read: if true;
+      allow write: if staffCan('settings.manage') && isImage();
+    }
+
+    // Invoices: server only.
+    match /invoices/{invoiceId}/{fileName} {
+      allow read, write: if false;
     }
 
     match /{allPaths=**} {
