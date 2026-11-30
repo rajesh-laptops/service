@@ -19,7 +19,7 @@ export function nextWorkingDate(offset = 1): string {
 export async function createBookingViaApi(request: APIRequestContext, phone: string, name: string) {
   const res = await request.post("/api/commands/createBooking", {
     data: {
-      name, phone, brand: "Lenovo", model: "ThinkPad E14", problemCategory: "battery",
+      name, phone, email: `e2e${phone}@gmail.com`, brand: "Lenovo", model: "ThinkPad E14", problemCategory: "battery",
       description: "Battery drains within thirty minutes of unplugging.",
       preferredDate: nextWorkingDate(2), preferredSlot: "11:00", preferredLocale: "en",
       whatsappConsent: true, termsAccepted: true, images: [], clientRequestId: `e2e_${phone}`,

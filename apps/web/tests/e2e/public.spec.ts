@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { latestOtp, uniquePhone } from "./helpers";
+import { uniquePhone } from "./helpers";
 
 test.describe("public website", () => {
   test("landing page leads to booking", async ({ page }) => {
@@ -44,6 +44,7 @@ test.describe("public website", () => {
     const form = page.getByTestId("booking-form");
     await form.getByLabel(/Full name/).fill("E2E Customer");
     await form.getByLabel(/Mobile number/).fill(uniquePhone());
+    await form.getByLabel(/Gmail/).fill(`e2e${Date.now()}@gmail.com`);
     await form.getByLabel(/Brand/).click();
     await page.getByRole("option", { name: "Dell" }).click();
     await form.getByLabel(/Model/).fill("Inspiron 15 3520");
@@ -56,15 +57,15 @@ test.describe("public website", () => {
     await expect(page.getByTestId("booking-success")).toContainText(/BK-\d{4}-\d{6}/);
   });
 
-  test("tracking requires an OTP and does not reveal unknown services", async ({ page, request }) => {
-    const phone = uniquePhone();
-    await page.goto("/track");
-    await page.locator("#track-code").fill("VAR-2026-999999");
-    await page.locator("#track-phone").fill(phone);
-    await page.getByRole("button", { name: "Send OTP" }).click();
-    await page.locator("#track-otp").fill(await latestOtp(request, `+91${phone}`));
-    await page.getByRole("button", { name: "Verify & view repair" }).click();
-    await expect(page.getByTestId("track-error")).toContainText("No repair matches");
+  test("tracking verifies with Google (Gmail) only — no mobile OTP", async ({ page }) => {
+    await page.goto("/track?id=VAR-2026-000123");
+    await expect(page.locator("#track-code")).toHaveValue("VAR-2026-000123");
+    await expect(page.getByTestId("track-google")).toContainText("Continue with Google");
+    await expect(page.locator("#track-phone")).toHaveCount(0);
+    await expect(page.getByText("Send OTP")).toHaveCount(0);
+    await page.locator("#track-code").fill("bad");
+    await page.getByTestId("track-google").click();
+    await expect(page.getByTestId("track-error")).toContainText("valid Service ID");
   });
 
   test("customers see no sign-in or registration, and the shop location is linked", async ({ page }) => {

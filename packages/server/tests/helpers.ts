@@ -30,6 +30,13 @@ export async function signInWithPhone(phone: string): Promise<string> {
   return (await post<{ idToken: string }>("accounts:signInWithPhoneNumber", { sessionInfo, code })).idToken;
 }
 
+/** Google (Gmail) sign-in through the Auth emulator's fake IdP. */
+export async function signInWithGoogle(email: string): Promise<string> {
+  const claims = { sub: `g-${email}`, email, email_verified: true, name: email.split("@")[0] };
+  const res = await post<{ idToken: string }>("accounts:signInWithIdp", { postBody: `id_token=${encodeURIComponent(JSON.stringify(claims))}&providerId=google.com`, requestUri: "http://localhost", returnSecureToken: true, returnIdpCredential: true });
+  return res.idToken;
+}
+
 export function call<T = Record<string, unknown>>(token: string | null, name: string, input: unknown = {}): Promise<T> {
   return executeCommand(name, input, { idToken: token, ip: "10.0.0.1", requestId: randomUUID() }) as Promise<T>;
 }

@@ -4,6 +4,7 @@ import { contactRequestSchema, createBookingSchema, passwordSchema, toFieldError
 const booking = {
   name: "Ravi Kumar",
   phone: "9876543210",
+  email: "ravi.kumar@gmail.com",
   brand: "Dell",
   model: "Inspiron 15",
   problemCategory: "display",

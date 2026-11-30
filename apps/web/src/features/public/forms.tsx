@@ -137,7 +137,7 @@ export function BookingForm({ maxDaysAhead }: { maxDaysAhead: number }) {
           fields={[
             { name: "name", label: t("fields.customerName"), type: "text", required: true },
             { name: "phone", label: t("fields.phone"), type: "phone", required: true },
-            { name: "email", label: t("common.email"), type: "email" },
+            { name: "email", label: t("booking.emailRequired"), type: "email", required: true },
             { name: "preferredLocale", label: t("fields.language"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })) },
             { name: "brand", label: t("fields.brand"), type: "select", required: true, options: LAPTOP_BRANDS.map((b) => ({ value: b, label: b })) },
             { name: "model", label: t("fields.model"), type: "text", required: true },

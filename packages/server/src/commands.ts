@@ -24,7 +24,7 @@ import * as wa from "./whatsapp/service";
 type Access =
   | { kind: "public" }
   | { kind: "token" } // verified token, profile may not exist yet
-  | { kind: "phone" } // verified Firebase phone-OTP token (customers tracking a repair; no account)
+  | { kind: "verifiedEmail" } // Google (Gmail) sign-in token with a verified email (customers tracking a repair; no account)
   | { kind: "user"; roles: readonly UserRole[]; permission?: Permission };
 
 interface CommandDef {
@@ -50,8 +50,8 @@ export const COMMANDS: Record<string, CommandDef> = {
   getSlotAvailability: { schema: z.object({ date: z.string() }), access: { kind: "public" }, handler: bookings.getSlotAvailability as never },
   listPublicRefurbished: { schema: empty, access: { kind: "public" }, handler: refurbished.listPublicRefurbished as never },
   listPublicReviews: { schema: empty, access: { kind: "public" }, handler: reviews.listPublicReviews as never },
-  getVerifiedService: { schema: S.verifiedTrackSchema, access: { kind: "phone" }, handler: pub.getVerifiedService as never },
-  decideEstimateVerified: { schema: S.verifiedDecisionSchema, access: { kind: "phone" }, handler: pub.decideEstimateVerified as never },
+  getVerifiedService: { schema: S.verifiedTrackSchema, access: { kind: "verifiedEmail" }, handler: pub.getVerifiedService as never },
+  decideEstimateVerified: { schema: S.verifiedDecisionSchema, access: { kind: "verifiedEmail" }, handler: pub.decideEstimateVerified as never },
   submitContactRequest: { schema: S.contactRequestSchema, access: { kind: "public" }, handler: pub.submitContactRequest as never },
   completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
   getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
@@ -191,10 +191,10 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 
   if (opts.idToken) token = await users.verifyIdTokenStrict(opts.idToken);
   if (def.access.kind !== "public" && !token) throw new AppError("UNAUTHENTICATED", "Please sign in to continue.");
-  let phoneIdentity: { uid: string; phone: string } | null = null;
-  if (def.access.kind === "phone") {
-    if (!token || token.firebase?.sign_in_provider !== "phone" || !token.phone_number) throw new AppError("UNAUTHENTICATED", "Verify your mobile number with the OTP first.");
-    phoneIdentity = { uid: token.uid, phone: token.phone_number };
+  let phoneIdentity: { uid: string; email: string } | null = null;
+  if (def.access.kind === "verifiedEmail") {
+    if (!token || token.firebase?.sign_in_provider !== "google.com" || !token.email || token.email_verified !== true) throw new AppError("UNAUTHENTICATED", "Verify your Google account first.");
+    phoneIdentity = { uid: token.uid, email: token.email.toLowerCase() };
   } else if (token && def.access.kind !== "token") caller = await users.loadCaller(token.uid);
 
   if (def.access.kind === "user") {

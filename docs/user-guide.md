@@ -2,7 +2,7 @@
 
 ## Customers (website and `/customer`)
 - **Book a slot:** go to *Book a slot*, pick a date and time, describe the problem, and confirm. You receive a booking ID such as `BK-2026-000001`.
-- **Track and approve:** on *Track repair*, enter your Service ID (`VAR-…`) and mobile number, then the OTP sent by SMS. You see the status, timeline, estimates (approve or reject), payments, the invoice PDF and warranty. There is no account or password; the verification ends when you click *Finish* or leave the page.
+- **Track and approve:** on *Track repair*, enter your Service ID (`VAR-…`) and click *Continue with Google*, using the Gmail/Google account whose email you gave at booking. You see the status, timeline, estimates (approve or reject), payments, the invoice PDF and warranty. There is no account or password; the verification ends when you click *Finish* or leave the page.
 - **WhatsApp updates:** reply STOP to stop messages and START to resume.
 - **Reviews:** `/reviews` shows the shop's Google reviews.
 

@@ -155,6 +155,8 @@ interface NewJobData {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  /** Lower-cased; customers verify this Gmail/Google account to track the repair. */
+  customerEmail: string | null;
   preferredLocale: "en" | "te" | "hi";
   dealerId: string | null;
   dealerName: string | null;
@@ -242,6 +244,7 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
         customerId: b.customerId,
         customerName: b.customerName,
         customerPhone: b.customerPhone,
+        customerEmail: b.customerEmail ? b.customerEmail.toLowerCase() : null,
         preferredLocale: b.preferredLocale,
         dealerId: null,
         dealerName: null,
@@ -262,6 +265,7 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
         customerId: "",
         customerName: dealerSub.endCustomerName,
         customerPhone: dealerSub.endCustomerPhone,
+        customerEmail: null,
         preferredLocale: dealerSub.preferredLocale,
         dealerId: dealerSub.dealerId,
         dealerName: dealerSub.dealerName,
@@ -349,6 +353,7 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
       customerId: c.id,
       customerName: c.name,
       customerPhone: input.customer.phone,
+      customerEmail: input.customer.email ? input.customer.email.toLowerCase() : null,
       preferredLocale: input.customer.preferredLocale,
       dealerId: null,
       dealerName: null,
@@ -564,9 +569,9 @@ export async function publishEstimate(ctx: CommandContext, input: z.output<typeo
  * Record a customer's estimate decision. `otp` is set when the customer proved ownership of the
  * registered mobile number with a Firebase phone OTP on the tracking page (no account needed).
  */
-export async function recordCustomerApproval(ctx: CommandContext, input: z.output<typeof estimateDecisionSchema>, otp?: { uid: string; phone: string }) {
+export async function recordCustomerApproval(ctx: CommandContext, input: z.output<typeof estimateDecisionSchema>, otp?: { uid: string; email: string }) {
   const caller = ctx.caller;
-  const actor: Actor = otp ? { uid: otp.uid, name: "Customer (OTP verified)", role: "customer" } : actorOf(ctx);
+  const actor: Actor = otp ? { uid: otp.uid, name: "Customer (Google verified)", role: "customer" } : actorOf(ctx);
   if (!otp && !caller) throw new AppError("UNAUTHENTICATED", "Please sign in.");
   const settings = await getSettings();
   return db().runTransaction(async (tx) => {
@@ -590,7 +595,7 @@ export async function recordCustomerApproval(ctx: CommandContext, input: z.outpu
     if (!jSnap.exists) throw notFound("Service job");
     let job = { ...(jSnap.data() as ServiceJobDoc), id: jSnap.id };
     // OTP customers may only decide on their own (non-dealer) jobs.
-    if (otp && (job.customerPhone !== otp.phone || job.dealerId)) throw notFound("Estimate");
+    if (otp && ((job.customerEmail ?? "").toLowerCase() !== otp.email || job.dealerId)) throw notFound("Estimate");
     if (est.status !== "PUBLISHED" || job.currentEstimateId !== est.id) throw new AppError("CONFLICT", "This estimate is no longer awaiting a decision.", { rule: "ESTIMATE_NOT_PENDING" });
     if (est.version !== input.version) throw new AppError("CONFLICT", "The estimate was revised. Please review the latest version.", { rule: "VERSION_MISMATCH" });
     if (est.validUntil < new Date().toISOString().slice(0, 10)) throw new AppError("BUSINESS_RULE", "This estimate has expired. Ask the service center for a new one.", { rule: "ESTIMATE_EXPIRED" });

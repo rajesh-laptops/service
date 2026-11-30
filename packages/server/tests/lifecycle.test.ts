@@ -1,7 +1,7 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { beforeAll, describe, expect, it } from "vitest";
 import { adminAuth, bootstrapFirstAdmin, db, processWhatsAppWebhook, rebuildDashboardAggregates, sweepNotificationJobs } from "../src/index";
-import { call, expectError, installFakeWhatsApp, nextWorkingDay, resetEmulators, rid, signInWithPassword, signInWithPhone, type FakeWhatsApp } from "./helpers";
+import { call, expectError, installFakeWhatsApp, nextWorkingDay, resetEmulators, rid, signInWithGoogle, signInWithPassword, signInWithPhone, type FakeWhatsApp } from "./helpers";
 
 const ADMIN = { email: "owner@rajeshlaptops.test", password: "Owner-pass-2026", displayName: "Rajesh" };
 const CUSTOMER_PHONE = "+919876543210";
@@ -68,7 +68,7 @@ describe("complete customer journey: booking → delivery", () => {
 
   it("customer books a repair (idempotent, rate-limited, slot-validated)", async () => {
     const reqId = rid();
-    const input = { name: "Ravi Kumar", phone: "98765 43210", brand: "Dell", model: "Inspiron 15 3520", problemCategory: "display", description: "Screen flickers and goes black after a few minutes of use.", preferredDate: date, preferredSlot: "11:00", preferredLocale: "te", whatsappConsent: true, termsAccepted: true, clientRequestId: reqId };
+    const input = { name: "Ravi Kumar", phone: "98765 43210", email: "Ravi.Kumar@Gmail.com", brand: "Dell", model: "Inspiron 15 3520", problemCategory: "display", description: "Screen flickers and goes black after a few minutes of use.", preferredDate: date, preferredSlot: "11:00", preferredLocale: "te", whatsappConsent: true, termsAccepted: true, clientRequestId: reqId };
     const first = await call<{ bookingId: string; code: string; duplicate: boolean }>(null, "createBooking", input);
     const again = await call<{ bookingId: string; duplicate: boolean }>(null, "createBooking", input);
     expect(first.code).toMatch(/^BK-\d{4}-000001$/);
@@ -132,16 +132,19 @@ describe("complete customer journey: booking → delivery", () => {
     expect((await jobOf(serviceId)).status).toBe("AWAITING_CUSTOMER_APPROVAL");
   });
 
-  it("customers have no accounts: a phone OTP token gets no profile and no portal access", async () => {
-    customerToken = await signInWithPhone(CUSTOMER_PHONE);
+  it("customers have no accounts: a Google token gets no profile and no portal access", async () => {
+    customerToken = await signInWithGoogle("ravi.kumar@gmail.com");
     await expectError(call(customerToken, "getCurrentUserProfile"), "FORBIDDEN");
     await expectError(call(customerToken, "confirmBooking", { bookingId }), "UNAUTHENTICATED");
     await expectError(call(customerToken, "recordCustomerApproval", { estimateId, version: 1, decision: "approve" }), "UNAUTHENTICATED");
-    const profiles = await db().collection(COLLECTIONS.users).where("phone", "==", CUSTOMER_PHONE).get();
+    const profiles = await db().collection(COLLECTIONS.users).where("email", "==", "ravi.kumar@gmail.com").get();
     expect(profiles.size).toBe(0);
+    // Phone OTP is no longer accepted for tracking.
+    const phoneToken = await signInWithPhone(CUSTOMER_PHONE);
+    await expectError(call(phoneToken, "getVerifiedService", { serviceCode: (await jobOf(serviceId)).code }), "UNAUTHENTICATED");
   });
 
-  it("OTP-verified tracking shows the repair and approves the exact estimate version", async () => {
+  it("Google-verified tracking shows the repair and approves the exact estimate version", async () => {
     const code = (await jobOf(serviceId)).code as string;
     // A password (non-phone) token cannot use the OTP endpoints.
     await expectError(call(staffToken, "getVerifiedService", { serviceCode: code }), "UNAUTHENTICATED");
@@ -158,9 +161,9 @@ describe("complete customer journey: booking → delivery", () => {
     await expectError(call(customerToken, "decideEstimateVerified", { serviceCode: code, estimateId, version: 1, decision: "reject" }), "CONFLICT", "ESTIMATE_NOT_PENDING");
   });
 
-  it("another phone number cannot see or decide this repair", async () => {
+  it("another Google account cannot see or decide this repair", async () => {
     const code = (await jobOf(serviceId)).code as string;
-    const other = await signInWithPhone("+919811111111");
+    const other = await signInWithGoogle("someone.else@gmail.com");
     await expectError(call(other, "getVerifiedService", { serviceCode: code }), "NOT_FOUND");
     await expectError(call(other, "decideEstimateVerified", { serviceCode: code, estimateId, version: 1, decision: "reject" }), "NOT_FOUND");
     await expectError(call(null, "getVerifiedService", { serviceCode: code }), "UNAUTHENTICATED");
@@ -271,7 +274,7 @@ describe("WhatsApp webhook, opt-out and retries", () => {
     expect(customer.get("whatsapp")).toMatchObject({ consent: "revoked", optedOut: true });
     // a new booking by the opted-out customer is not messaged
     const before = wa.sent.filter((m) => m.kind === "template").length;
-    await call(null, "createBooking", { name: "Ravi Kumar", phone: CUSTOMER_PHONE, brand: "HP", model: "Pavilion 15", problemCategory: "battery", description: "Battery drains within thirty minutes of unplugging.", preferredDate: nextWorkingDay(4), preferredSlot: "12:00", preferredLocale: "en", whatsappConsent: true, termsAccepted: true, clientRequestId: rid() });
+    await call(null, "createBooking", { name: "Ravi Kumar", phone: CUSTOMER_PHONE, email: "ravi.kumar@gmail.com", brand: "HP", model: "Pavilion 15", problemCategory: "battery", description: "Battery drains within thirty minutes of unplugging.", preferredDate: nextWorkingDay(4), preferredSlot: "12:00", preferredLocale: "en", whatsappConsent: true, termsAccepted: true, clientRequestId: rid() });
     expect(wa.sent.filter((m) => m.kind === "template").length).toBe(before);
     const skipped = await db().collection(COLLECTIONS.notificationJobs).where("status", "==", "SKIPPED").get();
     expect(skipped.docs.some((d) => String(d.get("lastError")).startsWith("OPTED_OUT"))).toBe(true);
@@ -279,7 +282,7 @@ describe("WhatsApp webhook, opt-out and retries", () => {
 
   it("failed sends are retried with backoff and never marked sent without a Meta id", async () => {
     wa.failNext = 1;
-    await call(null, "createBooking", { name: "Lakshmi", phone: "9000022222", brand: "Lenovo", model: "IdeaPad 3", problemCategory: "keyboard", description: "Several keys on the keyboard stopped responding.", preferredDate: nextWorkingDay(3), preferredSlot: "14:00", preferredLocale: "en", whatsappConsent: true, termsAccepted: true, clientRequestId: rid() });
+    await call(null, "createBooking", { name: "Lakshmi", phone: "9000022222", email: "lakshmi@gmail.com", brand: "Lenovo", model: "IdeaPad 3", problemCategory: "keyboard", description: "Several keys on the keyboard stopped responding.", preferredDate: nextWorkingDay(3), preferredSlot: "14:00", preferredLocale: "en", whatsappConsent: true, termsAccepted: true, clientRequestId: rid() });
     const failed = await db().collection(COLLECTIONS.notificationJobs).where("status", "==", "FAILED").get();
     expect(failed.size).toBe(1);
     expect(failed.docs[0]!.get("nextAttemptAt")).toBeTruthy();
@@ -340,7 +343,7 @@ describe("concurrency-safe business numbers", () => {
   it("parallel bookings never receive duplicate IDs", async () => {
     const results = await Promise.all(
       Array.from({ length: 8 }, (_, i) =>
-        call<{ code: string }>(null, "createBooking", { name: `Load ${i}`, phone: `90000300${String(i).padStart(2, "0")}`, brand: "Acer", model: "Aspire 7", problemCategory: "other", description: "Concurrency test booking for unique identifiers.", preferredDate: nextWorkingDay(5 + (i % 3)), preferredSlot: ["15:00", "16:00", "17:00", "18:00"][i % 4], preferredLocale: "en", whatsappConsent: false, termsAccepted: true, clientRequestId: rid() }),
+        call<{ code: string }>(null, "createBooking", { name: `Load ${i}`, phone: `90000300${String(i).padStart(2, "0")}`, email: `load${i}@gmail.com`, brand: "Acer", model: "Aspire 7", problemCategory: "other", description: "Concurrency test booking for unique identifiers.", preferredDate: nextWorkingDay(5 + (i % 3)), preferredSlot: ["15:00", "16:00", "17:00", "18:00"][i % 4], preferredLocale: "en", whatsappConsent: false, termsAccepted: true, clientRequestId: rid() }),
       ),
     );
     const codes = results.map((r) => r.code);

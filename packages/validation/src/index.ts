@@ -143,7 +143,7 @@ export const customerContactSchema = z.object({
 export const createBookingSchema = z.object({
   name: requiredText(2, 80),
   phone: indianMobileSchema,
-  email: optionalEmailSchema,
+  email: emailSchema, // required: customers track repairs by verifying this email with Google
   brand: requiredText(1, 40),
   model: requiredText(1, 80),
   serialNumber: optionalText(60),
@@ -257,6 +257,7 @@ export const estimateDecisionSchema = z.object({
 });
 /** OTP-verified tracking: the Service ID; the phone comes from the verified Firebase token, never from input. */
 export const verifiedTrackSchema = z.object({ serviceCode: z.string().trim().toUpperCase().regex(/^[A-Z]{1,6}-\d{4}-\d{6}$/, "validation.invalidServiceId") });
+/* The customer's email comes from the verified Google token, never from input. */
 export const verifiedDecisionSchema = verifiedTrackSchema.extend({
   estimateId: idSchema,
   version: z.number().int().min(1),

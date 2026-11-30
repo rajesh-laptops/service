@@ -2,10 +2,10 @@
 
 import type { VerifiedTrackingResult } from "@lsc/shared-types";
 import { FirebaseError } from "firebase/app";
-import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from "firebase/auth";
-import { CheckCircle2Icon, FileDownIcon, Loader2Icon, LockKeyholeIcon, LogOutIcon, SearchIcon, ShieldCheckIcon, SmartphoneIcon } from "lucide-react";
+import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
+import { CheckCircle2Icon, FileDownIcon, Loader2Icon, LockKeyholeIcon, LogOutIcon, SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Money } from "@/components/app/money";
 import { ServiceStatusBadge } from "@/components/feedback/status-badge";
 import { Button } from "@/components/ui/button";
@@ -19,17 +19,13 @@ import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime } from "@/lib/utils/format";
 
 const CODE_RE = /^[A-Z]{1,6}-\d{4}-\d{6}$/;
-const PHONE_RE = /^[6-9]\d{9}$/;
 
 const OTP_ERRORS: Record<string, TranslationKey> = {
-  "auth/invalid-phone-number": "validation.invalidPhone",
+  "auth/popup-closed-by-user": "track.errors.popupClosed",
+  "auth/cancelled-popup-request": "track.errors.popupClosed",
+  "auth/popup-blocked": "track.errors.popupBlocked",
   "auth/too-many-requests": "auth.errors.tooMany",
-  "auth/quota-exceeded": "auth.errors.tooMany",
-  "auth/invalid-verification-code": "auth.errors.invalidCode",
-  "auth/code-expired": "auth.errors.codeExpired",
-  "auth/captcha-check-failed": "track.errors.captcha",
-  "auth/operation-not-allowed": "track.errors.phoneDisabled",
-  "auth/billing-not-enabled": "track.errors.phoneDisabled",
+  "auth/operation-not-allowed": "track.errors.googleDisabled",
   "auth/network-request-failed": "errors.network",
   "auth/unauthorized-domain": "auth.errors.unauthorizedDomain",
 };
@@ -61,30 +57,18 @@ export function QuickTrack() {
   );
 }
 
-type Step = "details" | "otp" | "result";
+type Step = "details" | "result";
 
 export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
   const { t, locale } = useI18n();
   const [step, setStep] = useState<Step>("details");
   const [code, setCode] = useState(initialCode);
-  const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
   const [result, setResult] = useState<VerifiedTrackingResult | null>(null);
-  const confirmation = useRef<ConfirmationResult | null>(null);
-  const verifier = useRef<RecaptchaVerifier | null>(null);
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const id = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(id);
-  }, [cooldown]);
 
   // Always end the verified session when leaving the page.
   useEffect(() => () => {
-    verifier.current?.clear();
     void signOut(getTrackingAuth()).catch(() => undefined);
   }, []);
 
@@ -107,36 +91,16 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
     return false;
   };
 
-  const sendOtp = async (e?: FormEvent) => {
+  /** Customer verifies their Gmail / Google account; the server checks it matches the repair. */
+  const verifyWithGoogle = async (e?: FormEvent) => {
     e?.preventDefault();
     setError(null);
-    const c = code.trim().toUpperCase();
-    if (!CODE_RE.test(c)) return setError(t("track.invalidCode"));
-    if (!PHONE_RE.test(phone)) return setError(t("validation.invalidPhone"));
+    if (!CODE_RE.test(code.trim().toUpperCase())) return setError(t("track.invalidCode"));
     setBusy(true);
     try {
-      const auth = getTrackingAuth();
-      verifier.current ??= new RecaptchaVerifier(auth, "track-recaptcha", { size: "invisible" });
-      confirmation.current = await signInWithPhoneNumber(auth, `+91${phone}`, verifier.current);
-      setOtp("");
-      setStep("otp");
-      setCooldown(30);
-    } catch (err) {
-      verifier.current?.clear();
-      verifier.current = null;
-      setError(describe(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const verify = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!/^\d{6}$/.test(otp) || !confirmation.current) return setError(t("auth.errors.invalidCode"));
-    setBusy(true);
-    try {
-      await confirmation.current.confirm(otp);
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      await signInWithPopup(getTrackingAuth(), provider);
       const ok = await load();
       if (!ok) await signOut(getTrackingAuth()).catch(() => undefined);
     } catch (err) {
@@ -149,8 +113,6 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
   const finish = async () => {
     await signOut(getTrackingAuth()).catch(() => undefined);
     setResult(null);
-    setOtp("");
-    setPhone("");
     setStep("details");
   };
 
@@ -187,37 +149,17 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
       {error ? <p role="alert" className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive-soft-foreground" data-testid="track-error">{error}</p> : null}
 
       {step === "details" ? (
-        <form onSubmit={sendOtp} noValidate className="grid gap-4" data-testid="track-form">
+        <form onSubmit={verifyWithGoogle} noValidate className="grid gap-4" data-testid="track-form">
           <div className="grid gap-1.5">
             <Label htmlFor="track-code">{t("track.serviceId")}</Label>
             <Input id="track-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="VAR-2026-000123" autoComplete="off" className="h-11 font-mono" />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="track-phone">{t("track.phone")}</Label>
-            <div className="flex">
-              <span className="flex h-11 items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground">+91</span>
-              <Input id="track-phone" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 10))} inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" className="h-11 rounded-l-none" />
-            </div>
-          </div>
-          <Button type="submit" size="lg" className="h-11" disabled={busy}>{busy ? <Loader2Icon className="animate-spin" /> : <SmartphoneIcon />} {t("track.sendOtp")}</Button>
-          <p className="flex items-start gap-2 text-xs text-muted-foreground"><LockKeyholeIcon className="mt-0.5 size-3.5 shrink-0" /> {t("track.otpPrivacy")}</p>
-        </form>
-      ) : null}
-
-      {step === "otp" ? (
-        <form onSubmit={verify} noValidate className="grid gap-4" data-testid="track-otp-form">
-          <p className="text-sm text-muted-foreground">{t("auth.codeSent", { phone: `+91 ${phone}` })}</p>
-          <div className="grid gap-1.5">
-            <Label htmlFor="track-otp">{t("auth.code")}</Label>
-            <Input id="track-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/[^\d]/g, "").slice(0, 6))} className="h-11 text-center font-mono text-lg tracking-[0.5em]" />
-          </div>
-          <Button type="submit" size="lg" className="h-11" disabled={busy}>{busy ? <Loader2Icon className="animate-spin" /> : <ShieldCheckIcon />} {t("track.verify")}</Button>
-          <div className="flex flex-wrap justify-between gap-2 text-sm">
-            <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => { setStep("details"); setError(null); }}>{t("auth.changeNumber")}</button>
-            <button type="button" className="text-primary disabled:text-muted-foreground" disabled={cooldown > 0 || busy} onClick={() => void sendOtp()}>
-              {cooldown > 0 ? t("track.resendIn", { seconds: cooldown }) : t("track.resend")}
-            </button>
-          </div>
+          <Button type="submit" size="lg" className="h-11" disabled={busy} data-testid="track-google">
+            {busy ? <Loader2Icon className="animate-spin" /> : (
+              <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7Z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8l4-3Z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8Z"/></svg>
+            )} {t("track.continueGoogle")}
+          </Button>
+          <p className="flex items-start gap-2 text-xs text-muted-foreground"><LockKeyholeIcon className="mt-0.5 size-3.5 shrink-0" /> {t("track.googlePrivacy")}</p>
         </form>
       ) : null}
 
@@ -308,7 +250,6 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
           </div>
         </div>
       ) : null}
-      <div id="track-recaptcha" />
     </div>
   );
 }

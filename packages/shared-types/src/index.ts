@@ -151,6 +151,7 @@ export interface ServiceJobDoc extends Audited {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string | null;
   dealerId: string | null;
   dealerName: string | null;
   laptop: LaptopInfo;

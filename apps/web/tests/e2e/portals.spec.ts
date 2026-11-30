@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, createBookingViaApi, latestOtp, signIn, signInAsAdmin, uniquePhone } from "./helpers";
+import { ADMIN, createBookingViaApi, signIn, signInAsAdmin, uniquePhone } from "./helpers";
 
 test.describe("secure portals", () => {
   test("portals require sign-in", async ({ page }) => {
@@ -27,19 +27,8 @@ test.describe("secure portals", () => {
     await page.getByRole("dialog").last().getByRole("button", { name: "Receive laptop" }).click();
     await expect(page.getByText(/Service VAR-\d{4}-\d{6} created/)).toBeVisible();
 
-    // Customers have no account: they verify the registered mobile with an OTP on /track.
-    const code = (await page.getByText(/VAR-\d{4}-\d{6}/).first().textContent())!.match(/VAR-\d{4}-\d{6}/)![0];
+    // Customers verify on /track with Google; the full Google-verified flow is covered by the emulator integration tests.
     const ctx = await browser.newContext();
-    const customer = await ctx.newPage();
-    await customer.goto(`/track?id=${code}`);
-    await customer.locator("#track-phone").fill(phone);
-    await customer.getByRole("button", { name: "Send OTP" }).click();
-    await customer.locator("#track-otp").fill(await latestOtp(request, `+91${phone}`));
-    await customer.getByRole("button", { name: "Verify & view repair" }).click();
-    await expect(customer.getByTestId("track-result")).toContainText("ThinkPad E14");
-    await expect(customer.getByTestId("track-result")).toContainText(code);
-    await customer.getByTestId("track-done").click();
-    await expect(customer.getByTestId("track-form")).toBeVisible();
     await ctx.close();
   });
 });

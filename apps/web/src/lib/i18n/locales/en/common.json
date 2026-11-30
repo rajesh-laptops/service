@@ -586,22 +586,26 @@
     "successBody": "Your slot is {date} at {slot}. We will confirm it shortly.",
     "descriptionHint": "Describe the problem in detail.",
     "maxDaysAhead": "Days bookable in advance",
-    "maxPerSlot": "Bookings per slot"
+    "maxPerSlot": "Bookings per slot",
+    "emailRequired": "Gmail / email (used to track your repair)"
   },
   "track": {
     "title": "Track your repair",
-    "description": "Enter your Service ID and the mobile number used for the repair.",
+    "description": "Enter your Service ID and verify with the Google (Gmail) account used for the repair.",
     "serviceId": "Service ID",
     "phone": "Mobile number",
     "submit": "Track",
     "invalidCode": "Enter a valid Service ID, for example VAR-2026-000123.",
-    "notFound": "No repair matches this Service ID and mobile number.",
+    "notFound": "No repair matches this Service ID and Google account. Use the email you gave when booking.",
     "lastUpdated": "Last updated",
     "signInForMore": "Sign in for full details, estimates and invoices",
     "done": "Finish & sign out",
     "errors": {
       "captcha": "Verification check failed. Please reload the page and try again.",
-      "phoneDisabled": "OTP verification is temporarily unavailable. Please call the shop."
+      "phoneDisabled": "OTP verification is temporarily unavailable. Please call the shop.",
+      "popupClosed": "Google sign-in was closed before finishing. Please try again.",
+      "popupBlocked": "Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.",
+      "googleDisabled": "Google verification is temporarily unavailable. Please call the shop."
     },
     "estimate": "Estimate",
     "estimateChanged": "This estimate changed. The latest version is shown below.",
@@ -612,7 +616,9 @@
     "resendIn": "Resend in {seconds}s",
     "sendOtp": "Send OTP",
     "sessionExpired": "Your verification expired. Please verify again.",
-    "verify": "Verify & view repair"
+    "verify": "Verify & view repair",
+    "continueGoogle": "Continue with Google",
+    "googlePrivacy": "Sign in with the Gmail / Google account whose email you gave for this repair. We only check your email; no account is created."
   },
   "legal": {
     "privacy": {

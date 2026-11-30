@@ -8,7 +8,7 @@ A complete laptop-repair platform: a public website with slot booking and repair
 - **Admin:** dashboard, bookings, calendar, services with the full job workspace, customers, estimates, payments, invoices (PDF), inventory, staff, users, roles and permissions, dealers and their ledgers, attendance, WhatsApp center, inbox, templates, automation, reports (CSV), activity logs and settings.
 - **Staff:** assigned jobs, diagnosis, estimate, repair, testing and parts queues, the job workspace, attendance and leave.
 - **Dealer:** submit laptops (photos and voice note), submissions and progress, estimate approval, charges, payments and settlements.
-- **Customers (no accounts):** booking, enquiries, and OTP-verified tracking with estimate approval and invoice download on `/track`. Google reviews appear on the home page and on `/reviews`.
+- **Customers (no accounts):** booking, enquiries, and Google (Gmail)-verified tracking with estimate approval and invoice download on `/track`. Google reviews appear on the home page and on `/reviews`.
 - **Backend:** 71 audited server commands, the 30-status service lifecycle with guards, money in integer paise, concurrency-safe IDs, a transactional notification outbox, deny-by-default Firestore and Storage rules, and Cloud Functions for the webhook, delivery and schedules.
 
 See [docs/architecture.md](docs/architecture.md).

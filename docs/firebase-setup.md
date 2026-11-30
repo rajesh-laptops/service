@@ -42,7 +42,7 @@ Sign in at `/login`. Then complete **Settings → Business profile**. The websit
 - Passwords are reset from **Forgot password?** on the login page (a Firebase email).
 
 ## Customers
-Customers have no accounts. They book online, and they track and approve repairs on `/track` using the Service ID and an OTP sent to the mobile number registered for the repair. This needs the **Phone** sign-in provider enabled in Firebase Authentication.
+Customers have no accounts. They book online with their Gmail/email address, and they track and approve repairs on `/track` using the Service ID and **Continue with Google**. The server only shows a repair whose email matches the verified Google account. Enable the **Google** sign-in provider in Firebase Authentication (Phone sign-in is not used).
 
 ## Local development without cloud credentials
 `pnpm dev:local` starts the Auth, Firestore and Storage emulators, creates `admin@local.test` with a randomly generated password (printed in the terminal; set `ADMIN_PASSWORD` to choose one), and runs the app against them. Phone OTP codes appear in the emulator log.

@@ -13,7 +13,7 @@ export { readWhatsAppConfig, whatsappPublicStatus, isSendConfigured } from "./wh
 export { DEFAULT_TEMPLATES } from "./whatsapp/defaults";
 export { DEFAULT_SETTINGS, getSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";
-export { assertInvoiceOwnedByPhone } from "./modules/public";
+export { assertInvoiceOwnedByEmail } from "./modules/public";
 export { listPublicRefurbished } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";

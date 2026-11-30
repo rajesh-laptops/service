@@ -12,22 +12,23 @@ import { enforceRateLimit } from "../ratelimit";
 import { writeAudit, writeSecurityEvent } from "../audit";
 import { recordCustomerApproval } from "./services";
 
-export interface PhoneIdentity {
+/** A customer verified by Google sign-in (Gmail). The email comes from the verified ID token. */
+export interface EmailIdentity {
   uid: string;
-  phone: string;
+  email: string;
 }
 
 const iso = (t: { toDate(): Date } | null | undefined) => (t ? t.toDate().toISOString() : null);
 
 /** Loads the job for a Service ID and proves the verified phone owns it. Same error for every mismatch. */
-async function ownedJob(serviceCode: string, who: PhoneIdentity): Promise<ServiceJobDoc & { id: string }> {
+async function ownedJob(serviceCode: string, who: EmailIdentity): Promise<ServiceJobDoc & { id: string }> {
   const snap = await db().collection(COLLECTIONS.serviceJobs).where("code", "==", serviceCode).limit(1).get();
   const doc = snap.docs[0];
   const job = doc ? ({ ...(doc.data() as ServiceJobDoc), id: doc.id }) : undefined;
   // Dealer jobs are handled through the dealer, never by the end customer directly.
-  if (!job || job.customerPhone !== who.phone || job.dealerId) {
+  if (!job || !job.customerEmail || job.customerEmail.toLowerCase() !== who.email || job.dealerId) {
     await writeSecurityEvent("tracking_denied", { uid: who.uid, serviceCode });
-    throw new AppError("NOT_FOUND", "No repair matches this Service ID and mobile number.");
+    throw new AppError("NOT_FOUND", "No repair matches this Service ID and Google account.");
   }
   return job;
 }
@@ -36,7 +37,7 @@ async function ownedJob(serviceCode: string, who: PhoneIdentity): Promise<Servic
  * Customer repair tracking. Requires a Firebase phone-OTP token for the mobile number registered on
  * the job — the phone number is taken from the verified token, never from user input.
  */
-export async function getVerifiedService(ctx: CommandContext, input: z.output<typeof verifiedTrackSchema>, who: PhoneIdentity): Promise<VerifiedTrackingResult> {
+export async function getVerifiedService(ctx: CommandContext, input: z.output<typeof verifiedTrackSchema>, who: EmailIdentity): Promise<VerifiedTrackingResult> {
   await enforceRateLimit("track:uid", who.uid, 30, 600);
   await enforceRateLimit("track:ip", ctx.ip ?? "unknown", 60, 600);
   const job = await ownedJob(input.serviceCode, who);
@@ -79,7 +80,7 @@ export async function getVerifiedService(ctx: CommandContext, input: z.output<ty
 }
 
 /** Customer approves or rejects the exact estimate version after OTP verification. */
-export async function decideEstimateVerified(ctx: CommandContext, input: z.output<typeof verifiedDecisionSchema>, who: PhoneIdentity) {
+export async function decideEstimateVerified(ctx: CommandContext, input: z.output<typeof verifiedDecisionSchema>, who: EmailIdentity) {
   await enforceRateLimit("decide:uid", who.uid, 10, 600);
   const job = await ownedJob(input.serviceCode, who);
   const est = await db().collection(COLLECTIONS.estimates).doc(input.estimateId).get();
@@ -88,11 +89,11 @@ export async function decideEstimateVerified(ctx: CommandContext, input: z.outpu
 }
 
 /** Invoice access for an OTP-verified customer (used by the invoice download route). */
-export async function assertInvoiceOwnedByPhone(invoiceId: string, who: PhoneIdentity): Promise<void> {
+export async function assertInvoiceOwnedByEmail(invoiceId: string, who: EmailIdentity): Promise<void> {
   const inv = await db().collection(COLLECTIONS.invoices).doc(invoiceId).get();
   if (!inv.exists) throw new AppError("NOT_FOUND", "Invoice not found.");
   const job = await db().collection(COLLECTIONS.serviceJobs).doc(inv.get("serviceId") as string).get();
-  if (!job.exists || job.get("customerPhone") !== who.phone || job.get("dealerId")) throw new AppError("NOT_FOUND", "Invoice not found.");
+  if (!job.exists || String(job.get("customerEmail") ?? "").toLowerCase() !== who.email || job.get("dealerId")) throw new AppError("NOT_FOUND", "Invoice not found.");
 }
 
 export async function submitContactRequest(ctx: CommandContext, input: z.output<typeof contactRequestSchema>) {
