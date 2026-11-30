@@ -6,6 +6,7 @@ const config = [
   ...nextTypescript,
   {
     ignores: [
+      ".next-e2e/**",
       ".next/**",
       "node_modules/**",
       "playwright-report/**",

@@ -99,6 +99,10 @@ export async function getCurrentUserProfile(token: DecodedIdToken): Promise<{ us
   }
 
   const user = await db().runTransaction(async (tx) => {
+    // Sign-in can call this concurrently (token listener + session exchange). Reading the user doc
+    // inside the transaction makes the loser retry and reuse the winner's profile.
+    const current = await tx.get(ref);
+    if (current.exists) return current.data() as UserDoc;
     const existing = await tx.get(db().collection(COLLECTIONS.customerProfiles).where("phone", "==", phone).limit(1));
     let customerId: string;
     let name = "Customer";

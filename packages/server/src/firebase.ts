@@ -59,13 +59,25 @@ export function getAdminApp(env: Env = process.env): App {
   }
 }
 
-let dbInstance: Firestore | null = null;
+/**
+ * Bundlers (e.g. Next.js route chunks) can load this module more than once while firebase-admin
+ * stays a single shared instance, so the configured Firestore is cached on globalThis and
+ * settings() is applied exactly once per process.
+ */
+const DB_KEY = Symbol.for("lsc.server.firestore");
+type GlobalWithDb = typeof globalThis & { [DB_KEY]?: Firestore };
 export function db(): Firestore {
-  if (!dbInstance) {
-    dbInstance = getFirestore(getAdminApp());
-    dbInstance.settings({ ignoreUndefinedProperties: true });
+  const g = globalThis as GlobalWithDb;
+  if (!g[DB_KEY]) {
+    const instance = getFirestore(getAdminApp());
+    try {
+      instance.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // Already configured by another copy of this module in the same process.
+    }
+    g[DB_KEY] = instance;
   }
-  return dbInstance;
+  return g[DB_KEY];
 }
 export function adminAuth(): Auth {
   return getAuth(getAdminApp());

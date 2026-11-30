@@ -1,92 +1,42 @@
-# Laptop Service Center Management Platform
+# Rajesh Laptop Repairs: service platform
 
-Centralized laptop-repair management for one main service center and its external dealers.
-Roles: **Admin, Staff, Dealer, Customer**. Backend: **Firebase**. Messaging: **Meta WhatsApp Business
-Cloud API**. Languages: **English, Telugu, Hindi**. Currency **INR**, timezone **Asia/Kolkata**.
+A complete laptop-repair platform: a public website with slot booking and repair tracking, plus four secure portals (**Admin, Staff, Dealer, Customer**) on Firebase. It includes WhatsApp Business Cloud API notifications and English, Telugu and Hindi.
 
-> **Status: Phase 1 — Foundation, design system & Admin application.**
-> Business workflows (auth, bookings, service jobs, WhatsApp sending) arrive in later phases; every
-> not-yet-implemented capability is labelled in the UI with its phase. See
-> [docs/architecture](docs/architecture/README.md#phase-roadmap).
+## What's inside
+
+- **Public site:** landing page, services, about, contact, slot booking with live availability, repair tracking, privacy policy and terms.
+- **Admin:** dashboard, bookings, calendar, services with the full job workspace, customers, estimates, payments, invoices (PDF), inventory, staff, users, roles and permissions, dealers and their ledgers, attendance, WhatsApp center, inbox, templates, automation, reports (CSV), activity logs and settings.
+- **Staff:** assigned jobs, diagnosis, estimate, repair, testing and parts queues, the job workspace, attendance and leave.
+- **Dealer:** submit laptops (photos and voice note), submissions and progress, estimate approval, charges, payments and settlements.
+- **Customer:** phone-OTP sign-in, repairs and timeline, estimate approval, payments, invoices, history and WhatsApp preference.
+- **Backend:** 71 audited server commands, the 30-status service lifecycle with guards, money in integer paise, concurrency-safe IDs, a transactional notification outbox, deny-by-default Firestore and Storage rules, and Cloud Functions for the webhook, delivery and schedules.
+
+See [docs/architecture.md](docs/architecture.md).
 
 ## Requirements
+Node.js 22+, pnpm 10+ (`corepack enable`), Java 21 for the Firebase emulators.
 
-- Node.js **22+**
-- pnpm **10+** (`corepack enable`)
-- Optional: Firebase CLI + Java 21 for the Emulator Suite (`npm i -g firebase-tools`)
-
-## Quick start
-
+## Quick start (local, no cloud credentials)
 ```bash
 pnpm install
-cp .env.example apps/web/.env.local   # optional — the app runs without Firebase credentials
-pnpm dev                              # http://localhost:3000  → redirects to /admin/dashboard
+pnpm dev:local      # emulators + admin@local.test / LocalAdmin2026 + http://localhost:3000
 ```
 
-Without credentials the app runs fully: lists show honest zero-data states, the WhatsApp Center shows
-"Not configured", and Settings → Integrations shows which variables are missing. Toggle **Demo preview**
-(page header) to review layouts with clearly-labelled sample records that are never persisted.
-
-## Scripts (run from the repository root)
-
-| Command          | What it does                                                                 |
-| ---------------- | ---------------------------------------------------------------------------- |
-| `pnpm dev`       | Next.js dev server on port 3000                                              |
-| `pnpm build`     | Production build of the web app + Cloud Functions bundle                     |
-| `pnpm start`     | Serve the production build on port 3000                                      |
-| `pnpm typecheck` | Strict TypeScript across all workspaces                                      |
-| `pnpm lint`      | ESLint (zero warnings allowed)                                               |
-| `pnpm test`      | Vitest unit + component tests                                                |
-| `pnpm test:e2e`  | Playwright end-to-end tests (desktop + Pixel 7) against the production build |
-| `pnpm check`     | typecheck → lint → test → build                                              |
-| `pnpm format`    | Prettier                                                                     |
-| `pnpm emulators` | Firebase Emulator Suite (project `demo-lsc`)                                 |
-
-End-to-end tests run against a production build. Build with demo preview enabled first:
-
+## Against the real Firebase project
 ```bash
-NEXT_PUBLIC_ENABLE_DEMO_PREVIEW=true pnpm --filter @lsc/web build
-pnpm test:e2e
+cp .env.example apps/web/.env.local   # fill in values (never commit)
+pnpm bootstrap:admin                  # once
+pnpm dev
 ```
+Setup guides: [Firebase](docs/firebase-setup.md) · [WhatsApp](docs/whatsapp-setup.md) · [Deployment](docs/deployment.md) · [User guide](docs/user-guide.md) · [Security](docs/security.md) · [Data model](docs/database-schema.md)
 
-## Firebase setup
-
-1. Create a Firebase project; enable Authentication, Firestore, Storage, Functions (Blaze plan).
-2. Copy the web app config into `NEXT_PUBLIC_FIREBASE_*` (see [.env.example](.env.example)).
-3. Provide Admin credentials to the **server only**: `FIREBASE_SERVICE_ACCOUNT_JSON`, or the three
-   `FIREBASE_ADMIN_*` fields, or Application Default Credentials (`GOOGLE_CLOUD_PROJECT`) on GCP.
-4. Deploy rules and indexes: `firebase deploy --only firestore,storage --project <id>`.
-5. Functions secrets: `firebase functions:secrets:set WHATSAPP_APP_SECRET` (and `WHATSAPP_WEBHOOK_VERIFY_TOKEN`),
-   then `firebase deploy --only functions`.
-
-### Emulators
-
-```bash
-pnpm emulators                                   # Auth 9099 · Firestore 8080 · Storage 9199 · Functions 5001 · UI 4000
-NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true pnpm dev  # web SDK connects to the emulators
-```
-
-## Repository layout
-
-```
-apps/web           Next.js admin app (App Router, TypeScript strict, Tailwind v4, shadcn/Radix)
-apps/android       Notes for the future native app (same backend)
-functions          Cloud Functions (WhatsApp webhook boundary, health)
-packages/*         constants · shared-types · validation · business-rules (shared by all clients)
-firebase           firestore.rules · storage.rules · firestore.indexes.json
-docs               architecture · database · security · design-system
-```
-
-Tests live with the app they exercise: `apps/web/tests/{unit,integration,e2e}` (unit tests also cover the
-shared packages and the Cloud Functions signature verification).
-
-## Phase 1 screens
-
-`/admin/dashboard` · `/admin/services` · `/admin/bookings` · `/admin/customers` (+ profile) ·
-`/admin/staff` · `/admin/dealers` · `/admin/whatsapp/*` (9 sections) · `/admin/settings/*` (9 sections).
-Calendar, Attendance, Finance, Inventory, Reports and Activity Logs show coming-soon states with their phase.
-
-## Security
-
-Deny-by-default rules, roles from custom claims only, server-side validation on every privileged route,
-secrets server-only, WhatsApp tokens never in the browser. Details: [docs/security](docs/security/README.md).
+## Scripts
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` / `pnpm dev:local` | Dev server (real project / emulators) |
+| `pnpm build` | Web production build + Cloud Functions bundle |
+| `pnpm typecheck`, `pnpm lint` | Strict TypeScript, ESLint with zero warnings |
+| `pnpm test` | Unit and component tests (rules, validation, i18n parity, CSV, UI) |
+| `pnpm test:integration` | Emulator tests: full service lifecycle and security rules |
+| `pnpm test:e2e` | Emulator-backed Playwright tests on a production build |
+| `pnpm bootstrap:admin` | Create the first administrator |

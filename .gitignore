@@ -28,3 +28,4 @@ emulator-data/
 .DS_Store
 *.log
 packages/server/.script-*/
+.next-e2e/

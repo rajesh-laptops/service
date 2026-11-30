@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { UserRole } from "@lsc/constants";
 import { adminAuth, isAdminConfigured, loadCaller, type Caller } from "@lsc/server";
@@ -39,7 +39,11 @@ export async function getSession(): Promise<SessionState> {
 export async function requirePortal(roles: readonly UserRole[], nextPath: string): Promise<Caller | "server_not_configured"> {
   const s = await getSession();
   if (s.kind === "server_not_configured") return "server_not_configured";
-  if (s.kind === "anonymous") redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  if (s.kind === "anonymous") {
+    const requested = (await headers()).get("x-pathname");
+    const target = requested && requested.startsWith(nextPath) ? requested : nextPath;
+    redirect(`/login?next=${encodeURIComponent(target)}`);
+  }
   if (s.kind === "inactive") redirect("/login?reason=inactive");
   if (!roles.includes(s.caller.role)) redirect(PORTAL_HOME[s.caller.role]);
   return s.caller;

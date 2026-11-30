@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // A separate build directory lets the emulator-backed E2E build coexist with the real one.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   // Dev only: allow hot reload when the app is opened via 127.0.0.1 as well as localhost.
   allowedDevOrigins: ["127.0.0.1"],

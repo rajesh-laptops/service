@@ -14,7 +14,7 @@
     "typecheck": "pnpm -r --parallel typecheck",
     "lint": "pnpm -r --parallel lint",
     "test": "pnpm --filter @lsc/web test",
-    "test:e2e": "pnpm --filter @lsc/web test:e2e",
+    "test:e2e": "bash scripts/e2e.sh",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",

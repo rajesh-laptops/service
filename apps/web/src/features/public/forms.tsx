@@ -1,6 +1,6 @@
 "use client";
 
-import { LAPTOP_BRANDS, PROBLEM_CATEGORIES, SUPPORTED_LOCALES } from "@lsc/constants";
+import { LAPTOP_BRANDS, PROBLEM_CATEGORIES, SUPPORTED_LOCALES, TIME_SLOTS } from "@lsc/constants";
 import type { PublicTrackingResult } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { CalendarCheck2Icon, CheckCircle2Icon, Loader2Icon, SearchIcon } from "lucide-react";
@@ -112,7 +112,7 @@ export function SlotPicker({ maxDaysAhead, date, slot, onChange }: { maxDaysAhea
   const today = toBusinessDateKey(now);
   const nowHm = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
   return (
-    <div className="space-y-4" data-testid="slot-picker">
+    <div className="min-w-0 space-y-4" data-testid="slot-picker">
       <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1">
         {days.map((d) => {
           const dt = new Date(`${d}T12:00:00+05:30`);
@@ -158,7 +158,13 @@ export function SlotPicker({ maxDaysAhead, date, slot, onChange }: { maxDaysAhea
 export function BookingForm({ maxDaysAhead }: { maxDaysAhead: number }) {
   const { t, locale } = useI18n();
   const [requestId] = useState(newRequestId);
-  const [date, setDate] = useState(() => toBusinessDateKey(new Date()));
+  // Start on today, or tomorrow once today's last slot has passed (IST).
+  const [date, setDate] = useState(() => {
+    const now = new Date();
+    const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+    const last = TIME_SLOTS[TIME_SLOTS.length - 1] ?? "23:59";
+    return toBusinessDateKey(hm >= last ? new Date(now.getTime() + 86_400_000) : now);
+  });
   const [slot, setSlot] = useState("");
   const [slotError, setSlotError] = useState(false);
   const [done, setDone] = useState<{ code: string; date: string; slot: string } | null>(null);
@@ -176,13 +182,13 @@ export function BookingForm({ maxDaysAhead }: { maxDaysAhead: number }) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
-      <section className="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <section className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
         <h2 className="flex items-center gap-2 font-semibold"><CalendarCheck2Icon className="size-5 text-primary" /> {t("booking.pickSlot")}</h2>
         <SlotPicker maxDaysAhead={maxDaysAhead} date={date} slot={slot} onChange={(d, s) => { setDate(d); setSlot(s); setSlotError(false); }} />
         {slotError ? <p role="alert" className="text-sm text-destructive">{t("booking.selectSlot")}</p> : null}
       </section>
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+      <section className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
         <SchemaForm
           testId="booking-form"
           schema={S.createBookingSchema}

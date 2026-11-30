@@ -155,6 +155,14 @@ describe("complete customer journey: booking → delivery", () => {
     await expectError(call(other, "recordCustomerApproval", { estimateId, version: 1, decision: "reject" }), "NOT_FOUND");
   });
 
+  it("concurrent first sign-ins create exactly one profile", async () => {
+    const token = await signInWithPhone("+919822222222");
+    const results = await Promise.all([1, 2, 3].map(() => call<{ user: { customerId: string } }>(token, "getCurrentUserProfile")));
+    expect(new Set(results.map((r) => r.user.customerId)).size).toBe(1);
+    const profiles = await db().collection(COLLECTIONS.customerProfiles).where("phone", "==", "+919822222222").get();
+    expect(profiles.size).toBe(1);
+  });
+
   it("repair with parts consumption updates stock transactionally", async () => {
     const item = await call<{ itemId: string }>(adminToken, "createInventoryItem", { name: "Dell 15 display cable", sku: "DL-CBL-15", category: "cable", purchaseCostPaise: 60000, sellingPricePaise: 120000, minStock: 1 });
     await call(adminToken, "recordStockMovement", { itemId: item.itemId, type: "STOCK_IN", quantity: 2, reason: "Purchase", clientRequestId: rid() });

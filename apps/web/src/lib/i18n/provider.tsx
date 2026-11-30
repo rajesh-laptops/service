@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -43,10 +44,16 @@ export function I18nProvider({
 }) {
   const [locale, setLocaleState] = useState<Locale>(resolveLocale(initialLocale));
 
-  const setLocale = useCallback((next: Locale) => {
-    setLocaleState(resolveLocale(next));
-    persistLocale(resolveLocale(next));
-  }, []);
+  const router = useRouter();
+  const setLocale = useCallback(
+    (next: Locale) => {
+      setLocaleState(resolveLocale(next));
+      persistLocale(resolveLocale(next));
+      // Server-rendered pages (public site, metadata) read the locale cookie, so re-render them.
+      router.refresh();
+    },
+    [router],
+  );
 
   useEffect(() => {
     document.documentElement.lang = locale;
