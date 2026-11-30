@@ -10,6 +10,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppProviders } from "@/components/providers/app-providers";
+import { SITE_URL } from "@/features/public/seo";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/config";
 
@@ -21,7 +22,10 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: t("app.name"),
     appleWebApp: { capable: true, title: t("app.shortName"), statusBarStyle: "default" },
     formatDetection: { telephone: false },
-    robots: { index: false, follow: false },
+    metadataBase: new URL(SITE_URL),
+    keywords: ["laptop repair", "laptop service center", "Dell laptop repair", "HP laptop repair", "Lenovo laptop repair", "ASUS laptop repair", "Acer laptop repair", "MSI laptop repair", "MacBook repair", "refurbished laptops", "laptop screen replacement", "laptop battery replacement", "chip level repair"],
+    openGraph: { type: "website", siteName: t("app.name"), title: t("app.name"), description: t("app.description"), locale: "en_IN" },
+    robots: { index: true, follow: true },
     icons: { apple: "/apple-touch-icon.png" },
   };
 }

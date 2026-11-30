@@ -560,9 +560,14 @@ export async function publishEstimate(ctx: CommandContext, input: z.output<typeo
 }
 
 /** Approval/rejection bound to the exact estimate version the customer saw. */
-export async function recordCustomerApproval(ctx: CommandContext, input: z.output<typeof estimateDecisionSchema>) {
-  const caller = ctx.caller!;
-  const actor = actorOf(ctx);
+/**
+ * Record a customer's estimate decision. `otp` is set when the customer proved ownership of the
+ * registered mobile number with a Firebase phone OTP on the tracking page (no account needed).
+ */
+export async function recordCustomerApproval(ctx: CommandContext, input: z.output<typeof estimateDecisionSchema>, otp?: { uid: string; phone: string }) {
+  const caller = ctx.caller;
+  const actor: Actor = otp ? { uid: otp.uid, name: "Customer (OTP verified)", role: "customer" } : actorOf(ctx);
+  if (!otp && !caller) throw new AppError("UNAUTHENTICATED", "Please sign in.");
   const settings = await getSettings();
   return db().runTransaction(async (tx) => {
     const eRef = db().collection(COLLECTIONS.estimates).doc(input.estimateId);
@@ -570,10 +575,12 @@ export async function recordCustomerApproval(ctx: CommandContext, input: z.outpu
     if (!eSnap.exists) throw notFound("Estimate");
     const est = eSnap.data() as EstimateDoc;
     // Ownership: the customer, the owning dealer, or staff/admin with estimates.approve on their behalf.
-    if (caller.role === "customer") {
-      if (est.customerId !== caller.customerId || input.channel !== "portal") throw notFound("Estimate");
-    } else if (caller.role === "dealer") {
-      if (!est.dealerId || est.dealerId !== caller.dealerId || input.channel !== "portal") throw notFound("Estimate");
+    if (otp) {
+      if (est.dealerId) throw notFound("Estimate");
+    } else if (caller!.role === "customer") {
+      if (est.customerId !== caller!.customerId || input.channel !== "portal") throw notFound("Estimate");
+    } else if (caller!.role === "dealer") {
+      if (!est.dealerId || est.dealerId !== caller!.dealerId || input.channel !== "portal") throw notFound("Estimate");
     } else {
       requirePermission(ctx, "estimates.approve");
       if (input.channel === "portal") throw new AppError("VALIDATION_FAILED", "Record how the customer gave their decision (in person, phone or WhatsApp).");
@@ -582,6 +589,8 @@ export async function recordCustomerApproval(ctx: CommandContext, input: z.outpu
     const jSnap = await tx.get(ref);
     if (!jSnap.exists) throw notFound("Service job");
     let job = { ...(jSnap.data() as ServiceJobDoc), id: jSnap.id };
+    // OTP customers may only decide on their own (non-dealer) jobs.
+    if (otp && (job.customerPhone !== otp.phone || job.dealerId)) throw notFound("Estimate");
     if (est.status !== "PUBLISHED" || job.currentEstimateId !== est.id) throw new AppError("CONFLICT", "This estimate is no longer awaiting a decision.", { rule: "ESTIMATE_NOT_PENDING" });
     if (est.version !== input.version) throw new AppError("CONFLICT", "The estimate was revised. Please review the latest version.", { rule: "VERSION_MISMATCH" });
     if (est.validUntil < new Date().toISOString().slice(0, 10)) throw new AppError("BUSINESS_RULE", "This estimate has expired. Ask the service center for a new one.", { rule: "ESTIMATE_EXPIRED" });

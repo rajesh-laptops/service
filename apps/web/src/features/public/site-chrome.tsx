@@ -16,6 +16,7 @@ import type { PublicProfile } from "@/lib/public/profile";
 
 const LINKS: { href: string; key: TranslationKey }[] = [
   { href: "/services", key: "site.nav.services" },
+  { href: "/reviews", key: "site.nav.reviews" },
   { href: "/track", key: "site.nav.track" },
   { href: "/about", key: "site.nav.about" },
   { href: "/contact", key: "site.nav.contact" },
@@ -48,7 +49,8 @@ export function SiteHeader() {
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
-  const account = status === "signed_in" && profile ? { href: PORTAL_HOME[profile.role], label: t("site.myAccount") } : { href: "/login", label: t("site.signIn") };
+  // Customers never sign in; only a signed-in team member sees a dashboard link here.
+  const account = status === "signed_in" && profile && profile.role !== "customer" ? { href: PORTAL_HOME[profile.role], label: t("site.dashboard") } : null;
   return (
     <header className={cn("sticky top-0 z-40 border-b transition-colors", scrolled ? "border-border bg-background/85 backdrop-blur-lg" : "border-transparent bg-background")}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -63,7 +65,7 @@ export function SiteHeader() {
         <div className="flex items-center gap-1">
           <LanguageSwitcher />
           <ThemeSwitcher />
-          <Button asChild variant="ghost" className="hidden sm:inline-flex"><Link href={account.href}>{account.label}</Link></Button>
+          {account ? <Button asChild variant="ghost" className="hidden sm:inline-flex"><Link href={account.href}>{account.label}</Link></Button> : null}
           <Button asChild className="hidden sm:inline-flex" data-testid="header-book"><Link href="/book-repair">{t("site.bookSlot")}</Link></Button>
           <Button variant="ghost" size="icon" className="md:hidden" aria-label={t("site.nav.menu")} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? <XIcon /> : <MenuIcon />}
@@ -74,7 +76,7 @@ export function SiteHeader() {
         <nav className="border-t border-border bg-background px-4 pb-4 md:hidden" aria-label={t("site.nav.label")}>
           {LINKS.map((l) => <Link key={l.href} href={l.href} className="block border-b border-border py-3 text-sm font-medium">{t(l.key)}</Link>)}
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <Button asChild variant="outline"><Link href={account.href}>{account.label}</Link></Button>
+            <Button asChild variant="outline"><Link href="/track">{t("site.nav.track")}</Link></Button>
             <Button asChild><Link href="/book-repair">{t("site.bookSlot")}</Link></Button>
           </div>
         </nav>
@@ -111,7 +113,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
         <div>
           <p className="text-sm font-semibold text-white">{t("site.footer.account")}</p>
           <ul className="mt-4 space-y-2.5 text-sm">
-            <li><Link href="/login" className="hover:text-white">{t("site.signIn")}</Link></li>
+            <li><Link href="/login" className="hover:text-white">{t("site.staffLogin")}</Link></li>
             <li><Link href="/privacy" className="hover:text-white">{t("site.nav.privacy")}</Link></li>
             <li><Link href="/terms" className="hover:text-white">{t("site.nav.terms")}</Link></li>
           </ul>

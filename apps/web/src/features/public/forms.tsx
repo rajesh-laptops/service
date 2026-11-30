@@ -1,86 +1,18 @@
 "use client";
 
 import { LAPTOP_BRANDS, PROBLEM_CATEGORIES, SUPPORTED_LOCALES, TIME_SLOTS } from "@lsc/constants";
-import type { PublicTrackingResult } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
-import { CalendarCheck2Icon, CheckCircle2Icon, Loader2Icon, SearchIcon } from "lucide-react";
+import { CalendarCheck2Icon, CheckCircle2Icon, Loader2Icon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { SchemaForm } from "@/components/app/schema-form";
-import { ServiceStatusBadge } from "@/components/feedback/status-badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { runCommand, newRequestId } from "@/lib/api/client";
 import { notifyApiError } from "@/lib/feedback/notify";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
-import { formatDateTime, formatLongDate, toBusinessDateKey } from "@/lib/utils/format";
-
-/* --------------------------------- tracking --------------------------------- */
-
-export function TrackForm({ compact = false, initialCode = "" }: { compact?: boolean; initialCode?: string }) {
-  const { t, locale } = useI18n();
-  const [code, setCode] = useState(initialCode);
-  const [phone, setPhone] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<PublicTrackingResult | null>(null);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const parsed = S.trackServiceSchema.safeParse({ serviceCode: code, phone });
-    if (!parsed.success) {
-      setError(t(parsed.error.issues[0]?.path[0] === "phone" ? "validation.invalidPhone" : "track.invalidCode"));
-      return;
-    }
-    setPending(true);
-    const res = await runCommand<PublicTrackingResult>("trackService", parsed.data);
-    setPending(false);
-    if (res.ok) setResult(res.data);
-    else {
-      setResult(null);
-      setError(res.error.code === "NOT_FOUND" ? t("track.notFound") : res.error.code === "RATE_LIMITED" ? t("errors.rateLimited") : t("errors.generic"));
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      <form onSubmit={submit} noValidate className={cn("grid gap-3", compact ? "sm:grid-cols-[1fr_1fr_auto]" : "sm:grid-cols-2")} data-testid="track-form">
-        <div className="grid gap-1.5">
-          <Label htmlFor="track-code" className={cn(compact && "sr-only")}>{t("track.serviceId")}</Label>
-          <Input id="track-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="VAR-2026-000123" autoComplete="off" className="h-11 font-mono" />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="track-phone" className={cn(compact && "sr-only")}>{t("track.phone")}</Label>
-          <div className="flex">
-            <span className="flex h-11 items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground">+91</span>
-            <Input id="track-phone" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 10))} inputMode="numeric" placeholder="98765 43210" className="h-11 rounded-l-none" />
-          </div>
-        </div>
-        <Button type="submit" size="lg" disabled={pending} className={cn("h-11", !compact && "sm:col-span-2")}>
-          {pending ? <Loader2Icon className="animate-spin" /> : <SearchIcon />} {t("track.submit")}
-        </Button>
-      </form>
-      {error ? <p role="alert" className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive-soft-foreground">{error}</p> : null}
-      {result ? (
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm" data-testid="track-result">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-mono text-sm font-semibold">{result.serviceCode}</p>
-              <p className="text-sm text-muted-foreground">{result.laptop}</p>
-            </div>
-            <ServiceStatusBadge status={result.status} />
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">{t("track.lastUpdated")}: {formatDateTime(result.lastUpdatedAt, locale)}</p>
-          <Button asChild variant="link" className="mt-1 h-auto px-0"><Link href="/login">{t("track.signInForMore")}</Link></Button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
+import { formatLongDate, toBusinessDateKey } from "@/lib/utils/format";
 
 /* ---------------------------------- booking --------------------------------- */
 
@@ -176,7 +108,7 @@ export function BookingForm({ maxDaysAhead }: { maxDaysAhead: number }) {
         <h2 className="text-xl font-semibold">{t("booking.successTitle")}</h2>
         <p className="font-mono text-lg font-semibold">{done.code}</p>
         <p className="max-w-md text-sm text-muted-foreground">{t("booking.successBody", { date: formatLongDate(`${done.date}T12:00:00+05:30`, locale), slot: done.slot })}</p>
-        <div className="flex gap-2"><Button asChild variant="outline"><Link href="/">{t("common.backHome")}</Link></Button><Button asChild><Link href="/login">{t("site.signIn")}</Link></Button></div>
+        <div className="flex gap-2"><Button asChild variant="outline"><Link href="/">{t("common.backHome")}</Link></Button><Button asChild><Link href="/track">{t("site.nav.track")}</Link></Button></div>
       </div>
     );
   }

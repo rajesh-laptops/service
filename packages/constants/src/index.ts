@@ -112,6 +112,11 @@ export type ProblemCategory = (typeof PROBLEM_CATEGORIES)[number];
 export const TIME_SLOTS = ["10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"] as const;
 export type TimeSlot = (typeof TIME_SLOTS)[number];
 
+export const REFURBISHED_GRADES = ["A", "B", "C"] as const;
+export type RefurbishedGrade = (typeof REFURBISHED_GRADES)[number];
+export const REFURBISHED_STATUSES = ["available", "reserved", "sold", "hidden"] as const;
+export type RefurbishedStatus = (typeof REFURBISHED_STATUSES)[number];
+
 export const LAPTOP_BRANDS = ["Acer", "Apple", "Asus", "Dell", "HP", "Lenovo", "MSI", "Samsung", "Microsoft", "Avita", "Infinix", "Other"] as const;
 
 /* --------------------------------- services ---------------------------------- */
@@ -299,6 +304,9 @@ export const COLLECTIONS = {
   idCounters: "idCounters",
   dashboardAggregates: "dashboardAggregates",
   idempotencyKeys: "idempotencyKeys",
+  refurbishedListings: "refurbishedListings",
+  googleReviews: "googleReviews",
+  reviewSync: "reviewSync",
   rateLimits: "rateLimits",
 } as const;
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];

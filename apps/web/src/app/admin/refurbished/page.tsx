@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { CustomerServices } from "@/features/customer/portal";
+import { AdminRefurbished } from "@/features/admin/refurbished";
 
 export default function Page() {
   return (
     <Suspense>
-      <CustomerServices history />
+      <AdminRefurbished />
     </Suspense>
   );
 }

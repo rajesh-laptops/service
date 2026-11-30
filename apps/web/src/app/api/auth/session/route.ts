@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const requestId = newRequestId();
   try {
-    const { idToken } = (await req.json().catch(() => ({}))) as { idToken?: string };
+    const { idToken, remember = true } = (await req.json().catch(() => ({}))) as { idToken?: string; remember?: boolean };
     if (!idToken) throw new AppError("VALIDATION_FAILED", "Missing token.");
     const decoded = await adminAuth().verifyIdToken(idToken, true).catch((cause) => {
       throw new AppError("UNAUTHENTICATED", "Invalid session.", { cause });
@@ -20,9 +20,14 @@ export async function POST(req: Request) {
     const caller = await loadCaller(decoded.uid);
     if (!caller) throw new AppError("FORBIDDEN", "This account is not registered.");
     if (caller.status !== "active") throw new AppError("ACCOUNT_INACTIVE", "Your account is not active.");
-    const cookie = await adminAuth().createSessionCookie(idToken, { expiresIn: SESSION_MAX_AGE_SECONDS * 1000 });
+    // Customers never get portal sessions: they track repairs with Service ID + OTP instead.
+    if (caller.role === "customer") throw new AppError("FORBIDDEN", "Customer accounts are not used. Track your repair with your Service ID.");
+    // "Remember me": persistent cookie for 5 days. Otherwise a browser-session cookie (cleared when
+    // the browser closes) backed by a server-side expiry of 12 hours.
+    const expiresIn = remember ? SESSION_MAX_AGE_SECONDS : 12 * 60 * 60;
+    const cookie = await adminAuth().createSessionCookie(idToken, { expiresIn: expiresIn * 1000 });
     const res = ok({ role: caller.role }, requestId);
-    res.cookies.set(SESSION_COOKIE, cookie, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: SESSION_MAX_AGE_SECONDS });
+    res.cookies.set(SESSION_COOKIE, cookie, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", ...(remember ? { maxAge: SESSION_MAX_AGE_SECONDS } : {}) });
     return res;
   } catch (error) {
     return handleError(error, "auth.session", requestId);

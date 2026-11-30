@@ -18,6 +18,8 @@ import type {
   NotificationJobStatus,
   PaymentMethod,
   PaymentType,
+  RefurbishedGrade,
+  RefurbishedStatus,
   Permission,
   ProblemCategory,
   ServiceSource,
@@ -516,16 +518,20 @@ export interface BusinessSettingsDoc {
   profile: {
     businessName: string;
     legalName?: string | null;
+    shopNumber?: string | null;
     tagline?: string | null;
     phone: string;
     whatsappNumber?: string | null;
+    alternatePhone?: string | null;
     email: string;
     address: string;
+    landmark?: string | null;
     city: string;
     state: string;
     pincode: string;
     gstin?: string | null;
     mapUrl?: string | null;
+    mapEmbedUrl?: string | null;
     logoPath?: string | null;
     defaultLocale: Locale;
     timezone: string;
@@ -598,6 +604,24 @@ export interface HealthStatus {
   time: string;
 }
 
+/** Repair details returned only after the customer proves ownership of the registered mobile via OTP. */
+export interface VerifiedTrackingResult {
+  serviceId: string;
+  serviceCode: string;
+  status: ServiceStatus;
+  laptop: string;
+  problem: string;
+  receivedAt: string | null;
+  lastUpdatedAt: string;
+  readyForCollection: boolean;
+  timeline: { type: string; message: string; toStatus: ServiceStatus | null; at: string | null }[];
+  estimates: { id: string; code: string; version: number; status: EstimateStatus; lines: EstimateLine[]; subtotalPaise: Paise; discountPaise: Paise; taxPaise: Paise; taxRateBps: number; totalPaise: Paise; validUntil: string; awaitingDecision: boolean }[];
+  payments: { code: string; type: PaymentType; method: PaymentMethod; amountPaise: Paise; at: string | null }[];
+  finance: { chargesTotalPaise: Paise; netPaidPaise: Paise; balancePaise: Paise };
+  invoice: { id: string; code: string } | null;
+  warrantyUntil: string | null;
+}
+
 export interface PublicTrackingResult {
   serviceCode: string;
   status: ServiceStatus;
@@ -615,4 +639,51 @@ export interface ReportResult {
   rows: (string | number)[][];
   summary: Record<string, number>;
   truncated: boolean;
+}
+
+/* ------------------------------ refurbished --------------------------------- */
+
+export interface RefurbishedListingDoc extends Audited {
+  id: string;
+  title: string;
+  brand: string;
+  model: string;
+  processor: string | null;
+  ramGb: number | null;
+  storage: string | null;
+  display: string | null;
+  grade: RefurbishedGrade;
+  conditionNotes: string | null;
+  pricePaise: Paise;
+  warrantyMonths: number;
+  images: string[];
+  status: RefurbishedStatus;
+}
+
+/* --------------------------------- reviews ---------------------------------- */
+
+export type ReviewSource = "historical_import" | "google_business_profile";
+
+export interface GoogleReviewDoc {
+  id: string;
+  source: ReviewSource;
+  reviewerName: string;
+  /** 1–5, or null when the source did not state a rating (never guessed). */
+  rating: number | null;
+  text: string | null;
+  /** Relative or absolute date exactly as provided by the source. */
+  dateLabel: string | null;
+  publishedAt: string | null;
+  ownerReply: { text: string; dateLabel: string | null } | null;
+  hidden: boolean;
+  fingerprint: string;
+  updatedAt?: TimestampLike;
+}
+
+export interface ReviewSyncStatusDoc {
+  lastAttemptAt: TimestampLike | null;
+  lastSuccessAt: TimestampLike | null;
+  lastError: string | null;
+  imported: number;
+  configured: boolean;
 }

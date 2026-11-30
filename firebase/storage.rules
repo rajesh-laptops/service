@@ -47,6 +47,12 @@ service firebase.storage {
       allow write: if staffCan('settings.manage') && isImage();
     }
 
+    // Refurbished laptop photos: public marketing images, uploaded by staff with inventory.manage.
+    match /refurbished/{listingKey}/{fileName} {
+      allow read: if true;
+      allow create: if staffCan('inventory.manage') && isImage() && noOverwrite();
+    }
+
     // Invoices: server only.
     match /invoices/{invoiceId}/{fileName} {
       allow read, write: if false;

@@ -13,10 +13,14 @@ import {
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { CATEGORY_ICONS } from "@/features/public/categories";
-import { TrackForm } from "@/features/public/forms";
+import { QuickTrack } from "@/features/public/track";
 import { Section, SectionHeading } from "@/features/public/section";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { loadPublicProfile } from "@/lib/public/profile";
+import { BrandsStrip, RefurbishedGrid, VisitUs } from "@/features/public/business";
+import { ReviewsMarquee, Stars } from "@/features/public/reviews";
+import { loadPublicReviews, loadRefurbished } from "@/lib/public/content";
+import { clientEnv } from "@/lib/env/client-env";
 
 const FEATURED = ["display", "battery", "keyboard", "motherboard", "not_turning_on", "overheating", "data_recovery", "water_damage"] as const;
 
@@ -72,7 +76,8 @@ function HeroVisual({ labels }: { labels: { title: string; steps: string[] } }) 
 
 export default async function HomePage() {
   const { t } = await getServerTranslator();
-  const profile = await loadPublicProfile();
+  const [profile, reviewData, refurbished] = await Promise.all([loadPublicProfile(), loadPublicReviews(), loadRefurbished()]);
+  const p = profile?.configured ? profile : null;
   const warrantyDays = profile?.warrantyDays ?? null;
   const steps = [
     { icon: CalendarCheck2Icon, title: t("home.steps.book.title"), body: t("home.steps.book.body") },
@@ -105,6 +110,11 @@ export default async function HomePage() {
               <Button asChild size="lg" className="h-12 px-6 text-base shadow-lg shadow-primary/30" data-testid="hero-book"><Link href="/book-repair"><CalendarCheck2Icon /> {t("site.bookSlot")}</Link></Button>
               <Button asChild size="lg" variant="outline" className="h-12 border-white/20 bg-white/5 px-6 text-base text-white hover:bg-white/10 hover:text-white"><Link href="/track">{t("site.nav.track")} <ArrowRightIcon /></Link></Button>
             </div>
+            {p?.phone ? (
+              <p className="mt-6 text-sm text-slate-400">
+                {t("home.callUs")} <a href={`tel:+91${p.phone.replace(/[^\d]/g, "").slice(-10)}`} className="font-semibold text-white hover:underline">{`+91 ${p.phone.replace(/[^\d]/g, "").slice(-10)}`}</a>
+              </p>
+            ) : null}
           </div>
           <HeroVisual labels={{ title: t("home.visual.title"), steps: [t("home.steps.book.title"), t("home.steps.diagnose.title"), t("home.steps.approve.title"), t("home.steps.repair.title"), t("home.steps.collect.title")] }} />
         </div>
@@ -113,9 +123,14 @@ export default async function HomePage() {
       <div className="relative z-10 mx-auto -mt-12 max-w-4xl px-4 sm:px-6">
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xl sm:p-6">
           <p className="mb-3 text-sm font-semibold">{t("home.trackTitle")}</p>
-          <TrackForm compact />
+          <QuickTrack />
         </div>
       </div>
+
+      <section className="mx-auto max-w-6xl px-4 pt-14 sm:px-6" aria-labelledby="brands-title">
+        <p id="brands-title" className="mb-5 text-center text-sm font-medium text-muted-foreground">{t("home.brandsTitle")}</p>
+        <BrandsStrip />
+      </section>
 
       <Section id="services">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -165,6 +180,35 @@ export default async function HomePage() {
             ))}
           </div>
         </div>
+      </Section>
+
+      {refurbished.length ? (
+        <section className="border-y border-border bg-muted/40" id="refurbished">
+          <Section>
+            <SectionHeading eyebrow={t("home.refurbishedEyebrow")} title={t("home.refurbishedTitle")} description={t("home.refurbishedDescription")} />
+            <div className="mt-10"><RefurbishedGrid items={refurbished} bucket={clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? null} whatsapp={p?.whatsappNumber ?? p?.phone ?? null} /></div>
+          </Section>
+        </section>
+      ) : null}
+
+      {reviewData.reviews.length ? (
+        <Section id="reviews">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <SectionHeading eyebrow={t("reviews.eyebrow")} title={t("reviews.title")} />
+            <div className="flex items-center gap-3">
+              {reviewData.summary.average !== null ? (
+                <p className="flex items-center gap-2 text-sm"><span className="text-2xl font-semibold">{reviewData.summary.average.toFixed(1)}</span><Stars rating={Math.round(reviewData.summary.average)} /><span className="text-muted-foreground">{t("reviews.basedOn", { count: reviewData.summary.rated })}</span></p>
+              ) : null}
+              <Button asChild variant="ghost"><Link href="/reviews">{t("reviews.viewAll")} <ArrowRightIcon /></Link></Button>
+            </div>
+          </div>
+          <div className="mt-10"><ReviewsMarquee reviews={reviewData.reviews.slice(0, 20)} /></div>
+        </Section>
+      ) : null}
+
+      <Section id="visit" className={reviewData.reviews.length ? "pt-0" : undefined}>
+        <SectionHeading eyebrow={t("visit.eyebrow")} title={t("visit.title")} />
+        <div className="mt-10"><VisitUs profile={profile} /></div>
       </Section>
 
       <Section className="pt-0">

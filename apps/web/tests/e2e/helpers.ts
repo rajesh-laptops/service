@@ -42,10 +42,14 @@ export async function latestOtp(request: APIRequestContext, e164: string): Promi
   throw new Error(`No OTP issued for ${e164}`);
 }
 
+export async function signIn(page: Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.getByTestId("login-submit").click();
+}
+
 export async function signInAsAdmin(page: Page) {
-  await page.goto("/login?as=team");
-  await page.getByLabel("Email").fill(ADMIN.email);
-  await page.getByLabel("Password", { exact: true }).fill(ADMIN.password);
-  await page.getByTestId("login-email-form").getByRole("button", { name: "Sign in" }).click();
+  await signIn(page, ADMIN.email, ADMIN.password);
   await page.waitForURL("**/admin/dashboard");
 }

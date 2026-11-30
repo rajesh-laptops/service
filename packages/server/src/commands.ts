@@ -15,13 +15,16 @@ import * as pub from "./modules/public";
 import * as reports from "./modules/reports";
 import * as services from "./modules/services";
 import * as settings from "./modules/settings";
+import * as refurbished from "./modules/refurbished";
 import * as users from "./modules/users";
+import * as reviews from "./reviews/service";
 import { processRecentJobs } from "./notifications/processor";
 import * as wa from "./whatsapp/service";
 
 type Access =
   | { kind: "public" }
   | { kind: "token" } // verified token, profile may not exist yet
+  | { kind: "phone" } // verified Firebase phone-OTP token (customers tracking a repair; no account)
   | { kind: "user"; roles: readonly UserRole[]; permission?: Permission };
 
 interface CommandDef {
@@ -45,7 +48,10 @@ export const COMMANDS: Record<string, CommandDef> = {
   // ---- public ----
   createBooking: { schema: S.createBookingSchema, access: { kind: "public" }, handler: bookings.createBooking as never },
   getSlotAvailability: { schema: z.object({ date: z.string() }), access: { kind: "public" }, handler: bookings.getSlotAvailability as never },
-  trackService: { schema: S.trackServiceSchema, access: { kind: "public" }, handler: pub.trackService as never },
+  listPublicRefurbished: { schema: empty, access: { kind: "public" }, handler: refurbished.listPublicRefurbished as never },
+  listPublicReviews: { schema: empty, access: { kind: "public" }, handler: reviews.listPublicReviews as never },
+  getVerifiedService: { schema: S.verifiedTrackSchema, access: { kind: "phone" }, handler: pub.getVerifiedService as never },
+  decideEstimateVerified: { schema: S.verifiedDecisionSchema, access: { kind: "phone" }, handler: pub.decideEstimateVerified as never },
   submitContactRequest: { schema: S.contactRequestSchema, access: { kind: "public" }, handler: pub.submitContactRequest as never },
   completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
   getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
@@ -56,6 +62,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
 
   // ---- users ----
+  registerStaffAccount: { schema: S.registerStaffSchema, access: { kind: "user", roles: ADMIN }, handler: users.registerStaffAccount as never },
   createManagedUser: { schema: S.createManagedUserSchema, access: { kind: "user", roles: ADMIN }, handler: users.createManagedUser as never },
   updateManagedUser: { schema: S.updateManagedUserSchema, access: staff("staff.manage"), handler: users.updateManagedUser as never },
   setUserStatus: { schema: S.userStatusSchema, access: admin, handler: users.setUserStatus as never },
@@ -108,6 +115,11 @@ export const COMMANDS: Record<string, CommandDef> = {
   generateInvoice: { schema: S.generateInvoiceSchema, access: staff("invoices.create"), handler: finance.generateInvoice as never },
 
   // ---- inventory ----
+  importHistoricalReviews: { schema: empty, access: staff("settings.manage"), handler: reviews.importHistoricalReviews as never },
+  syncGoogleReviews: { schema: empty, access: staff("settings.manage"), handler: ((ctx: CommandContext) => reviews.syncGoogleReviews(ctx)) as never },
+  setReviewHidden: { schema: reviews.setReviewHiddenSchema, access: staff("settings.manage"), handler: reviews.setReviewHidden as never },
+  getReviewSyncStatus: { schema: empty, access: staff("settings.manage"), handler: reviews.getReviewSyncStatus as never },
+  upsertRefurbishedListing: { schema: S.refurbishedListingSchema, access: staff("inventory.manage"), handler: refurbished.upsertRefurbishedListing as never },
   createInventoryItem: { schema: S.inventoryItemSchema, access: staff("inventory.manage"), handler: inventory.createInventoryItem as never },
   updateInventoryItem: { schema: S.updateInventoryItemSchema, access: staff("inventory.manage"), handler: inventory.updateInventoryItem as never },
   recordStockMovement: { schema: S.stockMovementSchema, access: staff("inventory.view"), handler: inventory.recordStockMovement as never },
@@ -178,7 +190,11 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 
   if (opts.idToken) token = await users.verifyIdTokenStrict(opts.idToken);
   if (def.access.kind !== "public" && !token) throw new AppError("UNAUTHENTICATED", "Please sign in to continue.");
-  if (token && def.access.kind !== "token") caller = await users.loadCaller(token.uid);
+  let phoneIdentity: { uid: string; phone: string } | null = null;
+  if (def.access.kind === "phone") {
+    if (!token || token.firebase?.sign_in_provider !== "phone" || !token.phone_number) throw new AppError("UNAUTHENTICATED", "Verify your mobile number with the OTP first.");
+    phoneIdentity = { uid: token.uid, phone: token.phone_number };
+  } else if (token && def.access.kind !== "token") caller = await users.loadCaller(token.uid);
 
   if (def.access.kind === "user") {
     if (!caller) throw new AppError("UNAUTHENTICATED", "Your account is not registered.");
@@ -200,8 +216,8 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
   if (!parsed.success) throw new AppError("VALIDATION_FAILED", "Some fields are invalid.", { fieldErrors: toFieldErrors(parsed.error) });
 
   const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
-  const result = await def.handler(ctx, parsed.data as never, token);
-  if (opts.processNotifications !== false && name !== "trackService" && name !== "getSlotAvailability") {
+  const result = await def.handler(ctx, parsed.data as never, phoneIdentity ?? token);
+  if (opts.processNotifications !== false && name !== "getVerifiedService" && name !== "getSlotAvailability") {
     await processRecentJobs(started).catch(() => undefined);
   }
   return result;

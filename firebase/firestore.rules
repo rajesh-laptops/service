@@ -111,6 +111,11 @@ service cloud.firestore {
     match /inventoryItems/{id} { allow read: if staffCan('inventory.view'); }
     match /inventoryTransactions/{id} { allow read: if staffCan('inventory.view'); }
     match /suppliers/{id} { allow read: if staffCan('inventory.view'); }
+    // Refurbished catalogue: staff read here; the public site reads through a server command.
+    match /refurbishedListings/{id} { allow read: if staffCan('inventory.view'); }
+    // Google reviews (imported / synced): admin + staff with settings.manage; public via server.
+    match /googleReviews/{id} { allow read: if staffCan('settings.manage'); }
+    match /reviewSync/{id} { allow read: if staffCan('settings.manage'); }
 
     // ---------------- attendance ----------------
     match /attendance/{id} { allow read: if staffCan('attendance.manage') || (active() && resource.data.staffId == uid()); }

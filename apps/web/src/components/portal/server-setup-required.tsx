@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { useTranslation } from "@/lib/i18n/provider";
 
 /** Shown when the server has no Firebase Admin credentials: portals cannot verify sessions safely. */
-export function ServerSetupRequired() {
+export function ServerSetupRequired({ problems = [] }: { problems?: string[] }) {
   const t = useTranslation();
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4">
@@ -17,7 +17,11 @@ export function ServerSetupRequired() {
         </div>
         <h1 className="text-lg font-semibold">{t("setup.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("setup.description")}</p>
-        <code className="block rounded-md bg-muted px-3 py-2 text-xs">FIREBASE_SERVICE_ACCOUNT_JSON</code>
+        <ul className="space-y-2 text-left text-xs" data-testid="setup-problems">
+          {(problems.length ? problems : ["FIREBASE_SERVICE_ACCOUNT_JSON"]).map((p) => (
+            <li key={p} className="rounded-md bg-muted px-3 py-2 font-mono">{p}</li>
+          ))}
+        </ul>
         <Button asChild variant="outline">
           <Link href="/">{t("setup.backHome")}</Link>
         </Button>

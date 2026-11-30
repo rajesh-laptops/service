@@ -16,10 +16,11 @@ import {
   processWhatsAppWebhook,
   rebuildDashboardAggregates,
   sweepNotificationJobs,
+  syncGoogleReviews,
   verifyMetaSignature,
   verifySubscription,
 } from "@lsc/server";
-import { exposeParams, REGION, WHATSAPP_SECRETS } from "./config";
+import { exposeGbpParams, exposeParams, GBP_CLIENT_SECRET, GBP_REFRESH_TOKEN, REGION, WHATSAPP_SECRETS } from "./config";
 
 setGlobalOptions({ region: REGION, maxInstances: 10 });
 
@@ -81,6 +82,17 @@ export const approvalReminders = onSchedule({ schedule: "0 11 * * *", timeZone: 
 export const rebuildAggregates = onSchedule({ schedule: "30 2 * * *", timeZone: "Asia/Kolkata", timeoutSeconds: 540 }, async () => {
   await rebuildDashboardAggregates(null);
   logger.info("aggregates.rebuilt");
+});
+
+/** Daily Google Business Profile review sync (skipped with a logged reason until GBP_* is configured). */
+export const syncReviews = onSchedule({ schedule: "15 6 * * *", timeZone: "Asia/Kolkata", secrets: [GBP_CLIENT_SECRET, GBP_REFRESH_TOKEN] }, async () => {
+  exposeGbpParams();
+  try {
+    const r = await syncGoogleReviews(null);
+    logger.info("reviews.synced", r);
+  } catch (error) {
+    logger.warn("reviews.sync_skipped", { error: error instanceof Error ? error.message : String(error) });
+  }
 });
 
 /** Liveness probe for monitoring. */

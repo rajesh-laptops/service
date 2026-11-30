@@ -25,6 +25,33 @@ export function resolveAdminCredentials(env: Env = process.env): { configured: t
   return { configured: false, reason: "Firebase Admin credentials are not configured (set FIREBASE_SERVICE_ACCOUNT_JSON)." };
 }
 
+/**
+ * Safe configuration diagnosis for health checks and setup screens. Reports variable NAMES and
+ * problems only — never key material.
+ */
+export function diagnoseAdminConfig(env: Env = process.env): { configured: boolean; source: AdminCredentialSource | null; projectId: string | null; problems: string[] } {
+  const resolved = resolveAdminCredentials(env);
+  const problems: string[] = [];
+  const webProject = env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || null;
+  let projectId = resolved.configured ? (resolved.projectId ?? null) : null;
+  if (!resolved.configured) problems.push("Set FIREBASE_SERVICE_ACCOUNT_JSON (Firebase console → Project settings → Service accounts → Generate new private key).");
+  if (resolved.configured && resolved.source === "service-account-json") {
+    try {
+      const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON!);
+      projectId = sa.projectId ?? projectId;
+    } catch {
+      problems.push("FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON (or base64 JSON) with client_email and private_key.");
+    }
+  }
+  if (resolved.configured && resolved.source === "service-account-fields" && !/BEGIN PRIVATE KEY/.test(env.FIREBASE_ADMIN_PRIVATE_KEY ?? "")) {
+    problems.push("FIREBASE_ADMIN_PRIVATE_KEY does not look like a PEM private key.");
+  }
+  if (resolved.configured && resolved.source !== "emulator" && webProject && projectId && webProject !== projectId) {
+    problems.push(`The service account belongs to "${projectId}" but the web app uses "${webProject}". Both must be the same Firebase project.`);
+  }
+  return { configured: resolved.configured && problems.length === 0, source: resolved.configured ? resolved.source : null, projectId, problems };
+}
+
 export function isAdminConfigured(env: Env = process.env): boolean {
   return resolveAdminCredentials(env).configured;
 }

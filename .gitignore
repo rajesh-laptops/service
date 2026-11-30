@@ -29,3 +29,4 @@ emulator-data/
 *.log
 packages/server/.script-*/
 .next-e2e/
+.next-noenv/

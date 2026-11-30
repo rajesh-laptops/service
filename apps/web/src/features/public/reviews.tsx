@@ -1,0 +1,229 @@
+"use client";
+
+import { ChevronLeftIcon, ChevronRightIcon, MessageSquareReplyIcon, SearchIcon, StarIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
+
+export interface ReviewItem {
+  id: string;
+  reviewerName: string;
+  rating: number | null;
+  text: string | null;
+  dateLabel: string | null;
+  publishedAt: string | null;
+  ownerReply: { text: string; dateLabel: string | null } | null;
+}
+
+export function Stars({ rating, className }: { rating: number | null; className?: string }) {
+  const { t } = useI18n();
+  if (rating === null) return <span className={cn("text-xs text-muted-foreground", className)}>{t("reviews.ratingNotStated")}</span>;
+  return (
+    <span className={cn("inline-flex items-center gap-0.5", className)} role="img" aria-label={t("reviews.ratingLabel", { rating })}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <StarIcon key={n} className={cn("size-4", n <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40")} aria-hidden="true" />
+      ))}
+    </span>
+  );
+}
+
+function dateText(r: ReviewItem, locale: string): string | null {
+  if (r.dateLabel) return r.dateLabel;
+  if (!r.publishedAt) return null;
+  return new Intl.DateTimeFormat(locale === "en" ? "en-IN" : `${locale}-IN`, { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(new Date(r.publishedAt));
+}
+
+export function ReviewCard({ review, clamp = false, className }: { review: ReviewItem; clamp?: boolean; className?: string }) {
+  const { t, locale } = useI18n();
+  const date = dateText(review, locale);
+  return (
+    <article className={cn("flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-sm", className)} data-testid="review-card">
+      <header className="flex items-start gap-3">
+        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">
+          {review.reviewerName.trim().charAt(0).toUpperCase() || "?"}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{review.reviewerName}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Stars rating={review.rating} />
+            {date ? <span className="text-xs text-muted-foreground">{date}</span> : null}
+          </div>
+        </div>
+      </header>
+      {review.text ? <p className={cn("mt-3 text-sm leading-relaxed text-foreground/90", clamp && "line-clamp-5")}>{review.text}</p> : <p className="mt-3 text-sm text-muted-foreground italic">{t("reviews.noText")}</p>}
+      {review.ownerReply ? (
+        <div className="mt-4 rounded-xl bg-muted/60 p-3 text-sm">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><MessageSquareReplyIcon className="size-3.5" /> {t("reviews.ownerResponse")}{review.ownerReply.dateLabel ? ` · ${review.ownerReply.dateLabel}` : ""}</p>
+          <p className={cn("mt-1 text-foreground/80", clamp && "line-clamp-3")}>{review.ownerReply.text}</p>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(mq.matches);
+    const id = setTimeout(update, 0);
+    mq.addEventListener("change", update);
+    return () => {
+      clearTimeout(id);
+      mq.removeEventListener("change", update);
+    };
+  }, []);
+  return reduced;
+}
+
+/**
+ * Horizontally auto-scrolling review cards. Pauses on hover, keyboard focus and touch; swipe and
+ * previous/next buttons work everywhere; no auto-motion when the user prefers reduced motion.
+ */
+export function ReviewsMarquee({ reviews }: { reviews: ReviewItem[] }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDivElement>(null);
+  const paused = useRef(false);
+  const resumeAt = useRef(0);
+  const reduced = usePrefersReducedMotion();
+  const loop = reviews.length > 2 && !reduced;
+  const items = useMemo(() => (loop ? [...reviews, ...reviews] : reviews), [reviews, loop]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !loop) return;
+    let frame = 0;
+    let last = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(64, now - last);
+      last = now;
+      if (!paused.current && now > resumeAt.current && !document.hidden) {
+        el.scrollLeft += dt * 0.04;
+        const half = el.scrollWidth / 2;
+        if (el.scrollLeft >= half) el.scrollLeft -= half;
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [loop]);
+
+  const nudge = (dir: 1 | -1) => {
+    const el = ref.current;
+    if (!el) return;
+    const card = el.querySelector<HTMLElement>("[data-review-slide]");
+    resumeAt.current = performance.now() + 6000;
+    el.scrollBy({ left: dir * ((card?.offsetWidth ?? 320) + 16), behavior: reduced ? "auto" : "smooth" });
+  };
+
+  if (!reviews.length) return null;
+  return (
+    <div className="relative" data-testid="reviews-marquee">
+      <div
+        ref={ref}
+        className={cn("-mx-4 flex gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden", !loop && "snap-x snap-mandatory")}
+        onMouseEnter={() => (paused.current = true)}
+        onMouseLeave={() => (paused.current = false)}
+        onFocusCapture={() => (paused.current = true)}
+        onBlurCapture={() => (paused.current = false)}
+        onTouchStart={() => (paused.current = true)}
+        onTouchEnd={() => {
+          paused.current = false;
+          resumeAt.current = performance.now() + 6000;
+        }}
+        role="region"
+        aria-roledescription="carousel"
+        aria-label={t("reviews.title")}
+        tabIndex={0}
+      >
+        {items.map((r, i) => (
+          <div key={`${r.id}-${i}`} data-review-slide className="w-[85%] shrink-0 snap-start sm:w-[340px]" aria-hidden={i >= reviews.length || undefined}>
+            <ReviewCard review={r} clamp className={i >= reviews.length ? "pointer-events-none" : undefined} />
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="outline" size="icon" onClick={() => nudge(-1)} aria-label={t("reviews.previous")}><ChevronLeftIcon /></Button>
+        <Button variant="outline" size="icon" onClick={() => nudge(1)} aria-label={t("reviews.next")}><ChevronRightIcon /></Button>
+      </div>
+    </div>
+  );
+}
+
+type RatingFilter = "all" | "5" | "4" | "3" | "2" | "1" | "none";
+type Sort = "newest" | "highest" | "lowest";
+const PAGE = 12;
+
+/** /reviews: search, rating and reply filters, sorting and pagination over the authentic reviews. */
+export function ReviewsExplorer({ reviews }: { reviews: ReviewItem[] }) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState("");
+  const [rating, setRating] = useState<RatingFilter>("all");
+  const [withReply, setWithReply] = useState(false);
+  const [sort, setSort] = useState<Sort>("newest");
+  const [page, setPage] = useState(1);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = reviews.filter((r) => {
+      if (q && !`${r.reviewerName} ${r.text ?? ""} ${r.ownerReply?.text ?? ""}`.toLowerCase().includes(q)) return false;
+      if (rating === "none" && r.rating !== null) return false;
+      if (rating !== "all" && rating !== "none" && r.rating !== Number(rating)) return false;
+      if (withReply && !r.ownerReply) return false;
+      return true;
+    });
+    const indexed = list.map((r) => ({ r, i: reviews.indexOf(r) }));
+    indexed.sort((a, b) => {
+      if (sort === "highest") return (b.r.rating ?? -1) - (a.r.rating ?? -1) || a.i - b.i;
+      if (sort === "lowest") return (a.r.rating ?? 6) - (b.r.rating ?? 6) || a.i - b.i;
+      return (b.r.publishedAt ?? "").localeCompare(a.r.publishedAt ?? "") || a.i - b.i;
+    });
+    return indexed.map((x) => x.r);
+  }, [reviews, query, rating, withReply, sort]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
+  const current = Math.min(page, pages);
+  const shown = filtered.slice((current - 1) * PAGE, current * PAGE);
+  const reset = () => setPage(1);
+
+  return (
+    <div className="space-y-6" data-testid="reviews-explorer">
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
+        <label className="relative">
+          <span className="sr-only">{t("common.search")}</span>
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={query} onChange={(e) => { setQuery(e.target.value); reset(); }} placeholder={t("reviews.searchPlaceholder")} className="h-10 pl-9" data-testid="reviews-search" />
+        </label>
+        <select aria-label={t("reviews.filterRating")} value={rating} onChange={(e) => { setRating(e.target.value as RatingFilter); reset(); }} className="h-10 rounded-md border border-input bg-card px-3 text-sm" data-testid="reviews-rating">
+          <option value="all">{t("reviews.allRatings")}</option>
+          {(["5", "4", "3", "2", "1"] as const).map((n) => <option key={n} value={n}>{t("reviews.stars", { count: n })}</option>)}
+          <option value="none">{t("reviews.ratingNotStated")}</option>
+        </select>
+        <select aria-label={t("reviews.sort")} value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 rounded-md border border-input bg-card px-3 text-sm">
+          <option value="newest">{t("reviews.sortNewest")}</option>
+          <option value="highest">{t("reviews.sortHighest")}</option>
+          <option value="lowest">{t("reviews.sortLowest")}</option>
+        </select>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={withReply} onChange={(e) => { setWithReply(e.target.checked); reset(); }} className="size-4 accent-[var(--primary)]" />
+          {t("reviews.withReply")}
+        </label>
+      </div>
+      <p className="text-sm text-muted-foreground" aria-live="polite">{t("reviews.showing", { count: filtered.length, total: reviews.length })}</p>
+      {shown.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{shown.map((r) => <ReviewCard key={r.id} review={r} />)}</div>
+      ) : (
+        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">{reviews.length ? t("reviews.noMatches") : t("reviews.none")}</p>
+      )}
+      {pages > 1 ? (
+        <nav className="flex items-center justify-center gap-2" aria-label={t("reviews.pagination")}>
+          <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}><ChevronLeftIcon /> {t("common.previous")}</Button>
+          <span className="text-sm text-muted-foreground">{t("common.pageOf", { page: current, total: pages })}</span>
+          <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>{t("common.next")} <ChevronRightIcon /></Button>
+        </nav>
+      ) : null}
+    </div>
+  );
+}

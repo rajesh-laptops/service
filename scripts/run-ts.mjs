@@ -21,7 +21,7 @@ await build({
   target: "node22",
   format: "esm",
   packages: "bundle",
-  external: ["firebase-admin", "firebase-admin/*", "pdf-lib"],
+  external: ["firebase-admin", "firebase-admin/*", "pdf-lib", "unpdf"],
   alias: { "@lsc/server": resolve("packages/server/src/index.ts") },
   banner: { js: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);" },
   logLevel: "error",

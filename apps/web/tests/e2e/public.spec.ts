@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { uniquePhone } from "./helpers";
+import { latestOtp, uniquePhone } from "./helpers";
 
 test.describe("public website", () => {
   test("landing page leads to booking", async ({ page }) => {
@@ -56,11 +56,28 @@ test.describe("public website", () => {
     await expect(page.getByTestId("booking-success")).toContainText(/BK-\d{4}-\d{6}/);
   });
 
-  test("tracking does not reveal unknown services", async ({ page }) => {
+  test("tracking requires an OTP and does not reveal unknown services", async ({ page, request }) => {
+    const phone = uniquePhone();
     await page.goto("/track");
     await page.locator("#track-code").fill("VAR-2026-999999");
-    await page.locator("#track-phone").fill("9876543210");
-    await page.getByRole("button", { name: "Track", exact: true }).click();
-    await expect(page.getByText("No repair matches this Service ID")).toBeVisible();
+    await page.locator("#track-phone").fill(phone);
+    await page.getByRole("button", { name: "Send OTP" }).click();
+    await page.locator("#track-otp").fill(await latestOtp(request, `+91${phone}`));
+    await page.getByRole("button", { name: "Verify & view repair" }).click();
+    await expect(page.getByTestId("track-error")).toContainText("No repair matches");
+  });
+
+  test("customers see no sign-in or registration, and the shop location is linked", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("banner").getByRole("link", { name: /sign in/i })).toHaveCount(0);
+    await expect(page.getByTestId("visit-us")).toBeVisible();
+    await expect(page.getByTestId("directions-button")).toHaveAttribute("href", /maps\.app\.goo\.gl|google\.com\/maps/);
+    for (const brand of ["Dell", "HP", "Lenovo", "ASUS", "Acer", "MSI", "MacBook"]) await expect(page.getByText(brand, { exact: true }).first()).toBeVisible();
+  });
+
+  test("reviews page offers search and filters", async ({ page }) => {
+    await page.goto("/reviews");
+    await expect(page.getByTestId("reviews-explorer")).toBeVisible();
+    await expect(page.getByTestId("reviews-search")).toBeVisible();
   });
 });

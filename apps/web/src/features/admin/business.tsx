@@ -1,5 +1,6 @@
 "use client";
 
+import { BUSINESS_DEFAULTS } from "@/config/business";
 import { INVENTORY_CATEGORIES, INVENTORY_TXN_TYPES, NOTIFICATION_EVENTS, PAYMENT_METHODS, PAYMENT_TYPES, SUPPORTED_LOCALES } from "@lsc/constants";
 import type { AuditLogDoc, BusinessSettingsDoc, InventoryItemDoc, InventoryTransactionDoc, InvoiceDoc, PaymentDoc, ReportResult, SupplierDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
@@ -275,22 +276,26 @@ export function AdminSettings() {
             <CardHeader><div><CardTitle>{t("settings.tabs.profile")}</CardTitle><CardDescription>{t("settings.profileHint")}</CardDescription></div></CardHeader>
             <CardContent>
               <SchemaForm testId="settings-profile" columns={2} schema={S.settingsUpdateSchema} submitLabel={t("common.saveChanges")}
-                initial={{ "profile.businessName": p?.businessName ?? "Rajesh Laptop Repairs", "profile.legalName": p?.legalName ?? "", "profile.tagline": p?.tagline ?? "", "profile.phone": p?.phone ?? "", "profile.whatsappNumber": p?.whatsappNumber ?? "", "profile.email": p?.email ?? "", "profile.address": p?.address ?? "", "profile.city": p?.city ?? "", "profile.state": p?.state ?? "", "profile.pincode": p?.pincode ?? "", "profile.gstin": p?.gstin ?? "", "profile.mapUrl": p?.mapUrl ?? "", "profile.defaultLocale": p?.defaultLocale ?? "en" }}
+                initial={{ "profile.businessName": p?.businessName ?? "Rajesh Laptop Repairs", "profile.legalName": p?.legalName ?? "", "profile.tagline": p?.tagline ?? "", "profile.phone": p?.phone ?? "", "profile.whatsappNumber": p?.whatsappNumber ?? "", "profile.email": p?.email ?? "", "profile.address": p?.address ?? "", "profile.city": p?.city ?? "", "profile.state": p?.state ?? "", "profile.pincode": p?.pincode ?? "", "profile.gstin": p?.gstin ?? "", "profile.mapUrl": p?.mapUrl ?? BUSINESS_DEFAULTS.mapUrl, "profile.mapEmbedUrl": p?.mapEmbedUrl ?? "", "profile.shopNumber": p?.shopNumber ?? "", "profile.alternatePhone": p?.alternatePhone ?? "", "profile.landmark": p?.landmark ?? "", "profile.defaultLocale": p?.defaultLocale ?? "en" }}
                 extra={{ profile: { timezone: "Asia/Kolkata", currency: "INR" } }}
                 onSubmit={save}
                 fields={[
                   { name: "profile.businessName", label: t("settings.businessName"), type: "text", required: true },
                   { name: "profile.legalName", label: t("settings.legalName"), type: "text" },
+                  { name: "profile.shopNumber", label: t("settings.shopNumber"), type: "text", description: t("settings.shopNumberHint") },
                   { name: "profile.tagline", label: t("settings.tagline"), type: "text", wide: true },
                   { name: "profile.phone", label: t("common.phone"), type: "phone", required: true },
                   { name: "profile.whatsappNumber", label: t("settings.whatsappNumber"), type: "phone" },
+                  { name: "profile.alternatePhone", label: t("settings.alternatePhone"), type: "phone" },
                   { name: "profile.email", label: t("common.email"), type: "email", required: true },
                   { name: "profile.gstin", label: "GSTIN", type: "text" },
                   { name: "profile.address", label: t("common.address"), type: "text", required: true, wide: true },
+                  { name: "profile.landmark", label: t("settings.landmark"), type: "text", wide: true },
                   { name: "profile.city", label: t("common.city"), type: "text", required: true },
                   { name: "profile.state", label: t("settings.state"), type: "text", required: true },
                   { name: "profile.pincode", label: t("settings.pincode"), type: "text", required: true },
-                  { name: "profile.mapUrl", label: t("settings.mapUrl"), type: "text" },
+                  { name: "profile.mapUrl", label: t("settings.mapUrl"), type: "text", wide: true },
+                  { name: "profile.mapEmbedUrl", label: t("settings.mapEmbedUrl"), type: "text", wide: true, description: t("settings.mapEmbedHint") },
                   { name: "profile.defaultLocale", label: t("settings.defaultLanguage"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })), required: true },
                 ]} />
             </CardContent>

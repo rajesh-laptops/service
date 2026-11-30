@@ -5,7 +5,7 @@ import { getServerTranslator } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerTranslator();
-  return { title: t("auth.signIn") };
+  return { title: t("auth.signIn"), robots: { index: false } };
 }
 
 export default function LoginPage() {

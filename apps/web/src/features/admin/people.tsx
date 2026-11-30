@@ -15,7 +15,9 @@ import { DetailDrawer, DetailList, DetailSection } from "@/components/dialogs/de
 import { EmptyState } from "@/components/feedback/empty-state";
 import { AccountStatusBadge, SubmissionStatusBadge } from "@/components/feedback/status-badge";
 import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/features/auth/auth-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -71,17 +73,22 @@ function UserStatusActions({ uid, status }: { uid: string; status: string }) {
 export function AdminStaff() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
   const state = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [orderBy("createdAt", "desc")], [ready]);
   const [invite, setInvite] = useState<string | null>(null);
   const [selected, setSelected] = useState<(StaffProfile & { id: string }) | null>(null);
   return (
     <PortalPage title={t("nav.items.staff")} description={t("staff.description")} actions={has("users.manage") ? (
-      <ActionDialog command="createManagedUser" title={t("staff.add")} description={t("staff.addHint")} triggerLabel={t("staff.add")} triggerTestId="add-staff" triggerSize="default" schema={S.createManagedUserSchema} extra={{ role: "staff", permissions: [...DEFAULT_STAFF_PERMISSIONS] }} success={t("staff.toasts.created")} onDone={(d: { invitePath: string }) => setInvite(d.invitePath)} initial={{ designation: "technician" }} fields={[
+      <div className="flex flex-wrap gap-2">
+      {isAdmin ? <Button asChild variant="default" data-testid="register-staff-link"><Link href="/admin/staff/register">{t("staff.register")}</Link></Button> : null}
+      <ActionDialog triggerVariant="outline" command="createManagedUser" title={t("staff.add")} description={t("staff.addHint")} triggerLabel={t("staff.add")} triggerTestId="add-staff" triggerSize="default" schema={S.createManagedUserSchema} extra={{ role: "staff", permissions: [...DEFAULT_STAFF_PERMISSIONS] }} success={t("staff.toasts.created")} onDone={(d: { invitePath: string }) => setInvite(d.invitePath)} initial={{ designation: "technician" }} fields={[
         { name: "displayName", label: t("common.name"), type: "text", required: true },
         { name: "email", label: t("common.email"), type: "email", required: true },
         { name: "phone", label: t("fields.mobile"), type: "phone", required: true },
         { name: "designation", label: t("staff.designation"), type: "select", required: true, options: STAFF_DESIGNATIONS.map((d) => ({ value: d, label: t(`designations.${d}`) })) },
       ]} />
+      </div>
     ) : null}>
       <LiveTable
         testId="staff-table"

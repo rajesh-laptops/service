@@ -132,35 +132,38 @@ describe("complete customer journey: booking → delivery", () => {
     expect((await jobOf(serviceId)).status).toBe("AWAITING_CUSTOMER_APPROVAL");
   });
 
-  it("customer signs in with phone OTP, is linked to their profile, and approves the exact version", async () => {
+  it("customers have no accounts: a phone OTP token gets no profile and no portal access", async () => {
     customerToken = await signInWithPhone(CUSTOMER_PHONE);
-    const profile = await call<{ user: { role: string; customerId: string } }>(customerToken, "getCurrentUserProfile");
-    expect(profile.user.role).toBe("customer");
-    const booking = (await db().collection(COLLECTIONS.bookings).doc(bookingId).get()).data()!;
-    expect(profile.user.customerId).toBe(booking.customerId);
-    // customers cannot use staff operations
-    await expectError(call(customerToken, "confirmBooking", { bookingId }), "FORBIDDEN");
-    await expectError(call(customerToken, "recordCustomerApproval", { estimateId, version: 2, decision: "approve" }), "CONFLICT", "VERSION_MISMATCH");
-    await call(customerToken, "recordCustomerApproval", { estimateId, version: 1, decision: "approve" });
+    await expectError(call(customerToken, "getCurrentUserProfile"), "FORBIDDEN");
+    await expectError(call(customerToken, "confirmBooking", { bookingId }), "UNAUTHENTICATED");
+    await expectError(call(customerToken, "recordCustomerApproval", { estimateId, version: 1, decision: "approve" }), "UNAUTHENTICATED");
+    const profiles = await db().collection(COLLECTIONS.users).where("phone", "==", CUSTOMER_PHONE).get();
+    expect(profiles.size).toBe(0);
+  });
+
+  it("OTP-verified tracking shows the repair and approves the exact estimate version", async () => {
+    const code = (await jobOf(serviceId)).code as string;
+    // A password (non-phone) token cannot use the OTP endpoints.
+    await expectError(call(staffToken, "getVerifiedService", { serviceCode: code }), "UNAUTHENTICATED");
+    const view = await call<{ status: string; estimates: { id: string; awaitingDecision: boolean; totalPaise: number }[]; timeline: unknown[] }>(customerToken, "getVerifiedService", { serviceCode: code });
+    expect(view.status).toBe("AWAITING_CUSTOMER_APPROVAL");
+    expect(view.estimates.find((e) => e.id === estimateId)?.awaitingDecision).toBe(true);
+    expect(view.timeline.length).toBeGreaterThan(0);
+    await expectError(call(customerToken, "decideEstimateVerified", { serviceCode: code, estimateId, version: 2, decision: "approve" }), "CONFLICT", "VERSION_MISMATCH");
+    await call(customerToken, "decideEstimateVerified", { serviceCode: code, estimateId, version: 1, decision: "approve" });
     const job = await jobOf(serviceId);
     expect(job.status).toBe("REPAIR_PENDING");
     expect(job.finance.chargesTotalPaise).toBe(188800);
     expect(job.approvedEstimateVersion).toBe(1);
-    await expectError(call(customerToken, "recordCustomerApproval", { estimateId, version: 1, decision: "reject" }), "CONFLICT", "ESTIMATE_NOT_PENDING");
+    await expectError(call(customerToken, "decideEstimateVerified", { serviceCode: code, estimateId, version: 1, decision: "reject" }), "CONFLICT", "ESTIMATE_NOT_PENDING");
   });
 
-  it("another customer cannot see or approve this estimate", async () => {
+  it("another phone number cannot see or decide this repair", async () => {
+    const code = (await jobOf(serviceId)).code as string;
     const other = await signInWithPhone("+919811111111");
-    await call(other, "getCurrentUserProfile");
-    await expectError(call(other, "recordCustomerApproval", { estimateId, version: 1, decision: "reject" }), "NOT_FOUND");
-  });
-
-  it("concurrent first sign-ins create exactly one profile", async () => {
-    const token = await signInWithPhone("+919822222222");
-    const results = await Promise.all([1, 2, 3].map(() => call<{ user: { customerId: string } }>(token, "getCurrentUserProfile")));
-    expect(new Set(results.map((r) => r.user.customerId)).size).toBe(1);
-    const profiles = await db().collection(COLLECTIONS.customerProfiles).where("phone", "==", "+919822222222").get();
-    expect(profiles.size).toBe(1);
+    await expectError(call(other, "getVerifiedService", { serviceCode: code }), "NOT_FOUND");
+    await expectError(call(other, "decideEstimateVerified", { serviceCode: code, estimateId, version: 1, decision: "reject" }), "NOT_FOUND");
+    await expectError(call(null, "getVerifiedService", { serviceCode: code }), "UNAUTHENTICATED");
   });
 
   it("repair with parts consumption updates stock transactionally", async () => {
@@ -342,5 +345,74 @@ describe("concurrency-safe business numbers", () => {
     );
     const codes = results.map((r) => r.code);
     expect(new Set(codes).size).toBe(codes.length);
+  });
+});
+
+describe("admin-only staff registration", () => {
+  const input = { displayName: "Kiran Kumar", email: "kiran@rajeshlaptops.test", phone: "9123456790", designation: "technician", password: "Kiran-pass-2026", confirmPassword: "Kiran-pass-2026" };
+
+  it("admin registers an active staff account that can sign in immediately", async () => {
+    const res = await call<{ uid: string; email: string }>(adminToken, "registerStaffAccount", input);
+    const user = (await db().collection(COLLECTIONS.users).doc(res.uid).get()).data()!;
+    expect(user.role).toBe("staff");
+    expect(user.status).toBe("active");
+    const token = await signInWithPassword(input.email, input.password);
+    const me = await call<{ user: { role: string } }>(token, "getCurrentUserProfile");
+    expect(me.user.role).toBe("staff");
+  });
+
+  it("rejects duplicates, mismatched passwords and any attempt to choose a role", async () => {
+    await expectError(call(adminToken, "registerStaffAccount", input), "CONFLICT");
+    await expectError(call(adminToken, "registerStaffAccount", { ...input, email: "x1@rajeshlaptops.test", confirmPassword: "Different-2026" }), "VALIDATION_FAILED");
+    await expectError(call(adminToken, "registerStaffAccount", { ...input, email: "x2@rajeshlaptops.test", role: "admin" }), "VALIDATION_FAILED");
+    await expect(adminAuth().getUserByEmail("x2@rajeshlaptops.test")).rejects.toBeTruthy();
+  });
+
+  it("staff — even with users.manage — and the public cannot register staff", async () => {
+    const uid = (await adminAuth().getUserByEmail(input.email)).uid;
+    await call(adminToken, "updateUserPermissions", { uid, permissions: ["users.manage", "staff.manage"] });
+    const fresh = await signInWithPassword(input.email, input.password);
+    await expectError(call(fresh, "registerStaffAccount", { ...input, email: "y@rajeshlaptops.test" }), "FORBIDDEN");
+    await expectError(call(fresh, "createManagedUser", { role: "admin", displayName: "Evil", email: "evil@rajeshlaptops.test", phone: "9123456791" }), "FORBIDDEN");
+    await expectError(call(null, "registerStaffAccount", { ...input, email: "z@rajeshlaptops.test" }), "UNAUTHENTICATED");
+  });
+});
+
+describe("refurbished catalogue", () => {
+  it("staff with inventory.manage publish listings; the public sees only available/reserved", async () => {
+    const base = { title: "Dell Latitude 5420", brand: "Dell", model: "Latitude 5420", processor: "Intel Core i5 11th Gen", ramGb: 8, storage: "256 GB SSD", grade: "A", pricePaise: 2450000, warrantyMonths: 3, images: [] };
+    const a = await call<{ listingId: string }>(adminToken, "upsertRefurbishedListing", { ...base, status: "available" });
+    await call(adminToken, "upsertRefurbishedListing", { ...base, title: "HP ProBook 440 G8", brand: "HP", model: "ProBook 440 G8", status: "sold" });
+    const list = await call<{ id: string; status: string }[]>(null, "listPublicRefurbished");
+    expect(list.map((l) => l.id)).toEqual([a.listingId]);
+    await call(adminToken, "upsertRefurbishedListing", { ...base, listingId: a.listingId, status: "hidden" });
+    expect(await call<unknown[]>(null, "listPublicRefurbished")).toHaveLength(0);
+    await expectError(call(null, "upsertRefurbishedListing", { ...base, status: "available" }), "UNAUTHENTICATED");
+  });
+});
+
+describe("google reviews", () => {
+  it("public listing falls back to the historical import and reports honest summary numbers", async () => {
+    const res = await call<{ source: string; reviews: { rating: number | null }[]; summary: { count: number; rated: number; average: number | null } }>(null, "listPublicReviews");
+    expect(res.summary.count).toBe(res.reviews.length);
+    expect(res.summary.rated).toBe(res.reviews.filter((r) => r.rating !== null).length);
+    if (res.summary.rated === 0) expect(res.summary.average).toBeNull();
+  });
+
+  it("live sync reports NOT_CONFIGURED without credentials and records the reason", async () => {
+    await expectError(call(adminToken, "syncGoogleReviews"), "NOT_CONFIGURED");
+    const status = await call<{ configured: boolean; lastError: string | null }>(adminToken, "getReviewSyncStatus");
+    expect(status.configured).toBe(false);
+    expect(status.lastError).toMatch(/not configured/i);
+  });
+
+  it("moderation hides a review from the website", async () => {
+    await db().collection(COLLECTIONS.googleReviews).doc("gbp_test_review_1").set({ id: "gbp_test_review_1", source: "google_business_profile", reviewerName: "Test Reviewer", rating: 5, text: "Good service.", dateLabel: null, publishedAt: "2026-01-01T00:00:00Z", ownerReply: null, hidden: false, fingerprint: "x" });
+    let res = await call<{ source: string; reviews: { id: string }[] }>(null, "listPublicReviews");
+    expect(res.source).toBe("database");
+    expect(res.reviews.map((r) => r.id)).toContain("gbp_test_review_1");
+    await call(adminToken, "setReviewHidden", { reviewId: "gbp_test_review_1", hidden: true });
+    res = await call(null, "listPublicReviews");
+    expect(res.reviews.map((r) => r.id)).not.toContain("gbp_test_review_1");
   });
 });

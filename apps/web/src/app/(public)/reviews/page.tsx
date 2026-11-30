@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { ReviewsExplorer, Stars } from "@/features/public/reviews";
+import { PageHero, Section } from "@/features/public/section";
+import { getServerTranslator } from "@/lib/i18n/server";
+import { loadPublicReviews } from "@/lib/public/content";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getServerTranslator();
+  return { title: t("reviews.title"), description: t("reviews.pageDescription") };
+}
+
+export default async function ReviewsPage() {
+  const { t } = await getServerTranslator();
+  const data = await loadPublicReviews();
+  return (
+    <>
+      <PageHero eyebrow={t("reviews.eyebrow")} title={t("reviews.title")} description={t("reviews.pageDescription")}>
+        {data.summary.average !== null ? (
+          <p className="mt-6 flex items-center gap-3 text-sm">
+            <span className="text-3xl font-semibold">{data.summary.average.toFixed(1)}</span>
+            <Stars rating={Math.round(data.summary.average)} />
+            <span className="text-muted-foreground">{t("reviews.basedOn", { count: data.summary.rated })}</span>
+          </p>
+        ) : null}
+      </PageHero>
+      <Section className="pt-10 sm:pt-12">
+        <ReviewsExplorer reviews={data.reviews} />
+      </Section>
+    </>
+  );
+}

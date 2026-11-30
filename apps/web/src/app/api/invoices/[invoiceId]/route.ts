@@ -1,5 +1,5 @@
 import { can } from "@lsc/business-rules";
-import { AppError, adminAuth, getInvoicePdf, loadCaller } from "@lsc/server";
+import { AppError, adminAuth, assertInvoiceOwnedByPhone, getInvoicePdf, loadCaller } from "@lsc/server";
 import { cookies } from "next/headers";
 import { bearer, handleError, newRequestId } from "@/lib/api/server";
 import { SESSION_COOKIE } from "@/lib/session/constants";
@@ -16,6 +16,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ invoiceI
     const cookie = (await cookies()).get(SESSION_COOKIE)?.value;
     const decoded = token ? await adminAuth().verifyIdToken(token, true) : cookie ? await adminAuth().verifySessionCookie(cookie, true) : null;
     if (!decoded) throw new AppError("UNAUTHENTICATED", "Please sign in.");
+    // Customers have no accounts: an OTP-verified phone token may download its own job's invoice.
+    if (token && decoded.firebase?.sign_in_provider === "phone" && decoded.phone_number) {
+      await assertInvoiceOwnedByPhone(invoiceId, { uid: decoded.uid, phone: decoded.phone_number });
+      const { bytes, filename } = await getInvoicePdf(invoiceId);
+      return new Response(Buffer.from(bytes), {
+        headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${filename}"`, "Cache-Control": "private, no-store" },
+      });
+    }
     const caller = await loadCaller(decoded.uid);
     if (!caller || caller.status !== "active") throw new AppError("UNAUTHENTICATED", "Please sign in.");
     const { bytes, filename, invoice } = await getInvoicePdf(invoiceId);

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { TrackForm } from "@/features/public/forms";
+import { TrackRepair } from "@/features/public/track";
 import { PageHero, Section } from "@/features/public/section";
 import { getServerTranslator } from "@/lib/i18n/server";
 
@@ -16,7 +16,7 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
       <PageHero eyebrow={t("site.nav.track")} title={t("track.title")} description={t("track.description")} />
       <Section className="max-w-2xl pt-10 sm:pt-12">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <TrackForm initialCode={typeof id === "string" ? id.slice(0, 32).toUpperCase() : ""} />
+          <TrackRepair initialCode={typeof id === "string" ? id.slice(0, 32).toUpperCase() : ""} />
         </div>
       </Section>
     </>

@@ -6,6 +6,8 @@
 import { z } from "zod";
 import {
   ACCOUNT_STATUSES,
+  REFURBISHED_GRADES,
+  REFURBISHED_STATUSES,
   DEALER_TXN_TYPES,
   DEFAULT_CURRENCY,
   DEFAULT_GRAPH_API_VERSION,
@@ -46,6 +48,8 @@ export const V = {
   descriptionLength: "validation.descriptionLength",
   dateInPast: "validation.dateInPast",
   passwordWeak: "validation.passwordWeak",
+  passwordMismatch: "validation.passwordMismatch",
+  invalidMapEmbed: "validation.invalidMapEmbed",
   invalidPrefix: "validation.invalidPrefix",
 } as const;
 export type ValidationMessageKey = (typeof V)[keyof typeof V];
@@ -251,6 +255,14 @@ export const estimateDecisionSchema = z.object({
   /** Admin recording a decision given in person / by phone. */
   channel: z.enum(["portal", "in_person", "phone", "whatsapp"]).default("portal"),
 });
+/** OTP-verified tracking: the Service ID; the phone comes from the verified Firebase token, never from input. */
+export const verifiedTrackSchema = z.object({ serviceCode: z.string().trim().toUpperCase().regex(/^[A-Z]{1,6}-\d{4}-\d{6}$/, "validation.invalidServiceId") });
+export const verifiedDecisionSchema = verifiedTrackSchema.extend({
+  estimateId: idSchema,
+  version: z.number().int().min(1),
+  decision: z.enum(["approve", "reject"]),
+  note: optionalText(500),
+});
 
 export const repairUpdateSchema = z.object({
   serviceId: idSchema,
@@ -402,6 +414,19 @@ export const createManagedUserSchema = z.object({
   designation: z.enum(STAFF_DESIGNATIONS).default("technician"),
   permissions: z.array(z.enum(PERMISSIONS)).optional(),
 });
+/** Admin-only direct staff registration. There is deliberately no role field: the server always assigns "staff". */
+export const registerStaffSchema = z
+  .object({
+    displayName: requiredText(2, 80),
+    email: emailSchema,
+    phone: indianMobileSchema.optional(),
+    designation: z.enum(STAFF_DESIGNATIONS).default("technician"),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .strict()
+  .refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: V.passwordMismatch });
+export type RegisterStaffInput = z.input<typeof registerStaffSchema>;
 export type CreateManagedUserInput = z.input<typeof createManagedUserSchema>;
 export const updateManagedUserSchema = z.object({
   uid: idSchema,
@@ -468,16 +493,26 @@ export const optOutSchema = z.object({ phone: e164Schema, action: z.enum(["opt_o
 export const businessProfileSchema = z.object({
   businessName: requiredText(2, 80),
   legalName: optionalText(120),
+  /** Editable because the shop occupies Shop No. 10 / 11 — shown exactly as entered. */
+  shopNumber: optionalText(40),
   tagline: optionalText(120),
   phone: indianMobileSchema,
   whatsappNumber: indianMobileSchema.optional(),
+  alternatePhone: indianMobileSchema.optional(),
   email: emailSchema,
   address: requiredText(5, 200),
+  landmark: optionalText(120),
   city: requiredText(2, 60),
   state: requiredText(2, 60),
   pincode: pincodeSchema,
   gstin: gstinSchema,
   mapUrl: z.url().optional().or(z.literal("").transform(() => undefined)),
+  /** Optional "Embed a map" iframe src from Google Maps (Share → Embed a map). */
+  mapEmbedUrl: z
+    .url()
+    .refine((u) => /^https:\/\/www\.google\.com\/maps\/embed\?/.test(u), V.invalidMapEmbed)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
   defaultLocale: localeSchema,
   timezone: z.literal(DEFAULT_TIMEZONE),
   currency: z.literal(DEFAULT_CURRENCY),
@@ -506,6 +541,25 @@ export const settingsUpdateSchema = z.object({
   invoiceTerms: optionalText(2000),
 });
 export type SettingsUpdateInput = z.input<typeof settingsUpdateSchema>;
+
+/* -------------------------------- refurbished ------------------------------- */
+
+export const refurbishedListingSchema = z.object({
+  listingId: idSchema.optional(),
+  title: requiredText(3, 120),
+  brand: requiredText(1, 40),
+  model: requiredText(1, 80),
+  processor: optionalText(80),
+  ramGb: z.number().int().min(1).max(256).optional(),
+  storage: optionalText(60),
+  display: optionalText(60),
+  grade: z.enum(REFURBISHED_GRADES, { error: V.invalidOption }),
+  conditionNotes: optionalText(500),
+  pricePaise: z.number().int().min(100, V.invalidAmount).max(100_000_000, V.invalidAmount),
+  warrantyMonths: z.number().int().min(0).max(36),
+  images: z.array(z.string().regex(/^refurbished\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/)).max(8).default([]),
+  status: z.enum(REFURBISHED_STATUSES).default("available"),
+});
 
 export const reportSchema = z
   .object({

@@ -4,12 +4,10 @@ import {
   BotIcon,
   CalendarCheck2Icon,
   CalendarDaysIcon,
-  ClipboardCheckIcon,
   ClipboardListIcon,
   FileTextIcon,
   FlaskConicalIcon,
   HistoryIcon,
-  HomeIcon,
   IndianRupeeIcon,
   KeyRoundIcon,
   LaptopIcon,
@@ -22,6 +20,7 @@ import {
   SendIcon,
   SettingsIcon,
   ShieldCheckIcon,
+  StarIcon,
   StethoscopeIcon,
   StoreIcon,
   UserCheckIcon,
@@ -35,7 +34,7 @@ import {
 import type { Permission, UserRole } from "@lsc/constants";
 import type { TranslationKey } from "@/lib/i18n/types";
 
-export type Portal = "admin" | "staff" | "dealer" | "customer";
+export type Portal = "admin" | "staff" | "dealer";
 
 export interface NavItem {
   id: string;
@@ -72,12 +71,14 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("payments", "/admin/payments", IndianRupeeIcon, "payments.view"),
       i("invoices", "/admin/invoices", ReceiptIcon, "invoices.view"),
       i("inventory", "/admin/inventory", PackageIcon, "inventory.view"),
+      i("refurbished", "/admin/refurbished", LaptopIcon, "inventory.view"),
     ]),
     g("communication", [
       i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
       i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"),
       i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
       i("automation", "/admin/automation", BotIcon, "whatsapp.manage"),
+      i("reviews", "/admin/reviews", StarIcon, "settings.manage"),
     ]),
     g("insights", [i("reports", "/admin/reports", BarChart3Icon, "reports.view"), i("activityLogs", "/admin/activity-logs", HistoryIcon, "audit.view")]),
     g("system", [i("settings", "/admin/settings", SettingsIcon, "settings.manage"), i("users", "/admin/users", ShieldCheckIcon, "users.manage"), i("rolesPermissions", "/admin/roles-permissions", KeyRoundIcon, "users.manage")]),
@@ -98,14 +99,10 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
     g("finance", [i("charges", "/dealer/charges", ReceiptIcon), i("payments", "/dealer/payments", WalletIcon), i("settlements", "/dealer/settlements", ScaleIcon)]),
     g("account", [i("profile", "/dealer/profile", UserCircleIcon)]),
   ],
-  customer: [
-    g("main", [i("dashboard", "/customer/dashboard", HomeIcon), i("bookings", "/customer/bookings", CalendarCheck2Icon), i("services", "/customer/services", LaptopIcon)]),
-    g("actions", [i("approvals", "/customer/approvals", ClipboardCheckIcon), i("payments", "/customer/payments", WalletIcon), i("invoices", "/customer/invoices", ReceiptIcon)]),
-    g("account", [i("serviceHistory", "/customer/service-history", HistoryIcon), i("profile", "/customer/profile", UserCircleIcon)]),
-  ],
 };
 
-export const PORTAL_FOR_ROLE: Record<UserRole, Portal> = { admin: "admin", staff: "staff", dealer: "dealer", customer: "customer" };
+/** Customers have no portal (they track repairs with Service ID + OTP). */
+export const PORTAL_FOR_ROLE: Partial<Record<UserRole, Portal>> = { admin: "admin", staff: "staff", dealer: "dealer" };
 
 export function flattenNav(nav: NavGroup[]): NavItem[] {
   return nav.flatMap((x) => x.items);

@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { CustomerPayments } from "@/features/customer/portal";
+import { AdminReviews } from "@/features/admin/reviews";
 
 export default function Page() {
   return (
     <Suspense>
-      <CustomerPayments />
+      <AdminReviews />
     </Suspense>
   );
 }

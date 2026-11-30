@@ -16,7 +16,11 @@ EMU=$!
 trap 'kill $EMU 2>/dev/null || true' EXIT
 until curl -sf http://127.0.0.1:8080 >/dev/null; do sleep 1; done
 
-ADMIN_EMAIL="${ADMIN_EMAIL:-admin@local.test}" ADMIN_PASSWORD="${ADMIN_PASSWORD:-LocalAdmin2026}" ADMIN_NAME="${ADMIN_NAME:-Local Admin}" \
-  node scripts/run-ts.mjs scripts/bootstrap-admin.ts || true
+# Emulator-only admin. No default password: one is generated unless ADMIN_PASSWORD is provided.
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@local.test}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(node -e "process.stdout.write(require('crypto').randomBytes(9).toString('base64url')+'9a')")}"
+if ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PASSWORD="$ADMIN_PASSWORD" ADMIN_NAME="${ADMIN_NAME:-Local Admin}" node scripts/run-ts.mjs scripts/bootstrap-admin.ts; then
+  echo "Local emulator admin: $ADMIN_EMAIL / $ADMIN_PASSWORD"
+fi
 
 pnpm --filter @lsc/web dev

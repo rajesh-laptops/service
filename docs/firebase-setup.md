@@ -1,6 +1,10 @@
 # Firebase setup
 
-Project used by the app: **rajesh-laptop-service** (web config is already in `apps/web/.env.local`, which is not committed).
+Project used by the app: **rajesh-laptop-service**.
+
+The public web config (API key, project ID, app ID and so on) is committed in `apps/web/src/config/firebase-web.ts`, so sign-in works on every machine and host without a `.env.local` file. These values are public by design. `NEXT_PUBLIC_FIREBASE_*` variables override them if set.
+
+**Diagnostics:** `GET /api/health` reports `clientConfigured`, `clientMissing`, `adminConfigured` and `adminProblems`. It lists variable names and problems only, never values. The login page and the portal setup screen show the same problems.
 
 ## 1. Enable products (Firebase console)
 1. **Authentication → Sign-in method:** enable **Email/Password** and **Phone**. Under Settings → Authorized domains, add your production domain.
@@ -30,7 +34,15 @@ FIREBASE_SERVICE_ACCOUNT_JSON="$(cat service-account.json)" \
 ADMIN_EMAIL=owner@example.com ADMIN_PASSWORD='choose-a-strong-one-123' ADMIN_NAME='Owner' \
 pnpm bootstrap:admin
 ```
-Sign in at `/login` → *Team & dealers*. Then complete **Settings → Business profile**. The website, invoices and messages show only what you enter there.
+Sign in at `/login`. Then complete **Settings → Business profile**. The website, invoices and messages show only what you enter there.
+
+## Staff accounts
+- **Admin → Staff → Register staff** (admins only): name, email, initial password. The server always assigns the Staff role; no role can be chosen.
+- Or **Add staff**, which sends an invitation link; the staff member sets their own password.
+- Passwords are reset from **Forgot password?** on the login page (a Firebase email).
+
+## Customers
+Customers have no accounts. They book online, and they track and approve repairs on `/track` using the Service ID and an OTP sent to the mobile number registered for the repair. This needs the **Phone** sign-in provider enabled in Firebase Authentication.
 
 ## Local development without cloud credentials
-`pnpm dev:local` starts the Auth, Firestore and Storage emulators, creates `admin@local.test` with password `LocalAdmin2026`, and runs the app against them. Phone OTP codes appear in the emulator log.
+`pnpm dev:local` starts the Auth, Firestore and Storage emulators, creates `admin@local.test` with a randomly generated password (printed in the terminal; set `ADMIN_PASSWORD` to choose one), and runs the app against them. Phone OTP codes appear in the emulator log.

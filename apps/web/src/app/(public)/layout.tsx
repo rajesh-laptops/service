@@ -1,14 +1,19 @@
 import type { ReactNode } from "react";
+import { FloatingWhatsApp } from "@/features/public/business";
+import { LocalBusinessJsonLd } from "@/features/public/seo";
 import { SiteFooter, SiteHeader } from "@/features/public/site-chrome";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export default async function PublicLayout({ children }: { children: ReactNode }) {
   const profile = await loadPublicProfile();
+  const p = profile?.configured ? profile : null;
   return (
     <div className="flex min-h-dvh flex-col bg-background">
+      <LocalBusinessJsonLd profile={profile} />
       <SiteHeader />
       <main className="flex-1">{children}</main>
       <SiteFooter profile={profile} />
+      <FloatingWhatsApp number={p?.whatsappNumber ?? p?.phone ?? null} />
     </div>
   );
 }

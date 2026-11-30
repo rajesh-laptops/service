@@ -2,7 +2,7 @@
 
 import { onIdTokenChanged, signOut as fbSignOut, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { UserDoc } from "@lsc/shared-types";
 import { runCommand } from "@/lib/api/client";
 import { getFirebaseAuth } from "@/lib/firebase/client";
@@ -20,9 +20,19 @@ interface AuthContextValue {
   /** Fresh ID token for API calls (null when signed out). */
   getToken: () => Promise<string | null>;
   /** Called right after a successful sign-in: links the profile and creates the server session. */
-  completeSignIn: () => Promise<UserDoc>;
+  completeSignIn: (opts?: { remember?: boolean }) => Promise<UserDoc>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+}
+
+/** Sign-in failure with the server's error code, so the UI can show the precise reason. */
+export class SignInError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -34,9 +44,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserDoc | null>(null);
 
+  const lastProfileError = useRef<{ code: string; message: string } | null>(null);
   const loadProfile = useCallback(async (u: User): Promise<UserDoc | null> => {
+    lastProfileError.current = null;
     const res = await runCommand<{ user: UserDoc; claimsUpdated: boolean }>("getCurrentUserProfile", {}, await u.getIdToken());
     if (!res.ok) {
+      lastProfileError.current = res.error;
       log.warn("profile.unavailable", { code: res.error.code });
       setStatus(res.error.code === "FORBIDDEN" ? "unregistered" : "signed_in");
       setProfile(null);
@@ -64,14 +77,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const getToken = useCallback(async () => (user ? user.getIdToken() : null), [user]);
 
-  const completeSignIn = useCallback(async () => {
+  const completeSignIn = useCallback(async (opts?: { remember?: boolean }) => {
     const u = getFirebaseAuth().currentUser;
     if (!u) throw new Error("Not signed in");
     const p = await loadProfile(u);
-    if (!p) throw new Error("This account is not registered. Contact the service center.");
-    const res = await fetch("/api/auth/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await u.getIdToken(true) }) });
-    const body = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null;
-    if (!body?.ok) throw new Error(body?.error?.message ?? "Could not start a secure session.");
+    if (!p) {
+      const e = lastProfileError.current;
+      throw new SignInError(e?.code ?? "FORBIDDEN", e?.message ?? "This account is not registered. Contact the service center.");
+    }
+    const res = await fetch("/api/auth/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await u.getIdToken(true), remember: opts?.remember ?? true }) });
+    const body = (await res.json().catch(() => null)) as { ok: boolean; error?: { code: string; message: string } } | null;
+    if (!body?.ok) throw new SignInError(body?.error?.code ?? "INTERNAL", body?.error?.message ?? "Could not start a secure session.");
     return p;
   }, [loadProfile]);
 

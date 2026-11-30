@@ -4,6 +4,7 @@ import type { UserDoc } from "@lsc/shared-types";
 import {
   completeInvitationSchema,
   createManagedUserSchema,
+  registerStaffSchema,
   updateManagedUserSchema,
   updateMyProfileSchema,
   updatePermissionsSchema,
@@ -14,12 +15,10 @@ import {
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { writeAudit, writeAuditNow, writeSecurityEvent } from "../audit";
-import { bumpSummary, inc } from "../aggregates";
 import { actorOf, type Caller, type CommandContext } from "../context";
 import { randomToken, sha256 } from "../crypto";
 import { AppError, notFound } from "../errors";
 import { adminAuth, db } from "../firebase";
-import { reserveNumber } from "../ids";
 
 const users = () => db().collection(COLLECTIONS.users);
 const INVITE_TTL_HOURS = 72;
@@ -92,59 +91,10 @@ export async function getCurrentUserProfile(token: DecodedIdToken): Promise<{ us
     return { user, claimsUpdated: claimsStale };
   }
 
-  const phone = token.phone_number;
-  if (!phone || token.firebase?.sign_in_provider !== "phone") {
-    await writeSecurityEvent("profile_missing", { uid: token.uid, provider: token.firebase?.sign_in_provider ?? null });
-    throw new AppError("FORBIDDEN", "This account is not registered. Contact the service center.");
-  }
-
-  const user = await db().runTransaction(async (tx) => {
-    // Sign-in can call this concurrently (token listener + session exchange). Reading the user doc
-    // inside the transaction makes the loser retry and reuse the winner's profile.
-    const current = await tx.get(ref);
-    if (current.exists) return current.data() as UserDoc;
-    const existing = await tx.get(db().collection(COLLECTIONS.customerProfiles).where("phone", "==", phone).limit(1));
-    let customerId: string;
-    let name = "Customer";
-    let locale: Locale = "en";
-    let customerNumber: Awaited<ReturnType<typeof reserveNumber>> | null = null;
-    if (!existing.empty) {
-      const doc = existing.docs[0]!;
-      customerId = doc.id;
-      name = (doc.get("name") as string) ?? name;
-      locale = (doc.get("preferredLocale") as Locale) ?? locale;
-    } else {
-      customerId = db().collection(COLLECTIONS.customerProfiles).doc().id;
-      customerNumber = await reserveNumber(tx, "customer", "CUS");
-    }
-    const now = FieldValue.serverTimestamp();
-    if (existing.empty) {
-      customerNumber!.commit();
-      tx.create(db().collection(COLLECTIONS.customerProfiles).doc(customerId), newCustomerProfile(customerId, customerNumber!.code, { name, phone, email: null, locale, consent: false, source: "phone_login" }, token.uid));
-      bumpSummary(tx, { totals: { customers: inc(1) } });
-    } else {
-      tx.update(db().collection(COLLECTIONS.customerProfiles).doc(customerId), { uid: token.uid, updatedAt: now });
-    }
-    const doc: Omit<UserDoc, "createdAt" | "updatedAt"> & { createdAt: FieldValue; updatedAt: FieldValue } = {
-      uid: token.uid,
-      role: "customer",
-      status: "active",
-      displayName: name,
-      email: null,
-      phone,
-      permissions: [],
-      preferredLocale: locale,
-      customerId,
-      dealerId: null,
-      createdAt: now,
-      updatedAt: now,
-      lastLoginAt: null,
-    };
-    tx.create(ref, doc);
-    return doc as unknown as UserDoc;
-  });
-  await syncClaims(token.uid, user);
-  return { user, claimsUpdated: true };
+  // Only staff, dealer and admin accounts exist. Customers track repairs with Service ID + OTP
+  // and never get a user profile, so an unknown token is rejected (and recorded).
+  await writeSecurityEvent("profile_missing", { uid: token.uid, provider: token.firebase?.sign_in_provider ?? null });
+  throw new AppError("FORBIDDEN", "This account is not registered. Contact the service center.");
 }
 
 export function newCustomerProfile(id: string, code: string, c: { name: string; phone: string; email: string | null; locale: Locale; consent: boolean; source: string }, uid: string | null = null) {
@@ -258,6 +208,64 @@ export async function createManagedUser(ctx: CommandContext, input: z.output<typ
   await syncClaims(record.uid, user);
   const invite = await createInvitation(record.uid, input.email, input.role, ctx.caller!.uid);
   return { uid: record.uid, ...invite };
+}
+
+/**
+ * Admin registers a staff member with an initial password (no invitation round-trip).
+ * The role is fixed to "staff" here — it is never taken from client input.
+ */
+export async function registerStaffAccount(ctx: CommandContext, input: z.output<typeof registerStaffSchema>) {
+  if (ctx.caller?.role !== "admin") throw new AppError("FORBIDDEN", "Only administrators can register staff.");
+  const email = input.email.toLowerCase();
+  let record;
+  try {
+    record = await adminAuth().createUser({ email, displayName: input.displayName, password: input.password, emailVerified: false, disabled: false });
+  } catch (cause) {
+    const code = (cause as { code?: string }).code;
+    if (code === "auth/email-already-exists") throw new AppError("CONFLICT", "An account with this email already exists.");
+    if (code === "auth/invalid-password") throw new AppError("VALIDATION_FAILED", "Password does not meet the requirements.", { fieldErrors: { password: ["validation.passwordWeak"] } });
+    throw cause;
+  }
+  const permissions = sanitizePermissions(DEFAULT_STAFF_PERMISSIONS);
+  const user = {
+    uid: record.uid,
+    role: "staff" as const,
+    status: "active" as AccountStatus,
+    displayName: input.displayName,
+    email,
+    phone: input.phone ?? null,
+    permissions,
+    preferredLocale: "en" as Locale,
+    designation: input.designation,
+    customerId: null,
+    dealerId: null,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+    createdBy: ctx.caller.uid,
+  };
+  try {
+    await db().runTransaction(async (tx) => {
+      tx.create(users().doc(record.uid), user);
+      tx.create(db().collection(COLLECTIONS.staffProfiles).doc(record.uid), {
+        id: record.uid,
+        name: input.displayName,
+        email,
+        phone: input.phone ?? null,
+        designation: input.designation,
+        status: "active",
+        activeJobs: 0,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      writeAudit(tx, { action: "user.register_staff", actor: actorOf(ctx), targetType: "user", targetId: record.uid, summary: `Staff ${email} registered by admin`, after: { role: "staff", permissions }, requestId: ctx.requestId });
+    });
+  } catch (error) {
+    // Never leave an Auth account without its profile.
+    await adminAuth().deleteUser(record.uid).catch(() => undefined);
+    throw error;
+  }
+  await syncClaims(record.uid, user);
+  return { uid: record.uid, email };
 }
 
 export async function resendInvitation(ctx: CommandContext, input: z.output<typeof uidSchema>) {

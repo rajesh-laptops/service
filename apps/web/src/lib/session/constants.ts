@@ -6,5 +6,6 @@ export const PORTAL_HOME = {
   admin: "/admin/dashboard",
   staff: "/staff/dashboard",
   dealer: "/dealer/dashboard",
-  customer: "/customer/dashboard",
+  // Customers have no account area; any legacy customer session is sent to tracking.
+  customer: "/track",
 } as const;
