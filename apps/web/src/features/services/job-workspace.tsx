@@ -1,0 +1,481 @@
+"use client";
+
+import { calculateEstimate, SERVICE_TRANSITIONS } from "@lsc/business-rules";
+import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, SERVICE_STATUSES, type EstimateLineType, type ServiceStatus } from "@lsc/constants";
+import type { BusinessSettingsDoc, DiagnosisDoc, EstimateDoc, IntakeDoc, InventoryItemDoc, PaymentDoc, ServiceJobDoc, StaffProfile, TimelineEvent } from "@lsc/shared-types";
+import * as S from "@lsc/validation";
+import { orderBy, where } from "firebase/firestore";
+import { ArrowLeftIcon, ClipboardIcon, FileDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
+import { Money } from "@/components/app/money";
+import { Timeline } from "@/components/app/timeline";
+import { DetailList } from "@/components/dialogs/detail-drawer";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { LoadingSkeleton } from "@/components/feedback/loading-skeleton";
+import { EstimateStatusBadge, ServiceStatusBadge } from "@/components/feedback/status-badge";
+import { PageContainer } from "@/components/layouts/page-container";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAuth } from "@/features/auth/auth-provider";
+import { useCommand } from "@/hooks/use-command";
+import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
+import { useI18n } from "@/lib/i18n/provider";
+import type { TranslationKey } from "@/lib/i18n/types";
+import { formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
+
+type Job = ServiceJobDoc & { id: string };
+
+function usePerms() {
+  const { profile } = useAuth();
+  const has = (p: string) => profile?.role === "admin" || (profile?.role === "staff" && profile.permissions.includes(p as never));
+  return { has, isAdmin: profile?.role === "admin", profile };
+}
+
+/* --------------------------------- intake --------------------------------- */
+
+function IntakeAction({ job }: { job: Job }) {
+  const { t } = useI18n();
+  const cond = ["good", "minor_wear", "damaged", "not_working", "not_checked"].map((v) => ({ value: v, label: t(`intake.conditions.${v}` as TranslationKey) }));
+  return (
+    <ActionDialog
+      command="completeServiceIntake"
+      title={t("job.actions.intake")}
+      triggerLabel={t("job.actions.intake")}
+      triggerTestId="action-intake"
+      schema={S.completeIntakeSchema}
+      extra={{ serviceId: job.id }}
+      wide
+      initial={{ "intake.customerReportedIssue": job.problemDescription, serialNumber: job.laptop.serialNumber ?? "" }}
+      success={t("job.toasts.intake")}
+      fields={[
+        { name: "serialNumber", label: t("fields.serialNumber"), type: "text" },
+        { name: "intake.deviceCondition", label: t("intake.device"), type: "select", options: cond, required: true },
+        { name: "intake.screenCondition", label: t("intake.screen"), type: "select", options: cond, required: true },
+        { name: "intake.bodyCondition", label: t("intake.body"), type: "select", options: cond, required: true },
+        { name: "intake.keyboardCondition", label: t("intake.keyboard"), type: "select", options: cond, required: true },
+        { name: "intake.powerCondition", label: t("intake.power"), type: "select", required: true, options: ["powers_on", "no_power", "intermittent", "not_checked"].map((v) => ({ value: v, label: t(`intake.powerOptions.${v}` as TranslationKey) })) },
+        { name: "intake.visibleDamage", label: t("intake.visibleDamage"), type: "text" },
+        { name: "intake.chargerReceived", label: t("intake.charger"), type: "switch" },
+        { name: "intake.bagReceived", label: t("intake.bag"), type: "switch" },
+        { name: "intake.waterDamageIndicators", label: t("intake.water"), type: "switch" },
+        { name: "intake.otherAccessories", label: t("intake.otherAccessories"), type: "text" },
+        { name: "intake.customerReportedIssue", label: t("intake.reportedIssue"), type: "textarea", required: true, wide: true },
+        { name: "intake.photos", label: t("intake.photos"), type: "files", folder: `customers/${job.customerId}/services/${job.id}/intake`, wide: true },
+        { name: "intake.customerAcknowledged", label: t("intake.acknowledged"), type: "checkbox", wide: true },
+      ]}
+    />
+  );
+}
+
+/* ------------------------------- estimates -------------------------------- */
+
+interface Line {
+  type: EstimateLineType;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+}
+
+function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
+  const { t, tm } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [lines, setLines] = useState<Line[]>([{ type: "labour", description: "", quantity: "1", unitPrice: "" }]);
+  const [discount, setDiscount] = useState("");
+  const [validUntil, setValidUntil] = useState(() => toBusinessDateKey(new Date(Date.now() + 7 * 86_400_000)));
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { run, pending } = useCommand("publishEstimate", { success: t("job.toasts.estimate") });
+  const input = {
+    serviceId: job.id,
+    lines: lines.map((l) => ({ type: l.type, description: l.description, quantity: Number(l.quantity), unitPricePaise: Math.round(Number(l.unitPrice || 0) * 100) })),
+    discountPaise: Math.round(Number(discount || 0) * 100),
+    validUntil,
+    notes: notes || undefined,
+  };
+  let totals: ReturnType<typeof calculateEstimate> | null = null;
+  try {
+    totals = calculateEstimate(input.lines.map((l) => ({ quantity: Number.isInteger(l.quantity) ? l.quantity : 0, unitPricePaise: l.unitPricePaise })), input.discountPaise, gstBps);
+  } catch {
+    totals = null;
+  }
+  const submit = async () => {
+    const parsed = S.publishEstimateSchema.safeParse(input);
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "validation.required");
+    if (!totals) return setError("validation.invalidAmount");
+    setError(null);
+    const res = await run(input);
+    if (res.ok) setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" data-testid="action-estimate">{t("job.actions.estimate")}</Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-3xl" closeLabel={t("common.close")}>
+        <DialogHeader>
+          <DialogTitle>{t("job.actions.estimate")}</DialogTitle>
+          <DialogDescription>{t("estimate.editorHint")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          {lines.map((l, idx) => (
+            <div key={idx} className="grid grid-cols-12 gap-2">
+              <Select value={l.type} onValueChange={(v) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, type: v as EstimateLineType } : x)))}>
+                <SelectTrigger className="col-span-3" aria-label={t("estimate.type")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ESTIMATE_LINE_TYPES.map((x) => (
+                    <SelectItem key={x} value={x}>{t(`estimate.lineTypes.${x}`)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input className="col-span-5" placeholder={t("estimate.description")} aria-label={t("estimate.description")} value={l.description} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)))} />
+              <Input className="col-span-1" type="number" min="1" aria-label={t("estimate.qty")} value={l.quantity} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))} />
+              <Input className="col-span-2" type="number" min="0" step="0.01" placeholder="₹" aria-label={t("estimate.unitPrice")} value={l.unitPrice} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, unitPrice: e.target.value } : x)))} />
+              <Button variant="ghost" size="icon" className="col-span-1" aria-label={t("common.remove")} disabled={lines.length === 1} onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}>
+                <Trash2Icon />
+              </Button>
+            </div>
+          ))}
+          <Button variant="outline" size="sm" onClick={() => setLines((p) => [...p, { type: "part", description: "", quantity: "1", unitPrice: "" }])}>
+            <PlusIcon /> {t("estimate.addLine")}
+          </Button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="grid gap-1 text-[13px] font-medium">{t("estimate.discount")}<Input type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
+          <label className="grid gap-1 text-[13px] font-medium">{t("estimate.validUntil")}<Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></label>
+          <label className="grid gap-1 text-[13px] font-medium">{t("common.notes")}<Input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+        </div>
+        {totals ? (
+          <dl className="grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-3 text-sm sm:grid-cols-4">
+            <div><dt className="text-xs text-muted-foreground">{t("estimate.subtotal")}</dt><dd><Money paise={totals.subtotalPaise} /></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t("estimate.discount")}</dt><dd><Money paise={totals.discountPaise} /></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t("estimate.tax", { rate: (gstBps / 100).toFixed(0) })}</dt><dd><Money paise={totals.taxPaise} /></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t("estimate.total")}</dt><dd className="font-semibold" data-testid="estimate-total"><Money paise={totals.totalPaise} /></dd></div>
+          </dl>
+        ) : null}
+        {error ? <p role="alert" className="text-xs font-medium text-destructive">{tm(error)}</p> : null}
+        <div className="flex justify-end">
+          <Button onClick={submit} disabled={pending} data-testid="estimate-submit">{pending ? t("common.saving") : t("estimate.publish")}</Button>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("estimate.serverNote")}</p>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ------------------------------ action bar -------------------------------- */
+
+function JobActions({ job, staff, items, gstBps }: { job: Job; staff: (StaffProfile & { id: string })[]; items: (InventoryItemDoc & { id: string })[]; gstBps: number }) {
+  const { t } = useI18n();
+  const { has, isAdmin } = usePerms();
+  const s = job.status;
+  const outstanding = Math.max(0, job.finance.chargesTotalPaise - job.finance.netPaidPaise);
+  const next: ServiceStatus[] = s === "ON_HOLD" ? (job.holdFromStatus ? [job.holdFromStatus] : []) : [...SERVICE_TRANSITIONS[s], ...(["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"].includes(s) ? [] : (["ON_HOLD", "CANCELLED"] as ServiceStatus[]))];
+  const statusOptions = (isAdmin ? SERVICE_STATUSES.filter((x) => x !== s) : next).map((x) => ({ value: x, label: t(`status.service.${x}`) }));
+  const collection = ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"].includes(s);
+  return (
+    <div className="flex flex-wrap gap-2" data-testid="job-actions">
+      {has("services.update") && !job.intakeCompleted ? <IntakeAction job={job} /> : null}
+      {has("services.assign") && !["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"].includes(s) ? (
+        <ActionDialog command="assignTechnician" title={t("job.actions.assign")} triggerLabel={job.assignedTechnicianId ? t("job.actions.reassign") : t("job.actions.assign")} triggerVariant="outline" triggerTestId="action-assign" schema={S.assignTechnicianSchema} extra={{ serviceId: job.id }} success={t("job.toasts.assigned")} fields={[{ name: "technicianId", label: t("fields.technician"), type: "select", required: true, options: staff.filter((x) => x.status === "active").map((x) => ({ value: x.id, label: `${x.name} · ${t(`designations.${x.designation}`)}` })) }, { name: "note", label: t("common.notes"), type: "text" }]} />
+      ) : null}
+      {has("diagnosis.create") && ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"].includes(s) ? (
+        <ActionDialog command="createDiagnosis" title={t("job.actions.diagnosis")} triggerLabel={t("job.actions.diagnosis")} triggerTestId="action-diagnosis" schema={S.diagnosisSchema} extra={{ serviceId: job.id, partsRequired: [] }} wide success={t("job.toasts.diagnosis")} fields={[
+          { name: "inspectionFindings", label: t("diagnosis.findings"), type: "textarea", required: true, wide: true },
+          { name: "rootCause", label: t("diagnosis.rootCause"), type: "text", required: true },
+          { name: "recommendedRepair", label: t("diagnosis.recommended"), type: "text", required: true },
+          { name: "estimatedLabourPaise", label: t("diagnosis.labour"), type: "money", required: true },
+          { name: "estimatedHours", label: t("diagnosis.hours"), type: "number", required: true },
+          { name: "riskNotes", label: t("diagnosis.risks"), type: "textarea", wide: true },
+          { name: "attachments", label: t("diagnosis.attachments"), type: "files", folder: `customers/${job.customerId}/services/${job.id}/diagnosis`, wide: true },
+        ]} />
+      ) : null}
+      {has("estimates.create") && ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"].includes(s) ? <EstimateEditor job={job} gstBps={gstBps} /> : null}
+      {has("estimates.approve") && s === "AWAITING_CUSTOMER_APPROVAL" && job.currentEstimateId ? <DecisionOnBehalf job={job} /> : null}
+      {has("services.update") && s === "REPAIR_PENDING" ? <CommandButton command="recordRepairUpdate" input={{ serviceId: job.id, message: "Repair started", startRepair: true }} label={t("job.actions.startRepair")} success={t("job.toasts.updated")} variant="default" testId="action-start-repair" /> : null}
+      {has("services.update") && ["REPAIR_IN_PROGRESS", "PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED", "TESTING_FAILED"].includes(s) ? (
+        <>
+          <ActionDialog command="recordRepairUpdate" title={t("job.actions.repairUpdate")} triggerLabel={t("job.actions.repairUpdate")} triggerTestId="action-repair-update" schema={S.repairUpdateSchema} extra={{ serviceId: job.id }} success={t("job.toasts.updated")} fields={[
+            { name: "message", label: t("repair.message"), type: "textarea", required: true },
+            { name: "visibility", label: t("repair.visibility"), type: "select", options: [{ value: "customer", label: t("repair.visibleToCustomer") }, { value: "internal", label: t("repair.internalOnly") }] },
+            { name: "markCompleted", label: t("repair.markCompleted"), type: "switch" },
+            { name: "partsDelayed", label: t("repair.partsDelayed"), type: "switch" },
+            { name: "attachments", label: t("repair.photos"), type: "files", folder: `customers/${job.customerId}/services/${job.id}/repair` },
+          ]} initial={{ visibility: "customer" }} />
+          <ActionDialog command="requestParts" title={t("job.actions.requestParts")} triggerLabel={t("job.actions.requestParts")} triggerVariant="outline" schema={S.requestPartsSchema} extra={{ serviceId: job.id }} success={t("job.toasts.partsRequested")} fields={[
+            { name: "items.0.description", label: t("parts.description"), type: "text", required: true },
+            { name: "items.0.quantity", label: t("parts.quantity"), type: "number", required: true },
+            { name: "ordered", label: t("parts.ordered"), type: "switch" },
+            { name: "note", label: t("common.notes"), type: "text" },
+          ]} initial={{ "items.0.quantity": "1" }} />
+          {["PARTS_REQUIRED", "PARTS_ORDERED"].includes(s) ? <CommandButton command="markPartsReceived" input={{ serviceId: job.id }} label={t("job.actions.partsReceived")} success={t("job.toasts.updated")} /> : null}
+          {items.length ? (
+            <ActionDialog command="recordPartsConsumption" title={t("job.actions.useParts")} triggerLabel={t("job.actions.useParts")} triggerVariant="outline" triggerTestId="action-use-parts" schema={S.partsUsageSchema} extra={{ serviceId: job.id }} success={t("job.toasts.partsUsed")} fields={[
+              { name: "inventoryItemId", label: t("parts.item"), type: "select", required: true, options: items.filter((x) => x.active).map((x) => ({ value: x.id, label: `${x.name} (${x.sku}) · ${x.stock - x.reserved}` })) },
+              { name: "quantity", label: t("parts.quantity"), type: "number", required: true },
+              { name: "fromReservation", label: t("parts.fromReservation"), type: "switch" },
+            ]} initial={{ quantity: "1" }} />
+          ) : null}
+        </>
+      ) : null}
+      {has("services.update") && ["REPAIR_COMPLETED", "QUALITY_TESTING"].includes(s) ? (
+        <ActionDialog command="completeQualityTesting" title={t("job.actions.testing")} triggerLabel={t("job.actions.testing")} triggerTestId="action-testing" schema={S.qualityTestingSchema} extra={{ serviceId: job.id }} success={t("job.toasts.tested")} fields={[
+          { name: "result", label: t("testing.result"), type: "select", required: true, options: [{ value: "passed", label: t("testing.passed") }, { value: "failed", label: t("testing.failed") }] },
+          ...["power", "display", "keyboard", "touchpad", "charging", "battery", "wifi", "audio", "ports"].map((c) => ({ name: `checks.${c}`, label: t(`testing.checks.${c}` as TranslationKey), type: "switch" as const })),
+          { name: "notes", label: t("common.notes"), type: "textarea" },
+          { name: "attachments", label: t("testing.evidence"), type: "files", folder: `customers/${job.customerId}/services/${job.id}/testing` },
+        ]} />
+      ) : null}
+      {has("services.update") && (s === "TESTING_PASSED" || s === "REJECTED") ? <CommandButton command="markReadyForCollection" input={{ serviceId: job.id }} label={t("job.actions.ready")} success={t("job.toasts.ready")} variant="default" testId="action-ready" /> : null}
+      {has("payments.create") && !job.dealerId && job.finance.chargesTotalPaise > 0 && outstanding > 0 ? (
+        <ActionDialog command="createPayment" title={t("job.actions.payment")} description={t("payments.outstanding", { amount: (outstanding / 100).toFixed(2) })} triggerLabel={t("job.actions.payment")} triggerTestId="action-payment" idempotent schema={S.createPaymentSchema} extra={{ serviceId: job.id }} success={t("job.toasts.payment")} initial={{ amountPaise: (outstanding / 100).toFixed(2) }} fields={[
+          { name: "amountPaise", label: t("payments.amount"), type: "money", required: true },
+          { name: "method", label: t("payments.method"), type: "select", required: true, options: PAYMENT_METHODS.map((m) => ({ value: m, label: t(`payments.methods.${m}`) })) },
+          { name: "reference", label: t("payments.reference"), type: "text" },
+          { name: "notes", label: t("common.notes"), type: "text" },
+        ]} />
+      ) : null}
+      {has("payments.refund") && job.finance.netPaidPaise > 0 ? (
+        <ActionDialog command="recordRefund" title={t("job.actions.refund")} triggerLabel={t("job.actions.refund")} triggerVariant="outline" idempotent schema={S.refundSchema} extra={{ serviceId: job.id }} success={t("job.toasts.refund")} fields={[
+          { name: "amountPaise", label: t("payments.amount"), type: "money", required: true },
+          { name: "method", label: t("payments.method"), type: "select", required: true, options: PAYMENT_METHODS.map((m) => ({ value: m, label: t(`payments.methods.${m}`) })) },
+          { name: "reason", label: t("common.reason"), type: "text", required: true },
+        ]} />
+      ) : null}
+      {has("invoices.create") && job.approvedEstimateId && !job.finance.invoiceId ? <CommandButton command="generateInvoice" input={{ serviceId: job.id }} label={t("job.actions.invoice")} success={t("job.toasts.invoice")} testId="action-invoice" /> : null}
+      {job.finance.invoiceId ? (
+        <Button asChild size="sm" variant="outline">
+          <a href={`/api/invoices/${job.finance.invoiceId}`} target="_blank" rel="noreferrer">
+            <FileDownIcon /> {job.finance.invoiceCode}
+          </a>
+        </Button>
+      ) : null}
+      {has("services.update") && (collection || (s === "REJECTED" && job.readyAt)) ? (
+        <ActionDialog command="completeServiceDelivery" title={t("job.actions.deliver")} description={outstanding > 0 && !job.dealerId ? t("delivery.balanceWarning") : undefined} triggerLabel={t("job.actions.deliver")} triggerTestId="action-deliver" schema={S.deliverySchema} extra={{ serviceId: job.id }} success={t("job.toasts.delivered")} fields={[
+          { name: "collectedBy", label: t("delivery.collectedBy"), type: "text", required: true },
+          { name: "handoverNote", label: t("delivery.note"), type: "text" },
+          { name: "warrantyDays", label: t("delivery.warrantyDays"), type: "number" },
+          ...(isAdmin ? [{ name: "overrideReason", label: t("delivery.override"), type: "text" as const, description: t("delivery.overrideHint") }] : []),
+        ]} initial={{ collectedBy: job.customerName }} />
+      ) : null}
+      {has("services.update") ? (
+        <ActionDialog command="addServiceTimelineEvent" title={t("job.actions.note")} triggerLabel={t("job.actions.note")} triggerVariant="ghost" schema={S.timelineNoteSchema} extra={{ serviceId: job.id, attachments: [] }} success={t("job.toasts.updated")} initial={{ visibility: "internal" }} fields={[
+          { name: "note", label: t("common.notes"), type: "textarea", required: true },
+          { name: "visibility", label: t("repair.visibility"), type: "select", required: true, options: [{ value: "customer", label: t("repair.visibleToCustomer") }, { value: "internal", label: t("repair.internalOnly") }] },
+        ]} />
+      ) : null}
+      {has("services.update") && statusOptions.length ? (
+        <ActionDialog command="updateServiceStatus" title={t("job.actions.status")} description={t("job.statusHint")} triggerLabel={t("job.actions.status")} triggerVariant="ghost" triggerTestId="action-status" schema={S.updateServiceStatusSchema} extra={{ serviceId: job.id }} success={t("job.toasts.updated")} initial={{ visibility: "customer" }} fields={[
+          { name: "to", label: t("job.newStatus"), type: "select", required: true, options: statusOptions },
+          { name: "note", label: t("common.notes"), type: "text" },
+          { name: "visibility", label: t("repair.visibility"), type: "select", options: [{ value: "customer", label: t("repair.visibleToCustomer") }, { value: "internal", label: t("repair.internalOnly") }] },
+          ...(isAdmin ? [{ name: "overrideReason", label: t("delivery.override"), type: "text" as const, description: t("delivery.overrideHint") }] : []),
+        ]} />
+      ) : null}
+    </div>
+  );
+}
+
+function DecisionOnBehalf({ job }: { job: Job }) {
+  const { t } = useI18n();
+  const est = useLiveDoc<EstimateDoc>(job.currentEstimateId ? `estimates/${job.currentEstimateId}` : null, [job.currentEstimateId]);
+  if (!est.data) return null;
+  return (
+    <ActionDialog command="recordCustomerApproval" title={t("job.actions.decision")} description={t("estimate.decisionHint", { code: est.data.code, version: est.data.version })} triggerLabel={t("job.actions.decision")} triggerVariant="outline" schema={S.estimateDecisionSchema} extra={{ estimateId: est.data.id, version: est.data.version }} success={t("job.toasts.decision")} fields={[
+      { name: "decision", label: t("estimate.decision"), type: "select", required: true, options: [{ value: "approve", label: t("estimate.approve") }, { value: "reject", label: t("estimate.reject") }] },
+      { name: "channel", label: t("estimate.channel"), type: "select", required: true, options: ["in_person", "phone", "whatsapp"].map((c) => ({ value: c, label: t(`estimate.channels.${c}` as TranslationKey) })) },
+      { name: "note", label: t("common.notes"), type: "text" },
+    ]} />
+  );
+}
+
+/* -------------------------------- workspace -------------------------------- */
+
+export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backHref: string }) {
+  const { t, locale } = useI18n();
+  const { has, profile } = usePerms();
+  const ready = !!profile;
+  const job = useLiveDoc<ServiceJobDoc>(ready ? `serviceJobs/${serviceId}` : null, [ready, serviceId]);
+  const timeline = useLiveCollection<TimelineEvent>(ready ? `serviceJobs/${serviceId}/timeline` : null, [orderBy("at", "asc")], [ready, serviceId]);
+  const intake = useLiveDoc<IntakeDoc>(ready ? `serviceIntake/${serviceId}` : null, [ready, serviceId]);
+  const diagnoses = useLiveCollection<DiagnosisDoc>(ready ? "diagnoses" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "desc")], [ready, serviceId]);
+  const estimates = useLiveCollection<EstimateDoc>(ready && has("services.view") ? "estimates" : null, [where("serviceId", "==", serviceId), orderBy("version", "desc")], [ready, serviceId]);
+  const payments = useLiveCollection<PaymentDoc>(ready && has("payments.view") ? "payments" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "asc")], [ready, serviceId]);
+  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready ? `serviceJobs/${serviceId}/internalNotes` : null, [orderBy("at", "desc")], [ready, serviceId]);
+  const staff = useLiveCollection<StaffProfile>(ready && has("services.assign") ? "staffProfiles" : null, [], [ready]);
+  const items = useLiveCollection<InventoryItemDoc>(ready && has("inventory.view") ? "inventoryItems" : null, [where("active", "==", true)], [ready]);
+  const settings = useLiveDoc<BusinessSettingsDoc>(ready ? "businessSettings/main" : null, [ready]);
+  const gstBps = settings.data?.tax?.gstRateBps ?? 1800;
+  const visibleTimeline = useMemo(() => timeline.data ?? [], [timeline.data]);
+
+  if (job.status === "loading" || !ready) return <PageContainer><LoadingSkeleton variant="page" /></PageContainer>;
+  if (job.status === "error" || !job.data) {
+    return (
+      <PageContainer>
+        <Card><ErrorState title={t("errors.recordNotFoundTitle")} description={t("errors.recordNotFoundDescription")} /></Card>
+      </PageContainer>
+    );
+  }
+  const j = job.data as Job;
+  return (
+    <PageContainer>
+      <Button asChild variant="ghost" size="sm" className="-ml-2 self-start">
+        <Link href={backHref}><ArrowLeftIcon /> {t("common.back")}</Link>
+      </Button>
+      <Card className="p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-mono text-xl font-semibold tracking-tight" data-testid="job-code">{j.code}</h1>
+              <span data-testid="job-status"><ServiceStatusBadge status={j.status} /></span>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {j.laptop.brand} {j.laptop.model} · {j.customerName} · {j.customerPhone}
+              {j.dealerName ? ` · ${t("job.viaDealer", { dealer: j.dealerName })}` : ""}
+            </p>
+            <p className="text-xs text-muted-foreground">{t("job.technician")}: {j.assignedTechnicianName ?? t("job.unassigned")} · {t(`sources.${j.source.type}`)} {j.source.refCode ?? ""}</p>
+          </div>
+          <dl className="grid grid-cols-3 gap-4 text-right text-sm">
+            <div><dt className="text-xs text-muted-foreground">{t("finance.charges")}</dt><dd className="font-semibold"><Money paise={j.finance.chargesTotalPaise} /></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t("finance.paid")}</dt><dd className="font-semibold"><Money paise={j.finance.netPaidPaise} /></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t("finance.balance")}</dt><dd className="font-semibold" data-testid="job-balance"><Money paise={Math.max(0, j.finance.chargesTotalPaise - j.finance.netPaidPaise)} /></dd></div>
+          </dl>
+        </div>
+        <div className="mt-4 border-t border-border pt-4">
+          <JobActions job={j} staff={staff.data ?? []} items={items.data ?? []} gstBps={gstBps} />
+        </div>
+      </Card>
+      <Tabs defaultValue="timeline">
+        <TabsList className="flex h-auto flex-wrap">
+          <TabsTrigger value="timeline">{t("job.tabs.timeline")}</TabsTrigger>
+          <TabsTrigger value="intake">{t("job.tabs.intake")}</TabsTrigger>
+          <TabsTrigger value="diagnosis">{t("job.tabs.diagnosis")}</TabsTrigger>
+          <TabsTrigger value="estimates">{t("job.tabs.estimates")}</TabsTrigger>
+          {has("payments.view") ? <TabsTrigger value="payments">{t("job.tabs.payments")}</TabsTrigger> : null}
+          <TabsTrigger value="notes">{t("job.tabs.notes")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="timeline" className="mt-4">
+          <Card><CardContent><Timeline events={visibleTimeline} /></CardContent></Card>
+        </TabsContent>
+        <TabsContent value="intake" className="mt-4">
+          <Card>
+            <CardContent>
+              {intake.data ? (
+                <DetailList items={[
+                  { label: t("intake.device"), value: t(`intake.conditions.${intake.data.deviceCondition}` as TranslationKey) },
+                  { label: t("intake.screen"), value: t(`intake.conditions.${intake.data.screenCondition}` as TranslationKey) },
+                  { label: t("intake.body"), value: t(`intake.conditions.${intake.data.bodyCondition}` as TranslationKey) },
+                  { label: t("intake.keyboard"), value: t(`intake.conditions.${intake.data.keyboardCondition}` as TranslationKey) },
+                  { label: t("intake.power"), value: t(`intake.powerOptions.${intake.data.powerCondition}` as TranslationKey) },
+                  { label: t("intake.visibleDamage"), value: intake.data.visibleDamage ?? "—" },
+                  { label: t("intake.accessories"), value: [intake.data.chargerReceived && t("intake.charger"), intake.data.bagReceived && t("intake.bag"), intake.data.otherAccessories].filter(Boolean).join(", ") || "—" },
+                  { label: t("intake.water"), value: intake.data.waterDamageIndicators ? t("common.yes") : t("common.no") },
+                  { label: t("intake.reportedIssue"), value: intake.data.customerReportedIssue },
+                  { label: t("intake.receivedBy"), value: `${intake.data.receivedBy} · ${intake.data.receivedAt ? formatDateTime(intake.data.receivedAt.toDate(), locale) : ""}` },
+                  { label: t("intake.photos"), value: String(intake.data.photos?.length ?? 0) },
+                ]} />
+              ) : (
+                <EmptyState size="compact" icon={ClipboardIcon} title={t("intake.pending")} />
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="diagnosis" className="mt-4 space-y-3">
+          {(diagnoses.data ?? []).length === 0 ? <Card><EmptyState size="compact" icon={ClipboardIcon} title={t("diagnosis.none")} /></Card> : null}
+          {(diagnoses.data ?? []).map((d) => (
+            <Card key={d.id}><CardContent><DetailList items={[
+              { label: t("diagnosis.findings"), value: d.inspectionFindings },
+              { label: t("diagnosis.rootCause"), value: d.rootCause },
+              { label: t("diagnosis.recommended"), value: d.recommendedRepair },
+              { label: t("diagnosis.labour"), value: <Money paise={d.estimatedLabourPaise} /> },
+              { label: t("diagnosis.hours"), value: d.estimatedHours },
+              { label: t("diagnosis.risks"), value: d.riskNotes ?? "—" },
+              { label: t("job.technician"), value: `${d.technicianName} · ${d.createdAt ? formatDateTime(d.createdAt.toDate(), locale) : ""}` },
+            ]} /></CardContent></Card>
+          ))}
+        </TabsContent>
+        <TabsContent value="estimates" className="mt-4 space-y-3">
+          {(estimates.data ?? []).length === 0 ? <Card><EmptyState size="compact" icon={ClipboardIcon} title={t("estimate.none")} /></Card> : null}
+          {(estimates.data ?? []).map((e) => <EstimateCard key={e.id} estimate={e} />)}
+        </TabsContent>
+        {has("payments.view") ? (
+          <TabsContent value="payments" className="mt-4">
+            <Card><CardContent>
+              {(payments.data ?? []).length === 0 ? <EmptyState size="compact" icon={ClipboardIcon} title={t("payments.none")} /> : (
+                <ul className="divide-y divide-border">
+                  {(payments.data ?? []).map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                      <div>
+                        <p className="font-mono text-xs">{p.code} · {t(`payments.types.${p.type}`)}{p.reversed ? ` · ${t("payments.reversed")}` : ""}</p>
+                        <p className="text-xs text-muted-foreground">{t(`payments.methods.${p.method}`)} · {p.reference ?? "—"} · {p.receivedBy?.name} · {p.createdAt ? formatDateTime(p.createdAt.toDate(), locale) : ""}</p>
+                      </div>
+                      <Money paise={p.type === "PAYMENT" ? p.amountPaise : -p.amountPaise} className={p.type === "PAYMENT" ? "font-semibold tabular-nums" : "font-semibold tabular-nums text-destructive"} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent></Card>
+          </TabsContent>
+        ) : null}
+        <TabsContent value="notes" className="mt-4">
+          <Card>
+            <CardHeader className="pb-0"><CardTitle>{t("job.internalNotes")}</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <ActionDialog command="addInternalNote" title={t("job.addInternalNote")} triggerLabel={t("job.addInternalNote")} triggerVariant="outline" schema={S.internalNoteSchema} extra={{ serviceId: j.id }} success={t("job.toasts.updated")} fields={[{ name: "note", label: t("common.notes"), type: "textarea", required: true }]} />
+              {(notes.data ?? []).map((n) => (
+                <div key={n.id} className="rounded-lg bg-muted/60 p-3 text-[13px]">
+                  <p className="whitespace-pre-line">{n.note}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{n.actor?.name} · {n.at ? formatDateTime(n.at.toDate(), locale) : ""}</p>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </PageContainer>
+  );
+}
+
+export function EstimateCard({ estimate: e, actions }: { estimate: EstimateDoc & { id: string }; actions?: React.ReactNode }) {
+  const { t, locale } = useI18n();
+  return (
+    <Card data-testid="estimate-card">
+      <CardHeader>
+        <div>
+          <CardTitle className="font-mono">{e.code} · v{e.version}</CardTitle>
+          <p className="mt-1 text-xs text-muted-foreground">{t("estimate.validUntil")}: {e.validUntil}{e.decision ? ` · ${e.decision.by.name} (${e.decision.channel}) ${e.decision.at ? formatDateTime(e.decision.at.toDate(), locale) : ""}` : ""}</p>
+        </div>
+        <EstimateStatusBadge status={e.status} />
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <table className="w-full text-sm">
+          <tbody>
+            {e.lines.map((l, i) => (
+              <tr key={i} className="border-b border-border last:border-0">
+                <td className="py-1.5">{l.description} <span className="text-xs text-muted-foreground">({t(`estimate.lineTypes.${l.type}`)})</span></td>
+                <td className="py-1.5 text-right text-muted-foreground">{l.quantity} × <Money paise={l.unitPricePaise} /></td>
+                <td className="py-1.5 text-right"><Money paise={l.quantity * l.unitPricePaise} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl className="ml-auto grid max-w-xs grid-cols-2 gap-x-4 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">{t("estimate.subtotal")}</dt><dd className="text-right"><Money paise={e.subtotalPaise} /></dd>
+          {e.discountPaise ? (<><dt className="text-muted-foreground">{t("estimate.discount")}</dt><dd className="text-right">−<Money paise={e.discountPaise} /></dd></>) : null}
+          <dt className="text-muted-foreground">{t("estimate.tax", { rate: (e.taxRateBps / 100).toFixed(0) })}</dt><dd className="text-right"><Money paise={e.taxPaise} /></dd>
+          <dt className="font-semibold">{t("estimate.total")}</dt><dd className="text-right font-semibold"><Money paise={e.totalPaise} /></dd>
+        </dl>
+        {e.notes ? <p className="text-xs text-muted-foreground">{e.notes}</p> : null}
+        {actions}
+      </CardContent>
+    </Card>
+  );
+}

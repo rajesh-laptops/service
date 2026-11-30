@@ -1,0 +1,26 @@
+import { executeCommand } from "@lsc/server";
+import { bearer, clientIp, handleError, newRequestId, ok } from "@/lib/api/server";
+import { createLogger } from "@/lib/logging";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+const log = createLogger("command");
+
+/**
+ * Single authenticated gateway for every backend operation. Identity comes only from the verified
+ * Firebase ID token in the Authorization header; role/permission/ownership/state checks happen in
+ * @lsc/server. The command name is validated against the registry.
+ */
+export async function POST(req: Request, { params }: { params: Promise<{ command: string }> }) {
+  const requestId = req.headers.get("x-request-id") ?? newRequestId();
+  const { command } = await params;
+  const started = Date.now();
+  try {
+    const body = await req.json().catch(() => ({}));
+    const data = await executeCommand(command, body, { idToken: bearer(req), ip: clientIp(req), requestId });
+    log.info("command.ok", { command, ms: Date.now() - started, requestId });
+    return ok(data, requestId);
+  } catch (error) {
+    return handleError(error, `command:${command}`, requestId);
+  }
+}

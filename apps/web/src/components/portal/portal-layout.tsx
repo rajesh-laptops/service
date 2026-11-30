@@ -1,0 +1,20 @@
+import { cookies } from "next/headers";
+import type { ReactNode } from "react";
+import type { UserRole } from "@lsc/constants";
+import { AppShell } from "@/components/layouts/app-shell";
+import { SIDEBAR_COOKIE } from "@/config/shell";
+import type { Portal } from "@/config/navigation";
+import { requirePortal } from "@/lib/session/server";
+import { ServerSetupRequired } from "./server-setup-required";
+
+/** Server component: authorizes the request before any portal UI is rendered. */
+export async function PortalLayout({ portal, roles, path, children }: { portal: Portal; roles: readonly UserRole[]; path: string; children: ReactNode }) {
+  const caller = await requirePortal(roles, path);
+  if (caller === "server_not_configured") return <ServerSetupRequired />;
+  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
+  return (
+    <AppShell portal={portal} permissions={caller.role === "staff" ? caller.permissions : null} initialCollapsed={collapsed}>
+      {children}
+    </AppShell>
+  );
+}

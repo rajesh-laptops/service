@@ -1,18 +1,12 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
-
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { SIDEBAR_COOKIE } from "@/config/shell";
+import type { NavGroup, Portal } from "@/config/navigation";
 
 interface ShellContextValue {
+  portal: Portal;
+  navigation: NavGroup[];
   collapsed: boolean;
   toggleCollapsed: () => void;
   mobileOpen: boolean;
@@ -25,37 +19,18 @@ interface ShellContextValue {
 
 const ShellContext = createContext<ShellContextValue | null>(null);
 
-export function ShellProvider({
-  initialCollapsed,
-  children,
-}: {
-  initialCollapsed: boolean;
-  children: ReactNode;
-}) {
+export function ShellProvider({ portal, navigation, initialCollapsed, children }: { portal: Portal; navigation: NavGroup[]; initialCollapsed: boolean; children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
-
-  const toggleCollapsed = useCallback(() => setCollapsed((prev) => !prev), []);
-
+  const toggleCollapsed = useCallback(() => setCollapsed((p) => !p), []);
   useEffect(() => {
-    // Cookie so the server renders the correct width on the next load (no layout shift).
     document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
   }, [collapsed]);
-
   const value = useMemo(
-    () => ({
-      collapsed,
-      toggleCollapsed,
-      mobileOpen,
-      setMobileOpen,
-      searchOpen,
-      setSearchOpen,
-      signOutOpen,
-      setSignOutOpen,
-    }),
-    [collapsed, toggleCollapsed, mobileOpen, searchOpen, signOutOpen],
+    () => ({ portal, navigation, collapsed, toggleCollapsed, mobileOpen, setMobileOpen, searchOpen, setSearchOpen, signOutOpen, setSignOutOpen }),
+    [portal, navigation, collapsed, toggleCollapsed, mobileOpen, searchOpen, signOutOpen],
   );
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
 }

@@ -2,21 +2,20 @@
 
 import { LaptopIcon } from "lucide-react";
 import Link from "next/link";
-import { ADMIN_HOME } from "@/config/navigation";
+import { useShell } from "@/components/layouts/shell-context";
+import { flattenNav } from "@/config/navigation";
 import { useTranslation } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
 export function Brand({ collapsed = false }: { collapsed?: boolean }) {
   const t = useTranslation();
+  const { navigation } = useShell();
   return (
-    <Link
-      href={ADMIN_HOME}
-      className="flex min-w-0 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sidebar-active"
-    >
+    <Link href={flattenNav(navigation)[0]?.href ?? "/"} className="flex min-w-0 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sidebar-active">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-white shadow-sm">
         <LaptopIcon className="size-[18px]" aria-hidden="true" />
       </span>
-      <span className={cn("min-w-0 transition-opacity duration-200", collapsed && "sr-only")}>
+      <span className={cn("min-w-0", collapsed && "sr-only")}>
         <span className="block truncate text-sm font-semibold text-white">{t("app.name")}</span>
         <span className="block truncate text-xs text-sidebar-muted">{t("app.tagline")}</span>
       </span>

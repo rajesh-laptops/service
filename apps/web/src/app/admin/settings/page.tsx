@@ -1,5 +1,10 @@
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { AdminSettings } from "@/features/admin/business";
 
-export default function SettingsIndex() {
-  redirect("/admin/settings/business-profile");
+export default function Page() {
+  return (
+    <Suspense>
+      <AdminSettings />
+    </Suspense>
+  );
 }

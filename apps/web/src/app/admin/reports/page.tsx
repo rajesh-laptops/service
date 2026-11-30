@@ -1,12 +1,10 @@
-import type { Metadata } from "next";
-import { ComingSoonScreen } from "@/features/coming-soon-screen";
-import { getServerTranslator } from "@/lib/i18n/server";
-
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerTranslator();
-  return { title: t("nav.items.reports") };
-}
+import { Suspense } from "react";
+import { AdminReports } from "@/features/admin/business";
 
 export default function Page() {
-  return <ComingSoonScreen moduleId="reports" />;
+  return (
+    <Suspense>
+      <AdminReports />
+    </Suspense>
+  );
 }

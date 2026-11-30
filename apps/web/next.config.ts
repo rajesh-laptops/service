@@ -19,9 +19,10 @@ const nextConfig: NextConfig = {
     "@lsc/shared-types",
     "@lsc/validation",
     "@lsc/business-rules",
+    "@lsc/server",
   ],
   // firebase-admin must only ever run on the server.
-  serverExternalPackages: ["firebase-admin"],
+  serverExternalPackages: ["firebase-admin", "@google-cloud/storage"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

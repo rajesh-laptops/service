@@ -1,9 +1,10 @@
 "use client";
 
-import type { AccountStatus, BookingStatus, ServiceJobStatus } from "@lsc/constants";
+import type { AccountStatus, BookingStatus, EstimateStatus, NotificationJobStatus, ServiceStatus, SubmissionStatus, TemplateApprovalStatus, WhatsAppMessageStatus } from "@lsc/constants";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { ACCOUNT_STATUS_TONE, BOOKING_STATUS_TONE, SERVICE_STATUS_TONE } from "@/config/status";
+import { ACCOUNT_TONE, BOOKING_TONE, ESTIMATE_TONE, JOB_TONE, MESSAGE_TONE, SERVICE_TONE, SUBMISSION_TONE, TEMPLATE_TONE } from "@/config/status";
 import { useTranslation } from "@/lib/i18n/provider";
+import type { TranslationKey } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
 
 const DOT: Record<BadgeTone, string> = {
@@ -15,15 +16,7 @@ const DOT: Record<BadgeTone, string> = {
   outline: "bg-muted-foreground",
 };
 
-export interface StatusBadgeProps {
-  tone: BadgeTone;
-  label: string;
-  dot?: boolean;
-  className?: string;
-}
-
-/** Generic status pill. Color is never the only signal — the label is always present. */
-export function StatusBadge({ tone, label, dot = true, className }: StatusBadgeProps) {
+export function StatusBadge({ tone, label, dot = true, className }: { tone: BadgeTone; label: string; dot?: boolean; className?: string }) {
   return (
     <Badge tone={tone} className={className}>
       {dot ? <span aria-hidden="true" className={cn("size-1.5 rounded-full", DOT[tone])} /> : null}
@@ -32,17 +25,18 @@ export function StatusBadge({ tone, label, dot = true, className }: StatusBadgeP
   );
 }
 
-export function ServiceStatusBadge({ status }: { status: ServiceJobStatus }) {
-  const t = useTranslation();
-  return <StatusBadge tone={SERVICE_STATUS_TONE[status]} label={t(`status.service.${status}`)} />;
+function make<S extends string>(tones: Record<S, BadgeTone>, prefix: string) {
+  return function Typed({ status }: { status: S }) {
+    const t = useTranslation();
+    return <StatusBadge tone={tones[status] ?? "neutral"} label={t(`${prefix}.${status}` as TranslationKey)} />;
+  };
 }
 
-export function BookingStatusBadge({ status }: { status: BookingStatus }) {
-  const t = useTranslation();
-  return <StatusBadge tone={BOOKING_STATUS_TONE[status]} label={t(`status.booking.${status}`)} />;
-}
-
-export function AccountStatusBadge({ status }: { status: AccountStatus }) {
-  const t = useTranslation();
-  return <StatusBadge tone={ACCOUNT_STATUS_TONE[status]} label={t(`status.account.${status}`)} />;
-}
+export const ServiceStatusBadge = make<ServiceStatus>(SERVICE_TONE, "status.service");
+export const BookingStatusBadge = make<BookingStatus>(BOOKING_TONE, "status.booking");
+export const SubmissionStatusBadge = make<SubmissionStatus>(SUBMISSION_TONE, "status.submission");
+export const AccountStatusBadge = make<AccountStatus>(ACCOUNT_TONE, "status.account");
+export const EstimateStatusBadge = make<EstimateStatus>(ESTIMATE_TONE, "status.estimate");
+export const MessageStatusBadge = make<WhatsAppMessageStatus>(MESSAGE_TONE, "status.message");
+export const TemplateStatusBadge = make<TemplateApprovalStatus>(TEMPLATE_TONE, "status.template");
+export const JobStatusBadge = make<NotificationJobStatus>(JOB_TONE, "status.job");

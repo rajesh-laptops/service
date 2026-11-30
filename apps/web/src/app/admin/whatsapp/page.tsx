@@ -1,12 +1,10 @@
-import type { Metadata } from "next";
-import { WhatsAppSection } from "@/features/whatsapp/components/whatsapp-section";
-import { getServerTranslator } from "@/lib/i18n/server";
+import { Suspense } from "react";
+import { AdminWhatsAppCenter } from "@/features/admin/whatsapp";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerTranslator();
-  return { title: t("whatsapp.title") };
-}
-
-export default function WhatsAppOverviewPage() {
-  return <WhatsAppSection slug="overview" />;
+export default function Page() {
+  return (
+    <Suspense>
+      <AdminWhatsAppCenter />
+    </Suspense>
+  );
 }

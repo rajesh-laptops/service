@@ -29,7 +29,6 @@ export const clientEnvSchema = z.object({
   NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY: optional,
   NEXT_PUBLIC_USE_FIREBASE_EMULATORS: booleanFlag,
   NEXT_PUBLIC_FIREBASE_EMULATOR_HOST: z.string().default("127.0.0.1"),
-  NEXT_PUBLIC_ENABLE_DEMO_PREVIEW: booleanFlag,
 });
 
 export type ClientEnv = z.output<typeof clientEnvSchema>;
@@ -56,10 +55,4 @@ export const clientEnv: ClientEnv = readClientEnv({
   NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY: process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY,
   NEXT_PUBLIC_USE_FIREBASE_EMULATORS: process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS,
   NEXT_PUBLIC_FIREBASE_EMULATOR_HOST: process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST,
-  NEXT_PUBLIC_ENABLE_DEMO_PREVIEW: process.env.NEXT_PUBLIC_ENABLE_DEMO_PREVIEW,
 });
-
-/** Demo preview is always available in development; production requires explicit opt-in. */
-export function isDemoPreviewEnabled(env: ClientEnv = clientEnv): boolean {
-  return env.NEXT_PUBLIC_ENABLE_DEMO_PREVIEW || process.env.NODE_ENV === "development";
-}

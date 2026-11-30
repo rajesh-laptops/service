@@ -1,188 +1,120 @@
 import {
   BarChart3Icon,
+  BellRingIcon,
   BotIcon,
   CalendarCheck2Icon,
   CalendarDaysIcon,
+  ClipboardCheckIcon,
   ClipboardListIcon,
   FileTextIcon,
+  FlaskConicalIcon,
   HistoryIcon,
+  HomeIcon,
   IndianRupeeIcon,
+  KeyRoundIcon,
+  LaptopIcon,
   LayoutDashboardIcon,
   MessageCircleIcon,
   MessagesSquareIcon,
   PackageIcon,
+  ReceiptIcon,
+  ScaleIcon,
+  SendIcon,
   SettingsIcon,
+  ShieldCheckIcon,
+  StethoscopeIcon,
   StoreIcon,
   UserCheckIcon,
-  UsersIcon,
+  UserCircleIcon,
   UserCogIcon,
+  UsersIcon,
+  WalletIcon,
+  WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
+import type { Permission, UserRole } from "@lsc/constants";
 import type { TranslationKey } from "@/lib/i18n/types";
 
-export type NavGroupKey =
-  "main" | "operations" | "business" | "communication" | "insights" | "system";
+export type Portal = "admin" | "staff" | "dealer" | "customer";
 
 export interface NavItem {
   id: string;
   href: string;
   labelKey: TranslationKey;
   icon: LucideIcon;
-  /** Roadmap phase in which the module becomes functional; undefined = available now. */
-  phase?: number;
+  /** Staff only see items they hold the permission for (usability only — the server enforces). */
+  permission?: Permission;
 }
 
 export interface NavGroup {
-  key: NavGroupKey;
+  key: string;
   labelKey: TranslationKey;
   items: NavItem[];
 }
 
-export const ADMIN_HOME = "/admin/dashboard";
+const g = (key: string, items: NavItem[]): NavGroup => ({ key, labelKey: `nav.groups.${key}` as TranslationKey, items });
+const i = (id: string, href: string, icon: LucideIcon, permission?: Permission): NavItem => ({ id, href, icon, labelKey: `nav.items.${id}` as TranslationKey, permission });
 
-export const ADMIN_NAVIGATION: NavGroup[] = [
-  {
-    key: "main",
-    labelKey: "nav.groups.main",
-    items: [
-      {
-        id: "dashboard",
-        href: "/admin/dashboard",
-        labelKey: "nav.items.dashboard",
-        icon: LayoutDashboardIcon,
-      },
-    ],
-  },
-  {
-    key: "operations",
-    labelKey: "nav.groups.operations",
-    items: [
-      {
-        id: "bookings",
-        href: "/admin/bookings",
-        labelKey: "nav.items.bookings",
-        icon: CalendarCheck2Icon,
-      },
-      {
-        id: "services",
-        href: "/admin/services",
-        labelKey: "nav.items.services",
-        icon: ClipboardListIcon,
-      },
-      {
-        id: "customers",
-        href: "/admin/customers",
-        labelKey: "nav.items.customers",
-        icon: UsersIcon,
-      },
-      {
-        id: "calendar",
-        href: "/admin/calendar",
-        labelKey: "nav.items.calendar",
-        icon: CalendarDaysIcon,
-        phase: 3,
-      },
-    ],
-  },
-  {
-    key: "business",
-    labelKey: "nav.groups.business",
-    items: [
-      { id: "staff", href: "/admin/staff", labelKey: "nav.items.staff", icon: UserCogIcon },
-      { id: "dealers", href: "/admin/dealers", labelKey: "nav.items.dealers", icon: StoreIcon },
-      {
-        id: "attendance",
-        href: "/admin/attendance",
-        labelKey: "nav.items.attendance",
-        icon: UserCheckIcon,
-        phase: 5,
-      },
-      {
-        id: "finance",
-        href: "/admin/finance",
-        labelKey: "nav.items.finance",
-        icon: IndianRupeeIcon,
-        phase: 5,
-      },
-      {
-        id: "inventory",
-        href: "/admin/inventory",
-        labelKey: "nav.items.inventory",
-        icon: PackageIcon,
-        phase: 5,
-      },
-    ],
-  },
-  {
-    key: "communication",
-    labelKey: "nav.groups.communication",
-    items: [
-      {
-        id: "whatsapp",
-        href: "/admin/whatsapp",
-        labelKey: "nav.items.whatsapp",
-        icon: MessageCircleIcon,
-      },
-      {
-        id: "whatsappInbox",
-        href: "/admin/whatsapp/inbox",
-        labelKey: "nav.items.whatsappInbox",
-        icon: MessagesSquareIcon,
-      },
-      {
-        id: "templates",
-        href: "/admin/whatsapp/templates",
-        labelKey: "nav.items.templates",
-        icon: FileTextIcon,
-      },
-      {
-        id: "automation",
-        href: "/admin/whatsapp/automation",
-        labelKey: "nav.items.automation",
-        icon: BotIcon,
-      },
-    ],
-  },
-  {
-    key: "insights",
-    labelKey: "nav.groups.insights",
-    items: [
-      {
-        id: "reports",
-        href: "/admin/reports",
-        labelKey: "nav.items.reports",
-        icon: BarChart3Icon,
-        phase: 6,
-      },
-      {
-        id: "activityLogs",
-        href: "/admin/activity-logs",
-        labelKey: "nav.items.activityLogs",
-        icon: HistoryIcon,
-        phase: 3,
-      },
-    ],
-  },
-  {
-    key: "system",
-    labelKey: "nav.groups.system",
-    items: [
-      {
-        id: "settings",
-        href: "/admin/settings",
-        labelKey: "nav.items.settings",
-        icon: SettingsIcon,
-      },
-    ],
-  },
-];
+export const NAVIGATION: Record<Portal, NavGroup[]> = {
+  admin: [
+    g("main", [i("dashboard", "/admin/dashboard", LayoutDashboardIcon, "dashboard.view")]),
+    g("operations", [
+      i("bookings", "/admin/bookings", CalendarCheck2Icon, "bookings.view"),
+      i("services", "/admin/services", ClipboardListIcon, "services.viewAll"),
+      i("customers", "/admin/customers", UsersIcon, "customers.view"),
+      i("calendar", "/admin/calendar", CalendarDaysIcon, "bookings.view"),
+      i("estimates", "/admin/estimates", FileTextIcon, "services.viewAll"),
+    ]),
+    g("business", [
+      i("staff", "/admin/staff", UserCogIcon, "staff.view"),
+      i("dealers", "/admin/dealers", StoreIcon, "dealers.view"),
+      i("attendance", "/admin/attendance", UserCheckIcon, "attendance.manage"),
+      i("payments", "/admin/payments", IndianRupeeIcon, "payments.view"),
+      i("invoices", "/admin/invoices", ReceiptIcon, "invoices.view"),
+      i("inventory", "/admin/inventory", PackageIcon, "inventory.view"),
+    ]),
+    g("communication", [
+      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
+      i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"),
+      i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
+      i("automation", "/admin/automation", BotIcon, "whatsapp.manage"),
+    ]),
+    g("insights", [i("reports", "/admin/reports", BarChart3Icon, "reports.view"), i("activityLogs", "/admin/activity-logs", HistoryIcon, "audit.view")]),
+    g("system", [i("settings", "/admin/settings", SettingsIcon, "settings.manage"), i("users", "/admin/users", ShieldCheckIcon, "users.manage"), i("rolesPermissions", "/admin/roles-permissions", KeyRoundIcon, "users.manage")]),
+  ],
+  staff: [
+    g("main", [i("dashboard", "/staff/dashboard", LayoutDashboardIcon), i("myJobs", "/staff/my-jobs", ClipboardListIcon)]),
+    g("workflow", [
+      i("diagnosis", "/staff/diagnosis", StethoscopeIcon),
+      i("estimates", "/staff/estimates", FileTextIcon),
+      i("repairUpdates", "/staff/repair-updates", WrenchIcon),
+      i("testing", "/staff/testing", FlaskConicalIcon),
+      i("parts", "/staff/parts", PackageIcon),
+    ]),
+    g("account", [i("attendance", "/staff/attendance", UserCheckIcon), i("profile", "/staff/profile", UserCircleIcon)]),
+  ],
+  dealer: [
+    g("main", [i("dashboard", "/dealer/dashboard", LayoutDashboardIcon), i("submitLaptop", "/dealer/submit-laptop", SendIcon), i("submissions", "/dealer/submissions", LaptopIcon)]),
+    g("finance", [i("charges", "/dealer/charges", ReceiptIcon), i("payments", "/dealer/payments", WalletIcon), i("settlements", "/dealer/settlements", ScaleIcon)]),
+    g("account", [i("profile", "/dealer/profile", UserCircleIcon)]),
+  ],
+  customer: [
+    g("main", [i("dashboard", "/customer/dashboard", HomeIcon), i("bookings", "/customer/bookings", CalendarCheck2Icon), i("services", "/customer/services", LaptopIcon)]),
+    g("actions", [i("approvals", "/customer/approvals", ClipboardCheckIcon), i("payments", "/customer/payments", WalletIcon), i("invoices", "/customer/invoices", ReceiptIcon)]),
+    g("account", [i("serviceHistory", "/customer/service-history", HistoryIcon), i("profile", "/customer/profile", UserCircleIcon)]),
+  ],
+};
 
-export const ALL_NAV_ITEMS: NavItem[] = ADMIN_NAVIGATION.flatMap((g) => g.items);
+export const PORTAL_FOR_ROLE: Record<UserRole, Portal> = { admin: "admin", staff: "staff", dealer: "dealer", customer: "customer" };
 
-/** Longest-prefix match so /admin/whatsapp/inbox activates "WhatsApp Inbox", not "WhatsApp Center". */
-export function findActiveNavItem(pathname: string): NavItem | undefined {
+export function flattenNav(nav: NavGroup[]): NavItem[] {
+  return nav.flatMap((x) => x.items);
+}
+
+/** Longest-prefix match so nested routes activate their parent item. */
+export function findActiveNavItem(nav: NavGroup[], pathname: string): NavItem | undefined {
   let best: NavItem | undefined;
-  for (const item of ALL_NAV_ITEMS) {
+  for (const item of flattenNav(nav)) {
     if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
       if (!best || item.href.length > best.href.length) best = item;
     }
@@ -190,6 +122,4 @@ export function findActiveNavItem(pathname: string): NavItem | undefined {
   return best;
 }
 
-export function isNavItemActive(item: NavItem, pathname: string): boolean {
-  return findActiveNavItem(pathname)?.id === item.id;
-}
+export const NOTIFICATION_ICON = BellRingIcon;

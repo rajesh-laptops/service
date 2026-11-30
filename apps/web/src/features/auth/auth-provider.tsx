@@ -1,0 +1,97 @@
+"use client";
+
+import { onIdTokenChanged, signOut as fbSignOut, type User } from "firebase/auth";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { UserDoc } from "@lsc/shared-types";
+import { runCommand } from "@/lib/api/client";
+import { getFirebaseAuth } from "@/lib/firebase/client";
+import { isFirebaseClientConfigured } from "@/lib/firebase/config";
+import { createLogger } from "@/lib/logging";
+
+const log = createLogger("auth");
+
+export type AuthStatus = "loading" | "signed_out" | "signed_in" | "unregistered" | "not_configured";
+
+interface AuthContextValue {
+  status: AuthStatus;
+  user: User | null;
+  profile: UserDoc | null;
+  /** Fresh ID token for API calls (null when signed out). */
+  getToken: () => Promise<string | null>;
+  /** Called right after a successful sign-in: links the profile and creates the server session. */
+  completeSignIn: () => Promise<UserDoc>;
+  signOut: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const configured = isFirebaseClientConfigured();
+  const [status, setStatus] = useState<AuthStatus>(configured ? "loading" : "not_configured");
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserDoc | null>(null);
+
+  const loadProfile = useCallback(async (u: User): Promise<UserDoc | null> => {
+    const res = await runCommand<{ user: UserDoc; claimsUpdated: boolean }>("getCurrentUserProfile", {}, await u.getIdToken());
+    if (!res.ok) {
+      log.warn("profile.unavailable", { code: res.error.code });
+      setStatus(res.error.code === "FORBIDDEN" ? "unregistered" : "signed_in");
+      setProfile(null);
+      return null;
+    }
+    if (res.data.claimsUpdated) await u.getIdToken(true);
+    setProfile(res.data.user);
+    setStatus("signed_in");
+    return res.data.user;
+  }, []);
+
+  useEffect(() => {
+    if (!configured) return;
+    return onIdTokenChanged(getFirebaseAuth(), (u) => {
+      setUser(u);
+      if (!u) {
+        setProfile(null);
+        setStatus("signed_out");
+      } else if (!profile || profile.uid !== u.uid) {
+        void loadProfile(u);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- subscribe once
+  }, [configured]);
+
+  const getToken = useCallback(async () => (user ? user.getIdToken() : null), [user]);
+
+  const completeSignIn = useCallback(async () => {
+    const u = getFirebaseAuth().currentUser;
+    if (!u) throw new Error("Not signed in");
+    const p = await loadProfile(u);
+    if (!p) throw new Error("This account is not registered. Contact the service center.");
+    const res = await fetch("/api/auth/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await u.getIdToken(true) }) });
+    const body = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null;
+    if (!body?.ok) throw new Error(body?.error?.message ?? "Could not start a secure session.");
+    return p;
+  }, [loadProfile]);
+
+  const signOut = useCallback(async () => {
+    await fetch("/api/auth/session", { method: "DELETE" }).catch(() => undefined);
+    if (configured) await fbSignOut(getFirebaseAuth());
+    router.push("/login");
+    router.refresh();
+  }, [configured, router]);
+
+  const refreshProfile = useCallback(async () => {
+    if (user) await loadProfile(user);
+  }, [user, loadProfile]);
+
+  const value = useMemo(() => ({ status, user, profile, getToken, completeSignIn, signOut, refreshProfile }), [status, user, profile, getToken, completeSignIn, signOut, refreshProfile]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>.");
+  return ctx;
+}

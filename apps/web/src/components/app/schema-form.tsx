@@ -1,0 +1,252 @@
+"use client";
+
+import { ImagePlusIcon, Loader2Icon, MicIcon, XIcon } from "lucide-react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { z } from "zod";
+import { FormError } from "@/components/forms/form-field";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input, Textarea } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { uploadFiles, validateUpload } from "@/lib/data/uploads";
+import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
+
+export type FieldType = "text" | "textarea" | "email" | "phone" | "number" | "money" | "date" | "time" | "select" | "switch" | "checkbox" | "files" | "password";
+
+export interface FieldDef {
+  name: string; // dotted paths build nested objects, e.g. "laptop.brand"
+  label: string;
+  type: FieldType;
+  options?: readonly { value: string; label: string }[];
+  description?: ReactNode;
+  required?: boolean;
+  placeholder?: string;
+  /** Storage folder for `files` (must match storage.rules). */
+  folder?: string;
+  accept?: "image" | "audio";
+  maxFiles?: number;
+  wide?: boolean;
+  min?: string;
+  max?: string;
+}
+
+type Values = Record<string, unknown>;
+
+function setPath(obj: Values, path: string, value: unknown) {
+  const parts = path.split(".");
+  let cur = obj;
+  parts.slice(0, -1).forEach((p) => {
+    cur[p] = (cur[p] as Values) ?? {};
+    cur = cur[p] as Values;
+  });
+  cur[parts.at(-1)!] = value;
+}
+
+/** Convert raw form state into the command input shape (money → integer paise, numbers, nesting). */
+export function toInput(fields: FieldDef[], values: Values, extra: Values = {}): Values {
+  const out: Values = structuredClone(extra);
+  for (const f of fields) {
+    const raw = values[f.name];
+    let v: unknown = raw;
+    if (f.type === "money") v = raw === "" || raw === undefined ? undefined : Math.round(Number(raw) * 100);
+    else if (f.type === "number") v = raw === "" || raw === undefined ? undefined : Number(raw);
+    else if (f.type === "switch" || f.type === "checkbox") v = !!raw;
+    else if (f.type === "files") v = (raw as string[] | undefined) ?? [];
+    else if (typeof raw === "string") v = raw.trim() === "" ? undefined : raw;
+    if (v !== undefined) setPath(out, f.name, v);
+  }
+  return out;
+}
+
+export interface SchemaFormProps {
+  fields: FieldDef[];
+  schema: z.ZodType;
+  initial?: Values;
+  /** Values merged into the input that have no visible field (ids, request ids…). */
+  extra?: Values;
+  submitLabel: string;
+  /** Reshape the converted input before validation and submit (e.g. map → array). */
+  transform?: (input: Values) => Values;
+  onSubmit: (input: Values) => Promise<boolean | void>;
+  footer?: ReactNode;
+  className?: string;
+  testId?: string;
+  columns?: 1 | 2;
+}
+
+export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLabel, transform, onSubmit, footer, className, testId, columns = 1 }: SchemaFormProps) {
+  const { t, tm } = useI18n();
+  const formId = useId();
+  const [values, setValues] = useState<Values>(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? (f.type === "files" ? [] : f.type === "switch" || f.type === "checkbox" ? false : "")])));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const set = (name: string, v: unknown) => {
+    setValues((p) => ({ ...p, [name]: v }));
+    setErrors((p) => ({ ...p, [name]: "" }));
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const converted = toInput(fields, values, extra);
+    const input = transform ? transform(converted) : converted;
+    const parsed = schema.safeParse(input);
+    if (!parsed.success) {
+      const next: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path.join(".");
+        const field = fields.find((f) => key === f.name || key.startsWith(`${f.name}.`)) ?? fields.find((f) => f.name.endsWith(String(issue.path.at(-1))));
+        if (field && !next[field.name]) next[field.name] = issue.message;
+      }
+      if (!Object.keys(next).length) next._form = parsed.error.issues[0]?.message ?? "validation.required";
+      setErrors(next);
+      document.getElementById(`${formId}-${Object.keys(next)[0]}`)?.focus();
+      return;
+    }
+    setBusy(true);
+    try {
+      await onSubmit(input);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onFiles = async (f: FieldDef, list: FileList | null) => {
+    if (!list?.length || !f.folder) return;
+    const files = Array.from(list).slice(0, (f.maxFiles ?? 6) - ((values[f.name] as string[]) ?? []).length);
+    const bad = files.map((x) => validateUpload(x, f.accept ?? "image")).find(Boolean);
+    if (bad) return setErrors((p) => ({ ...p, [f.name]: bad }));
+    setUploading(f.name);
+    try {
+      const paths = await uploadFiles(files, f.folder);
+      set(f.name, [...((values[f.name] as string[]) ?? []), ...paths]);
+    } catch {
+      setErrors((p) => ({ ...p, [f.name]: "validation.uploadFailed" }));
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className={cn("grid gap-4", columns === 2 && "sm:grid-cols-2", className)} data-testid={testId}>
+      {fields.map((f) => {
+        const id = `${formId}-${f.name}`;
+        const err = tm(errors[f.name] || undefined);
+        const common = { id, "aria-invalid": !!err || undefined, "aria-describedby": err ? `${id}-err` : undefined };
+        const v = values[f.name];
+        const label = (
+          <Label htmlFor={id}>
+            {f.label}
+            {f.required ? <span className="ml-0.5 text-destructive" aria-hidden="true">*</span> : null}
+          </Label>
+        );
+        let control: ReactNode;
+        switch (f.type) {
+          case "textarea":
+            control = <Textarea {...common} rows={4} value={v as string} placeholder={f.placeholder} onChange={(e) => set(f.name, e.target.value)} />;
+            break;
+          case "select":
+            control = (
+              <Select value={(v as string) || undefined} onValueChange={(x) => set(f.name, x)}>
+                <SelectTrigger {...common}>
+                  <SelectValue placeholder={f.placeholder ?? t("common.selectOption")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {f.options?.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            );
+            break;
+          case "switch":
+            return (
+              <div key={f.name} className={cn("flex items-center justify-between gap-4 rounded-lg border border-border p-3", f.wide && "sm:col-span-2")}>
+                <div>
+                  {label}
+                  {f.description ? <p className="mt-1 text-xs text-muted-foreground">{f.description}</p> : null}
+                </div>
+                <Switch id={id} checked={!!v} onCheckedChange={(x) => set(f.name, x)} />
+              </div>
+            );
+          case "checkbox":
+            return (
+              <div key={f.name} className={cn("grid gap-1", f.wide && "sm:col-span-2")}>
+                <div className="flex items-start gap-2.5">
+                  <Checkbox id={id} checked={!!v} onCheckedChange={(x) => set(f.name, x === true)} aria-invalid={!!err || undefined} className="mt-0.5" />
+                  <Label htmlFor={id} className="leading-snug font-normal">
+                    {f.label}
+                  </Label>
+                </div>
+                {err ? <FormError id={`${id}-err`} message={err} /> : null}
+              </div>
+            );
+          case "files": {
+            const list = (v as string[]) ?? [];
+            control = (
+              <div className="space-y-2">
+                <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-colors hover:bg-accent", uploading === f.name && "pointer-events-none opacity-60")}>
+                  {uploading === f.name ? <Loader2Icon className="size-4 animate-spin" /> : f.accept === "audio" ? <MicIcon className="size-4" /> : <ImagePlusIcon className="size-4" />}
+                  {uploading === f.name ? t("common.uploading") : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
+                </label>
+                <input id={id} type="file" className="sr-only" multiple={f.accept !== "audio"} accept={f.accept === "audio" ? "audio/*" : "image/*"} capture={f.accept === "audio" ? undefined : "environment"} onChange={(e) => void onFiles(f, e.target.files)} />
+                {list.length ? (
+                  <ul className="flex flex-wrap gap-2">
+                    {list.map((p) => (
+                      <li key={p} className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+                        <span className="max-w-[160px] truncate">{p.split("/").pop()}</span>
+                        <button type="button" aria-label={t("common.remove")} onClick={() => set(f.name, list.filter((x) => x !== p))} className="rounded p-0.5 hover:bg-accent">
+                          <XIcon className="size-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            );
+            break;
+          }
+          case "phone":
+            control = (
+              <div className="flex">
+                <span className="flex h-9 items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground">+91</span>
+                <Input {...common} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} className="rounded-l-none" value={(v as string).replace(/^\+91/, "")} placeholder="98765 43210" onChange={(e) => set(f.name, e.target.value.replace(/[^\d]/g, "").slice(0, 10))} />
+              </div>
+            );
+            break;
+          case "money":
+            control = (
+              <div className="flex">
+                <span className="flex h-9 items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground">₹</span>
+                <Input {...common} type="number" inputMode="decimal" min="0" step="0.01" className="rounded-l-none" value={v as string} placeholder="0.00" onChange={(e) => set(f.name, e.target.value)} />
+              </div>
+            );
+            break;
+          default:
+            control = <Input {...common} type={f.type === "phone" ? "tel" : f.type} value={v as string} min={f.min} max={f.max} placeholder={f.placeholder} autoComplete={f.type === "password" ? "new-password" : undefined} onChange={(e) => set(f.name, e.target.value)} />;
+        }
+        return (
+          <div key={f.name} className={cn("grid content-start gap-1.5", f.wide && "sm:col-span-2")}>
+            {label}
+            {control}
+            {f.description && !err ? <p className="text-xs text-muted-foreground">{f.description}</p> : null}
+            {err ? <FormError id={`${id}-err`} message={err} /> : null}
+          </div>
+        );
+      })}
+      {errors._form ? <FormError message={tm(errors._form) ?? errors._form} className="sm:col-span-2" /> : null}
+      <div className={cn("flex flex-wrap items-center justify-end gap-2 pt-1", columns === 2 && "sm:col-span-2")}>
+        {footer}
+        <Button type="submit" disabled={busy || !!uploading} data-testid={testId ? `${testId}-submit` : "form-submit"}>
+          {busy ? <Loader2Icon className="animate-spin" /> : null}
+          {busy ? t("common.saving") : submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}

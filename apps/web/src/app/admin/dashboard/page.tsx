@@ -1,12 +1,10 @@
-import type { Metadata } from "next";
-import { DashboardScreen } from "@/features/dashboard/components/dashboard-screen";
-import { getServerTranslator } from "@/lib/i18n/server";
+import { Suspense } from "react";
+import { AdminDashboard } from "@/features/admin/dashboard";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerTranslator();
-  return { title: t("dashboard.title") };
-}
-
-export default function DashboardPage() {
-  return <DashboardScreen />;
+export default function Page() {
+  return (
+    <Suspense>
+      <AdminDashboard />
+    </Suspense>
+  );
 }

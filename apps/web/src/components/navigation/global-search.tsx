@@ -6,9 +6,6 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useShell } from "@/components/layouts/shell-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { ALL_NAV_ITEMS, ADMIN_NAVIGATION } from "@/config/navigation";
-import { SETTINGS_SECTIONS } from "@/config/settings";
-import { WHATSAPP_SECTIONS } from "@/config/whatsapp";
 import { useTranslation } from "@/lib/i18n/provider";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -23,33 +20,11 @@ interface SearchEntry {
 
 export function useSearchEntries(): SearchEntry[] {
   const t = useTranslation();
-  return useMemo(() => {
-    const groupOf = (id: string) => ADMIN_NAVIGATION.find((g) => g.items.some((i) => i.id === id));
-    const nav: SearchEntry[] = ALL_NAV_ITEMS.map((item) => ({
-      id: `nav-${item.id}`,
-      label: t(item.labelKey),
-      context: t(groupOf(item.id)!.labelKey),
-      href: item.href,
-      icon: item.icon,
-    }));
-    const wa: SearchEntry[] = WHATSAPP_SECTIONS.filter(
-      (s) => !["overview", "inbox", "templates", "automation"].includes(s.slug),
-    ).map((s) => ({
-      id: `wa-${s.slug}`,
-      label: t(s.labelKey),
-      context: t("nav.items.whatsapp"),
-      href: s.href,
-      icon: s.icon,
-    }));
-    const settings: SearchEntry[] = SETTINGS_SECTIONS.map((s) => ({
-      id: `settings-${s.slug}`,
-      label: t(s.labelKey),
-      context: t("nav.items.settings"),
-      href: `/admin/settings/${s.slug}`,
-      icon: s.icon,
-    }));
-    return [...nav, ...wa, ...settings];
-  }, [t]);
+  const { navigation } = useShell();
+  return useMemo(
+    () => navigation.flatMap((group) => group.items.map((item) => ({ id: item.id, label: t(item.labelKey), context: t(group.labelKey), href: item.href, icon: item.icon }))),
+    [navigation, t],
+  );
 }
 
 export function filterSearchEntries(entries: SearchEntry[], query: string): SearchEntry[] {

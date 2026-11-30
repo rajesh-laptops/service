@@ -1,10 +1,6 @@
 /**
- * Firebase Web SDK — lazy, safe singletons.
- *
- * Rules:
- *  - Only feature repositories (src/features/* /api) import from here; visual components never do.
- *  - Nothing is initialized at import time, so pages render even when Firebase is not configured.
- *  - Never import firebase-admin or server secrets here.
+ * Firebase Web SDK — lazy singletons. Only hooks/repositories import this; visual components
+ * never talk to Firebase directly. Never import firebase-admin or server secrets here.
  */
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from "firebase/app-check";
@@ -15,53 +11,44 @@ import { clientEnv } from "@/lib/env/client-env";
 import { AppError } from "@/lib/errors";
 import { createLogger } from "@/lib/logging";
 import { getFirebaseClientConfig } from "./config";
-import {
-  connectAuthToEmulator,
-  connectFirestoreToEmulator,
-  connectStorageToEmulator,
-  shouldUseEmulators,
-} from "./emulator";
+import { connectAuthToEmulator, connectFirestoreToEmulator, connectStorageToEmulator, shouldUseEmulators } from "./emulator";
 
 const log = createLogger("firebase");
-const APP_NAME = "[DEFAULT]";
-
 let appCheck: AppCheck | null = null;
+let analyticsStarted = false;
 
 export function getFirebaseApp(): FirebaseApp {
-  const existing = getApps().find((a) => a.name === APP_NAME);
-  if (existing) return existing;
-
+  if (getApps().length) return getApp();
   const config = getFirebaseClientConfig();
-  if (!config.configured) {
-    throw new AppError(
-      "NOT_CONFIGURED",
-      `Firebase is not configured. Missing: ${config.missing.join(", ")}`,
-    );
-  }
-  const app = getApps().length ? getApp() : initializeApp(config.options);
+  if (!config.configured) throw new AppError("NOT_CONFIGURED", `Firebase is not configured. Missing: ${config.missing.join(", ")}`);
+  const app = initializeApp(config.options);
   initAppCheck(app);
+  void initAnalytics(app);
   return app;
 }
 
-/**
- * App Check foundation: enabled automatically when a reCAPTCHA Enterprise site key is provided.
- * In emulator/dev mode a debug token is used (register it in the Firebase console).
- */
+/** App Check is enabled automatically when a reCAPTCHA Enterprise site key is configured. */
 function initAppCheck(app: FirebaseApp): void {
   if (appCheck || typeof window === "undefined") return;
   const siteKey = clientEnv.NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY;
   if (!siteKey) return;
-  if (clientEnv.NEXT_PUBLIC_APP_ENV !== "production") {
-    (globalThis as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN =
-      true;
-  }
+  if (clientEnv.NEXT_PUBLIC_APP_ENV !== "production") (globalThis as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
   try {
-    appCheck = initializeAppCheck(app, {
-      provider: new ReCaptchaEnterpriseProvider(siteKey),
-      isTokenAutoRefreshEnabled: true,
-    });
+    appCheck = initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(siteKey), isTokenAutoRefreshEnabled: true });
   } catch (error) {
     log.warn("appCheck.init_failed", { error });
+  }
+}
+
+/** Google Analytics only in production browsers that support it, never against emulators. */
+async function initAnalytics(app: FirebaseApp): Promise<void> {
+  if (analyticsStarted || typeof window === "undefined" || shouldUseEmulators() || !clientEnv.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || process.env.NODE_ENV !== "production") return;
+  analyticsStarted = true;
+  try {
+    const { getAnalytics, isSupported } = await import("firebase/analytics");
+    if (await isSupported()) getAnalytics(app);
+  } catch (error) {
+    log.warn("analytics.init_failed", { error });
   }
 }
 
