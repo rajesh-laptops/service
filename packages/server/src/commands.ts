@@ -119,6 +119,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   syncGoogleReviews: { schema: empty, access: staff("settings.manage"), handler: ((ctx: CommandContext) => reviews.syncGoogleReviews(ctx)) as never },
   setReviewHidden: { schema: reviews.setReviewHiddenSchema, access: staff("settings.manage"), handler: reviews.setReviewHidden as never },
   getReviewSyncStatus: { schema: empty, access: staff("settings.manage"), handler: reviews.getReviewSyncStatus as never },
+  updateEnquiry: { schema: pub.updateEnquirySchema, access: staff("customers.manage"), handler: pub.updateEnquiry as never },
   upsertRefurbishedListing: { schema: S.refurbishedListingSchema, access: staff("inventory.manage"), handler: refurbished.upsertRefurbishedListing as never },
   createInventoryItem: { schema: S.inventoryItemSchema, access: staff("inventory.manage"), handler: inventory.createInventoryItem as never },
   updateInventoryItem: { schema: S.updateInventoryItemSchema, access: staff("inventory.manage"), handler: inventory.updateInventoryItem as never },

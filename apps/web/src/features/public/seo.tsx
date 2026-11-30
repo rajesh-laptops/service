@@ -16,9 +16,8 @@ export function LocalBusinessJsonLd({ profile }: { profile: PublicProfile | null
     name: p?.businessName ?? BUSINESS_DEFAULTS.name,
     url: SITE_URL,
     hasMap: p?.mapUrl ?? BUSINESS_DEFAULTS.mapUrl,
-    description: "Laptop repair, chip-level service and refurbished laptops for Dell, HP, Lenovo, ASUS, Acer, MSI and MacBook.",
+    description: "Laptop repair and refurbished laptops for Dell, HP, Lenovo, ASUS, Acer, MSI and MacBook.",
     brand: BUSINESS_DEFAULTS.brands.map((name) => ({ "@type": "Brand", name })),
-    priceRange: "₹₹",
   };
   if (p?.phone) data.telephone = `+91${p.phone.replace(/[^\d]/g, "").slice(-10)}`;
   if (p?.email) data.email = p.email;

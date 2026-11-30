@@ -1,15 +1,15 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { COLLECTION_STATUSES } from "@lsc/business-rules";
 import type { EstimateDoc, PaymentDoc, ServiceJobDoc, TimelineEvent, VerifiedTrackingResult } from "@lsc/shared-types";
-import { contactRequestSchema, verifiedDecisionSchema, verifiedTrackSchema, type z } from "@lsc/validation";
+import { contactRequestSchema, verifiedDecisionSchema, verifiedTrackSchema, z } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
-import { type CommandContext } from "../context";
+import { actorOf, type CommandContext } from "../context";
 import { deterministicId } from "../crypto";
 import { AppError } from "../errors";
 import { db } from "../firebase";
 import { notifyInApp } from "../notifications/outbox";
 import { enforceRateLimit } from "../ratelimit";
-import { writeSecurityEvent } from "../audit";
+import { writeAudit, writeSecurityEvent } from "../audit";
 import { recordCustomerApproval } from "./services";
 
 export interface PhoneIdentity {
@@ -102,7 +102,26 @@ export async function submitContactRequest(ctx: CommandContext, input: z.output<
     const snap = await tx.get(ref);
     if (snap.exists) return;
     tx.create(ref, { id: ref.id, name: input.name, phone: input.phone, message: input.message, status: "new", createdAt: FieldValue.serverTimestamp() });
-    notifyInApp(tx, { recipientRole: "admin", title: `Contact request from ${input.name}`, body: input.message.slice(0, 140), link: "/admin/customers" });
+    notifyInApp(tx, { recipientRole: "admin", title: `Contact request from ${input.name}`, body: input.message.slice(0, 140), link: "/admin/enquiries" });
   });
   return { received: true };
+}
+
+export const updateEnquirySchema = z.object({
+  enquiryId: z.string().regex(/^[A-Za-z0-9_-]{6,128}$/),
+  status: z.enum(["new", "contacted", "converted", "closed"]),
+  note: z.string().trim().max(500).optional(),
+});
+
+/** Staff follow-up on a website enquiry; every change is audited. */
+export async function updateEnquiry(ctx: CommandContext, input: z.output<typeof updateEnquirySchema>) {
+  const ref = db().collection("contactRequests").doc(input.enquiryId);
+  const actor = actorOf(ctx);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new AppError("NOT_FOUND", "Enquiry not found.");
+    tx.update(ref, { status: input.status, handledBy: actor, handledAt: FieldValue.serverTimestamp(), ...(input.note ? { note: input.note } : {}), updatedAt: FieldValue.serverTimestamp() });
+    writeAudit(tx, { action: "enquiry.update", actor, targetType: "enquiry", targetId: input.enquiryId, summary: `${snap.get("name")} → ${input.status}`, requestId: ctx.requestId });
+    return { enquiryId: input.enquiryId, status: input.status };
+  });
 }

@@ -75,7 +75,7 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
             </ul>
           </div>
         ) : null}
-        {p ? (
+        {p?.workingHours ? (
           <div className="flex gap-3">
             <ClockIcon className="mt-0.5 size-5 shrink-0 text-primary" />
             <ul className="grid flex-1 gap-1 text-sm">

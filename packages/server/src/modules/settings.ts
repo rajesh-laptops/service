@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
 import { db } from "../firebase";
+import type { BusinessSettingsDoc } from "@lsc/shared-types";
 import { mergeSettings, settingsRef } from "../settings";
 
 /** Validated, audited settings update. Each section replaces its previous value. */
@@ -30,7 +31,8 @@ export async function updateBusinessSettings(ctx: CommandContext, input: z.outpu
 
 /** Public, non-sensitive business profile for the website. */
 export async function getPublicBusinessProfile() {
-  const s = mergeSettings((await settingsRef().get()).data());
+  const raw = (await settingsRef().get()).data() as Partial<BusinessSettingsDoc> | undefined;
+  const s = mergeSettings(raw);
   const p = s.profile;
   return {
     configured: !!p,
@@ -49,10 +51,11 @@ export async function getPublicBusinessProfile() {
     address: p ? [p.shopNumber, p.address, p.landmark, p.city, `${p.state} ${p.pincode}`].filter(Boolean).join(", ") : null,
     mapUrl: p?.mapUrl ?? null,
     mapEmbedUrl: p?.mapEmbedUrl ?? null,
-    workingHours: s.workingHours,
+    // Facts are published only after the owner saved them — built-in defaults are never shown as real.
+    workingHours: raw?.workingHours ?? null,
     holidays: s.holidays,
     slots: s.booking.slots,
     maxDaysAhead: s.booking.maxDaysAhead,
-    warrantyDays: s.warranty.defaultDays,
+    warrantyDays: typeof raw?.warranty?.defaultDays === "number" ? raw.warranty.defaultDays : null,
   };
 }
