@@ -2,24 +2,28 @@
   "name": "laptop-service-center-platform",
   "version": "0.1.0",
   "private": true,
-  "description": "Laptop Service Center Management Platform \u2014 monorepo (web admin, Cloud Functions, shared packages).",
-  "packageManager": "pnpm@10.28.0",
+  "description": "Laptop Service Center Management Platform — monorepo (web admin, Cloud Functions, shared packages).",
   "engines": {
     "node": ">=22"
   },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "functions"
+  ],
   "scripts": {
-    "dev": "pnpm --filter @lsc/web dev",
-    "build": "pnpm --filter @lsc/web build && pnpm --filter @lsc/functions build",
-    "start": "pnpm --filter @lsc/web start",
-    "typecheck": "pnpm -r --parallel typecheck",
-    "lint": "pnpm -r --parallel lint",
-    "test": "pnpm --filter @lsc/web test",
+    "dev": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=apps/web && npm run build --workspace=@lsc/functions",
+    "start": "npm run start --workspace=apps/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspace=apps/web",
     "test:e2e": "bash scripts/e2e.sh",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "emulators": "firebase emulators:start --project demo-lsc",
-    "test:integration": "firebase emulators:exec --only auth,firestore,storage --project demo-lsc \"pnpm --filter @lsc/server test:integration\"",
+    "test:integration": "firebase emulators:exec --only auth,firestore,storage --project demo-lsc \"npm run test:integration --workspace=@lsc/server\"",
     "bootstrap:admin": "node scripts/run-ts.mjs scripts/bootstrap-admin.ts",
     "dev:local": "bash scripts/dev-local.sh",
     "reviews:import": "node scripts/run-ts.mjs scripts/import-reviews.ts"
@@ -31,10 +35,8 @@
     "typescript": "~5.9.3",
     "unpdf": "1.4.0"
   },
-  "pnpm": {
-    "overrides": {
-      "@grpc/grpc-js": "^1.13.6",
-      "uuid@<11.1.1": "^11.1.1"
-    }
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6",
+    "uuid": "^11.1.1"
   }
 }

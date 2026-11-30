@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --port 3000",
+    "dev": "next dev --port 3000 -H 0.0.0.0",
     "build": "next build",
-    "start": "next start --port 3000",
+    "start": "next start --port 3000 -H 0.0.0.0",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -19,10 +19,10 @@
     "@fontsource/noto-sans-devanagari": "^5.2.8",
     "@fontsource/noto-sans-telugu": "^5.2.8",
     "@hookform/resolvers": "^5.2.2",
-    "@lsc/business-rules": "workspace:*",
-    "@lsc/constants": "workspace:*",
-    "@lsc/shared-types": "workspace:*",
-    "@lsc/validation": "workspace:*",
+    "@lsc/business-rules": "*",
+    "@lsc/constants": "*",
+    "@lsc/shared-types": "*",
+    "@lsc/validation": "*",
     "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -40,7 +40,7 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.4.0",
     "zod": "^4.1.12",
-    "@lsc/server": "workspace:*"
+    "@lsc/server": "*"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
