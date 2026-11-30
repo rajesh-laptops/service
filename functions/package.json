@@ -2,7 +2,7 @@
   "name": "@lsc/functions",
   "version": "0.1.0",
   "private": true,
-  "description": "Firebase Cloud Functions (2nd gen) — WhatsApp webhook boundary, notifications, security hooks.",
+  "description": "Firebase Cloud Functions (2nd gen): WhatsApp webhook, notification outbox delivery and scheduled jobs.",
   "main": "lib/index.js",
   "engines": {
     "node": "22"
@@ -18,12 +18,9 @@
     "firebase-functions": "^7.0.0"
   },
   "devDependencies": {
-    "@lsc/constants": "workspace:*",
-    "@lsc/shared-types": "workspace:*",
-    "@lsc/validation": "workspace:*",
+    "@lsc/server": "workspace:*",
     "@types/node": "^22.19.0",
     "esbuild": "^0.25.12",
-    "typescript": "~5.9.3",
-    "zod": "^4.1.12"
+    "typescript": "~5.9.3"
   }
 }

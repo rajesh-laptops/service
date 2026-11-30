@@ -37,9 +37,11 @@ export function SiteHeader() {
   const { t } = useI18n();
   const { status, profile } = useAuth();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
+  // The menu stays open only for the path it was opened on, so navigating closes it.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const setOpen = (fn: (o: boolean) => boolean) => setOpenOn(fn(open) ? pathname : null);
   const [scrolled, setScrolled] = useState(false);
-  useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8);
     on();

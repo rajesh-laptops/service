@@ -5,7 +5,7 @@ import type { AuditLogDoc, BookingDoc, DailyRevenueDoc, DashboardAggregateDoc, S
 import { orderBy, where } from "firebase/firestore";
 import { ActivityIcon, CalendarCheck2Icon, CalendarPlusIcon, ClipboardListIcon, HourglassIcon, IndianRupeeIcon, PackageCheckIcon, StethoscopeIcon, StoreIcon, UsersIcon, WalletIcon, WrenchIcon } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
@@ -25,8 +25,7 @@ export function AdminDashboard() {
   const { t, locale } = useI18n();
   const { profile } = useAuth();
   const ready = !!profile;
-  const today = toBusinessDateKey(new Date());
-  const from = toBusinessDateKey(new Date(Date.now() - 29 * 86_400_000));
+  const [{ today, from }] = useState(() => ({ today: toBusinessDateKey(new Date()), from: toBusinessDateKey(new Date(Date.now() - 29 * 86_400_000)) }));
   const summary = useLiveDoc<DashboardAggregateDoc>(ready ? `dashboardAggregates/${AGGREGATE_DOC}` : null, [ready]);
   const daily = useLiveCollection<DailyRevenueDoc>(ready ? "dashboardAggregates" : null, [where("date", ">=", from), orderBy("date")], [ready, from], 40);
   const upcoming = useLiveCollection<BookingDoc>(ready ? "bookings" : null, [where("preferredDate", ">=", today), orderBy("preferredDate")], [ready, today], 30);
@@ -36,7 +35,7 @@ export function AdminDashboard() {
   const s = summary.data;
   const sb = s?.servicesByStatus;
   const bb = s?.bookingsByStatus;
-  const days = daily.data ?? [];
+  const days = useMemo(() => daily.data ?? [], [daily.data]);
   const todayRevenue = days.find((d) => d.date === today);
   const month = today.slice(0, 7);
   const monthRevenue = days.filter((d) => d.date.startsWith(month)).reduce((a, d) => a + (d.collectedPaise ?? 0) - (d.refundedPaise ?? 0), 0);

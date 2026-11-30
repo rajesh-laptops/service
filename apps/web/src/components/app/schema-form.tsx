@@ -1,7 +1,7 @@
 "use client";
 
 import { ImagePlusIcon, Loader2Icon, MicIcon, XIcon } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
 import { FormError } from "@/components/forms/form-field";
 import { Button } from "@/components/ui/button";

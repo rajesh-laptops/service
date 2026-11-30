@@ -96,22 +96,18 @@ function nextDays(n: number): string[] {
 export function SlotPicker({ maxDaysAhead, date, slot, onChange }: { maxDaysAhead: number; date: string; slot: string; onChange: (date: string, slot: string) => void }) {
   const { t, locale } = useI18n();
   const days = useMemo(() => nextDays(Math.max(1, Math.min(maxDaysAhead, 21))), [maxDaysAhead]);
-  const [avail, setAvail] = useState<Availability | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<{ date: string; data: Availability | null } | null>(null);
   useEffect(() => {
     if (!date) return;
     let live = true;
-    setLoading(true);
-    setFailed(false);
     void runCommand<Availability>("getSlotAvailability", { date }).then((r) => {
-      if (!live) return;
-      setLoading(false);
-      if (r.ok) setAvail(r.data);
-      else { setAvail(null); setFailed(true); }
+      if (live) setResult({ date, data: r.ok ? r.data : null });
     });
     return () => { live = false; };
   }, [date]);
+  const loading = !!date && result?.date !== date;
+  const avail = loading ? null : (result?.data ?? null);
+  const failed = !loading && !!date && result?.data === null;
   const now = new Date();
   const today = toBusinessDateKey(now);
   const nowHm = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);

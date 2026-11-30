@@ -1,15 +1,13 @@
 "use client";
 
-import { orderBy, where } from "firebase/firestore";
 import { BellIcon, BellOffIcon } from "lucide-react";
 import Link from "next/link";
-import type { InAppNotificationDoc } from "@lsc/shared-types";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useCommand } from "@/hooks/use-command";
-import { useLiveCollection } from "@/lib/data/firestore-hooks";
+import { useNotifications } from "@/features/notifications/use-notifications";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatRelative } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
@@ -19,8 +17,7 @@ export function NotificationButton() {
   const { t, locale } = useI18n();
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
-  const mine = useLiveCollection<InAppNotificationDoc>(profile ? "notifications" : null, profile ? [where("recipientUid", "==", profile.uid), orderBy("createdAt", "desc")] : [], [profile?.uid], 20);
-  const team = useLiveCollection<InAppNotificationDoc>(isAdmin ? "notifications" : null, [where("recipientRole", "==", "admin"), orderBy("createdAt", "desc")], [isAdmin], 20);
+  const { mine, team } = useNotifications(profile?.uid ?? null, isAdmin);
   const markRead = useCommand("markNotificationRead", { silent: true });
   const items = [...(mine.data ?? []), ...(team.data ?? [])].sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)).slice(0, 25);
   const unread = items.filter((n) => !n.read).length;

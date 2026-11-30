@@ -27,3 +27,4 @@ emulator-data/
 
 .DS_Store
 *.log
+packages/server/.script-*/

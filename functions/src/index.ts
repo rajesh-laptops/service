@@ -1,12 +1,89 @@
-import { onRequest } from "firebase-functions/v2/https";
+/**
+ * Cloud Functions (2nd gen): the event-driven half of the backend. Request/response commands are
+ * served by the Next.js API (`/api/commands/*`); both call the same `@lsc/server` modules.
+ */
 import { setGlobalOptions } from "firebase-functions/v2";
-import { REGION } from "./shared/config";
+import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onRequest } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { logger } from "firebase-functions";
+import {
+  enqueueApprovalReminders,
+  getAppSecret,
+  getVerifyToken,
+  markWebhookVerified,
+  processNotificationJob,
+  processWhatsAppWebhook,
+  rebuildDashboardAggregates,
+  sweepNotificationJobs,
+  verifyMetaSignature,
+  verifySubscription,
+} from "@lsc/server";
+import { exposeParams, REGION, WHATSAPP_SECRETS } from "./config";
 
 setGlobalOptions({ region: REGION, maxInstances: 10 });
 
-export { whatsappWebhook } from "./whatsapp/webhook";
+/** Meta WhatsApp webhook: GET verification handshake and signed POST event delivery. */
+export const whatsappWebhook = onRequest({ secrets: WHATSAPP_SECRETS, invoker: "public" }, async (req, res) => {
+  exposeParams();
+  if (req.method === "GET") {
+    const challenge = verifySubscription(req.query as Record<string, string>, getVerifyToken());
+    if (challenge === null) {
+      logger.warn("whatsapp.verify.rejected");
+      res.status(403).send("Forbidden");
+      return;
+    }
+    await markWebhookVerified().catch((error: unknown) => logger.error("whatsapp.verify.persist_failed", { error }));
+    res.status(200).type("text/plain").send(challenge);
+    return;
+  }
+  if (req.method !== "POST") {
+    res.status(405).send("Method not allowed");
+    return;
+  }
+  if (!verifyMetaSignature(req.rawBody, req.get("x-hub-signature-256") ?? null, getAppSecret())) {
+    logger.warn("whatsapp.signature.invalid");
+    res.status(401).send("Invalid signature");
+    return;
+  }
+  try {
+    const result = await processWhatsAppWebhook(JSON.parse(req.rawBody.toString("utf8")) as never);
+    logger.info("whatsapp.event.processed", result);
+    res.status(200).send("OK");
+  } catch (error) {
+    // Processing is idempotent; a 500 lets Meta retry safely.
+    logger.error("whatsapp.event.failed", { error });
+    res.status(500).send("Error");
+  }
+});
 
-/** Lightweight liveness probe for monitoring. */
-export const health = onRequest({ region: REGION }, (_req, res) => {
-  res.json({ ok: true, service: "lsc-functions", time: new Date().toISOString() });
+/** Deliver each notification as soon as the business transaction commits it to the outbox. */
+export const onNotificationJobCreated = onDocumentCreated({ document: "notificationJobs/{jobId}", secrets: WHATSAPP_SECRETS, retry: false }, async (event) => {
+  exposeParams();
+  const outcome = await processNotificationJob(event.params.jobId);
+  logger.info("notification.processed", { jobId: event.params.jobId, outcome });
+});
+
+/** Retries failed jobs with backoff and recovers jobs whose processing lease expired. */
+export const sweepNotifications = onSchedule({ schedule: "every 5 minutes", timeZone: "Asia/Kolkata", secrets: WHATSAPP_SECRETS }, async () => {
+  exposeParams();
+  const result = await sweepNotificationJobs(100);
+  logger.info("notification.sweep", result);
+});
+
+/** Daily reminder for estimates still awaiting the customer's decision after 24 hours. */
+export const approvalReminders = onSchedule({ schedule: "0 11 * * *", timeZone: "Asia/Kolkata" }, async () => {
+  const queued = await enqueueApprovalReminders();
+  logger.info("approval.reminders", { queued });
+});
+
+/** Nightly reconciliation of the incrementally maintained dashboard counters. */
+export const rebuildAggregates = onSchedule({ schedule: "30 2 * * *", timeZone: "Asia/Kolkata", timeoutSeconds: 540 }, async () => {
+  await rebuildDashboardAggregates(null);
+  logger.info("aggregates.rebuilt");
+});
+
+/** Liveness probe for monitoring. */
+export const health = onRequest({ invoker: "public" }, (_req, res) => {
+  res.json({ ok: true, service: "functions", time: new Date().toISOString() });
 });

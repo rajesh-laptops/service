@@ -1,4 +1,3 @@
-import { PROBLEM_CATEGORIES } from "@lsc/constants";
 import {
   ArrowRightIcon,
   BadgeCheckIcon,

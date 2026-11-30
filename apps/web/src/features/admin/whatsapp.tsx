@@ -6,7 +6,7 @@ import type { NotificationJobDoc, StaffProfile, WhatsAppConversationDoc, WhatsAp
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import { AlertOctagonIcon, CheckCircle2Icon, CopyIcon, FileTextIcon, MessageCircleIcon, MessagesSquareIcon, RefreshCwIcon, SendIcon, XCircleIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
@@ -55,7 +55,8 @@ function useWaStatus() {
     } else setError(true);
   };
   useEffect(() => {
-    void load();
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once
   }, []);
   return { status, error, reload: load };
@@ -74,7 +75,7 @@ export function AdminWhatsAppCenter() {
   const { t, locale } = useI18n();
   const { ready } = useReady();
   const { status, error, reload } = useWaStatus();
-  const since = useMemo(() => new Date(Date.now() - 30 * 86_400_000), []);
+  const [since] = useState(() => new Date(Date.now() - 30 * 86_400_000));
   const messages = useLiveCollection<WhatsAppMessageDoc>(ready ? "whatsappMessages" : null, [where("createdAt", ">=", since), orderBy("createdAt", "desc")], [ready], 1000);
   const failed = useLiveCollection<WhatsAppMessageDoc>(ready ? "whatsappMessages" : null, [where("status", "==", "failed"), orderBy("createdAt", "desc")], [ready], 100);
   const jobs = useLiveCollection<NotificationJobDoc>(ready ? "notificationJobs" : null, [orderBy("createdAt", "desc")], [ready], 200);
