@@ -45,17 +45,21 @@ export function AdminAnalytics() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
   const canView = has("reports.view");
+  const canViewDashboard = canView && has("dashboard.view");
+  const canViewJobs = canView && has("services.viewAll");
+  const canViewExpenses = canView && has("payments.view");
+  const canViewStaff = canView && (has("staff.view") || has("services.assign") || has("bookings.update") || has("attendance.manage"));
   const [{ from }] = useState(() => ({ from: toBusinessDateKey(new Date(Date.now() - 29 * 86_400_000)) }));
-  const summary = useLiveDoc<DashboardAggregateDoc>(ready && canView ? `dashboardAggregates/${AGGREGATE_DOC}` : null, [ready, canView]);
+  const summary = useLiveDoc<DashboardAggregateDoc>(ready && canViewDashboard ? `dashboardAggregates/${AGGREGATE_DOC}` : null, [ready, canViewDashboard]);
   const daily = useLiveCollection<DailyRevenueDoc>(
-    ready && canView ? "dashboardAggregates" : null,
+    ready && canViewDashboard ? "dashboardAggregates" : null,
     [where("date", ">=", from), orderBy("date")],
-    [ready, canView, from],
+    [ready, canViewDashboard, from],
     40,
   );
-  const jobs = useLiveCollection<ServiceJobDoc>(ready && canView ? "serviceJobs" : null, [orderBy("updatedAt", "desc")], [ready, canView], 250);
-  const expenses = useLiveCollection<ExpenseDoc>(ready && canView ? "expenses" : null, [orderBy("date", "desc")], [ready, canView], 200);
-  const staff = useLiveCollection<StaffProfile>(ready && canView ? "staffProfiles" : null, [], [ready, canView], 100);
+  const jobs = useLiveCollection<ServiceJobDoc>(ready && canViewJobs ? "serviceJobs" : null, [orderBy("updatedAt", "desc")], [ready, canViewJobs], 250);
+  const expenses = useLiveCollection<ExpenseDoc>(ready && canViewExpenses ? "expenses" : null, [orderBy("date", "desc")], [ready, canViewExpenses], 200);
+  const staff = useLiveCollection<StaffProfile>(ready && canViewStaff ? "staffProfiles" : null, [], [ready, canViewStaff], 100);
 
   const days = useMemo(() => daily.data ?? [], [daily.data]);
   const total30dRevenuePaise = days.reduce((a, d) => a + (d.collectedPaise ?? 0) - (d.refundedPaise ?? 0), 0);
@@ -374,7 +378,7 @@ export function AdminRepairTracking() {
 
 /* ============================= service history ============================= */
 
-const HISTORY_STATUSES = ["DELIVERED", "CLOSED", "CANCELLED", "REJECTED", "UNREPAIRABLE"] as const;
+const HISTORY_STATUSES = ["DELIVERED", "CLOSED", "CANCELLED", "REJECTED"] as const;
 
 export function AdminServiceHistory() {
   const { t } = useI18n();
@@ -482,6 +486,10 @@ interface HealthResponse {
     whatsapp?: {
       configured?: boolean;
     };
+    mediaStorage?: {
+      configured?: boolean;
+      provider?: string;
+    };
     time?: string;
   };
 }
@@ -511,6 +519,7 @@ export function AdminSystemStatus() {
 
   const fb = health?.data?.firebase;
   const wa = health?.data?.whatsapp;
+  const ms = health?.data?.mediaStorage;
 
   const checks = [
     {
@@ -531,6 +540,13 @@ export function AdminSystemStatus() {
       label: t("systemStatus.whatsappApi"),
       ok: !!wa?.configured,
       detail: wa?.configured ? t("systemStatus.connected") : t("systemStatus.optionalUnconfigured"),
+    },
+    {
+      label: t("systemStatus.mediaStorage"),
+      ok: !!ms?.configured,
+      detail: ms?.configured
+        ? `${t("systemStatus.connected")}${ms.provider ? ` (${ms.provider})` : ""}`
+        : t("systemStatus.optionalUnconfigured"),
     },
     {
       label: t("systemStatus.otpRemoved"),

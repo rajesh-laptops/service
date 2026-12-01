@@ -176,6 +176,7 @@ async function transitionBooking(ctx: CommandContext, bookingId: string, to: Boo
           variables: {
             customer_name: b.customerName,
             booking_code: b.code,
+            repair_id: b.repairId ?? b.code,
             date: (opts.patch?.preferredDate as string) ?? b.preferredDate,
             slot: (opts.patch?.preferredSlot as string) ?? b.preferredSlot,
             business_name: settings?.profile?.businessName ?? APP_NAME,

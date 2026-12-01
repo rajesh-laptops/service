@@ -1,16 +1,33 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { COLLECTION_STATUSES } from "@lsc/business-rules";
-import type { BookingDoc, EstimateDoc, PublicRepairTrackingResult, ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
-import { contactRequestSchema, repairIdDecisionSchema, trackRepairIdSchema, z } from "@lsc/validation";
+import type {
+  BookingDoc,
+  EstimateApprovalTokenDoc,
+  EstimateDoc,
+  PublicEstimateApprovalView,
+  PublicRepairTrackingResult,
+  ServiceJobDoc,
+  TimelineEvent,
+} from "@lsc/shared-types";
+import {
+  contactRequestSchema,
+  decideEstimateByTokenSchema,
+  getEstimateByApprovalTokenSchema,
+  trackRepairIdSchema,
+  z,
+} from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId } from "../crypto";
+import { deterministicId, sha256 } from "../crypto";
 import { AppError } from "../errors";
 import { db } from "../firebase";
 import { notifyInApp } from "../notifications/outbox";
 import { enforceRateLimit } from "../ratelimit";
+import { getSettings } from "../settings";
+import { businessDateKey } from "../time";
+import { serviceRef } from "../timeline";
 import { writeAudit, writeSecurityEvent } from "../audit";
-import { recordCustomerApproval } from "./services";
+import { applyEstimateDecisionInTx } from "./services";
 
 const iso = (t: { toDate(): Date } | null | undefined) => (t ? t.toDate().toISOString() : null);
 
@@ -134,26 +151,215 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
   throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
 }
 
-/** Customer approves or rejects a published estimate using their unpredictable Repair ID. */
-export async function decideEstimateByRepairId(ctx: CommandContext, input: z.output<typeof repairIdDecisionSchema>) {
+/**
+ * Read an estimate approval link without consuming it.
+ * - Never exposes customer phone, email, address, internal notes, or dealer details.
+ * - Only hashes the incoming token (SHA-256) to look up the server-side record.
+ */
+export async function getEstimateByApprovalToken(
+  ctx: CommandContext,
+  input: z.output<typeof getEstimateByApprovalTokenSchema>,
+): Promise<PublicEstimateApprovalView> {
   const ip = ctx.ip ?? "unknown";
-  await enforceRateLimit("decide:ip", ip, 10, 600);
-  await enforceRateLimit("decide:id", input.repairId, 6, 600);
+  const tokenHash = sha256(input.token);
+  await enforceRateLimit("approve-view:ip", ip, 30, 600);
+  await enforceRateLimit("approve-view:tok", tokenHash.slice(0, 16), 20, 600);
 
-  const jobSnap = await db().collection(COLLECTIONS.serviceJobs).where("repairId", "==", input.repairId).limit(1).get();
-  const jobDoc = jobSnap.docs[0];
-  if (!jobDoc) throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
-  const job = jobDoc.data() as ServiceJobDoc;
-  if (job.dealerId) throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
+  const tokSnap = await db().collection(COLLECTIONS.estimateApprovalTokens).doc(tokenHash).get();
+  if (!tokSnap.exists) {
+    await writeSecurityEvent("approval_token_invalid", { ip, tokenHashPrefix: tokenHash.slice(0, 12) });
+    return {
+      state: "INVALID",
+      message: "This estimate approval link is invalid or could not be found.",
+      repairId: null,
+      laptop: null,
+      estimate: null,
+      expiresAt: null,
+      decidedAt: null,
+      decision: null,
+    };
+  }
+  const tok = tokSnap.data() as EstimateApprovalTokenDoc;
+  const [estSnap, jobSnap] = await Promise.all([
+    db().collection(COLLECTIONS.estimates).doc(tok.estimateId).get(),
+    serviceRef(tok.serviceId).get(),
+  ]);
+  const est = estSnap.exists ? (estSnap.data() as EstimateDoc) : null;
+  const job = jobSnap.exists ? ({ ...(jobSnap.data() as ServiceJobDoc), id: jobSnap.id }) : null;
+  const today = businessDateKey(ctx.now);
+  const expiresAtIso = iso(tok.expiresAt);
+  const estimateView = est
+    ? {
+        code: est.code,
+        version: est.version,
+        status: est.status,
+        lines: est.lines,
+        subtotalPaise: est.subtotalPaise,
+        discountPaise: est.discountPaise,
+        taxPaise: est.taxPaise,
+        taxRateBps: est.taxRateBps,
+        totalPaise: est.totalPaise,
+        validUntil: est.validUntil,
+        notes: est.notes ?? null,
+      }
+    : null;
+  const laptop = job ? `${job.laptop.brand} ${job.laptop.model}` : null;
+  const repairId = job?.repairId ?? tok.repairId;
 
-  const est = await db().collection(COLLECTIONS.estimates).doc(input.estimateId).get();
-  if (!est.exists || est.get("serviceId") !== jobDoc.id) throw new AppError("NOT_FOUND", "Estimate not found.");
+  if (tok.usedAt) {
+    return {
+      state: "USED",
+      message: `This approval link has already been used (${tok.decision === "approve" ? "approved" : "rejected"}).`,
+      repairId,
+      laptop,
+      estimate: estimateView,
+      expiresAt: expiresAtIso,
+      decidedAt: iso(tok.usedAt),
+      decision: tok.decision ?? null,
+    };
+  }
+  if (tok.revokedAt) {
+    return {
+      state: "REVOKED",
+      message: "This approval link is no longer active because a newer estimate was issued or a decision was already recorded.",
+      repairId,
+      laptop,
+      estimate: estimateView,
+      expiresAt: expiresAtIso,
+      decidedAt: null,
+      decision: null,
+    };
+  }
+  const expiredByToken = tok.expiresAt.toMillis() <= ctx.now.getTime();
+  const expiredByEstimate = !est || est.validUntil < today;
+  if (expiredByToken || expiredByEstimate) {
+    return {
+      state: "EXPIRED",
+      message: "This estimate approval link has expired. Please contact the service center for an updated estimate.",
+      repairId,
+      laptop,
+      estimate: estimateView,
+      expiresAt: expiresAtIso,
+      decidedAt: null,
+      decision: null,
+    };
+  }
+  if (
+    !job ||
+    job.dealerId ||
+    est.status !== "PUBLISHED" ||
+    job.currentEstimateId !== est.id ||
+    est.version !== tok.estimateVersion ||
+    job.status !== "AWAITING_CUSTOMER_APPROVAL"
+  ) {
+    return {
+      state: "SUPERSEDED",
+      message: "This estimate is no longer awaiting a decision. Please use the latest approval link or contact the service center.",
+      repairId,
+      laptop,
+      estimate: estimateView,
+      expiresAt: expiresAtIso,
+      decidedAt: null,
+      decision: null,
+    };
+  }
+  return {
+    state: "VALID",
+    message: "Please review the itemized repair estimate below and approve or reject it.",
+    repairId,
+    laptop,
+    estimate: estimateView,
+    expiresAt: expiresAtIso,
+    decidedAt: null,
+    decision: null,
+  };
+}
 
-  return recordCustomerApproval(
-    ctx,
-    { estimateId: input.estimateId, version: input.version, decision: input.decision, note: input.note, channel: "portal" },
-    { uid: `repair:${input.repairId}`, email: null },
-  );
+/**
+ * Atomically validate and consume a single-use customer estimate approval token.
+ * Rejects invalid, expired, revoked, already-used, or superseded/outdated tokens.
+ */
+export async function decideEstimateByToken(
+  ctx: CommandContext,
+  input: z.output<typeof decideEstimateByTokenSchema>,
+) {
+  const ip = ctx.ip ?? "unknown";
+  const tokenHash = sha256(input.token);
+  const tokenHashPrefix = tokenHash.slice(0, 12);
+  await enforceRateLimit("approve-act:ip", ip, 15, 600);
+  await enforceRateLimit("approve-act:tok", tokenHash.slice(0, 16), 8, 600);
+
+  return db().runTransaction(async (tx) => {
+    const tokRef = db().collection(COLLECTIONS.estimateApprovalTokens).doc(tokenHash);
+    const tokSnap = await tx.get(tokRef);
+    if (!tokSnap.exists) {
+      throw new AppError("NOT_FOUND", "This estimate approval link is invalid.", { rule: "TOKEN_INVALID" });
+    }
+    const tok = tokSnap.data() as EstimateApprovalTokenDoc;
+    const eRef = db().collection(COLLECTIONS.estimates).doc(tok.estimateId);
+    const jRef = serviceRef(tok.serviceId);
+    const [eSnap, jSnap, settings] = await Promise.all([tx.get(eRef), tx.get(jRef), getSettings(tx)]);
+
+    if (tok.usedAt) {
+      throw new AppError("CONFLICT", "This approval link has already been used.", { rule: "TOKEN_USED" });
+    }
+    if (tok.revokedAt) {
+      throw new AppError("CONFLICT", "This approval link has been revoked because a newer estimate was issued or a decision was already recorded.", { rule: "TOKEN_REVOKED" });
+    }
+    const today = businessDateKey(ctx.now);
+    if (tok.expiresAt.toMillis() <= ctx.now.getTime()) {
+      throw new AppError("BUSINESS_RULE", "This approval link has expired. Please contact the service center for a fresh estimate link.", { rule: "TOKEN_EXPIRED" });
+    }
+    if (!eSnap.exists || !jSnap.exists) {
+      throw new AppError("NOT_FOUND", "Estimate not found.");
+    }
+    const est = eSnap.data() as EstimateDoc;
+    const job = { ...(jSnap.data() as ServiceJobDoc), id: jSnap.id };
+    if (job.dealerId) {
+      throw new AppError("NOT_FOUND", "Estimate not found.");
+    }
+    if (est.validUntil < today) {
+      throw new AppError("BUSINESS_RULE", "This estimate has expired. Please ask the service center for a new estimate.", { rule: "ESTIMATE_EXPIRED" });
+    }
+    if (est.status !== "PUBLISHED" || job.currentEstimateId !== est.id || est.version !== tok.estimateVersion) {
+      throw new AppError("CONFLICT", "This estimate was updated or is no longer active. Please use the latest approval link.", { rule: "ESTIMATE_SUPERSEDED" });
+    }
+    if (job.status !== "AWAITING_CUSTOMER_APPROVAL") {
+      throw new AppError("INVALID_TRANSITION", "This service job is no longer awaiting customer approval.", { rule: "INVALID_TRANSITION" });
+    }
+
+    // Consume token atomically in the same transaction as the estimate & service transition.
+    tx.update(tokRef, {
+      usedAt: FieldValue.serverTimestamp(),
+      decision: input.decision,
+      decisionNote: input.note ?? null,
+    });
+    const nextJob = applyEstimateDecisionInTx(tx, {
+      eRef,
+      est,
+      jobRef: jRef,
+      job,
+      actor: {
+        uid: `approval_token:${tokenHashPrefix}`,
+        name: "Customer (secure approval link)",
+        role: "customer",
+      },
+      decision: input.decision,
+      channel: "approval_link",
+      note: input.note ?? null,
+      businessName: settings.profile?.businessName,
+      requestId: ctx.requestId,
+      auditAfter: { tokenHashPrefix },
+    });
+    return {
+      estimateId: est.id,
+      estimateCode: est.code,
+      version: est.version,
+      repairId: job.repairId ?? job.code,
+      decision: input.decision,
+      status: nextJob.status,
+    };
+  });
 }
 
 export async function submitContactRequest(ctx: CommandContext, input: z.output<typeof contactRequestSchema>) {
@@ -181,7 +387,13 @@ export async function updateEnquiry(ctx: CommandContext, input: z.output<typeof 
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new AppError("NOT_FOUND", "Enquiry not found.");
-    tx.update(ref, { status: input.status, handledBy: actor, handledAt: FieldValue.serverTimestamp(), ...(input.note ? { note: input.note } : {}), updatedAt: FieldValue.serverTimestamp() });
+    tx.update(ref, {
+      status: input.status,
+      handledBy: actor,
+      handledAt: FieldValue.serverTimestamp(),
+      ...(input.note !== undefined ? { note: input.note.trim() || null } : {}),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
     writeAudit(tx, { action: "enquiry.update", actor, targetType: "enquiry", targetId: input.enquiryId, summary: `${snap.get("name")} → ${input.status}`, requestId: ctx.requestId });
     return { enquiryId: input.enquiryId, status: input.status };
   });

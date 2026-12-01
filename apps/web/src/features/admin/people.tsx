@@ -8,6 +8,7 @@ import { CopyIcon, KeyRoundIcon, StoreIcon, UserCheckIcon, UserCogIcon, UsersIco
 import { useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
+import { AttachmentGallery } from "@/components/app/attachment-gallery";
 import { LiveTable } from "@/components/app/live-table";
 import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
@@ -16,6 +17,7 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { AccountStatusBadge, SubmissionStatusBadge } from "@/components/feedback/status-badge";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -119,7 +121,8 @@ export function AdminStaff() {
   const { ready, has } = useReady();
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
-  const state = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [orderBy("createdAt", "desc")], [ready]);
+  const canView = has("staff.view");
+  const state = useLiveCollection<StaffProfile>(ready && canView ? "staffProfiles" : null, [orderBy("createdAt", "desc")], [ready, canView]);
   const [invite, setInvite] = useState<string | null>(null);
   const [selected, setSelected] = useState<(StaffProfile & { id: string }) | null>(null);
   return (
@@ -176,9 +179,10 @@ export function AdminStaff() {
 
 export function AdminUsers() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
+  const { ready, has } = useReady();
   const { profile } = useAuth();
-  const state = useLiveCollection<UserDoc>(ready ? "users" : null, [orderBy("createdAt", "desc")], [ready]);
+  const canManage = has("users.manage");
+  const state = useLiveCollection<UserDoc>(ready && canManage ? "users" : null, [orderBy("createdAt", "desc")], [ready, canManage]);
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "invited" | "suspended" | "deactivated">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [invite, setInvite] = useState<string | null>(null);
@@ -231,9 +235,14 @@ export function AdminUsers() {
             </Button>
           ))}
         </div>
-        <Button asChild size="sm" variant="ghost">
-          <Link href="/admin/roles-permissions"><KeyRoundIcon /> {t("nav.items.rolesPermissions")}</Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button asChild size="sm" variant="outline">
+            <Link href="/admin/invitations">{t("nav.items.invitations")}</Link>
+          </Button>
+          <Button asChild size="sm" variant="ghost">
+            <Link href="/admin/roles-permissions"><KeyRoundIcon /> {t("nav.items.rolesPermissions")}</Link>
+          </Button>
+        </div>
       </div>
       <LiveTable
         testId="users-table"
@@ -309,8 +318,9 @@ export function AdminUsers() {
 
 export function AdminRolesPermissions() {
   const { t } = useI18n();
-  const { ready } = useReady();
-  const staff = useLiveCollection<UserDoc>(ready ? "users" : null, [where("role", "==", "staff")], [ready]);
+  const { ready, has } = useReady();
+  const canManage = has("users.manage");
+  const staff = useLiveCollection<UserDoc>(ready && canManage ? "users" : null, [where("role", "==", "staff")], [ready, canManage]);
   const [uid, setUid] = useState<string | null>(null);
   const user = (staff.data ?? []).find((u) => u.id === uid) ?? null;
   const [draft, setDraft] = useState<Permission[]>([]);
@@ -365,7 +375,8 @@ export function AdminRolesPermissions() {
 function DealerDrawer({ dealer, onClose }: { dealer: DealerProfile & { id: string }; onClose: () => void }) {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
-  const txns = useLiveCollection<DealerTransactionDoc>(ready ? "dealerTransactions" : null, [where("dealerId", "==", dealer.id), orderBy("createdAt", "desc")], [ready, dealer.id], 100);
+  const canReadLedger = has("payments.view") || has("dealers.manage");
+  const txns = useLiveCollection<DealerTransactionDoc>(ready && canReadLedger ? "dealerTransactions" : null, [where("dealerId", "==", dealer.id), orderBy("createdAt", "desc")], [ready, canReadLedger, dealer.id], 100);
   return (
     <DetailDrawer open onOpenChange={(o) => !o && onClose()} title={dealer.businessName} description={`${dealer.code} · ${dealer.ownerName}`} testId="dealer-drawer">
       <div className="flex items-center gap-3"><AccountStatusBadge status={dealer.status} /><span className="text-sm">{t("dealers.balance")}: <Money paise={dealer.balancePaise} className="font-semibold" /></span></div>
@@ -382,13 +393,40 @@ function DealerDrawer({ dealer, onClose }: { dealer: DealerProfile & { id: strin
             { name: "reference", label: t("payments.reference"), type: "text" },
             { name: "notes", label: t("common.notes"), type: "text" },
           ]} />
-          <ActionDialog command="updateDealer" title={t("common.edit")} triggerLabel={t("common.edit")} triggerVariant="ghost" schema={S.updateDealerSchema} extra={{ dealerId: dealer.id }} success={t("common.saved")} initial={{ businessName: dealer.businessName, ownerName: dealer.ownerName, address: dealer.address, city: dealer.city, discountBps: String(dealer.discountBps / 100), notes: dealer.notes ?? "" }} fields={[
-            { name: "businessName", label: t("dealers.business"), type: "text" },
-            { name: "ownerName", label: t("dealers.owner"), type: "text" },
-            { name: "address", label: t("common.address"), type: "text" },
-            { name: "city", label: t("common.city"), type: "text" },
-            { name: "notes", label: t("common.notes"), type: "textarea" },
-          ]} />
+          <ActionDialog
+            command="updateDealer"
+            title={t("common.edit")}
+            triggerLabel={t("common.edit")}
+            triggerVariant="ghost"
+            schema={S.updateDealerSchema}
+            extra={{ dealerId: dealer.id }}
+            success={t("common.saved")}
+            initial={{
+              businessName: dealer.businessName,
+              ownerName: dealer.ownerName,
+              address: dealer.address,
+              city: dealer.city,
+              discountPercent: String(dealer.discountBps / 100),
+              notes: dealer.notes ?? "",
+            }}
+            transform={(input) => {
+              const { discountPercent, ...rest } = input;
+              return {
+                ...rest,
+                ...(discountPercent !== undefined && discountPercent !== ""
+                  ? { discountBps: Math.round(Number(discountPercent) * 100) }
+                  : {}),
+              };
+            }}
+            fields={[
+              { name: "businessName", label: t("dealers.business"), type: "text" },
+              { name: "ownerName", label: t("dealers.owner"), type: "text" },
+              { name: "address", label: t("common.address"), type: "text" },
+              { name: "city", label: t("common.city"), type: "text" },
+              { name: "discountPercent", label: `${t("dealers.discount")} (%)`, type: "number", min: "0", max: "50", description: "0–50%" },
+              { name: "notes", label: t("common.notes"), type: "textarea" },
+            ]}
+          />
           {dealer.uid ? <UserStatusActions uid={dealer.uid} status={dealer.status} /> : null}
         </div>
       ) : null}
@@ -456,6 +494,7 @@ function SubmissionReview({ sub, onClose }: { sub: DealerSubmissionDoc & { id: s
         { label: t("submissions.reviewNote"), value: sub.reviewNote ?? "—" },
         { label: t("fields.serviceId"), value: sub.serviceCode ?? "—" },
       ]} />
+      {sub.images?.length ? <AttachmentGallery items={sub.images} /> : null}
     </DetailDrawer>
   );
 }
@@ -463,10 +502,18 @@ function SubmissionReview({ sub, onClose }: { sub: DealerSubmissionDoc & { id: s
 export function AdminDealers() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
-  const dealers = useLiveCollection<DealerProfile>(ready ? "dealerProfiles" : null, [orderBy("createdAt", "desc")], [ready]);
-  const subs = useLiveCollection<DealerSubmissionDoc>(ready ? "dealerSubmissions" : null, [orderBy("createdAt", "desc")], [ready]);
+  const params = useSearchParams();
+  const canView = has("dealers.view");
+  const dealers = useLiveCollection<DealerProfile>(ready && canView ? "dealerProfiles" : null, [orderBy("createdAt", "desc")], [ready, canView]);
+  const subs = useLiveCollection<DealerSubmissionDoc>(ready && canView ? "dealerSubmissions" : null, [orderBy("createdAt", "desc")], [ready, canView]);
   const [dealer, setDealer] = useState<(DealerProfile & { id: string }) | null>(null);
-  const [subId, setSubId] = useState<string | null>(null);
+  const submissionParam = params.get("submission");
+  const [prevSubmissionParam, setPrevSubmissionParam] = useState<string | null>(submissionParam);
+  const [subId, setSubId] = useState<string | null>(submissionParam);
+  if (submissionParam !== prevSubmissionParam) {
+    setPrevSubmissionParam(submissionParam);
+    if (submissionParam) setSubId(submissionParam);
+  }
   const sub = (subs.data ?? []).find((s) => s.id === subId) ?? null;
   const live = (dealer && (dealers.data ?? []).find((d) => d.id === dealer.id)) || dealer;
   const [invite, setInvite] = useState<string | null>(null);
@@ -540,12 +587,12 @@ export function AdminDealers() {
 export function AdminAttendance() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
-  const [date, setDate] = useState(() => toBusinessDateKey(new Date()));
-  const day = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", "==", date)], [ready, date]);
-  const month = date.slice(0, 7);
-  const monthly = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", ">=", `${month}-01`), where("date", "<=", `${month}-31`)], [ready, month], 2000);
-  const leaves = useLiveCollection<LeaveRequestDoc>(ready ? "leaveRequests" : null, [orderBy("createdAt", "desc")], [ready], 100);
   const canManage = has("attendance.manage");
+  const [date, setDate] = useState(() => toBusinessDateKey(new Date()));
+  const day = useLiveCollection<AttendanceDoc>(ready && canManage ? "attendance" : null, [where("date", "==", date)], [ready, canManage, date]);
+  const month = date.slice(0, 7);
+  const monthly = useLiveCollection<AttendanceDoc>(ready && canManage ? "attendance" : null, [where("date", ">=", `${month}-01`), where("date", "<=", `${month}-31`)], [ready, canManage, month], 2000);
+  const leaves = useLiveCollection<LeaveRequestDoc>(ready && canManage ? "leaveRequests" : null, [orderBy("createdAt", "desc")], [ready, canManage], 100);
   const staff = useLiveCollection<StaffProfile>(ready && (canManage || has("staff.view")) ? "staffProfiles" : null, [], [ready, canManage]);
   const summary = Object.values(
     (monthly.data ?? []).reduce<Record<string, { name: string; days: number; late: number; minutes: number }>>((acc, a) => {

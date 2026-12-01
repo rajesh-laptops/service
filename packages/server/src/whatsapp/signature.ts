@@ -15,6 +15,9 @@ export function verifySubscription(params: Record<string, unknown>, verifyToken:
   const mode = params["hub.mode"];
   const token = params["hub.verify_token"];
   const challenge = params["hub.challenge"];
-  if (mode === "subscribe" && verifyToken && typeof token === "string" && token === verifyToken && typeof challenge === "string") return challenge;
-  return null;
+  if (mode !== "subscribe" || !verifyToken || typeof token !== "string" || typeof challenge !== "string") return null;
+  const received = Buffer.from(token, "utf8");
+  const expected = Buffer.from(verifyToken, "utf8");
+  if (received.length !== expected.length || !timingSafeEqual(received, expected)) return null;
+  return challenge;
 }

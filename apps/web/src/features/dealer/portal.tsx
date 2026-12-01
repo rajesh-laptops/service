@@ -1,6 +1,15 @@
 "use client";
 
-import { DEALER_ORDER_STATUSES, INVENTORY_CATEGORIES, PROBLEM_CATEGORIES, SUPPORTED_LOCALES, type DealerOrderStatus, type DealerTxnType } from "@lsc/constants";
+import {
+  DEALER_ORDER_STATUSES,
+  DEFAULT_DEALER_PERMISSIONS,
+  INVENTORY_CATEGORIES,
+  PROBLEM_CATEGORIES,
+  SUPPORTED_LOCALES,
+  type DealerOrderStatus,
+  type DealerPermission,
+  type DealerTxnType,
+} from "@lsc/constants";
 import type {
   DealerOrderDoc,
   DealerProfile,
@@ -78,7 +87,21 @@ export function DealerOrderStatusBadge({ status }: { status: DealerOrderStatus }
 function useDealer() {
   const { profile } = useAuth();
   const did = profile?.dealerId ?? null;
-  return { did, ready: !!did };
+  const dealerPerms = Array.isArray(profile?.dealerPermissions)
+    ? profile.dealerPermissions
+    : [...DEFAULT_DEALER_PERMISSIONS];
+  const canDealer = (perm: DealerPermission, liveDealer?: DealerProfile | null) => {
+    if (!did) return false;
+    if (liveDealer) {
+      if (liveDealer.status !== "active") return false;
+      if (Array.isArray(liveDealer.dealerPermissions)) {
+        return liveDealer.dealerPermissions.includes(perm);
+      }
+      return DEFAULT_DEALER_PERMISSIONS.includes(perm);
+    }
+    return dealerPerms.includes(perm);
+  };
+  return { did, ready: !!did, canDealer };
 }
 
 function useSubmissions() {
@@ -188,12 +211,13 @@ export function DealerDashboard() {
 
 export function DealerCatalogue() {
   const { t } = useI18n();
-  const { did } = useDealer();
+  const { did, canDealer } = useDealer();
   const dealer = useLiveDoc<DealerProfile>(did ? `dealerProfiles/${did}` : null, [did]);
+  const canViewCatalogue = canDealer("dealer.catalogue.view", dealer.data);
   const catalogue = useLiveCollection<RefurbishedListingDoc>(
-    did ? "refurbishedListings" : null,
+    did && canViewCatalogue ? "refurbishedListings" : null,
     [where("status", "==", "available"), orderBy("updatedAt", "desc")],
-    [did],
+    [did, canViewCatalogue],
   );
   const discountBps = dealer.data?.discountBps ?? 0;
 
@@ -270,12 +294,13 @@ export function DealerCatalogue() {
 
 export function DealerInventory() {
   const { t } = useI18n();
-  const { did } = useDealer();
+  const { did, canDealer } = useDealer();
   const dealer = useLiveDoc<DealerProfile>(did ? `dealerProfiles/${did}` : null, [did]);
+  const canViewInventory = canDealer("dealer.inventory.view", dealer.data);
   const items = useLiveCollection<InventoryItemDoc>(
-    did ? "inventoryItems" : null,
+    did && canViewInventory ? "inventoryItems" : null,
     [where("active", "==", true), orderBy("name", "asc")],
-    [did],
+    [did, canViewInventory],
   );
   const discountBps = dealer.data?.discountBps ?? 0;
 
@@ -473,11 +498,13 @@ export function DealerOrders() {
 
 export function DealerInvoices() {
   const { t, locale } = useI18n();
-  const { did } = useDealer();
+  const { did, canDealer } = useDealer();
+  const dealer = useLiveDoc<DealerProfile>(did ? `dealerProfiles/${did}` : null, [did]);
+  const canViewInvoices = canDealer("dealer.invoices.view", dealer.data);
   const invoices = useLiveCollection<InvoiceDoc>(
-    did ? "invoices" : null,
+    did && canViewInvoices ? "invoices" : null,
     [where("dealerId", "==", did ?? "-"), orderBy("createdAt", "desc")],
-    [did],
+    [did, canViewInvoices],
   );
 
   return (

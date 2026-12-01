@@ -46,7 +46,8 @@ const updateEnquirySchema = z.object({
 export function AdminEnquiries() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
-  const state = useLiveCollection<ContactRequestDoc>(ready ? "contactRequests" : null, [orderBy("createdAt", "desc")], [ready]);
+  const canView = has("customers.view");
+  const state = useLiveCollection<ContactRequestDoc>(ready && canView ? "contactRequests" : null, [orderBy("createdAt", "desc")], [ready, canView]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = (state.data ?? []).find((e) => e.id === selectedId) ?? null;
 

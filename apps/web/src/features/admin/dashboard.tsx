@@ -68,8 +68,8 @@ export function AdminDashboard() {
       description={t("dashboard.subtitle")}
       actions={
         <>
-          <Button asChild variant="outline"><Link href="/admin/bookings">{t("nav.items.bookings")}</Link></Button>
-          <Button asChild><Link href="/admin/services?walkIn=1">{t("services.registerWalkIn")}</Link></Button>
+          {has("bookings.view") ? <Button asChild variant="outline"><Link href="/admin/bookings">{t("nav.items.bookings")}</Link></Button> : null}
+          {has("services.create") ? <Button asChild><Link href="/admin/services?walkIn=1">{t("services.registerWalkIn")}</Link></Button> : null}
         </>
       }
     >

@@ -35,8 +35,9 @@ import { useReady } from "./operations";
 
 export function AdminPayments() {
   const { t, locale } = useI18n();
-  const { ready, profile } = useReady();
-  const state = useLiveCollection<PaymentDoc>(ready ? "payments" : null, [orderBy("createdAt", "desc")], [ready]);
+  const { ready, profile, has } = useReady();
+  const canView = has("payments.view");
+  const state = useLiveCollection<PaymentDoc>(ready && canView ? "payments" : null, [orderBy("createdAt", "desc")], [ready, canView]);
   const isAdmin = profile?.role === "admin";
   return (
     <PortalPage title={t("nav.items.payments")} description={t("payments.description")}>
@@ -68,8 +69,9 @@ export function AdminPayments() {
 
 export function AdminInvoices() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
-  const state = useLiveCollection<InvoiceDoc>(ready ? "invoices" : null, [orderBy("createdAt", "desc")], [ready]);
+  const { ready, has } = useReady();
+  const canView = has("invoices.view");
+  const state = useLiveCollection<InvoiceDoc>(ready && canView ? "invoices" : null, [orderBy("createdAt", "desc")], [ready, canView]);
   return (
     <PortalPage title={t("nav.items.invoices")} description={t("invoices.description")}>
       <LiveTable
@@ -96,9 +98,10 @@ export function AdminInvoices() {
 export function AdminInventory() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
-  const items = useLiveCollection<InventoryItemDoc>(ready ? "inventoryItems" : null, [orderBy("name")], [ready]);
-  const txns = useLiveCollection<InventoryTransactionDoc>(ready ? "inventoryTransactions" : null, [orderBy("createdAt", "desc")], [ready], 300);
-  const suppliers = useLiveCollection<SupplierDoc>(ready ? "suppliers" : null, [orderBy("name")], [ready]);
+  const canView = has("inventory.view");
+  const items = useLiveCollection<InventoryItemDoc>(ready && canView ? "inventoryItems" : null, [orderBy("name")], [ready, canView]);
+  const txns = useLiveCollection<InventoryTransactionDoc>(ready && canView ? "inventoryTransactions" : null, [orderBy("createdAt", "desc")], [ready, canView], 300);
+  const suppliers = useLiveCollection<SupplierDoc>(ready && canView ? "suppliers" : null, [orderBy("name")], [ready, canView]);
   const manage = has("inventory.manage");
   const lowStock = (items.data ?? []).filter((i) => i.active && i.stock - i.reserved <= i.minStock).length;
   return (
@@ -230,8 +233,9 @@ export function AdminReports() {
 
 export function AdminActivityLogs() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
-  const state = useLiveCollection<AuditLogDoc>(ready ? "auditLogs" : null, [orderBy("at", "desc")], [ready], 500);
+  const { ready, has } = useReady();
+  const canView = has("audit.view");
+  const state = useLiveCollection<AuditLogDoc>(ready && canView ? "auditLogs" : null, [orderBy("at", "desc")], [ready, canView], 500);
   return (
     <PortalPage title={t("nav.items.activityLogs")} description={t("audit.description")}>
       <LiveTable
@@ -255,8 +259,9 @@ export function AdminActivityLogs() {
 
 export function AdminSettings() {
   const { t } = useI18n();
-  const { ready } = useReady();
-  const doc = useLiveDoc<BusinessSettingsDoc>(ready ? "businessSettings/main" : null, [ready]);
+  const { ready, has } = useReady();
+  const canManage = has("settings.manage");
+  const doc = useLiveDoc<BusinessSettingsDoc>(ready && canManage ? "businessSettings/main" : null, [ready, canManage]);
   const { run } = useCommand("updateBusinessSettings", { success: t("settings.saved") });
   const s = doc.data;
   const save = async (input: Record<string, unknown>) => {
@@ -304,8 +309,8 @@ export function AdminSettings() {
                 fields={[
                   { name: "profile.businessName", label: t("settings.businessName"), type: "text", required: true },
                   { name: "profile.legalName", label: t("settings.legalName"), type: "text" },
-                  { name: "profile.shopNumber", label: t("settings.shopNumber"), type: "text", description: "Enter confirmed Shop No. (10 or 11). Leave blank until confirmed." },
-                  { name: "profile.shopNumberConfirmed", label: "Shop number confirmed", type: "switch", description: "Enable once Shop No. 10 or 11 is verified." },
+                  { name: "profile.shopNumber", label: t("settings.shopNumber"), type: "text", description: t("settings.shopNumberHint") },
+                  { name: "profile.shopNumberConfirmed", label: t("settings.shopNumberConfirmed"), type: "switch", description: t("settings.shopNumberConfirmedHint") },
                   { name: "profile.tagline", label: t("settings.tagline"), type: "text", wide: true },
                   { name: "profile.phone", label: t("common.phone"), type: "phone", required: true },
                   { name: "profile.whatsappNumber", label: t("settings.whatsappNumber"), type: "phone" },
@@ -405,8 +410,9 @@ export function AdminSettings() {
 
 export function AdminAutomation() {
   const { t } = useI18n();
-  const { ready } = useReady();
-  const doc = useLiveDoc<BusinessSettingsDoc>(ready ? "businessSettings/main" : null, [ready]);
+  const { ready, has } = useReady();
+  const canManage = has("settings.manage");
+  const doc = useLiveDoc<BusinessSettingsDoc>(ready && canManage ? "businessSettings/main" : null, [ready, canManage]);
   const { run, pending } = useCommand("updateBusinessSettings", { success: t("settings.saved") });
   const automation = doc.data?.automation ?? {};
   return (

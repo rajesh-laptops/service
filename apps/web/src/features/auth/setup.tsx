@@ -1,18 +1,13 @@
 "use client";
 
-import { SUPPORTED_LOCALES } from "@lsc/constants";
-import * as S from "@lsc/validation";
-import { AlertTriangleIcon, CheckCircle2Icon, LaptopIcon, Loader2Icon, LockIcon, RefreshCwIcon, ShieldCheckIcon } from "lucide-react";
+import { AlertTriangleIcon, LaptopIcon, Loader2Icon, LockIcon, RefreshCwIcon, ShieldCheckIcon, TerminalIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SchemaForm } from "@/components/app/schema-form";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { ThemeSwitcher } from "@/components/navigation/theme-switcher";
 import { Button } from "@/components/ui/button";
 import { BUSINESS_DEFAULTS } from "@/config/business";
 import { runCommand } from "@/lib/api/client";
-import { notifyApiError } from "@/lib/feedback/notify";
-import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 
 export interface BootstrapStatus {
@@ -31,22 +26,22 @@ const MAX_AUTO_ATTEMPTS = 3;
 const ATTEMPT_TIMEOUT_MS = 8_000;
 const RETRY_DELAYS_MS = [1_500, 3_000];
 
+const CLI_COMMAND =
+  'ADMIN_EMAIL=owner@example.com ADMIN_PASSWORD="StrongPassword123" ADMIN_NAME="Rajesh" npm run bootstrap:admin';
+
 export function SetupScreen({
   initialStatus = null,
   initialError = null,
   initialTimedOut = false,
   initialAuthNotice = null,
 }: SetupScreenProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [loading, setLoading] = useState(!initialStatus && !initialError);
   const [attempt, setAttempt] = useState(initialTimedOut ? 1 : 0);
   const [retrying, setRetrying] = useState(initialTimedOut);
   const [status, setStatus] = useState<BootstrapStatus | null>(initialStatus);
   const [loadError, setLoadError] = useState<string | null>(initialError);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [completedEmail, setCompletedEmail] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const submitErrorRef = useRef<HTMLDivElement | null>(null);
 
   const runStatusCheckWithRetries = useCallback(async () => {
     abortRef.current?.abort();
@@ -161,24 +156,6 @@ export function SetupScreen({
                 </Button>
               </div>
             </div>
-          ) : completedEmail ? (
-            <div className="space-y-4 py-6 text-center" data-testid="setup-complete">
-              <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-success-soft text-success">
-                <CheckCircle2Icon className="size-7" />
-              </span>
-              <h1 className="text-xl font-semibold text-foreground">{t("setup.successTitle")}</h1>
-              <p className="mx-auto max-w-md text-sm text-muted-foreground">
-                {t("setup.successBody", { email: completedEmail })}
-              </p>
-              <div className="flex justify-center gap-2 pt-2">
-                <Button asChild>
-                  <Link href={`/login?email=${encodeURIComponent(completedEmail)}`}>{t("site.signIn")}</Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link href="/">{t("common.backHome")}</Link>
-                </Button>
-              </div>
-            </div>
           ) : status?.hasAdmin ? (
             <div className="space-y-4 py-6 text-center" data-testid="setup-locked">
               <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary">
@@ -196,11 +173,11 @@ export function SetupScreen({
               </div>
             </div>
           ) : (
-            <div className="space-y-6" data-testid="setup-form-wrap">
+            <div className="space-y-5" data-testid="setup-cli-only">
               <div className="space-y-1.5 border-b border-border pb-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-primary">{t("setup.eyebrow")}</p>
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t("setup.title")}</h1>
-                <p className="text-sm text-muted-foreground">{t("setup.description")}</p>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t("setup.cliOnlyTitle")}</h1>
+                <p className="text-sm text-muted-foreground">{t("setup.cliOnlyBody")}</p>
               </div>
 
               {initialAuthNotice ? (
@@ -214,90 +191,31 @@ export function SetupScreen({
                 </div>
               ) : null}
 
-              {submitError ? (
-                <div
-                  ref={submitErrorRef}
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive-soft p-3.5 text-sm text-destructive-soft-foreground"
-                  data-testid="setup-submit-error"
-                >
-                  <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
-                  <p>{submitError}</p>
-                </div>
-              ) : null}
-
-              <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/40 p-3.5 text-xs sm:grid-cols-3">
-                <div>
-                  <span className="text-muted-foreground">{t("setup.timezoneLabel")}</span>
-                  <p className="font-semibold text-foreground">Asia/Kolkata (IST)</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">{t("setup.currencyLabel")}</span>
-                  <p className="font-semibold text-foreground">INR (₹)</p>
-                </div>
-                <div className="col-span-2 sm:col-span-1">
-                  <span className="text-muted-foreground">{t("setup.hoursLabel")}</span>
-                  <p className="font-semibold text-foreground">Mon–Sun, 9 AM–9 PM</p>
-                </div>
+              <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-4">
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <TerminalIcon className="size-3.5 text-primary" />
+                  {t("setup.cliCommandLabel")}
+                </p>
+                <pre className="overflow-x-auto rounded-lg bg-slate-950 p-3 font-mono text-xs text-slate-100">
+                  <code>{CLI_COMMAND}</code>
+                </pre>
+                <p className="text-xs leading-relaxed text-muted-foreground">{t("setup.cliRecoveryHint")}</p>
               </div>
 
-              <SchemaForm
-                testId="setup-form"
-                columns={2}
-                schema={S.bootstrapAdminSchema}
-                submitLabel={t("setup.submit")}
-                initial={{
-                  email: "rajeshlaptoprepairs@gmail.com",
-                  businessName: BUSINESS_DEFAULTS.name,
-                  businessEmail: "rajeshlaptoprepairs@gmail.com",
-                  businessPhone: BUSINESS_DEFAULTS.phones[0],
-                  address: BUSINESS_DEFAULTS.streetAddress,
-                  city: BUSINESS_DEFAULTS.city,
-                  state: BUSINESS_DEFAULTS.state,
-                  pincode: BUSINESS_DEFAULTS.pincode,
-                  defaultLocale: locale,
-                }}
-                onSubmit={async (input) => {
-                  setSubmitError(null);
-                  const res = await runCommand<{ uid: string; email: string }>("bootstrapInitialAdmin", input, null, {
-                    timeoutMs: 20_000,
-                  });
-                  if (res.ok) {
-                    setCompletedEmail(res.data.email);
-                    if (typeof window !== "undefined") {
-                      window.scrollTo?.({ top: 0, behavior: "smooth" });
-                    }
-                    return undefined;
-                  }
-                  setSubmitError(res.error.message || t("errors.INTERNAL"));
-                  notifyApiError(t, res.error);
-                  if (!res.error.fieldErrors || !Object.keys(res.error.fieldErrors).length) {
-                    window.requestAnimationFrame(() => {
-                      submitErrorRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-                    });
-                  }
-                  return res.error.fieldErrors;
-                }}
-                fields={[
-                  { name: "displayName", label: t("setup.adminName"), type: "text", required: true },
-                  { name: "email", label: t("setup.adminEmail"), type: "email", required: true },
-                  { name: "password", label: t("auth.password"), type: "password", required: true, description: t("auth.passwordRules") },
-                  { name: "confirmPassword", label: t("auth.confirmPassword"), type: "password", required: true },
-                  { name: "businessName", label: t("settings.businessName"), type: "text", required: true },
-                  { name: "businessEmail", label: t("setup.businessEmail"), type: "email", required: true },
-                  { name: "businessPhone", label: t("setup.businessPhone"), type: "phone", required: true },
-                  {
-                    name: "defaultLocale",
-                    label: t("setup.defaultLanguage"),
-                    type: "select",
-                    options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })),
-                  },
-                  { name: "address", label: t("common.address"), type: "text", required: true, wide: true },
-                  { name: "city", label: t("common.city"), type: "text", required: true },
-                  { name: "state", label: t("setup.state"), type: "text", required: true },
-                  { name: "pincode", label: t("setup.pincode"), type: "text", required: true },
-                ]}
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <Button type="button" variant="outline" onClick={() => void runStatusCheckWithRetries()}>
+                  <RefreshCwIcon className="size-4" />
+                  {t("setup.retryNow")}
+                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild variant="outline">
+                    <Link href="/">{t("common.backHome")}</Link>
+                  </Button>
+                  <Button asChild>
+                    <Link href="/login">{t("site.signIn")}</Link>
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
         </div>

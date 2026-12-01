@@ -2,6 +2,7 @@
 
 import type { TimelineEvent } from "@lsc/shared-types";
 import { CircleDotIcon, EyeOffIcon } from "lucide-react";
+import { AttachmentGallery } from "@/components/app/attachment-gallery";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ServiceStatusBadge } from "@/components/feedback/status-badge";
 import { useI18n } from "@/lib/i18n/provider";
@@ -28,6 +29,7 @@ export function Timeline({ events }: { events: (TimelineEvent & { id: string })[
               ) : null}
             </div>
             <p className="mt-1 text-[13px] whitespace-pre-line">{e.message}</p>
+            {e.attachments?.length ? <AttachmentGallery items={e.attachments} /> : null}
             <p className="mt-0.5 text-xs text-muted-foreground">
               {e.actor?.name} · {e.at ? formatDateTime(e.at.toDate(), locale) : "…"}
             </p>

@@ -119,11 +119,7 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
             <p className="leading-relaxed text-foreground">{info.fullAddress}</p>
             {info.shopNumberConfirmed && info.shopNumber ? (
               <p className="mt-1 text-xs font-medium text-muted-foreground">Shop No.: {info.shopNumber}</p>
-            ) : (
-              <p className="mt-1.5 rounded-md bg-warning-soft px-2.5 py-1.5 text-xs text-warning-soft-foreground">
-                Shop No. 10 / 11 — pending confirmation (editable in Admin → Settings).
-              </p>
-            )}
+            ) : null}
           </address>
         </div>
 
@@ -229,10 +225,10 @@ function RefurbishedImage({ src, alt }: { src: string | null; alt: string }) {
   );
 }
 
-export function RefurbishedGrid({ items, bucket, whatsapp }: { items: RefurbishedItem[]; bucket: string | null; whatsapp: string | null }) {
+export function RefurbishedGrid({ items, whatsapp }: { items: RefurbishedItem[]; bucket?: string | null; whatsapp: string | null }) {
   const { t } = useI18n();
   const waNumber = whatsapp || BUSINESS_DEFAULTS.whatsappNumber;
-  const img = (path: string) => (bucket ? `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media` : null);
+  const img = (path: string) => (/^https:\/\//i.test(path) ? path : null);
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="refurbished-grid">
       {items.map((l) => {

@@ -91,7 +91,6 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
   const [busy, setBusy] = useState(hasValidInitial);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PublicRepairTrackingResult | null>(null);
-  const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
 
   const lookup = useCallback(
     async (idToCheck: string) => {
@@ -106,7 +105,6 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
         const res = await runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: normalized });
         if (res.ok) {
           setResult(res.data);
-          setConfirmRejectId(null);
         } else {
           setResult(null);
           setError(
@@ -154,37 +152,9 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
     void lookup(repairId);
   };
 
-  const decide = async (estimateId: string, version: number, decision: "approve" | "reject") => {
-    if (!result) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await runCommand("decideEstimateByRepairId", {
-        repairId: result.repairId,
-        estimateId,
-        version,
-        decision,
-      });
-      if (!res.ok) {
-        setError(
-          res.error.code === "CONFLICT"
-            ? t("track.estimateChanged")
-            : res.error.code === "RATE_LIMITED"
-              ? t("errors.rateLimited")
-              : t("errors.generic"),
-        );
-      }
-      setConfirmRejectId(null);
-      await lookup(result.repairId);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const reset = () => {
     setResult(null);
     setError(null);
-    setConfirmRejectId(null);
   };
 
   return (
@@ -341,50 +311,13 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
               </dl>
 
               {e.awaitingDecision ? (
-                <div className="mt-4 space-y-3">
-                  {confirmRejectId === e.id ? (
-                    <div className="rounded-lg border border-destructive/30 bg-destructive-soft/50 p-3 text-sm">
-                      <p className="font-medium text-foreground">{t("estimate.rejectConfirm")}</p>
-                      <div className="mt-2.5 flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          disabled={busy}
-                          onClick={() => void decide(e.id, e.version, "reject")}
-                          data-testid="confirm-reject-estimate"
-                        >
-                          {t("estimate.reject")}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => setConfirmRejectId(null)}
-                        >
-                          {t("common.cancel")}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        disabled={busy}
-                        onClick={() => void decide(e.id, e.version, "approve")}
-                        data-testid="approve-estimate"
-                      >
-                        {t("estimate.approve")}
-                      </Button>
-                      <Button
-                        disabled={busy}
-                        variant="outline"
-                        onClick={() => setConfirmRejectId(e.id)}
-                        data-testid="reject-estimate"
-                      >
-                        {t("estimate.reject")}
-                      </Button>
-                    </div>
-                  )}
-                </div>
+                <p
+                  className="mt-4 flex items-start gap-2 rounded-lg border border-primary/30 bg-primary-soft/50 px-3 py-2.5 text-xs text-foreground"
+                  data-testid="track-approval-link-notice"
+                >
+                  <LockKeyholeIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                  <span>{t("track.approvalViaLinkOnly")}</span>
+                </p>
               ) : null}
             </div>
           ))}

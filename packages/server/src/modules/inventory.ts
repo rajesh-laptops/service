@@ -66,18 +66,29 @@ export function writeMovement(tx: Transaction, ref: DocumentReference, item: Inv
 export async function recordStockMovement(ctx: CommandContext, input: z.output<typeof stockMovementSchema>) {
   const actor = actorOf(ctx);
   const c = ctx.caller!;
-  // Technicians may reserve/release for their own jobs; everything else needs inventory.manage.
-  const reservationOnly = input.type === "RESERVE" || input.type === "RELEASE";
-  if (!(reservationOnly && input.serviceId && c.role === "staff")) requireInventory(ctx);
-  if (input.type === "ADJUST" && (c.role !== "admin" || !input.reason)) throw forbidden("Stock adjustments require an admin and a reason.");
   if (input.type === "CONSUME") throw new AppError("VALIDATION_FAILED", "Use 'record parts used' on the service job.");
+  if (input.type === "ADJUST" && (c.role !== "admin" || !input.reason)) throw forbidden("Stock adjustments require an admin and a reason.");
+
+  const hasInventoryManage = c.role === "admin" || (c.role === "staff" && c.permissions.includes("inventory.manage"));
+  const reservationOnly = input.type === "RESERVE" || input.type === "RELEASE";
+  const canTechReserve = reservationOnly && Boolean(input.serviceId) && c.role === "staff" && c.permissions.includes("services.update");
+  if (!hasInventoryManage && !canTechReserve) {
+    throw forbidden(
+      reservationOnly
+        ? "Reserving or releasing parts requires inventory management permission or an assigned service job with update access."
+        : "Inventory management permission is required for stock changes.",
+    );
+  }
+
   const id = deterministicId("stock", input.itemId, input.clientRequestId);
   return db().runTransaction(async (tx) => {
     const existing = await tx.get(db().collection(COLLECTIONS.inventoryTransactions).doc(id));
     if (existing.exists) return { transactionId: id, duplicate: true };
     const snap = await tx.get(items().doc(input.itemId));
     if (!snap.exists) throw notFound("Item");
-    if (input.serviceId && reservationOnly && c.role === "staff") await loadJob(tx, ctx, input.serviceId);
+    if (!hasInventoryManage && canTechReserve && input.serviceId) {
+      await loadJob(tx, ctx, input.serviceId, { requireAssignment: true });
+    }
     const item = { ...(snap.data() as InventoryItemDoc), id: snap.id };
     const next = writeMovement(tx, snap.ref, item, input.type, input.quantity, { ...input, actor, id });
     writeAudit(tx, { action: `inventory.${input.type.toLowerCase()}`, actor, targetType: "inventoryItem", targetId: item.id, summary: `${input.type} ${input.quantity} × ${item.name}`, reason: input.reason ?? null, requestId: ctx.requestId });

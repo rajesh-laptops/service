@@ -28,15 +28,21 @@ export interface ActionDialogProps<R> {
   onDone?: (data: R) => void;
   disabled?: boolean;
   wide?: boolean;
+  defaultOpen?: boolean;
   transform?: (input: Record<string, unknown>) => Record<string, unknown>;
 }
 
 /** Button + dialog + validated form bound to one backend command. Closes only on real success. */
 export function ActionDialog<R = unknown>(p: ActionDialogProps<R>) {
   const t = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [prevDefaultOpen, setPrevDefaultOpen] = useState(Boolean(p.defaultOpen));
+  const [open, setOpen] = useState(Boolean(p.defaultOpen));
   const [requestId, setRequestId] = useState(newRequestId);
   const { run } = useCommand<R>(p.command, { success: p.success });
+  if (Boolean(p.defaultOpen) !== prevDefaultOpen) {
+    setPrevDefaultOpen(Boolean(p.defaultOpen));
+    if (p.defaultOpen) setOpen(true);
+  }
   return (
     <Dialog
       open={open}

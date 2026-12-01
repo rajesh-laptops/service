@@ -35,7 +35,16 @@ export const STAFF_QUEUES = {
 
 function useMyJobs() {
   const { profile } = useAuth();
-  return useLiveCollection<ServiceJobDoc>(profile ? "serviceJobs" : null, [where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")], [profile?.uid]);
+  const canView =
+    !!profile &&
+    (profile.role === "admin" ||
+      profile.permissions?.includes("services.view") ||
+      profile.permissions?.includes("services.viewAll"));
+  return useLiveCollection<ServiceJobDoc>(
+    canView ? "serviceJobs" : null,
+    [where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")],
+    [profile?.uid, canView],
+  );
 }
 
 function time(ts: { toDate(): Date } | null | undefined) {
@@ -132,6 +141,7 @@ export function StaffJobs({ queue }: { queue?: keyof typeof STAFF_QUEUES }) {
       constraints={[where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")]}
       deps={[profile?.uid]}
       basePath="/staff/job-details"
+      permission="services.view"
       title={queue ? t(titles[queue]) : t("nav.items.myJobs")}
       description={queue === "history" ? t("staffPortal.historyHint") : queue ? t(`staffPortal.queues.${queue}`) : t("staffPortal.myJobsHint")}
       statuses={queue ? STAFF_QUEUES[queue] : undefined}

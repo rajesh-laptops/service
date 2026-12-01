@@ -6,7 +6,7 @@ import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
 import { ExternalLinkIcon, ImagesIcon, Loader2Icon, PlusIcon, UploadIcon } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ActionDialog } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
@@ -21,7 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { useReady } from "@/features/admin/operations";
 import { runCommand } from "@/lib/api/client";
 import { useLiveCollection } from "@/lib/data/firestore-hooks";
-import { uploadFiles } from "@/lib/data/uploads";
+import { getUploadStatus, uploadFiles, type UploadStatus } from "@/lib/data/uploads";
 import { notifyApiError } from "@/lib/feedback/notify";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -40,9 +40,21 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
   const [displayOrder, setDisplayOrder] = useState(String(existing?.displayOrder ?? 0));
   const [active, setActive] = useState(existing?.active ?? true);
   const [uploading, setUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<UploadStatus | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [folderKey] = useState(() => existing?.id ?? (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, ""));
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void getUploadStatus().then((st) => {
+      if (live) setUploadStatus(st);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open]);
 
   const handleFile = async (file: File | null) => {
     if (!file) return;
@@ -59,10 +71,10 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
     }
     setUploading(true);
     try {
-      const paths = await uploadFiles([file], `gallery/${folderKey}`);
+      const paths = await uploadFiles([file], `gallery/${folderKey}`, type === "video" ? "video" : "image");
       if (paths[0]) setStoragePath(paths[0]);
-    } catch {
-      setError(t("errors.generic"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("errors.generic"));
     } finally {
       setUploading(false);
     }
@@ -180,16 +192,22 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
           ) : (
             <div className="grid gap-2">
               <Label htmlFor="media-file">{type === "video" ? t("mediaAdmin.uploadVideo") : t("mediaAdmin.uploadPhoto")}</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  id="media-file"
-                  type="file"
-                  accept={type === "video" ? "video/mp4,video/webm,video/quicktime" : "image/jpeg,image/png,image/webp"}
-                  disabled={uploading}
-                  onChange={(e) => void handleFile(e.target.files?.[0] ?? null)}
-                />
-                {uploading ? <Loader2Icon className="size-4 shrink-0 animate-spin text-primary" /> : <UploadIcon className="size-4 shrink-0 text-muted-foreground" />}
-              </div>
+              {uploadStatus && !uploadStatus.configured ? (
+                <p className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+                  {t("common.uploadsDisabled")}
+                </p>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="media-file"
+                    type="file"
+                    accept={type === "video" ? "video/mp4,video/webm,video/quicktime" : "image/jpeg,image/png,image/webp"}
+                    disabled={uploading}
+                    onChange={(e) => void handleFile(e.target.files?.[0] ?? null)}
+                  />
+                  {uploading ? <Loader2Icon className="size-4 shrink-0 animate-spin text-primary" /> : <UploadIcon className="size-4 shrink-0 text-muted-foreground" />}
+                </div>
+              )}
               {storagePath ? (
                 <p className="truncate rounded-md bg-muted px-2.5 py-1.5 font-mono text-xs text-muted-foreground">{storagePath}</p>
               ) : null}

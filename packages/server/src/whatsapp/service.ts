@@ -120,14 +120,27 @@ export async function sendAndRecord(spec: OutboundSpec): Promise<{ messageId: st
 
 /* ============================== templates ================================ */
 
-export async function findTemplate(event: NotificationEvent, locale: Locale): Promise<WhatsAppTemplateDoc | null> {
-  for (const lang of locale === "en" ? ["en"] : [locale, "en"]) {
-    const q = await templates().where("event", "==", event).where("language", "==", lang).limit(5).get();
-    const docs = q.docs.map((d) => ({ ...(d.data() as WhatsAppTemplateDoc), id: d.id }));
-    const best = docs.find((d) => d.approvalStatus === "APPROVED" && d.enabled) ?? docs[0];
-    if (best) return best;
+/**
+ * Select the first enabled, Meta-approved template across ordered locale buckets
+ * (e.g. customer preferred locale first, then English fallback). Never returns an
+ * unapproved or disabled template.
+ */
+export function selectApprovedTemplate(groups: WhatsAppTemplateDoc[][]): WhatsAppTemplateDoc | null {
+  for (const docs of groups) {
+    const approved = docs.find((d) => d.approvalStatus === "APPROVED" && d.enabled);
+    if (approved) return approved;
   }
   return null;
+}
+
+export async function findTemplate(event: NotificationEvent, locale: Locale): Promise<WhatsAppTemplateDoc | null> {
+  const langs: Locale[] = locale === "en" ? ["en"] : [locale, "en"];
+  const groups: WhatsAppTemplateDoc[][] = [];
+  for (const lang of langs) {
+    const q = await templates().where("event", "==", event).where("language", "==", lang).limit(10).get();
+    groups.push(q.docs.map((d) => ({ ...(d.data() as WhatsAppTemplateDoc), id: d.id })));
+  }
+  return selectApprovedTemplate(groups);
 }
 
 export async function upsertWhatsAppTemplate(ctx: CommandContext, input: z.output<typeof whatsappTemplateSchema>) {

@@ -67,6 +67,30 @@ export const DEFAULT_STAFF_PERMISSIONS: readonly Permission[] = [
   "whatsapp.view",
 ];
 
+export const INVITATION_STATUSES = ["pending", "accepted", "expired", "revoked"] as const;
+export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
+
+export const INVITATION_ROLES = ["staff", "dealer"] as const;
+export type InvitationRole = (typeof INVITATION_ROLES)[number];
+
+export const DEALER_PERMISSIONS = [
+  "dealer.submissions.create",
+  "dealer.orders.create",
+  "dealer.catalogue.view",
+  "dealer.inventory.view",
+  "dealer.invoices.view",
+] as const;
+export type DealerPermission = (typeof DEALER_PERMISSIONS)[number];
+
+/** Default permissions granted to new dealer accounts (Admin can change per invitation/dealer). */
+export const DEFAULT_DEALER_PERMISSIONS: readonly DealerPermission[] = [
+  "dealer.submissions.create",
+  "dealer.orders.create",
+  "dealer.catalogue.view",
+  "dealer.inventory.view",
+  "dealer.invoices.view",
+];
+
 /* --------------------------------- locales ----------------------------------- */
 
 export const SUPPORTED_LOCALES = ["en", "te", "hi"] as const;
@@ -254,6 +278,7 @@ export const NOTIFICATION_EVENTS = [
   "estimate_approved",
   "estimate_rejected",
   "repair_started",
+  "repair_progress_update",
   "parts_required",
   "parts_delayed",
   "repair_completed",
@@ -305,6 +330,7 @@ export const COLLECTIONS = {
   diagnoses: "diagnoses",
   estimates: "estimates",
   estimateApprovals: "estimateApprovals",
+  estimateApprovalTokens: "estimateApprovalTokens",
   dealerSubmissions: "dealerSubmissions",
   dealerTransactions: "dealerTransactions",
   dealerOrders: "dealerOrders",

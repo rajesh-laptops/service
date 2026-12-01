@@ -1,6 +1,6 @@
 "use client";
 
-import { BOOKING_STATUSES, ESTIMATE_STATUSES, LAPTOP_BRANDS, PROBLEM_CATEGORIES, SERVICE_STATUSES, SUPPORTED_LOCALES, TIME_SLOTS } from "@lsc/constants";
+import { BOOKING_STATUSES, ESTIMATE_STATUSES, LAPTOP_BRANDS, PROBLEM_CATEGORIES, SERVICE_STATUSES, SUPPORTED_LOCALES, TIME_SLOTS, type Permission } from "@lsc/constants";
 import type { BookingDoc, CustomerProfile, EstimateDoc, InvoiceDoc, PaymentDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
+import { AttachmentGallery } from "@/components/app/attachment-gallery";
 import { LiveTable } from "@/components/app/live-table";
 import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
@@ -51,8 +52,9 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
   const { ready, has } = useReady();
   const o = useOptions();
   const canEdit = has("bookings.update");
+  const canViewBooking = has("bookings.view");
   const canReadStaff = canEdit || has("services.assign") || has("staff.view");
-  const events = useLiveCollection<{ message: string; actor: { name: string }; at?: { toDate(): Date }; internal: boolean }>(ready && booking ? `bookings/${booking.id}/events` : null, [orderBy("at", "asc")], [ready, booking?.id]);
+  const events = useLiveCollection<{ message: string; actor: { name: string }; at?: { toDate(): Date }; internal: boolean }>(ready && booking && canViewBooking ? `bookings/${booking.id}/events` : null, [orderBy("at", "asc")], [ready, booking?.id, canViewBooking]);
   const staff = useLiveCollection<StaffProfile>(ready && booking && canReadStaff ? "staffProfiles" : null, [], [ready, !!booking, canReadStaff]);
   if (!booking) return null;
   const b = booking;
@@ -104,6 +106,7 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
           { label: t("common.notes"), value: b.notes ?? "—" },
           { label: t("bookings.photos"), value: String(b.images?.length ?? 0) },
         ]} />
+        {b.images?.length ? <AttachmentGallery items={b.images} /> : null}
       </DetailSection>
       <DetailSection title={t("bookings.history")}>
         <ul className="space-y-2">
@@ -121,9 +124,10 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
 
 export function AdminBookings() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
+  const { ready, has } = useReady();
   const params = useSearchParams();
-  const state = useLiveCollection<BookingDoc>(ready ? "bookings" : null, [orderBy("createdAt", "desc")], [ready]);
+  const canView = has("bookings.view");
+  const state = useLiveCollection<BookingDoc>(ready && canView ? "bookings" : null, [orderBy("createdAt", "desc")], [ready, canView]);
   const [selectedId, setSelectedId] = useState<string | null>(params.get("id"));
   const selected = (state.data ?? []).find((b) => b.id === selectedId) ?? null;
   return (
@@ -176,7 +180,6 @@ export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean })
   const makeRequestId = () => (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, "");
   const [requestId, setRequestId] = useState(makeRequestId);
   const cond = ["good", "minor_wear", "damaged", "not_working", "not_checked"].map((v) => ({ value: v, label: t(`intake.conditions.${v}` as TranslationKey) }));
-  void defaultOpen;
   return (
     <ActionDialog
       command="createWalkInService"
@@ -185,6 +188,7 @@ export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean })
       triggerLabel={t("services.registerWalkIn")}
       triggerTestId="walk-in"
       triggerSize="default"
+      defaultOpen={defaultOpen}
       wide
       schema={S.createWalkInServiceSchema}
       extra={{ clientRequestId: requestId }}
@@ -223,11 +227,12 @@ export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean })
   );
 }
 
-export function ServicesTable({ constraints, deps, basePath, title, description, actions, statuses }: { constraints: Parameters<typeof useLiveCollection>[1]; deps: readonly unknown[]; basePath: string; title: string; description?: string; actions?: React.ReactNode; statuses?: readonly string[] }) {
+export function ServicesTable({ constraints, deps, basePath, title, description, actions, statuses, permission = "services.viewAll" }: { constraints: Parameters<typeof useLiveCollection>[1]; deps: readonly unknown[]; basePath: string; title: string; description?: string; actions?: React.ReactNode; statuses?: readonly string[]; permission?: Permission }) {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
+  const { ready, has } = useReady();
+  const canView = has(permission) || has("services.viewAll");
   const router = useRouter();
-  const state = useLiveCollection<ServiceJobDoc>(ready ? "serviceJobs" : null, constraints, [ready, ...deps]);
+  const state = useLiveCollection<ServiceJobDoc>(ready && canView ? "serviceJobs" : null, constraints, [ready, canView, ...deps]);
   const filtered = useMemo(() => (statuses && state.data ? { ...state, data: state.data.filter((j) => statuses.includes(j.status)) } : state), [state, statuses]) as typeof state;
   return (
     <PortalPage title={title} description={description} actions={actions}>
@@ -270,16 +275,19 @@ export function ServicesTable({ constraints, deps, basePath, title, description,
 export function AdminServices() {
   const { t } = useI18n();
   const { has } = useReady();
-  return <ServicesTable constraints={[orderBy("updatedAt", "desc")]} deps={[]} basePath="/admin/services" title={t("nav.items.services")} description={t("services.description")} actions={has("services.create") ? <WalkInDialog /> : null} />;
+  const params = useSearchParams();
+  const walkIn = params.get("walkIn") === "1";
+  return <ServicesTable constraints={[orderBy("updatedAt", "desc")]} deps={[]} basePath="/admin/services" title={t("nav.items.services")} description={t("services.description")} actions={has("services.create") ? <WalkInDialog defaultOpen={walkIn} /> : null} />;
 }
 
 /* ================================ customers ================================ */
 
 export function AdminCustomers() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
+  const { ready, has } = useReady();
   const router = useRouter();
-  const state = useLiveCollection<CustomerProfile>(ready ? "customerProfiles" : null, [orderBy("createdAt", "desc")], [ready]);
+  const canView = has("customers.view");
+  const state = useLiveCollection<CustomerProfile>(ready && canView ? "customerProfiles" : null, [orderBy("createdAt", "desc")], [ready, canView]);
   return (
     <PortalPage title={t("nav.items.customers")} description={t("customers.description")}>
       <LiveTable
@@ -307,8 +315,8 @@ export function AdminCustomers() {
 export function AdminCustomerDetail({ customerId }: { customerId: string }) {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
-  const c = useLiveDoc<CustomerProfile>(ready ? `customerProfiles/${customerId}` : null, [ready, customerId]);
-  const bookings = useLiveCollection<BookingDoc>(ready ? "bookings" : null, [where("customerId", "==", customerId), orderBy("createdAt", "desc")], [ready, customerId]);
+  const c = useLiveDoc<CustomerProfile>(ready && has("customers.view") ? `customerProfiles/${customerId}` : null, [ready, customerId]);
+  const bookings = useLiveCollection<BookingDoc>(ready && has("bookings.view") ? "bookings" : null, [where("customerId", "==", customerId), orderBy("createdAt", "desc")], [ready, customerId]);
   const services = useLiveCollection<ServiceJobDoc>(ready && has("services.viewAll") ? "serviceJobs" : null, [where("customerId", "==", customerId), orderBy("createdAt", "desc")], [ready, customerId]);
   const payments = useLiveCollection<PaymentDoc>(ready && has("payments.view") ? "payments" : null, [where("customerId", "==", customerId), orderBy("createdAt", "desc")], [ready, customerId]);
   const invoices = useLiveCollection<InvoiceDoc>(ready && has("invoices.view") ? "invoices" : null, [where("customerId", "==", customerId), orderBy("createdAt", "desc")], [ready, customerId]);
@@ -375,14 +383,14 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
 
 export function AdminCalendar() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
+  const { ready, has } = useReady();
   const [month, setMonth] = useState(() => toBusinessDateKey(new Date()).slice(0, 7));
   const first = `${month}-01`;
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y!, m!, 0).getDate();
   const last = `${month}-${String(daysInMonth).padStart(2, "0")}`;
-  const bookings = useLiveCollection<BookingDoc>(ready ? "bookings" : null, [where("preferredDate", ">=", first), where("preferredDate", "<=", last), orderBy("preferredDate")], [ready, month]);
-  const services = useLiveCollection<ServiceJobDoc>(ready ? "serviceJobs" : null, [where("status", "in", ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"])], [ready]);
+  const bookings = useLiveCollection<BookingDoc>(ready && has("bookings.view") ? "bookings" : null, [where("preferredDate", ">=", first), where("preferredDate", "<=", last), orderBy("preferredDate")], [ready, month]);
+  const services = useLiveCollection<ServiceJobDoc>(ready && has("services.viewAll") ? "serviceJobs" : null, [where("status", "in", ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"])], [ready]);
   const [view, setView] = useState<"bookings" | "collection">("bookings");
   const startWeekday = (new Date(`${first}T12:00:00+05:30`).getUTCDay() + 6) % 7;
   const cells = Array.from({ length: startWeekday + daysInMonth }, (_, i) => (i < startWeekday ? null : `${month}-${String(i - startWeekday + 1).padStart(2, "0")}`));
@@ -448,9 +456,10 @@ export function AdminCalendar() {
 
 export function AdminEstimates() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
+  const { ready, has } = useReady();
   const router = useRouter();
-  const state = useLiveCollection<EstimateDoc>(ready ? "estimates" : null, [orderBy("createdAt", "desc")], [ready]);
+  const canView = has("estimates.view");
+  const state = useLiveCollection<EstimateDoc>(ready && canView ? "estimates" : null, [orderBy("createdAt", "desc")], [ready, canView]);
   return (
     <PortalPage title={t("nav.items.estimates")} description={t("estimates.description")}>
       <LiveTable

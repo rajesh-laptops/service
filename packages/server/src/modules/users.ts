@@ -1,8 +1,7 @@
 import { sanitizePermissions } from "@lsc/business-rules";
-import { COLLECTIONS, DEFAULT_CURRENCY, DEFAULT_STAFF_PERMISSIONS, DEFAULT_TIMEZONE, PERMISSIONS, type AccountStatus, type Locale, type Permission, type UserRole } from "@lsc/constants";
+import { COLLECTIONS, DEFAULT_DEALER_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS, PERMISSIONS, type AccountStatus, type Locale, type Permission, type UserRole } from "@lsc/constants";
 import type { UserDoc } from "@lsc/shared-types";
 import {
-  bootstrapAdminSchema,
   changeUserRoleSchema,
   completeInvitationSchema,
   createManagedUserSchema,
@@ -51,11 +50,19 @@ export async function syncClaims(uid: string, user: Pick<UserDoc, "role" | "stat
 /* --------------------------------- caller ---------------------------------- */
 
 export function callerFromUserDoc(d: UserDoc): Caller {
+  const effectiveStatus: AccountStatus = d.deletedAt ? "deactivated" : d.status;
+  const dealerPermissions =
+    d.role === "dealer"
+      ? Array.isArray(d.dealerPermissions)
+        ? d.dealerPermissions
+        : [...DEFAULT_DEALER_PERMISSIONS]
+      : [];
   return {
     uid: d.uid,
     role: d.role,
-    status: d.status,
+    status: effectiveStatus,
     permissions: d.role === "staff" ? sanitizePermissions(d.permissions ?? []) : [],
+    dealerPermissions,
     displayName: d.displayName,
     email: d.email,
     phone: d.phone,
@@ -166,31 +173,53 @@ function mapBootstrapError(cause: unknown): AppError {
 }
 
 /**
- * One-time bootstrap of the first Admin. Refuses to run once any admin exists.
+ * One-time CLI bootstrap of the first Admin.
+ * - Atomically acquires `system/bootstrapLock` and verifies no admin exists.
+ * - NEVER overwrites an existing Firebase Authentication account's password.
+ * - Locks itself permanently after first admin creation so bootstrap cannot be reused.
  */
 export async function bootstrapFirstAdmin(input: { email: string; password: string; displayName: string; phone?: string; preferredLocale?: Locale }): Promise<{ uid: string }> {
-  const existing = await users().where("role", "==", "admin").limit(1).get();
-  if (!existing.empty) throw new AppError("CONFLICT", "An admin already exists. Use the Admin portal to create more users.");
+  const email = input.email.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError("VALIDATION_FAILED", "A valid email address is required.");
   if (input.password.length < 10) throw new AppError("VALIDATION_FAILED", "Password must be at least 10 characters.");
 
-  const email = input.email.trim().toLowerCase();
+  const lockRef = db().collection("system").doc("bootstrapLock");
+
+  await db().runTransaction(async (tx) => {
+    const [existingAdmins, lockSnap] = await Promise.all([
+      tx.get(users().where("role", "==", "admin").limit(1)),
+      tx.get(lockRef),
+    ]);
+    if (!existingAdmins.empty) {
+      throw new AppError("CONFLICT", "An admin already exists. Initial bootstrap cannot be reused; use the Admin portal to create more users.");
+    }
+    if (lockSnap.exists) {
+      const completedAt = lockSnap.get("completedAt");
+      const startedAt = lockSnap.get("startedAt") as { toMillis?: () => number } | undefined;
+      const stale = !completedAt && (!startedAt?.toMillis || Date.now() - startedAt.toMillis() > 60_000);
+      if (!stale) {
+        throw new AppError("CONFLICT", "Initial admin bootstrap is already completed or in progress.");
+      }
+      tx.set(lockRef, { startedAt: FieldValue.serverTimestamp(), via: "cli" });
+      return;
+    }
+    tx.create(lockRef, { startedAt: FieldValue.serverTimestamp(), via: "cli" });
+  });
+
   let record;
   try {
     record = await adminAuth().createUser({ email, password: input.password, displayName: input.displayName, emailVerified: true });
   } catch (cause) {
+    // Release the incomplete lock if no admin was created.
+    await lockRef.delete().catch(() => undefined);
     const code = (cause as { code?: string }).code;
-    if (code !== "auth/email-already-exists") throw mapBootstrapError(cause);
-    try {
-      const found = await adminAuth().getUserByEmail(email);
-      record = await adminAuth().updateUser(found.uid, {
-        password: input.password,
-        displayName: input.displayName,
-        emailVerified: true,
-        disabled: false,
-      });
-    } catch (updateCause) {
-      throw mapBootstrapError(updateCause);
+    if (code === "auth/email-already-exists") {
+      throw new AppError(
+        "CONFLICT",
+        `A Firebase Authentication user already exists for ${email}. Bootstrap will not overwrite an existing account's password. Manual recovery: either re-run bootstrap with a fresh unused email, or remove/recover the conflicting account in Firebase Console → Authentication before retrying.`,
+      );
     }
+    throw mapBootstrapError(cause);
   }
 
   const user = {
@@ -210,14 +239,17 @@ export async function bootstrapFirstAdmin(input: { email: string; password: stri
   try {
     await users().doc(record.uid).set(user);
     await syncClaims(record.uid, { ...user, permissions: [] });
-    await writeAuditNow({ action: "user.bootstrap_admin", actor: { uid: "system", name: "Bootstrap", role: "system" }, targetType: "user", targetId: record.uid, summary: `First admin ${email} created` });
+    await lockRef.set({ completedAt: FieldValue.serverTimestamp(), adminUid: record.uid, via: "cli" }, { merge: true });
+    await writeAuditNow({ action: "user.bootstrap_admin", actor: { uid: "system", name: "Bootstrap CLI", role: "system" }, targetType: "user", targetId: record.uid, summary: `First admin ${email} created via CLI bootstrap` });
   } catch (cause) {
+    const check = await users().where("role", "==", "admin").limit(1).get().catch(() => null);
+    if (check && check.empty) await lockRef.delete().catch(() => undefined);
     throw mapBootstrapError(cause);
   }
   return { uid: record.uid };
 }
 
-let completedBootstrapCache: { hasAdmin: true; onboardingCompleted: boolean } | null = null;
+
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -252,9 +284,8 @@ export async function probeFirebaseAdmin(timeoutMs = 4500): Promise<{
   };
 }
 
-/** Public check used by /setup. Never reveals user emails, counts, or secrets. */
+/** Read-only initialization check (never creates accounts or exposes user emails/counts). */
 export async function getBootstrapStatus(timeoutArg?: unknown): Promise<{ hasAdmin: boolean; onboardingCompleted: boolean }> {
-  if (completedBootstrapCache) return completedBootstrapCache;
   const timeoutMs = typeof timeoutArg === "number" && Number.isFinite(timeoutArg) && timeoutArg > 0 ? timeoutArg : 5000;
 
   const [lockSnap, adminSnap, settingsSnap] = await withTimeout(
@@ -269,104 +300,76 @@ export async function getBootstrapStatus(timeoutArg?: unknown): Promise<{ hasAdm
 
   const hasAdmin = !adminSnap.empty || Boolean(lockSnap.exists && lockSnap.get("completedAt"));
   const onboardingCompleted = Boolean(settingsSnap.exists && (settingsSnap.get("onboardingCompleted") || settingsSnap.get("profile.businessName")));
-  if (hasAdmin) {
-    completedBootstrapCache = { hasAdmin: true, onboardingCompleted };
-  }
   return { hasAdmin, onboardingCompleted };
-}
-
-/**
- * One-time browser Admin setup + business onboarding.
- * Strictly guarded by an atomic Firestore lock (`system/bootstrapLock`) and existing-admin check:
- * once ANY administrator exists, this endpoint permanently refuses all further calls.
- */
-export async function bootstrapInitialAdmin(ctx: CommandContext, input: z.output<typeof bootstrapAdminSchema>) {
-  await enforceRateLimit("bootstrap:ip", ctx.ip ?? "unknown", 20, 900);
-  const existingAdmins = await users().where("role", "==", "admin").limit(1).get();
-  if (!existingAdmins.empty) {
-    await writeSecurityEvent("bootstrap_blocked_already_initialized", { ip: ctx.ip ?? "unknown" });
-    throw new AppError("CONFLICT", "An administrator already exists. Please sign in at /login.");
-  }
-
-  const lockRef = db().collection("system").doc("bootstrapLock");
-  await db().runTransaction(async (tx) => {
-    const lock = await tx.get(lockRef);
-    if (lock.exists) {
-      // Allow reclaiming an abandoned incomplete lock older than 60s when zero admins exist.
-      const completedAt = lock.get("completedAt");
-      const startedAt = lock.get("startedAt") as { toMillis?: () => number } | undefined;
-      const stale = !completedAt && (!startedAt?.toMillis || Date.now() - startedAt.toMillis() > 60_000);
-      if (!stale) throw new AppError("CONFLICT", "Initial setup is already in progress or completed.");
-      tx.set(lockRef, { startedAt: FieldValue.serverTimestamp(), ip: ctx.ip ?? null });
-      return;
-    }
-    tx.create(lockRef, { startedAt: FieldValue.serverTimestamp(), ip: ctx.ip ?? null });
-  });
-
-  let uid: string;
-  try {
-    const created = await bootstrapFirstAdmin({
-      email: input.email,
-      password: input.password,
-      displayName: input.displayName,
-      phone: input.businessPhone,
-      preferredLocale: input.defaultLocale,
-    });
-    uid = created.uid;
-    await settingsRef().set(
-      {
-        profile: {
-          businessName: input.businessName,
-          email: input.businessEmail,
-          phone: input.businessPhone,
-          whatsappNumber: input.businessPhone,
-          address: input.address,
-          city: input.city,
-          state: input.state,
-          pincode: input.pincode,
-          defaultLocale: input.defaultLocale,
-          timezone: DEFAULT_TIMEZONE,
-          currency: DEFAULT_CURRENCY,
-          shopNumberConfirmed: false,
-        },
-        onboardingCompleted: true,
-        updatedAt: FieldValue.serverTimestamp(),
-        updatedBy: uid,
-      },
-      { merge: true },
-    );
-    await lockRef.set({ completedAt: FieldValue.serverTimestamp(), adminUid: uid }, { merge: true });
-    completedBootstrapCache = { hasAdmin: true, onboardingCompleted: true };
-    return { uid, email: input.email, onboardingCompleted: true };
-  } catch (err) {
-    // Release lock only if no admin was created.
-    const check = await users().where("role", "==", "admin").limit(1).get().catch(() => null);
-    if (check && check.empty) await lockRef.delete().catch(() => undefined);
-    throw mapBootstrapError(err);
-  }
 }
 
 /* --------------------------- managed user accounts ------------------------- */
 
-async function createInvitation(uid: string, email: string, role: UserRole, createdBy: string) {
+async function createInvitation(
+  uid: string,
+  email: string,
+  role: UserRole,
+  createdBy: string,
+  meta?: { displayName?: string; phone?: string | null; designation?: UserDoc["designation"]; permissions?: Permission[]; createdByName?: string },
+) {
   const token = randomToken(32);
-  await db().collection(COLLECTIONS.invitations).doc(sha256(token)).set({
+  const tokenHash = sha256(token);
+  const normalizedEmail = email.trim().toLowerCase();
+
+  // Revoke any prior pending legacy invitations for the same pre-created user.
+  const prior = await db().collection(COLLECTIONS.invitations).where("uid", "==", uid).where("used", "==", false).limit(10).get();
+  const batch = db().batch();
+  for (const doc of prior.docs) {
+    if (!doc.get("revokedAt")) {
+      batch.update(doc.ref, {
+        status: "revoked",
+        revokedAt: FieldValue.serverTimestamp(),
+        revokedBy: createdBy,
+        revokedByName: meta?.createdByName ?? "Admin",
+        revokeReason: "Superseded by re-issued invitation",
+      });
+    }
+  }
+  batch.set(db().collection(COLLECTIONS.invitations).doc(tokenHash), {
+    id: tokenHash,
+    tokenHash,
     uid,
-    email,
+    email: normalizedEmail,
     role,
+    status: "pending",
+    displayName: meta?.displayName ?? normalizedEmail,
+    phone: meta?.phone ?? null,
+    designation: role === "staff" ? (meta?.designation ?? "technician") : null,
+    permissions: role === "staff" ? (meta?.permissions ?? []) : [],
+    dealerConfig: null,
+    notes: null,
+    isLegacyPrecreated: true,
     createdBy,
+    createdByName: meta?.createdByName ?? "Admin",
     used: false,
+    usedAt: null,
+    acceptedAt: null,
+    acceptedByUid: null,
+    acceptedByEmail: null,
+    acceptedByName: null,
+    revokedAt: null,
+    revokedBy: null,
+    revokedByName: null,
+    revokeReason: null,
+    regeneratedFromId: null,
     expiresAt: Timestamp.fromMillis(Date.now() + INVITE_TTL_HOURS * 3600_000),
     createdAt: FieldValue.serverTimestamp(),
   });
+  await batch.commit();
   // Only the hash is stored; the raw token exists only in the link returned once to the Admin.
   return { invitePath: `/invite/${token}`, expiresInHours: INVITE_TTL_HOURS };
 }
 
 export async function createManagedUser(ctx: CommandContext, input: z.output<typeof createManagedUserSchema>) {
+  const email = input.email.trim().toLowerCase();
   let record;
   try {
-    record = await adminAuth().createUser({ email: input.email, displayName: input.displayName, password: randomToken(24), disabled: false });
+    record = await adminAuth().createUser({ email, displayName: input.displayName, password: randomToken(24), disabled: false });
   } catch (cause) {
     if ((cause as { code?: string }).code === "auth/email-already-exists") throw new AppError("CONFLICT", "An account with this email already exists.");
     throw cause;
@@ -377,7 +380,7 @@ export async function createManagedUser(ctx: CommandContext, input: z.output<typ
     role: input.role,
     status: "invited" as AccountStatus,
     displayName: input.displayName,
-    email: input.email,
+    email,
     phone: input.phone,
     permissions,
     preferredLocale: "en" as Locale,
@@ -394,7 +397,7 @@ export async function createManagedUser(ctx: CommandContext, input: z.output<typ
       tx.create(db().collection(COLLECTIONS.staffProfiles).doc(record.uid), {
         id: record.uid,
         name: input.displayName,
-        email: input.email,
+        email,
         phone: input.phone,
         designation: input.designation,
         status: "invited",
@@ -403,10 +406,16 @@ export async function createManagedUser(ctx: CommandContext, input: z.output<typ
         updatedAt: FieldValue.serverTimestamp(),
       });
     }
-    writeAudit(tx, { action: "user.create", actor: actorOf(ctx), targetType: "user", targetId: record.uid, summary: `${input.role} ${input.email} invited`, after: { role: input.role, permissions }, requestId: ctx.requestId });
+    writeAudit(tx, { action: "user.create", actor: actorOf(ctx), targetType: "user", targetId: record.uid, summary: `${input.role} ${email} invited`, after: { role: input.role, permissions }, requestId: ctx.requestId });
   });
   await syncClaims(record.uid, user);
-  const invite = await createInvitation(record.uid, input.email, input.role, ctx.caller!.uid);
+  const invite = await createInvitation(record.uid, email, input.role, ctx.caller!.uid, {
+    displayName: input.displayName,
+    phone: input.phone,
+    designation: input.role === "staff" ? input.designation : null,
+    permissions,
+    createdByName: ctx.caller!.displayName,
+  });
   return { uid: record.uid, ...invite };
 }
 
@@ -473,27 +482,55 @@ export async function resendInvitation(ctx: CommandContext, input: z.output<type
   if (!snap.exists) throw notFound("User");
   const user = snap.data() as UserDoc;
   if (user.status !== "invited") throw new AppError("BUSINESS_RULE", "This user has already accepted the invitation.");
-  const invite = await createInvitation(user.uid, user.email ?? "", user.role, ctx.caller!.uid);
+  const invite = await createInvitation(user.uid, user.email ?? "", user.role, ctx.caller!.uid, {
+    displayName: user.displayName,
+    phone: user.phone,
+    designation: user.designation ?? null,
+    permissions: user.permissions ?? [],
+    createdByName: ctx.caller!.displayName,
+  });
   await writeAuditNow({ action: "user.invitation_resent", actor: actorOf(ctx), targetType: "user", targetId: user.uid, summary: `Invitation re-issued to ${user.email}`, requestId: ctx.requestId });
   return invite;
 }
 
 export async function completeInvitation(ctx: CommandContext, input: z.output<typeof completeInvitationSchema>) {
+  await enforceRateLimit("invite-complete", ctx.ip ?? "anon", 20, 900);
   const ref = db().collection(COLLECTIONS.invitations).doc(sha256(input.token));
   const result = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new AppError("NOT_FOUND", "This invitation link is invalid.");
     const inv = snap.data()!;
-    if (inv.used) throw new AppError("CONFLICT", "This invitation has already been used.");
+    if (inv.isLegacyPrecreated === false || !inv.uid) {
+      throw new AppError(
+        "BUSINESS_RULE",
+        "This invitation requires signing in and verifying your email address before acceptance.",
+        { rule: "EMAIL_VERIFICATION_REQUIRED" },
+      );
+    }
+    if (inv.revokedAt || inv.status === "revoked") {
+      throw new AppError("BUSINESS_RULE", "This invitation has been revoked by an administrator.", { rule: "INVITE_REVOKED" });
+    }
+    if (inv.used || inv.status === "accepted") throw new AppError("CONFLICT", "This invitation has already been used.");
     if ((inv.expiresAt as Timestamp).toMillis() < Date.now()) throw new AppError("BUSINESS_RULE", "This invitation has expired. Ask the admin to resend it.", { rule: "INVITE_EXPIRED" });
     const userRef = users().doc(inv.uid as string);
     const userSnap = await tx.get(userRef);
-    if (!userSnap.exists || (userSnap.get("status") as AccountStatus) !== "invited") throw new AppError("CONFLICT", "This account is not awaiting activation.");
-    tx.update(ref, { used: true, usedAt: FieldValue.serverTimestamp() });
+    if (!userSnap.exists || (userSnap.get("status") as AccountStatus) !== "invited" || userSnap.get("deletedAt")) {
+      throw new AppError("CONFLICT", "This account is not awaiting activation.");
+    }
+    const displayName = (userSnap.get("displayName") as string) ?? (inv.email as string);
+    tx.update(ref, {
+      status: "accepted",
+      used: true,
+      usedAt: FieldValue.serverTimestamp(),
+      acceptedAt: FieldValue.serverTimestamp(),
+      acceptedByUid: inv.uid as string,
+      acceptedByEmail: String(inv.email ?? "").toLowerCase(),
+      acceptedByName: displayName,
+    });
     tx.update(userRef, { status: "active", updatedAt: FieldValue.serverTimestamp() });
     if (userSnap.get("role") === "staff") tx.update(db().collection(COLLECTIONS.staffProfiles).doc(inv.uid as string), { status: "active" });
     if (userSnap.get("dealerId")) tx.update(db().collection(COLLECTIONS.dealerProfiles).doc(userSnap.get("dealerId") as string), { status: "active" });
-    writeAudit(tx, { action: "user.invitation_completed", actor: { uid: inv.uid as string, name: inv.email as string, role: inv.role as UserRole }, targetType: "user", targetId: inv.uid as string, summary: "Invitation accepted", requestId: ctx.requestId });
+    writeAudit(tx, { action: "user.invitation_completed", actor: { uid: inv.uid as string, name: displayName, role: inv.role as UserRole }, targetType: "user", targetId: inv.uid as string, summary: "Invitation accepted", requestId: ctx.requestId });
     return { uid: inv.uid as string, email: inv.email as string, user: { ...(userSnap.data() as UserDoc), status: "active" as const } };
   });
   await adminAuth().updateUser(result.uid, { password: input.password, emailVerified: true });
@@ -508,11 +545,15 @@ export async function updateManagedUser(ctx: CommandContext, input: z.output<typ
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound("User");
     const before = snap.data() as UserDoc;
+    if (before.deletedAt) throw new AppError("BUSINESS_RULE", "Deleted accounts cannot be modified.", { rule: "USER_DELETED" });
     if (before.role === "customer") throw new AppError("FORBIDDEN", "Customer profiles are managed from Customers.");
+    if (ctx.caller!.role !== "admin" && before.role !== "staff") {
+      throw new AppError("FORBIDDEN", "Only administrators can modify administrator or dealer accounts.");
+    }
     const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp(), updatedBy: ctx.caller!.uid };
     if (input.displayName) patch.displayName = input.displayName;
     if (input.phone) patch.phone = input.phone;
-    if (input.designation) patch.designation = input.designation;
+    if (input.designation && before.role === "staff") patch.designation = input.designation;
     tx.update(ref, patch);
     if (before.role === "staff") {
       tx.set(db().collection(COLLECTIONS.staffProfiles).doc(input.uid), { ...(input.displayName ? { name: input.displayName } : {}), ...(input.phone ? { phone: input.phone } : {}), ...(input.designation ? { designation: input.designation } : {}), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -708,7 +749,13 @@ export async function resetUserAccess(ctx: CommandContext, input: z.output<typeo
   if (user.status === "deactivated") throw new AppError("BUSINESS_RULE", "Reactivate this account before resetting access.");
   await adminAuth().revokeRefreshTokens(input.uid).catch(() => undefined);
   if (user.status === "invited") {
-    const invite = await createInvitation(user.uid, user.email, user.role, ctx.caller!.uid);
+    const invite = await createInvitation(user.uid, user.email, user.role, ctx.caller!.uid, {
+      displayName: user.displayName,
+      phone: user.phone,
+      designation: user.designation ?? null,
+      permissions: user.permissions ?? [],
+      createdByName: ctx.caller!.displayName,
+    });
     await writeAuditNow({
       action: "user.reset_access",
       actor: actorOf(ctx),

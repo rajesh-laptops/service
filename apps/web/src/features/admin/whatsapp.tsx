@@ -73,12 +73,13 @@ function Check({ ok, label }: { ok: boolean; label: string }) {
 
 export function AdminWhatsAppCenter() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
+  const { ready, has } = useReady();
+  const canView = has("whatsapp.view");
   const { status, error, reload } = useWaStatus();
   const [since] = useState(() => new Date(Date.now() - 30 * 86_400_000));
-  const messages = useLiveCollection<WhatsAppMessageDoc>(ready ? "whatsappMessages" : null, [where("createdAt", ">=", since), orderBy("createdAt", "desc")], [ready], 1000);
-  const failed = useLiveCollection<WhatsAppMessageDoc>(ready ? "whatsappMessages" : null, [where("status", "==", "failed"), orderBy("createdAt", "desc")], [ready], 100);
-  const jobs = useLiveCollection<NotificationJobDoc>(ready ? "notificationJobs" : null, [orderBy("createdAt", "desc")], [ready], 200);
+  const messages = useLiveCollection<WhatsAppMessageDoc>(ready && canView ? "whatsappMessages" : null, [where("createdAt", ">=", since), orderBy("createdAt", "desc")], [ready, canView], 1000);
+  const failed = useLiveCollection<WhatsAppMessageDoc>(ready && canView ? "whatsappMessages" : null, [where("status", "==", "failed"), orderBy("createdAt", "desc")], [ready, canView], 100);
+  const jobs = useLiveCollection<NotificationJobDoc>(ready && canView ? "notificationJobs" : null, [orderBy("createdAt", "desc")], [ready, canView], 200);
   const out = (messages.data ?? []).filter((m) => m.direction === "outbound");
   const count = (s: string) => out.filter((m) => m.status === s).length;
   const webhookUrl = typeof window !== "undefined" ? `${window.location.origin}/api/whatsapp/webhook` : "";
@@ -161,17 +162,19 @@ export function AdminWhatsAppCenter() {
 
 export function AdminInbox() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
-  const convs = useLiveCollection<WhatsAppConversationDoc>(ready ? "whatsappConversations" : null, [orderBy("lastMessageAt", "desc")], [ready], 300);
-  const templates = useLiveCollection<WhatsAppTemplateDoc>(ready ? "whatsappTemplates" : null, [where("approvalStatus", "==", "APPROVED")], [ready]);
-  const staff = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [], [ready]);
+  const { ready, has } = useReady();
+  const canView = has("whatsapp.view");
+  const canReadStaff = has("staff.view") || has("services.assign") || has("bookings.update") || has("attendance.manage");
+  const convs = useLiveCollection<WhatsAppConversationDoc>(ready && canView ? "whatsappConversations" : null, [orderBy("lastMessageAt", "desc")], [ready, canView], 300);
+  const templates = useLiveCollection<WhatsAppTemplateDoc>(ready && canView ? "whatsappTemplates" : null, [where("approvalStatus", "==", "APPROVED")], [ready, canView]);
+  const staff = useLiveCollection<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
   const [filter, setFilter] = useState<"all" | "unread" | "open" | "resolved">("all");
   const [q, setQ] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const list = (convs.data ?? []).filter((c) => (filter === "all" || (filter === "unread" ? c.unreadCount > 0 : c.status === filter)) && `${c.phone} ${c.customerName ?? ""} ${c.lastMessagePreview ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   const active = (convs.data ?? []).find((c) => c.id === activeId) ?? null;
-  const thread = useLiveCollection<WhatsAppMessageDoc>(ready && activeId ? "whatsappMessages" : null, [where("conversationId", "==", activeId ?? "-"), orderBy("createdAt", "asc")], [ready, activeId], 500);
-  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && activeId ? `whatsappConversations/${activeId}/notes` : null, [orderBy("at", "desc")], [ready, activeId], 50);
+  const thread = useLiveCollection<WhatsAppMessageDoc>(ready && canView && activeId ? "whatsappMessages" : null, [where("conversationId", "==", activeId ?? "-"), orderBy("createdAt", "asc")], [ready, canView, activeId], 500);
+  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && canView && activeId ? `whatsappConversations/${activeId}/notes` : null, [orderBy("at", "desc")], [ready, canView, activeId], 50);
   const send = useCommand("sendWhatsAppMessage", { success: t("inbox.sent") });
   const markRead = useCommand("conversationAction", { silent: true });
   const [text, setText] = useState("");
@@ -271,8 +274,9 @@ export function AdminInbox() {
 
 export function AdminTemplates() {
   const { t } = useI18n();
-  const { ready } = useReady();
-  const state = useLiveCollection<WhatsAppTemplateDoc>(ready ? "whatsappTemplates" : null, [orderBy("name")], [ready]);
+  const { ready, has } = useReady();
+  const canView = has("whatsapp.view");
+  const state = useLiveCollection<WhatsAppTemplateDoc>(ready && canView ? "whatsappTemplates" : null, [orderBy("name")], [ready, canView]);
   const fields = [
     { name: "name", label: t("templates.name"), type: "text" as const, required: true },
     { name: "metaName", label: t("templates.metaName"), type: "text" as const, required: true, description: t("templates.metaNameHint") },

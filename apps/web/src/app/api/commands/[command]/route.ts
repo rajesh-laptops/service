@@ -9,7 +9,6 @@ const log = createLogger("command");
 
 const CACHE_INVALIDATION: Record<string, string[]> = {
   updateBusinessSettings: ["public:profile"],
-  bootstrapInitialAdmin: ["public:profile"],
   upsertRefurbishedListing: ["public:refurbished"],
   upsertMediaItem: ["public:media"],
   deleteMediaItem: ["public:media"],

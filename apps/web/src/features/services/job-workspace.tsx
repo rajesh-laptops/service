@@ -5,10 +5,12 @@ import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, SERVICE_STATUSES, type EstimateLi
 import type { BusinessSettingsDoc, DiagnosisDoc, EstimateDoc, IntakeDoc, InventoryItemDoc, PaymentDoc, ServiceJobDoc, StaffProfile, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
-import { ArrowLeftIcon, ClipboardIcon, FileDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, ClipboardIcon, CopyIcon, FileDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
+import { AttachmentGallery } from "@/components/app/attachment-gallery";
 import { Money } from "@/components/app/money";
 import { Timeline } from "@/components/app/timeline";
 import { DetailList } from "@/components/dialogs/detail-drawer";
@@ -83,7 +85,15 @@ interface Line {
   unitPrice: string;
 }
 
-function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
+function EstimateEditor({
+  job,
+  gstBps,
+  onPublished,
+}: {
+  job: Job;
+  gstBps: number;
+  onPublished?: (info: { approvalPath?: string; approvalExpiresAt?: string }) => void;
+}) {
   const { t, tm } = useI18n();
   const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<Line[]>([{ type: "labour", description: "", quantity: "1", unitPrice: "" }]);
@@ -91,7 +101,9 @@ function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
   const [validUntil, setValidUntil] = useState(() => toBusinessDateKey(new Date(Date.now() + 7 * 86_400_000)));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const { run, pending } = useCommand("publishEstimate", { success: t("job.toasts.estimate") });
+  const { run, pending } = useCommand<{ estimateId: string; code: string; version: number; approvalPath?: string; approvalExpiresAt?: string }>("publishEstimate", {
+    success: t("job.toasts.estimate"),
+  });
   const input = {
     serviceId: job.id,
     lines: lines.map((l) => ({ type: l.type, description: l.description, quantity: Number(l.quantity), unitPricePaise: Math.round(Number(l.unitPrice || 0) * 100) })),
@@ -111,7 +123,12 @@ function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
     if (!totals) return setError("validation.invalidAmount");
     setError(null);
     const res = await run(input);
-    if (res.ok) setOpen(false);
+    if (res.ok) {
+      setOpen(false);
+      if (res.data?.approvalPath) {
+        onPublished?.({ approvalPath: res.data.approvalPath, approvalExpiresAt: res.data.approvalExpiresAt });
+      }
+    }
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -173,7 +190,19 @@ function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
 
 /* ------------------------------ action bar -------------------------------- */
 
-function JobActions({ job, staff, items, gstBps }: { job: Job; staff: (StaffProfile & { id: string })[]; items: (InventoryItemDoc & { id: string })[]; gstBps: number }) {
+function JobActions({
+  job,
+  staff,
+  items,
+  gstBps,
+  onEstimatePublished,
+}: {
+  job: Job;
+  staff: (StaffProfile & { id: string })[];
+  items: (InventoryItemDoc & { id: string })[];
+  gstBps: number;
+  onEstimatePublished?: (info: { approvalPath?: string; approvalExpiresAt?: string }) => void;
+}) {
   const { t } = useI18n();
   const { has, isAdmin } = usePerms();
   const s = job.status;
@@ -198,7 +227,7 @@ function JobActions({ job, staff, items, gstBps }: { job: Job; staff: (StaffProf
           { name: "attachments", label: t("diagnosis.attachments"), type: "files", folder: `customers/${job.customerId}/services/${job.id}/diagnosis`, wide: true },
         ]} />
       ) : null}
-      {has("estimates.create") && ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"].includes(s) ? <EstimateEditor job={job} gstBps={gstBps} /> : null}
+      {has("estimates.create") && ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"].includes(s) ? <EstimateEditor job={job} gstBps={gstBps} onPublished={onEstimatePublished} /> : null}
       {has("estimates.approve") && s === "AWAITING_CUSTOMER_APPROVAL" && job.currentEstimateId ? <DecisionOnBehalf job={job} /> : null}
       {has("services.update") && s === "REPAIR_PENDING" ? <CommandButton command="recordRepairUpdate" input={{ serviceId: job.id, message: "Repair started", startRepair: true }} label={t("job.actions.startRepair")} success={t("job.toasts.updated")} variant="default" testId="action-start-repair" /> : null}
       {has("services.update") && ["REPAIR_IN_PROGRESS", "PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED", "TESTING_FAILED"].includes(s) ? (
@@ -286,7 +315,9 @@ function JobActions({ job, staff, items, gstBps }: { job: Job; staff: (StaffProf
 
 function DecisionOnBehalf({ job }: { job: Job }) {
   const { t } = useI18n();
-  const est = useLiveDoc<EstimateDoc>(job.currentEstimateId ? `estimates/${job.currentEstimateId}` : null, [job.currentEstimateId]);
+  const { has } = usePerms();
+  const canReadEstimate = has("services.view") || has("services.viewAll");
+  const est = useLiveDoc<EstimateDoc>(job.currentEstimateId && canReadEstimate ? `estimates/${job.currentEstimateId}` : null, [job.currentEstimateId, canReadEstimate]);
   if (!est.data) return null;
   return (
     <ActionDialog command="recordCustomerApproval" title={t("job.actions.decision")} description={t("estimate.decisionHint", { code: est.data.code, version: est.data.version })} triggerLabel={t("job.actions.decision")} triggerVariant="outline" schema={S.estimateDecisionSchema} extra={{ estimateId: est.data.id, version: est.data.version }} success={t("job.toasts.decision")} fields={[
@@ -303,16 +334,20 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
   const { t, locale } = useI18n();
   const { has, profile } = usePerms();
   const ready = !!profile;
-  const job = useLiveDoc<ServiceJobDoc>(ready ? `serviceJobs/${serviceId}` : null, [ready, serviceId]);
-  const timeline = useLiveCollection<TimelineEvent>(ready ? `serviceJobs/${serviceId}/timeline` : null, [orderBy("at", "asc")], [ready, serviceId]);
-  const intake = useLiveDoc<IntakeDoc>(ready ? `serviceIntake/${serviceId}` : null, [ready, serviceId]);
+  const canViewService = has("services.view") || has("services.viewAll");
+  const isTeam = profile?.role === "admin" || profile?.role === "staff";
+  const job = useLiveDoc<ServiceJobDoc>(ready && canViewService ? `serviceJobs/${serviceId}` : null, [ready, canViewService, serviceId]);
+  const timeline = useLiveCollection<TimelineEvent>(ready && canViewService ? `serviceJobs/${serviceId}/timeline` : null, [orderBy("at", "asc")], [ready, canViewService, serviceId]);
+  const intake = useLiveDoc<IntakeDoc>(ready && canViewService ? `serviceIntake/${serviceId}` : null, [ready, canViewService, serviceId]);
   const diagnoses = useLiveCollection<DiagnosisDoc>(ready && has("services.view") ? "diagnoses" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "desc")], [ready, serviceId]);
   const estimates = useLiveCollection<EstimateDoc>(ready && has("services.view") ? "estimates" : null, [where("serviceId", "==", serviceId), orderBy("version", "desc")], [ready, serviceId]);
   const payments = useLiveCollection<PaymentDoc>(ready && has("payments.view") ? "payments" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "asc")], [ready, serviceId]);
-  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && has("services.view") ? `serviceJobs/${serviceId}/internalNotes` : null, [orderBy("at", "desc")], [ready, serviceId]);
+  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && canViewService ? `serviceJobs/${serviceId}/internalNotes` : null, [orderBy("at", "desc")], [ready, canViewService, serviceId]);
   const staff = useLiveCollection<StaffProfile>(ready && has("services.assign") ? "staffProfiles" : null, [], [ready]);
   const items = useLiveCollection<InventoryItemDoc>(ready && has("inventory.view") ? "inventoryItems" : null, [where("active", "==", true)], [ready]);
-  const settings = useLiveDoc<BusinessSettingsDoc>(ready ? "businessSettings/main" : null, [ready]);
+  const settings = useLiveDoc<BusinessSettingsDoc>(ready && isTeam ? "businessSettings/main" : null, [ready, isTeam]);
+  const [approvalLink, setApprovalLink] = useState<{ path: string; expiresAt?: string } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   const gstBps = settings.data?.tax?.gstRateBps ?? 1800;
   const visibleTimeline = useMemo(() => timeline.data ?? [], [timeline.data]);
 
@@ -325,6 +360,21 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
     );
   }
   const j = job.data as Job;
+  const fullApprovalUrl =
+    approvalLink?.path && typeof window !== "undefined"
+      ? `${window.location.origin}${approvalLink.path}`
+      : approvalLink?.path ?? "";
+  const copyApprovalUrl = async () => {
+    if (!fullApprovalUrl) return;
+    try {
+      await navigator.clipboard.writeText(fullApprovalUrl);
+      setCopiedLink(true);
+      toast.success(t("common.linkCopied"));
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      toast.error(t("common.copyFailed"));
+    }
+  };
   return (
     <PageContainer>
       <Button asChild variant="ghost" size="sm" className="-ml-2 self-start">
@@ -335,6 +385,11 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-mono text-xl font-semibold tracking-tight" data-testid="job-code">{j.code}</h1>
+              {j.repairId ? (
+                <span className="rounded bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary" data-testid="job-repair-id">
+                  {j.repairId}
+                </span>
+              ) : null}
               <span data-testid="job-status"><ServiceStatusBadge status={j.status} /></span>
             </div>
             <p className="text-sm text-muted-foreground">
@@ -350,8 +405,36 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           </dl>
         </div>
         <div className="mt-4 border-t border-border pt-4">
-          <JobActions job={j} staff={staff.data ?? []} items={items.data ?? []} gstBps={gstBps} />
+          <JobActions
+            job={j}
+            staff={staff.data ?? []}
+            items={items.data ?? []}
+            gstBps={gstBps}
+            onEstimatePublished={(info) => {
+              if (info.approvalPath) {
+                setApprovalLink({ path: info.approvalPath, expiresAt: info.approvalExpiresAt });
+                setCopiedLink(false);
+              }
+            }}
+          />
         </div>
+        {approvalLink ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs" data-testid="approval-link-banner">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="font-semibold text-foreground">{t("approve.title")}</p>
+              <p className="truncate font-mono text-muted-foreground">{fullApprovalUrl}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button type="button" size="sm" variant="outline" onClick={() => void copyApprovalUrl()}>
+                {copiedLink ? <CheckIcon className="size-3.5 text-success" /> : <CopyIcon className="size-3.5" />}
+                {copiedLink ? t("common.linkCopied") : t("common.copyLink")}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setApprovalLink(null)}>
+                {t("common.close")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Card>
       <Tabs defaultValue="timeline">
         <TabsList className="flex h-auto flex-wrap">
@@ -385,6 +468,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
               ) : (
                 <EmptyState size="compact" icon={ClipboardIcon} title={t("intake.pending")} />
               )}
+              {intake.data?.photos?.length ? <AttachmentGallery items={intake.data.photos} className="mt-4 space-y-2" /> : null}
             </CardContent>
           </Card>
         </TabsContent>
@@ -399,7 +483,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
               { label: t("diagnosis.hours"), value: d.estimatedHours },
               { label: t("diagnosis.risks"), value: d.riskNotes ?? "—" },
               { label: t("job.technician"), value: `${d.technicianName} · ${d.createdAt ? formatDateTime(d.createdAt.toDate(), locale) : ""}` },
-            ]} /></CardContent></Card>
+            ]} />{d.attachments?.length ? <AttachmentGallery items={d.attachments} className="mt-4 space-y-2" /> : null}</CardContent></Card>
           ))}
         </TabsContent>
         <TabsContent value="estimates" className="mt-4 space-y-3">

@@ -175,8 +175,8 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
                 <a href={info.mapUrl} target="_blank" rel="noreferrer" className="hover:text-white">
                   {info.fullAddress}
                 </a>
-                {!info.shopNumberConfirmed ? (
-                  <p className="mt-0.5 text-xs text-amber-300/90">Shop No. 10 / 11 — confirm exact shop number in Admin Settings.</p>
+                {info.shopNumberConfirmed && info.shopNumber ? (
+                  <p className="mt-0.5 text-xs text-slate-400">Shop No.: {info.shopNumber}</p>
                 ) : null}
               </div>
             </li>

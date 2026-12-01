@@ -10,7 +10,7 @@ export interface WorkingHourEntry {
 /**
  * Verified business details supplied by Rajesh Laptop Repairs, Karimnagar.
  * Admin Settings in Firestore override these values when edited by the owner.
- * Shop number (10 or 11) is intentionally editable and flagged for confirmation until verified.
+ * Shop number is configurable in Admin Settings and stays hidden publicly until confirmed.
  */
 export const BUSINESS_DEFAULTS = {
   name: "Rajesh Laptop Repairs",
@@ -24,7 +24,6 @@ export const BUSINESS_DEFAULTS = {
   pincode: "505001",
   country: "India",
   fullAddress: "Ground Floor, Sai Shikara Plaza, Vemulawada Road, beside Jafri Masjid Lane, near Geetha Bhavan, Mukarampura, Karimnagar, Telangana – 505001, India",
-  shopNumberPlaceholder: "Shop No. 10 / 11",
   phones: ["+919182457516", "+918184827166", "+919959128316"] as const,
   whatsappNumber: "+919182457516",
   hoursLabel: "Monday – Sunday, 9:00 AM – 9:00 PM (IST)",
@@ -65,8 +64,9 @@ export interface ResolvedBusinessInfo {
  */
 export function resolveBusinessInfo(profile: PublicProfile | null): ResolvedBusinessInfo {
   const p = profile?.configured ? profile : null;
-  const shopNumber = p?.shopNumber?.trim() || null;
-  const shopNumberConfirmed = Boolean(p?.shopNumberConfirmed && shopNumber);
+  const rawShopNumber = p?.shopNumber?.trim() || null;
+  const shopNumberConfirmed = Boolean(p?.shopNumberConfirmed && rawShopNumber);
+  const shopNumber = shopNumberConfirmed ? rawShopNumber : null;
 
   const phonesRaw = p
     ? [p.phone, p.alternatePhone, p.thirdPhone].filter((x): x is string => Boolean(x))
@@ -74,7 +74,7 @@ export function resolveBusinessInfo(profile: PublicProfile | null): ResolvedBusi
   const phones = Array.from(new Set(phonesRaw.length ? phonesRaw : [...BUSINESS_DEFAULTS.phones]));
 
   const streetAddress = p?.address
-    ? [shopNumberConfirmed ? shopNumber : null, p.streetAddress || p.address].filter(Boolean).join(", ")
+    ? [shopNumber, p.streetAddress || p.address].filter(Boolean).join(", ")
     : BUSINESS_DEFAULTS.streetAddress;
 
   const fullAddress = p?.address

@@ -23,7 +23,7 @@
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "emulators": "firebase emulators:start --project demo-lsc",
-    "test:integration": "firebase emulators:exec --only auth,firestore,storage --project demo-lsc \"npm run test:integration --workspace=@lsc/server\"",
+    "test:integration": "firebase emulators:exec --only auth,firestore --project demo-lsc \"npm run test:integration --workspace=@lsc/server\"",
     "bootstrap:admin": "node scripts/run-ts.mjs scripts/bootstrap-admin.ts",
     "dev:local": "bash scripts/dev-local.sh",
     "reviews:import": "node scripts/run-ts.mjs scripts/import-reviews.ts"

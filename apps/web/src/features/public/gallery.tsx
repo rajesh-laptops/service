@@ -7,10 +7,9 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
-function publicStorageUrl(bucket: string | null, storagePath: string | null | undefined): string | null {
-  if (!bucket || !storagePath) return null;
-  if (/^https?:\/\//.test(storagePath)) return storagePath;
-  return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(storagePath)}?alt=media`;
+function publicStorageUrl(_bucket: string | null, storagePath: string | null | undefined): string | null {
+  if (!storagePath) return null;
+  return /^https:\/\//i.test(storagePath) ? storagePath : null;
 }
 
 function instagramEmbedUrl(rawUrl: string): string | null {
