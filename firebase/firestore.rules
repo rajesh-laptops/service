@@ -39,69 +39,120 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(u);
     }
 
-    function hasUserDoc() {
-      return signedIn() && exists(userPath(uid()));
-    }
-
-    function userDoc() {
-      return get(userPath(uid())).data;
-    }
-
-    function isActiveUser() {
-      return hasUserDoc()
-        && userDoc().get('status', '') == 'active'
-        && userDoc().get('deletedAt', null) == null;
-    }
-
-    function userRole() {
-      return isActiveUser() ? userDoc().get('role', '') : '';
-    }
-
-    function isAdmin() {
-      return isActiveUser() && userRole() == 'admin';
-    }
-
-    function isStaff() {
-      return isActiveUser() && userRole() == 'staff';
-    }
-
-    function staffCan(p) {
-      return isAdmin() || (isStaff() && p in userDoc().get('permissions', []));
-    }
-
-    function customerId() {
-      return isActiveUser()
-        && userRole() == 'customer'
-        && userDoc().get('customerId', null) != null
-        && userDoc().get('customerId', '') != ''
-        ? userDoc().get('customerId', '__none__')
-        : '__none__';
-    }
-
-    function dealerId() {
-      return isActiveUser()
-        && userRole() == 'dealer'
-        && userDoc().get('dealerId', null) != null
-        && userDoc().get('dealerId', '') != ''
-        ? userDoc().get('dealerId', '__none__')
-        : '__none__';
-    }
-
     function dealerProfilePath(id) {
       return /databases/$(database)/documents/dealerProfiles/$(id);
     }
 
-    function dealerActive() {
-      return dealerId() != '__none__'
-        && exists(dealerProfilePath(dealerId()))
-        && get(dealerProfilePath(dealerId())).data.get('status', '') == 'active';
+    function activeUserData() {
+      return signedIn() && exists(userPath(uid())) ? get(userPath(uid())).data : null;
+    }
+
+    function isActiveData(u) {
+      return u != null
+        && u.get('status', '') == 'active'
+        && u.get('deletedAt', null) == null;
+    }
+
+    function isActiveUser() {
+      let u = activeUserData();
+      return isActiveData(u);
+    }
+
+    function isAdmin() {
+      let u = activeUserData();
+      return isActiveData(u) && u.get('role', '') == 'admin';
+    }
+
+    function isStaff() {
+      let u = activeUserData();
+      return isActiveData(u) && u.get('role', '') == 'staff';
+    }
+
+    function isAdminOrStaff() {
+      let u = activeUserData();
+      let r = isActiveData(u) ? u.get('role', '') : '';
+      return r == 'admin' || r == 'staff';
+    }
+
+    function staffCan(p) {
+      let u = activeUserData();
+      return isActiveData(u) && (
+        u.get('role', '') == 'admin'
+        || (u.get('role', '') == 'staff' && p in u.get('permissions', []))
+      );
+    }
+
+    function staffCanEither(p1, p2) {
+      let u = activeUserData();
+      return isActiveData(u) && (
+        u.get('role', '') == 'admin'
+        || (u.get('role', '') == 'staff' && (
+          p1 in u.get('permissions', []) || p2 in u.get('permissions', [])
+        ))
+      );
+    }
+
+    function staffCanReadStaffProfile(id) {
+      let u = activeUserData();
+      let r = isActiveData(u) ? u.get('role', '') : '';
+      let perms = isActiveData(u) ? u.get('permissions', []) : [];
+      return r == 'admin'
+        || (r == 'staff' && (
+          uid() == id
+          || 'staff.view' in perms
+          || 'services.assign' in perms
+          || 'bookings.update' in perms
+          || 'attendance.manage' in perms
+        ));
+    }
+
+    function customerId() {
+      let u = activeUserData();
+      let cid = isActiveData(u) && u.get('role', '') == 'customer' ? u.get('customerId', '') : '';
+      return cid != null && cid != '' ? cid : '__none__';
+    }
+
+    function dealerId() {
+      let u = activeUserData();
+      let did = isActiveData(u) && u.get('role', '') == 'dealer' ? u.get('dealerId', '') : '';
+      return did != null && did != '' ? did : '__none__';
+    }
+
+    function dealerProfileActive(id) {
+      return id != '__none__'
+        && exists(dealerProfilePath(id))
+        && get(dealerProfilePath(id)).data.get('status', '') == 'active';
+    }
+
+    function dealerOwns(targetDealerId) {
+      let id = dealerId();
+      return id != '__none__'
+        && targetDealerId != null
+        && targetDealerId == id
+        && dealerProfileActive(id);
     }
 
     function dealerCan(p) {
-      return dealerActive() && (
-        !('dealerPermissions' in get(dealerProfilePath(dealerId())).data)
-        || p in get(dealerProfilePath(dealerId())).data.get('dealerPermissions', [])
-      );
+      let id = dealerId();
+      let d = id != '__none__' && exists(dealerProfilePath(id)) ? get(dealerProfilePath(id)).data : null;
+      return d != null
+        && d.get('status', '') == 'active'
+        && (!('dealerPermissions' in d) || p in d.get('dealerPermissions', []));
+    }
+
+    function dealerOwnsWithPerm(targetDealerId, p) {
+      let id = dealerId();
+      let d = id != '__none__' && targetDealerId != null && targetDealerId == id && exists(dealerProfilePath(id))
+        ? get(dealerProfilePath(id)).data
+        : null;
+      return d != null
+        && d.get('status', '') == 'active'
+        && (!('dealerPermissions' in d) || p in d.get('dealerPermissions', []));
+    }
+
+    function customerOwns(targetCustomerId, targetDealerId) {
+      let cid = customerId();
+      return cid != '__none__' && targetCustomerId == cid && targetDealerId == null;
     }
 
     function job(serviceId) {
@@ -109,40 +160,41 @@ service cloud.firestore {
     }
 
     function staffCanSeeJob(j) {
-      return staffCan('services.viewAll') || (staffCan('services.view') && j.assignedTechnicianId == uid());
+      let u = activeUserData();
+      let r = isActiveData(u) ? u.get('role', '') : '';
+      let perms = isActiveData(u) ? u.get('permissions', []) : [];
+      return r == 'admin'
+        || (r == 'staff' && (
+          'services.viewAll' in perms
+          || ('services.view' in perms && j.assignedTechnicianId == uid())
+        ));
     }
 
-    function customerOwnsJob(j) {
-      return customerId() != '__none__' && j.customerId == customerId() && j.dealerId == null;
-    }
-
-    function dealerOwnsJob(j) {
-      return dealerActive() && j.dealerId != null && j.dealerId == dealerId();
+    function canReadJobDoc(j) {
+      return staffCanSeeJob(j)
+        || customerOwns(j.customerId, j.dealerId)
+        || dealerOwns(j.dealerId);
     }
 
     // ---------------- identity & profiles ----------------
 
     match /users/{userId} {
-      allow read: if (isActiveUser() && uid() == userId) || staffCan('users.manage') || staffCan('staff.view');
+      allow read: if (isActiveUser() && uid() == userId) || staffCanEither('users.manage', 'staff.view');
       allow create, update, delete: if false;
     }
 
     match /customerProfiles/{id} {
-      allow read: if (customerId() != '__none__' && id == customerId()) || staffCan('customers.view');
+      allow read: if (customerId() == id && id != '__none__') || staffCan('customers.view');
       allow create, update, delete: if false;
     }
 
     match /staffProfiles/{id} {
-      allow read: if (isStaff() && uid() == id)
-        || staffCan('staff.view')
-        || staffCan('services.assign')
-        || staffCan('bookings.update')
-        || staffCan('attendance.manage');
+      allow read: if staffCanReadStaffProfile(id);
       allow create, update, delete: if false;
     }
 
     match /dealerProfiles/{id} {
-      allow read: if (dealerActive() && id == dealerId()) || staffCan('dealers.view');
+      allow read: if dealerOwns(id) || staffCan('dealers.view');
       allow create, update, delete: if false;
     }
 
@@ -155,8 +207,8 @@ service cloud.firestore {
 
       match /events/{eventId} {
         allow read: if staffCan('bookings.view')
-          || (customerId() != '__none__'
-            && resource.data.internal == false
+          || (resource.data.internal == false
+            && customerId() != '__none__'
             && get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == customerId());
         allow create, update, delete: if false;
       }
@@ -170,19 +222,15 @@ service cloud.firestore {
     // ---------------- service jobs & subcollections ----------------
 
     match /serviceJobs/{serviceId} {
-      allow read: if staffCanSeeJob(resource.data) || customerOwnsJob(resource.data) || dealerOwnsJob(resource.data);
+      allow read: if canReadJobDoc(resource.data);
       allow create, update, delete: if false;
 
       match /timeline/{eventId} {
         allow read: if staffCanSeeJob(job(serviceId))
-          || (customerId() != '__none__'
-            && resource.data.visibility == 'customer'
-            && resource.data.customerId == customerId()
-            && resource.data.dealerId == null)
-          || (dealerActive()
-            && resource.data.visibility == 'customer'
-            && resource.data.dealerId != null
-            && resource.data.dealerId == dealerId());
+          || (resource.data.visibility == 'customer' && (
+            customerOwns(resource.data.customerId, resource.data.dealerId)
+            || dealerOwns(resource.data.dealerId)
+          ));
         allow create, update, delete: if false;
       }
 
@@ -203,7 +251,7 @@ service cloud.firestore {
     }
 
     match /serviceIntake/{serviceId} {
-      allow read: if staffCanSeeJob(job(serviceId)) || customerOwnsJob(job(serviceId)) || dealerOwnsJob(job(serviceId));
+      allow read: if canReadJobDoc(job(serviceId));
       allow create, update, delete: if false;
     }
 
@@ -214,45 +262,44 @@ service cloud.firestore {
 
     match /estimates/{id} {
       allow read: if staffCan('services.view')
-        || (customerId() != '__none__' && resource.data.customerId == customerId() && resource.data.dealerId == null)
-        || (dealerActive() && resource.data.dealerId != null && resource.data.dealerId == dealerId());
+        || customerOwns(resource.data.customerId, resource.data.dealerId)
+        || dealerOwns(resource.data.dealerId);
       allow create, update, delete: if false;
     }
 
     match /estimateApprovals/{id} {
       allow read: if staffCan('services.view')
-        || (customerId() != '__none__' && resource.data.customerId == customerId() && resource.data.dealerId == null)
-        || (dealerActive() && resource.data.dealerId != null && resource.data.dealerId == dealerId());
+        || customerOwns(resource.data.customerId, resource.data.dealerId)
+        || dealerOwns(resource.data.dealerId);
       allow create, update, delete: if false;
     }
 
     match /partsUsage/{id} {
-      allow read: if staffCan('services.view') || staffCan('inventory.view');
+      allow read: if staffCanEither('services.view', 'inventory.view');
       allow create, update, delete: if false;
     }
 
     // ---------------- dealers & subcollections ----------------
 
     match /dealerSubmissions/{id} {
-      allow read: if staffCan('dealers.view') || (dealerActive() && resource.data.dealerId == dealerId());
+      allow read: if staffCan('dealers.view') || dealerOwns(resource.data.dealerId);
       allow create, update, delete: if false;
 
       match /events/{eventId} {
         allow read: if staffCan('dealers.view')
-          || (dealerActive() && get(/databases/$(database)/documents/dealerSubmissions/$(id)).data.dealerId == dealerId());
+          || dealerOwns(get(/databases/$(database)/documents/dealerSubmissions/$(id)).data.dealerId);
         allow create, update, delete: if false;
       }
     }
 
     match /dealerTransactions/{id} {
-      allow read: if staffCan('payments.view')
-        || staffCan('dealers.manage')
-        || (dealerActive() && resource.data.dealerId == dealerId());
+      allow read: if staffCanEither('payments.view', 'dealers.manage')
+        || dealerOwns(resource.data.dealerId);
       allow create, update, delete: if false;
     }
 
     match /dealerOrders/{id} {
-      allow read: if staffCan('dealers.view') || (dealerActive() && resource.data.dealerId == dealerId());
+      allow read: if staffCan('dealers.view') || dealerOwns(resource.data.dealerId);
       allow create, update, delete: if false;
     }
 
@@ -260,14 +307,14 @@ service cloud.firestore {
 
     match /payments/{id} {
       allow read: if staffCan('payments.view')
-        || (customerId() != '__none__' && resource.data.customerId == customerId() && resource.data.dealerId == null);
+        || customerOwns(resource.data.customerId, resource.data.dealerId);
       allow create, update, delete: if false;
     }
 
     match /invoices/{id} {
       allow read: if staffCan('invoices.view')
-        || (customerId() != '__none__' && resource.data.customerId == customerId() && resource.data.dealerId == null)
-        || (dealerCan('dealer.invoices.view') && resource.data.dealerId != null && resource.data.dealerId == dealerId());
+        || customerOwns(resource.data.customerId, resource.data.dealerId)
+        || dealerOwnsWithPerm(resource.data.dealerId, 'dealer.invoices.view');
       allow create, update, delete: if false;
     }
 
@@ -279,7 +326,7 @@ service cloud.firestore {
     // ---------------- inventory, catalogue & public website content ----------------
 
     match /inventoryItems/{id} {
-      allow read: if staffCan('inventory.view') || (dealerCan('dealer.inventory.view') && resource.data.active == true);
+      allow read: if staffCan('inventory.view') || (resource.data.active == true && dealerCan('dealer.inventory.view'));
       allow create, update, delete: if false;
     }
 
@@ -294,7 +341,7 @@ service cloud.firestore {
     }
 
     match /refurbishedListings/{id} {
-      allow read: if staffCan('inventory.view') || (dealerCan('dealer.catalogue.view') && resource.data.status == 'available');
+      allow read: if staffCan('inventory.view') || (resource.data.status == 'available' && dealerCan('dealer.catalogue.view'));
       allow create, update, delete: if false;
     }
 
@@ -371,7 +418,7 @@ service cloud.firestore {
     }
 
     match /businessSettings/{id} {
-      allow read: if isAdmin() || isStaff();
+      allow read: if isAdminOrStaff();
       allow create, update, delete: if false;
     }
 

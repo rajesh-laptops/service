@@ -163,8 +163,8 @@ describe("Phase 3: Complete Firestore security rules static coverage audit", () 
   it("uses rules_version 2, validates live /users/{uid} docs, and denies all unmatched paths", () => {
     expect(rules).toContain("rules_version = '2';");
     expect(rules).toContain("/databases/$(database)/documents/users/$(u)");
-    expect(rules).toContain("userDoc().get('status', '') == 'active'");
-    expect(rules).toContain("userDoc().get('deletedAt', null) == null");
+    expect(rules).toContain("u.get('status', '') == 'active'");
+    expect(rules).toContain("u.get('deletedAt', null) == null");
     expect(rules).toMatch(/match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;\s*\}/);
     // Never allow unrestricted read/write
     expect(rules).not.toMatch(/allow\s+read\s*,\s*write\s*:\s*if\s+true/);

@@ -29,6 +29,7 @@ const ctx = {
   dealer2: () => env.authenticatedContext("dealerU2", { role: "dealer", st: "active", did: "D2" }),
   dealerRestricted: () => env.authenticatedContext("dealerU3", { role: "dealer", st: "active", did: "D3" }),
   dealerSuspendedProfile: () => env.authenticatedContext("dealerU4", { role: "dealer", st: "active", did: "D4" }),
+  dealerEmptyPerms: () => env.authenticatedContext("dealerU5", { role: "dealer", st: "active", did: "D5" }),
   forgedAdminNoDoc: () => env.authenticatedContext("hacker", { role: "admin", st: "active" }),
 };
 
@@ -53,8 +54,9 @@ beforeAll(async () => {
     await setDoc(doc(db, "users/dealerU2"), { uid: "dealerU2", role: "dealer", status: "active", dealerId: "D2", permissions: [], deletedAt: null });
     await setDoc(doc(db, "users/dealerU3"), { uid: "dealerU3", role: "dealer", status: "active", dealerId: "D3", permissions: [], deletedAt: null });
     await setDoc(doc(db, "users/dealerU4"), { uid: "dealerU4", role: "dealer", status: "active", dealerId: "D4", permissions: [], deletedAt: null });
+    await setDoc(doc(db, "users/dealerU5"), { uid: "dealerU5", role: "dealer", status: "active", dealerId: "D5", permissions: [], deletedAt: null });
 
-    // Dealer profiles (active, restricted permissions, suspended)
+    // Dealer profiles (active, restricted permissions, suspended, explicit empty permissions)
     await setDoc(doc(db, "dealerProfiles/D1"), {
       id: "D1",
       status: "active",
@@ -63,6 +65,7 @@ beforeAll(async () => {
     await setDoc(doc(db, "dealerProfiles/D2"), { id: "D2", status: "active" });
     await setDoc(doc(db, "dealerProfiles/D3"), { id: "D3", status: "active", dealerPermissions: ["dealer.submissions.create"] });
     await setDoc(doc(db, "dealerProfiles/D4"), { id: "D4", status: "suspended" });
+    await setDoc(doc(db, "dealerProfiles/D5"), { id: "D5", status: "active", dealerPermissions: [] });
 
     // Business documents & subcollections
     await setDoc(doc(db, "bookings/B1"), { customerId: "C1", status: "NEW" });
@@ -88,6 +91,7 @@ beforeAll(async () => {
     await setDoc(doc(db, "payments/P1"), { serviceId: "S1", customerId: "C1", dealerId: null, amountPaise: 100 });
     await setDoc(doc(db, "invoices/INV1"), { serviceId: "S2", customerId: "C9", dealerId: "D1", totalPaise: 200 });
     await setDoc(doc(db, "invoices/INV3"), { serviceId: "S3", customerId: "C9", dealerId: "D3", totalPaise: 300 });
+    await setDoc(doc(db, "invoices/INV5"), { serviceId: "S5", customerId: "C9", dealerId: "D5", totalPaise: 500 });
     await setDoc(doc(db, "expenses/EX1"), { title: "Solder flux", amountPaise: 5000 });
 
     await setDoc(doc(db, "customerProfiles/C1"), { name: "A" });
@@ -234,11 +238,20 @@ describe("Firestore: dealer isolation, permissions, and suspension", () => {
     await assertSucceeds(getDoc(doc(db, "estimates/X2")));
     await assertFails(getDoc(doc(db, "estimates/X1")));
     await assertSucceeds(getDoc(doc(db, "dealerTransactions/L1")));
-    await assertFails(getDoc(doc(ctx.dealer2().firestore(), "dealerTransactions/L1")));
-    await assertFails(getDocs(collection(ctx.dealer2().firestore(), "dealerSubmissions")));
+    const db2 = ctx.dealer2().firestore();
+    await assertFails(getDoc(doc(db2, "dealerProfiles/D1")));
+    await assertFails(getDoc(doc(db2, "dealerSubmissions/DS1")));
+    await assertFails(getDoc(doc(db2, "dealerSubmissions/DS1/events/EV1")));
+    await assertFails(getDoc(doc(db2, "dealerOrders/DO1")));
+    await assertFails(getDoc(doc(db2, "serviceJobs/S2")));
+    await assertFails(getDoc(doc(db2, "serviceJobs/S2/timeline/T1")));
+    await assertFails(getDoc(doc(db2, "estimates/X2")));
+    await assertFails(getDoc(doc(db2, "invoices/INV1")));
+    await assertFails(getDoc(doc(db2, "dealerTransactions/L1")));
+    await assertFails(getDocs(collection(db2, "dealerSubmissions")));
   });
 
-  it("enforces admin-assigned dealerPermissions on catalogue, inventory, and invoices", async () => {
+  it("enforces admin-assigned dealerPermissions on catalogue, inventory, and invoices (including explicit empty [])", async () => {
     const full = ctx.dealer1().firestore();
     await assertSucceeds(getDoc(doc(full, "inventoryItems/IT1")));
     await assertFails(getDoc(doc(full, "inventoryItems/IT2"))); // inactive item hidden
@@ -250,6 +263,11 @@ describe("Firestore: dealer isolation, permissions, and suspension", () => {
     await assertFails(getDoc(doc(restricted, "inventoryItems/IT1")));
     await assertFails(getDoc(doc(restricted, "refurbishedListings/RL1")));
     await assertFails(getDoc(doc(restricted, "invoices/INV3")));
+
+    const emptyPerms = ctx.dealerEmptyPerms().firestore();
+    await assertFails(getDoc(doc(emptyPerms, "inventoryItems/IT1")));
+    await assertFails(getDoc(doc(emptyPerms, "refurbishedListings/RL1")));
+    await assertFails(getDoc(doc(emptyPerms, "invoices/INV5")));
   });
 
   it("suspended dealer profile loses all dealer read access immediately", async () => {

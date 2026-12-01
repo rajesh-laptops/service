@@ -135,7 +135,9 @@ describe("complete customer journey: booking → delivery", () => {
     approvalToken = res.approvalPath.split("/").pop()!;
     const tokenDoc = await db().collection(COLLECTIONS.estimateApprovalTokens).doc(sha256(approvalToken)).get();
     expect(tokenDoc.exists).toBe(true);
-    expect(tokenDoc.get("status")).toBe("active");
+    expect(tokenDoc.get("tokenHash")).toBe(sha256(approvalToken));
+    expect(tokenDoc.get("usedAt")).toBeNull();
+    expect(tokenDoc.get("revokedAt")).toBeNull();
     expect((await jobOf(serviceId)).status).toBe("AWAITING_CUSTOMER_APPROVAL");
   });
 
