@@ -16,15 +16,45 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme/config";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerTranslator();
+  const title = "Rajesh Laptop Repairs — Expert Laptop Repair & Chip-Level Service in Karimnagar";
+  const description =
+    "Expert laptop repair and chip-level motherboard service in Karimnagar, Telangana. Dell, HP, Lenovo, ASUS, Acer, MSI & MacBook repairs, screens, batteries, SSD/RAM upgrades, and refurbished laptops.";
   return {
-    title: { default: t("app.name"), template: `%s · ${t("app.name")}` },
-    description: t("app.description"),
+    title: { default: title, template: `%s · ${t("app.name")}` },
+    description,
     applicationName: t("app.name"),
     appleWebApp: { capable: true, title: t("app.shortName"), statusBarStyle: "default" },
     formatDetection: { telephone: false },
     metadataBase: new URL(SITE_URL),
-    keywords: ["laptop repair", "laptop service center", "Dell laptop repair", "HP laptop repair", "Lenovo laptop repair", "ASUS laptop repair", "Acer laptop repair", "MSI laptop repair", "MacBook repair", "refurbished laptops", "laptop screen replacement", "laptop battery replacement", "chip level repair"],
-    openGraph: { type: "website", siteName: t("app.name"), title: t("app.name"), description: t("app.description"), locale: "en_IN" },
+    keywords: [
+      "laptop repair Karimnagar",
+      "chip level laptop repair Karimnagar",
+      "Rajesh Laptop Repairs",
+      "motherboard repair Karimnagar",
+      "Dell laptop repair Karimnagar",
+      "HP laptop repair Karimnagar",
+      "Lenovo laptop repair Karimnagar",
+      "MacBook repair Karimnagar",
+      "laptop screen replacement Karimnagar",
+      "laptop battery replacement Karimnagar",
+      "SSD RAM upgrade Karimnagar",
+      "refurbished laptops Karimnagar",
+    ],
+    openGraph: {
+      type: "website",
+      siteName: t("app.name"),
+      title,
+      description,
+      url: SITE_URL,
+      locale: "en_IN",
+      images: [{ url: "/images/hero-chip-level-lab.jpg", width: 1408, height: 768, alt: "Rajesh Laptop Repairs Karimnagar — Chip-Level Laptop Service" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/images/hero-chip-level-lab.jpg"],
+    },
     robots: { index: true, follow: true },
     icons: { apple: "/apple-touch-icon.png" },
   };

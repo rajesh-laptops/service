@@ -1,9 +1,20 @@
 // Runs a TypeScript script that imports workspace packages by bundling it with esbuild first.
 // Usage: node scripts/run-ts.mjs scripts/bootstrap-admin.ts [args…]
 import { build } from "esbuild";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
+for (const envFile of ["apps/web/.env.local", ".env.local", ".env"]) {
+  const full = resolve(envFile);
+  if (existsSync(full) && typeof process.loadEnvFile === "function") {
+    try {
+      process.loadEnvFile(full);
+    } catch {
+      // Ignore malformed optional local env files; explicit process.env still applies.
+    }
+  }
+}
 
 const [entry, ...args] = process.argv.slice(2);
 if (!entry) {

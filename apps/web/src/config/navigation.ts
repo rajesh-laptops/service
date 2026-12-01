@@ -1,4 +1,5 @@
 import {
+  ActivityIcon,
   BarChart3Icon,
   BellRingIcon,
   BotIcon,
@@ -8,21 +9,28 @@ import {
   FileTextIcon,
   FlaskConicalIcon,
   HistoryIcon,
+  ImagesIcon,
   IndianRupeeIcon,
   KeyRoundIcon,
   LaptopIcon,
+  LayersIcon,
   LayoutDashboardIcon,
+  MailQuestionIcon,
   MessageCircleIcon,
   MessagesSquareIcon,
   PackageIcon,
   ReceiptIcon,
   ScaleIcon,
+  SearchCheckIcon,
   SendIcon,
   SettingsIcon,
   ShieldCheckIcon,
+  ShoppingBagIcon,
+  ShoppingCartIcon,
   StarIcon,
   StethoscopeIcon,
   StoreIcon,
+  TrendingUpIcon,
   UserCheckIcon,
   UserCircleIcon,
   UserCogIcon,
@@ -52,56 +60,107 @@ export interface NavGroup {
 }
 
 const g = (key: string, items: NavItem[]): NavGroup => ({ key, labelKey: `nav.groups.${key}` as TranslationKey, items });
-const i = (id: string, href: string, icon: LucideIcon, permission?: Permission): NavItem => ({ id, href, icon, labelKey: `nav.items.${id}` as TranslationKey, permission });
+const i = (id: string, href: string, icon: LucideIcon, permission?: Permission): NavItem => ({
+  id,
+  href,
+  icon,
+  labelKey: `nav.items.${id}` as TranslationKey,
+  permission,
+});
 
 export const NAVIGATION: Record<Portal, NavGroup[]> = {
   admin: [
-    g("main", [i("dashboard", "/admin/dashboard", LayoutDashboardIcon, "dashboard.view")]),
-    g("operations", [
-      i("bookings", "/admin/bookings", CalendarCheck2Icon, "bookings.view"),
-      i("services", "/admin/services", ClipboardListIcon, "services.viewAll"),
+    g("overview", [
+      i("dashboard", "/admin/dashboard", LayoutDashboardIcon, "dashboard.view"),
+      i("analytics", "/admin/analytics", TrendingUpIcon, "reports.view"),
+      i("reports", "/admin/reports", BarChart3Icon, "reports.view"),
+    ]),
+    g("customersGroup", [
       i("customers", "/admin/customers", UsersIcon, "customers.view"),
-      i("calendar", "/admin/calendar", CalendarDaysIcon, "bookings.view"),
+      i("enquiries", "/admin/enquiries", MailQuestionIcon, "customers.view"),
+      i("bookings", "/admin/bookings", CalendarCheck2Icon, "bookings.view"),
+      i("repairTracking", "/admin/tracking", SearchCheckIcon, "services.viewAll"),
+      i("reviews", "/admin/reviews", StarIcon, "settings.manage"),
+    ]),
+    g("repairs", [
+      i("services", "/admin/services", ClipboardListIcon, "services.viewAll"),
+      i("serviceHistory", "/admin/service-history", HistoryIcon, "services.viewAll"),
       i("estimates", "/admin/estimates", FileTextIcon, "services.viewAll"),
+      i("calendar", "/admin/calendar", CalendarDaysIcon, "bookings.view"),
     ]),
     g("business", [
-      i("staff", "/admin/staff", UserCogIcon, "staff.view"),
+      i("catalog", "/admin/catalog", LayersIcon, "settings.manage"),
+      i("refurbished", "/admin/refurbished", LaptopIcon, "inventory.view"),
+      i("inventory", "/admin/inventory", PackageIcon, "inventory.view"),
       i("dealers", "/admin/dealers", StoreIcon, "dealers.view"),
-      i("attendance", "/admin/attendance", UserCheckIcon, "attendance.manage"),
+      i("dealerOrders", "/admin/dealer-orders", ShoppingCartIcon, "dealers.view"),
+    ]),
+    g("finance", [
       i("payments", "/admin/payments", IndianRupeeIcon, "payments.view"),
       i("invoices", "/admin/invoices", ReceiptIcon, "invoices.view"),
-      i("inventory", "/admin/inventory", PackageIcon, "inventory.view"),
-      i("refurbished", "/admin/refurbished", LaptopIcon, "inventory.view"),
+      i("expenses", "/admin/expenses", WalletIcon, "payments.view"),
+    ]),
+    g("team", [
+      i("users", "/admin/users", ShieldCheckIcon, "users.manage"),
+      i("staff", "/admin/staff", UserCogIcon, "staff.view"),
+      i("attendance", "/admin/attendance", UserCheckIcon, "attendance.manage"),
+      i("rolesPermissions", "/admin/roles-permissions", KeyRoundIcon, "users.manage"),
+      i("activityLogs", "/admin/activity-logs", HistoryIcon, "audit.view"),
     ]),
     g("communication", [
       i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
       i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"),
       i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
       i("automation", "/admin/automation", BotIcon, "whatsapp.manage"),
-      i("reviews", "/admin/reviews", StarIcon, "settings.manage"),
     ]),
-    g("insights", [i("reports", "/admin/reports", BarChart3Icon, "reports.view"), i("activityLogs", "/admin/activity-logs", HistoryIcon, "audit.view")]),
-    g("system", [i("settings", "/admin/settings", SettingsIcon, "settings.manage"), i("users", "/admin/users", ShieldCheckIcon, "users.manage"), i("rolesPermissions", "/admin/roles-permissions", KeyRoundIcon, "users.manage")]),
+    g("website", [
+      i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
+    ]),
+    g("system", [
+      i("settings", "/admin/settings", SettingsIcon, "settings.manage"),
+      i("integrationStatus", "/admin/system", ActivityIcon, "settings.manage"),
+    ]),
   ],
   staff: [
-    g("main", [i("dashboard", "/staff/dashboard", LayoutDashboardIcon), i("myJobs", "/staff/my-jobs", ClipboardListIcon)]),
+    g("main", [
+      i("dashboard", "/staff/dashboard", LayoutDashboardIcon),
+      i("myJobs", "/staff/my-jobs", ClipboardListIcon),
+    ]),
     g("workflow", [
       i("diagnosis", "/staff/diagnosis", StethoscopeIcon),
       i("estimates", "/staff/estimates", FileTextIcon),
       i("repairUpdates", "/staff/repair-updates", WrenchIcon),
       i("testing", "/staff/testing", FlaskConicalIcon),
       i("parts", "/staff/parts", PackageIcon),
+      i("serviceHistory", "/staff/history", HistoryIcon),
     ]),
-    g("account", [i("attendance", "/staff/attendance", UserCheckIcon), i("profile", "/staff/profile", UserCircleIcon)]),
+    g("account", [
+      i("attendance", "/staff/attendance", UserCheckIcon),
+      i("profile", "/staff/profile", UserCircleIcon),
+    ]),
   ],
   dealer: [
-    g("main", [i("dashboard", "/dealer/dashboard", LayoutDashboardIcon), i("submitLaptop", "/dealer/submit-laptop", SendIcon), i("submissions", "/dealer/submissions", LaptopIcon)]),
-    g("finance", [i("charges", "/dealer/charges", ReceiptIcon), i("payments", "/dealer/payments", WalletIcon), i("settlements", "/dealer/settlements", ScaleIcon)]),
+    g("main", [
+      i("dashboard", "/dealer/dashboard", LayoutDashboardIcon),
+      i("catalogue", "/dealer/catalogue", ShoppingBagIcon),
+      i("dealerInventory", "/dealer/inventory", PackageIcon),
+      i("orders", "/dealer/orders", ShoppingCartIcon),
+    ]),
+    g("operations", [
+      i("submitLaptop", "/dealer/submit-laptop", SendIcon),
+      i("submissions", "/dealer/submissions", LaptopIcon),
+    ]),
+    g("finance", [
+      i("invoices", "/dealer/invoices", FileTextIcon),
+      i("charges", "/dealer/charges", ReceiptIcon),
+      i("payments", "/dealer/payments", WalletIcon),
+      i("settlements", "/dealer/settlements", ScaleIcon),
+    ]),
     g("account", [i("profile", "/dealer/profile", UserCircleIcon)]),
   ],
 };
 
-/** Customers have no portal (they track repairs with Service ID + OTP). */
+/** Customers have no portal — they track repairs directly using their unique Repair ID. */
 export const PORTAL_FOR_ROLE: Partial<Record<UserRole, Portal>> = { admin: "admin", staff: "staff", dealer: "dealer" };
 
 export function flattenNav(nav: NavGroup[]): NavItem[] {

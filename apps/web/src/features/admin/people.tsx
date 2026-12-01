@@ -30,19 +30,19 @@ import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
 import { useOptions, useReady } from "./operations";
 
-/** One-time display of an invitation link (the raw token is never stored server-side). */
-function InviteLinkDialog({ path, onClose }: { path: string | null; onClose: () => void }) {
+/** One-time display of an invitation or password reset link. */
+function InviteLinkDialog({ path, title, description, onClose }: { path: string | null; title?: string; description?: string; onClose: () => void }) {
   const { t } = useI18n();
-  const url = path ? `${typeof window !== "undefined" ? window.location.origin : ""}${path}` : "";
+  const url = path ? (path.startsWith("http") ? path : `${typeof window !== "undefined" ? window.location.origin : ""}${path}`) : "";
   return (
     <Dialog open={!!path} onOpenChange={(o) => !o && onClose()}>
       <DialogContent closeLabel={t("common.close")}>
         <DialogHeader>
-          <DialogTitle>{t("users.inviteTitle")}</DialogTitle>
-          <DialogDescription>{t("users.inviteHint")}</DialogDescription>
+          <DialogTitle>{title ?? t("users.inviteTitle")}</DialogTitle>
+          <DialogDescription>{description ?? t("users.inviteHint")}</DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
-          <Input readOnly value={url} data-testid="invite-link" aria-label={t("users.inviteTitle")} />
+          <Input readOnly value={url} data-testid="invite-link" aria-label={title ?? t("users.inviteTitle")} />
           <Button variant="outline" size="icon" aria-label={t("common.copy")} onClick={() => navigator.clipboard.writeText(url).then(() => toast.success(t("common.copied")), () => toast.error(t("common.copyFailed")))}>
             <CopyIcon />
           </Button>
@@ -52,18 +52,62 @@ function InviteLinkDialog({ path, onClose }: { path: string | null; onClose: () 
   );
 }
 
-function UserStatusActions({ uid, status }: { uid: string; status: string }) {
+function UserStatusActions({ uid, status, role, hasDealerProfile, isSelf, deleted, onDeleted }: { uid: string; status: string; role?: UserDoc["role"]; hasDealerProfile?: boolean; isSelf?: boolean; deleted?: boolean; onDeleted?: () => void }) {
   const { t } = useI18n();
-  const [invite, setInvite] = useState<string | null>(null);
+  const [linkModal, setLinkModal] = useState<{ url: string; title?: string; description?: string } | null>(null);
+  const availableRoles: ("admin" | "staff" | "dealer")[] = hasDealerProfile ? ["admin", "staff", "dealer"] : ["admin", "staff"];
+  if (deleted) {
+    return <p className="text-xs text-muted-foreground">Login access has been permanently removed; business history is preserved.</p>;
+  }
   return (
     <div className="flex flex-wrap gap-2">
-      <ActionDialog command="setUserStatus" title={t("users.changeStatus")} triggerLabel={t("users.changeStatus")} triggerVariant="outline" schema={S.userStatusSchema} extra={{ uid }} success={t("users.toasts.status")} fields={[
-        { name: "status", label: t("common.status"), type: "select", required: true, options: (["active", "suspended", "deactivated"] as const).filter((s) => s !== status).map((s) => ({ value: s, label: t(`status.account.${s}`) })) },
-        { name: "reason", label: t("common.reason"), type: "text", required: true },
-      ]} />
-      {status === "invited" ? <CommandButton command="resendInvitation" input={{ uid }} label={t("users.resendInvite")} success={t("users.toasts.invite")} onDone={(d: { invitePath: string }) => setInvite(d.invitePath)} /> : null}
+      {!isSelf ? (
+        <ActionDialog command="setUserStatus" title={t("users.changeStatus")} triggerLabel={t("users.changeStatus")} triggerVariant="outline" schema={S.userStatusSchema} extra={{ uid }} success={t("users.toasts.status")} fields={[
+          { name: "status", label: t("common.status"), type: "select", required: true, options: (["active", "suspended", "deactivated"] as const).filter((s) => s !== status).map((s) => ({ value: s, label: t(`status.account.${s}`) })) },
+          { name: "reason", label: t("common.reason"), type: "text", required: true },
+        ]} />
+      ) : null}
+      {role && role !== "customer" && !isSelf ? (
+        <ActionDialog command="changeUserRole" title="Change Role" description="Update this user's portal role and immediately refresh their access claims." triggerLabel="Change Role" triggerVariant="outline" schema={S.changeUserRoleSchema} extra={{ uid }} success="Role updated." initial={{ role }} fields={[
+          { name: "role", label: t("users.role"), type: "select", required: true, options: availableRoles.map((r) => ({ value: r, label: t(`roles.${r}`) })) },
+          { name: "designation", label: t("staff.designation"), type: "select", options: STAFF_DESIGNATIONS.map((d) => ({ value: d, label: t(`designations.${d}`) })) },
+          { name: "reason", label: t("common.reason"), type: "text", required: true },
+        ]} />
+      ) : null}
+      {status === "invited" ? (
+        <CommandButton command="resendInvitation" input={{ uid }} label={t("users.resendInvite")} success={t("users.toasts.invite")} onDone={(d: { invitePath: string }) => setLinkModal({ url: d.invitePath })} />
+      ) : status !== "deactivated" ? (
+        <CommandButton
+          command="resetUserAccess"
+          input={{ uid }}
+          label="Reset Password Link"
+          variant="outline"
+          success="Sessions revoked and reset link generated."
+          onDone={(d: { kind: "invite" | "password_reset"; link: string }) =>
+            setLinkModal({
+              url: d.link,
+              title: d.kind === "invite" ? t("users.inviteTitle") : "Password Reset Link",
+              description: d.kind === "invite" ? t("users.inviteHint") : "Active sessions were revoked. Share this one-time password reset link directly with the user.",
+            })
+          }
+        />
+      ) : null}
       <CommandButton command="revokeUserSessions" input={{ uid }} label={t("users.revokeSessions")} success={t("users.toasts.revoked")} variant="ghost" confirm={t("users.revokeConfirm")} />
-      <InviteLinkDialog path={invite} onClose={() => setInvite(null)} />
+      {!isSelf ? (
+        <ActionDialog
+          command="deleteManagedUser"
+          title="Delete User Access"
+          description="Removes Firebase Authentication login and deactivates this account immediately. Historical service jobs, invoices, dealer ledgers, and audit logs remain intact."
+          triggerLabel="Delete User"
+          triggerVariant="destructive"
+          schema={S.deleteManagedUserSchema}
+          extra={{ uid }}
+          success="User login removed and business history preserved."
+          onDone={() => onDeleted?.()}
+          fields={[{ name: "reason", label: t("common.reason"), type: "text", required: true }]}
+        />
+      ) : null}
+      <InviteLinkDialog path={linkModal?.url ?? null} title={linkModal?.title} description={linkModal?.description} onClose={() => setLinkModal(null)} />
     </div>
   );
 }
@@ -113,7 +157,7 @@ export function AdminStaff() {
           <DetailList items={[{ label: t("common.email"), value: selected.email }, { label: t("common.phone"), value: formatPhone(selected.phone) }, { label: t("staff.activeJobs"), value: Math.max(0, selected.activeJobs ?? 0) }]} />
           {has("users.manage") ? (
             <>
-              <UserStatusActions uid={selected.id} status={selected.status} />
+              <UserStatusActions uid={selected.id} status={selected.status} role="staff" isSelf={selected.id === profile?.uid} deleted={Boolean((selected as StaffProfile & { deletedAt?: unknown }).deletedAt)} onDeleted={() => setSelected(null)} />
               <ActionDialog command="updateManagedUser" title={t("common.edit")} triggerLabel={t("common.edit")} triggerVariant="ghost" schema={S.updateManagedUserSchema} extra={{ uid: selected.id }} success={t("common.saved")} initial={{ displayName: selected.name, phone: selected.phone.replace(/^\+91/, ""), designation: selected.designation }} fields={[
                 { name: "displayName", label: t("common.name"), type: "text" },
                 { name: "phone", label: t("fields.mobile"), type: "phone" },
@@ -133,23 +177,71 @@ export function AdminStaff() {
 export function AdminUsers() {
   const { t, locale } = useI18n();
   const { ready } = useReady();
+  const { profile } = useAuth();
   const state = useLiveCollection<UserDoc>(ready ? "users" : null, [orderBy("createdAt", "desc")], [ready]);
-  const [selected, setSelected] = useState<(UserDoc & { id: string }) | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "invited" | "suspended" | "deactivated">("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [invite, setInvite] = useState<string | null>(null);
+  const allRows = state.data ?? [];
+  const filteredState =
+    state.status === "success" && statusFilter !== "all"
+      ? { ...state, data: state.data.filter((u) => u.status === statusFilter) }
+      : state;
+  const selected = allRows.find((u) => u.id === selectedId) ?? null;
+
   return (
-    <PortalPage title={t("nav.items.users")} description={t("users.description")} actions={
-      <ActionDialog command="createManagedUser" title={t("users.addAdmin")} description={t("users.addAdminHint")} triggerLabel={t("users.addAdmin")} triggerVariant="outline" schema={S.createManagedUserSchema} extra={{ role: "admin" }} success={t("staff.toasts.created")} onDone={(d: { invitePath: string }) => setInvite(d.invitePath)} fields={[
-        { name: "displayName", label: t("common.name"), type: "text", required: true },
-        { name: "email", label: t("common.email"), type: "email", required: true },
-        { name: "phone", label: t("fields.mobile"), type: "phone", required: true },
-      ]} />
-    }>
+    <PortalPage
+      title={t("nav.items.users")}
+      description="Admin-controlled accounts for Admin, Staff, and Dealer portals. Public self-registration is disabled."
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="default" data-testid="users-register-staff-link">
+            <Link href="/admin/staff/register">{t("staff.register")}</Link>
+          </Button>
+          <ActionDialog command="createManagedUser" title={t("staff.add")} description={t("staff.addHint")} triggerLabel="Invite Staff" triggerVariant="outline" triggerSize="default" schema={S.createManagedUserSchema} extra={{ role: "staff", permissions: [...DEFAULT_STAFF_PERMISSIONS] }} success={t("staff.toasts.created")} onDone={(d: { invitePath: string }) => setInvite(d.invitePath)} initial={{ designation: "technician" }} fields={[
+            { name: "displayName", label: t("common.name"), type: "text", required: true },
+            { name: "email", label: t("common.email"), type: "email", required: true },
+            { name: "phone", label: t("fields.mobile"), type: "phone", required: true },
+            { name: "designation", label: t("staff.designation"), type: "select", required: true, options: STAFF_DESIGNATIONS.map((d) => ({ value: d, label: t(`designations.${d}`) })) },
+          ]} />
+          <ActionDialog command="createDealer" title={t("dealers.add")} description={t("dealers.addHint")} triggerLabel="Create Dealer" triggerVariant="outline" triggerSize="default" wide schema={S.createDealerAccountSchema} success={(d: { code: string; invitePath: string | null }) => t("dealers.toasts.created", { code: d.code })} onDone={(d: { code: string; invitePath: string | null }) => d.invitePath && setInvite(d.invitePath)} initial={{ businessType: "retail_shop", createLogin: true }} fields={[
+            { name: "businessName", label: t("dealers.business"), type: "text", required: true },
+            { name: "ownerName", label: t("dealers.owner"), type: "text", required: true },
+            { name: "phone", label: t("fields.mobile"), type: "phone", required: true },
+            { name: "email", label: t("common.email"), type: "email", required: true },
+            { name: "address", label: t("common.address"), type: "text", required: true, wide: true },
+            { name: "city", label: t("common.city"), type: "text", required: true },
+            { name: "businessType", label: t("dealers.type"), type: "select", required: true, options: ["retail_shop", "service_center", "corporate", "other"].map((x) => ({ value: x, label: t(`dealerTypes.${x}` as TranslationKey) })) },
+            { name: "notes", label: t("common.notes"), type: "textarea", wide: true },
+            { name: "createLogin", label: t("dealers.createLogin"), type: "switch", wide: true },
+          ]} />
+          <ActionDialog command="createManagedUser" title={t("users.addAdmin")} description={t("users.addAdminHint")} triggerLabel={t("users.addAdmin")} triggerVariant="outline" triggerSize="default" schema={S.createManagedUserSchema} extra={{ role: "admin" }} success={t("staff.toasts.created")} onDone={(d: { invitePath: string }) => setInvite(d.invitePath)} fields={[
+            { name: "displayName", label: t("common.name"), type: "text", required: true },
+            { name: "email", label: t("common.email"), type: "email", required: true },
+            { name: "phone", label: t("fields.mobile"), type: "phone", required: true },
+          ]} />
+        </div>
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter users by account status">
+          {(["all", "active", "invited", "suspended", "deactivated"] as const).map((st) => (
+            <Button key={st} type="button" size="sm" variant={statusFilter === st ? "default" : "outline"} onClick={() => setStatusFilter(st)}>
+              {st === "all" ? "All Statuses" : t(`status.account.${st}`)}
+            </Button>
+          ))}
+        </div>
+        <Button asChild size="sm" variant="ghost">
+          <Link href="/admin/roles-permissions"><KeyRoundIcon /> {t("nav.items.rolesPermissions")}</Link>
+        </Button>
+      </div>
       <LiveTable
-        state={state}
+        testId="users-table"
+        state={filteredState}
         csvName="users"
-        searchText={(u) => `${u.displayName} ${u.email ?? ""} ${u.phone ?? ""} ${u.role}`}
-        statusFilter={{ label: t("users.role"), options: (["admin", "staff", "dealer", "customer"] as const).map((r) => ({ value: r, label: t(`roles.${r}`) })), get: (u) => u.role }}
-        onRowClick={setSelected}
+        searchText={(u) => `${u.displayName} ${u.email ?? ""} ${u.phone ?? ""} ${u.role} ${u.status}`}
+        statusFilter={{ label: t("users.role"), options: (["admin", "staff", "dealer"] as const).map((r) => ({ value: r, label: t(`roles.${r}`) })), get: (u) => u.role }}
+        onRowClick={(u) => setSelectedId(u.id)}
         empty={{ icon: UsersIcon, title: t("users.empty") }}
         columns={[
           { id: "name", header: t("common.name"), cell: (u) => <span className="font-medium">{u.displayName}</span>, value: (u) => u.displayName, sortable: true },
@@ -159,10 +251,55 @@ export function AdminUsers() {
           { id: "last", header: t("users.lastLogin"), cell: (u) => (u.lastLoginAt ? formatDateTime(u.lastLoginAt.toDate(), locale) : "—"), value: (u) => u.lastLoginAt?.toMillis?.() ?? 0, sortable: true },
         ]}
       />
+      <p className="text-xs text-muted-foreground">
+        First-time deployment setup: run <code className="rounded bg-muted px-1.5 py-0.5 font-mono">npm run bootstrap:admin</code> once from a trusted server shell with Firebase Admin credentials to create the initial Admin account.
+      </p>
       {selected ? (
-        <DetailDrawer open onOpenChange={(o) => !o && setSelected(null)} title={selected.displayName} description={t(`roles.${selected.role}`)}>
+        <DetailDrawer open onOpenChange={(o) => !o && setSelectedId(null)} title={selected.displayName} description={`${t(`roles.${selected.role}`)}${selected.email ? ` · ${selected.email}` : ""}`}>
           <AccountStatusBadge status={selected.status} />
-          {selected.role !== "customer" ? <UserStatusActions uid={selected.id} status={selected.status} /> : <p className="text-sm text-muted-foreground">{t("users.customerNote")}</p>}
+          <DetailList items={[
+            { label: t("common.email"), value: selected.email ?? "—" },
+            { label: t("common.phone"), value: selected.phone ? formatPhone(selected.phone) : "—" },
+            { label: t("users.role"), value: t(`roles.${selected.role}`) },
+            { label: t("users.lastLogin"), value: selected.lastLoginAt ? formatDateTime(selected.lastLoginAt.toDate(), locale) : "—" },
+          ]} />
+          {selected.role !== "customer" ? (
+            <div className="space-y-3">
+              <UserStatusActions
+                uid={selected.id}
+                status={selected.status}
+                role={selected.role}
+                hasDealerProfile={!!selected.dealerId}
+                isSelf={selected.id === profile?.uid}
+                deleted={Boolean(selected.deletedAt)}
+                onDeleted={() => setSelectedId(null)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <ActionDialog
+                  command="updateManagedUser"
+                  title={t("common.edit")}
+                  triggerLabel={t("common.edit")}
+                  triggerVariant="outline"
+                  schema={S.updateManagedUserSchema}
+                  extra={{ uid: selected.id }}
+                  success={t("common.saved")}
+                  initial={{ displayName: selected.displayName, phone: (selected.phone ?? "").replace(/^\+91/, ""), designation: selected.designation ?? "technician" }}
+                  fields={[
+                    { name: "displayName", label: t("common.name"), type: "text" },
+                    { name: "phone", label: t("fields.mobile"), type: "phone" },
+                    ...(selected.role === "staff" ? [{ name: "designation", label: t("staff.designation"), type: "select" as const, options: STAFF_DESIGNATIONS.map((d) => ({ value: d, label: t(`designations.${d}`) })) }] : []),
+                  ]}
+                />
+                {selected.role === "staff" ? (
+                  <Button asChild size="sm" variant="ghost">
+                    <Link href="/admin/roles-permissions"><KeyRoundIcon /> {t("nav.items.rolesPermissions")}</Link>
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("users.customerNote")}</p>
+          )}
         </DetailDrawer>
       ) : null}
       <InviteLinkDialog path={invite} onClose={() => setInvite(null)} />
@@ -229,7 +366,6 @@ function DealerDrawer({ dealer, onClose }: { dealer: DealerProfile & { id: strin
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
   const txns = useLiveCollection<DealerTransactionDoc>(ready ? "dealerTransactions" : null, [where("dealerId", "==", dealer.id), orderBy("createdAt", "desc")], [ready, dealer.id], 100);
-  const [requestId] = useState(() => String(Date.now()));
   return (
     <DetailDrawer open onOpenChange={(o) => !o && onClose()} title={dealer.businessName} description={`${dealer.code} · ${dealer.ownerName}`} testId="dealer-drawer">
       <div className="flex items-center gap-3"><AccountStatusBadge status={dealer.status} /><span className="text-sm">{t("dealers.balance")}: <Money paise={dealer.balancePaise} className="font-semibold" /></span></div>
@@ -254,7 +390,6 @@ function DealerDrawer({ dealer, onClose }: { dealer: DealerProfile & { id: strin
             { name: "notes", label: t("common.notes"), type: "textarea" },
           ]} />
           {dealer.uid ? <UserStatusActions uid={dealer.uid} status={dealer.status} /> : null}
-          <span className="hidden">{requestId}</span>
         </div>
       ) : null}
       <DetailSection title={t("dealers.profile")}>
@@ -286,10 +421,11 @@ function DealerDrawer({ dealer, onClose }: { dealer: DealerProfile & { id: strin
 function SubmissionReview({ sub, onClose }: { sub: DealerSubmissionDoc & { id: string }; onClose: () => void }) {
   const { t } = useI18n();
   const { ready, has } = useReady();
-  const staff = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [], [ready]);
+  const manage = has("dealers.manage");
+  const canReadStaff = manage && (has("services.assign") || has("staff.view") || has("services.create"));
+  const staff = useLiveCollection<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
   const o = useOptions();
   void o;
-  const manage = has("dealers.manage");
   return (
     <DetailDrawer open onOpenChange={(v) => !v && onClose()} title={`${sub.code} · ${sub.dealerName}`} description={`${sub.laptop.brand} ${sub.laptop.model}`} testId="submission-drawer">
       <SubmissionStatusBadge status={sub.status} />
@@ -403,13 +539,14 @@ export function AdminDealers() {
 
 export function AdminAttendance() {
   const { t, locale } = useI18n();
-  const { ready } = useReady();
+  const { ready, has } = useReady();
   const [date, setDate] = useState(() => toBusinessDateKey(new Date()));
   const day = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", "==", date)], [ready, date]);
   const month = date.slice(0, 7);
   const monthly = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", ">=", `${month}-01`), where("date", "<=", `${month}-31`)], [ready, month], 2000);
   const leaves = useLiveCollection<LeaveRequestDoc>(ready ? "leaveRequests" : null, [orderBy("createdAt", "desc")], [ready], 100);
-  const staff = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [], [ready]);
+  const canManage = has("attendance.manage");
+  const staff = useLiveCollection<StaffProfile>(ready && (canManage || has("staff.view")) ? "staffProfiles" : null, [], [ready, canManage]);
   const summary = Object.values(
     (monthly.data ?? []).reduce<Record<string, { name: string; days: number; late: number; minutes: number }>>((acc, a) => {
       const e = (acc[a.staffId] ??= { name: a.staffName, days: 0, late: 0, minutes: 0 });

@@ -1,230 +1,410 @@
 "use client";
 
-import type { VerifiedTrackingResult } from "@lsc/shared-types";
-import { FirebaseError } from "firebase/app";
-import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
-import { CheckCircle2Icon, FileDownIcon, Loader2Icon, LockKeyholeIcon, LogOutIcon, SearchIcon } from "lucide-react";
+import type { BookingStatus, ServiceStatus } from "@lsc/constants";
+import type { PublicRepairTrackingResult } from "@lsc/shared-types";
+import {
+  CalendarIcon,
+  CheckCircle2Icon,
+  ClockIcon,
+  HelpCircleIcon,
+  Loader2Icon,
+  LockKeyholeIcon,
+  MessageCircleIcon,
+  PhoneIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Money } from "@/components/app/money";
-import { ServiceStatusBadge } from "@/components/feedback/status-badge";
+import { BookingStatusBadge, ServiceStatusBadge } from "@/components/feedback/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BUSINESS_DEFAULTS, prettyPhone, telHref, waHref } from "@/config/business";
 import { runCommand } from "@/lib/api/client";
-import { getTrackingAuth } from "@/lib/firebase/tracking";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
-import { formatDate, formatDateTime } from "@/lib/utils/format";
+import { formatDate, formatDateTime, formatLongDate } from "@/lib/utils/format";
 
-const CODE_RE = /^[A-Z]{1,6}-\d{4}-\d{6}$/;
+const REPAIR_ID_RE = /^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
-const OTP_ERRORS: Record<string, TranslationKey> = {
-  "auth/popup-closed-by-user": "track.errors.popupClosed",
-  "auth/cancelled-popup-request": "track.errors.popupClosed",
-  "auth/popup-blocked": "track.errors.popupBlocked",
-  "auth/too-many-requests": "auth.errors.tooMany",
-  "auth/operation-not-allowed": "track.errors.googleDisabled",
-  "auth/network-request-failed": "errors.network",
-  "auth/unauthorized-domain": "auth.errors.unauthorizedDomain",
-};
-
-/** Compact entry on the home page: hands the Service ID to /track, where the OTP happens. */
+/** Compact entry on the home page: validates Repair ID format and opens /track?id=... */
 export function QuickTrack() {
   const { t } = useI18n();
   const router = useRouter();
-  const [code, setCode] = useState("");
+  const [repairId, setRepairId] = useState("");
   const [error, setError] = useState(false);
+
   return (
     <form
       className="grid gap-3 sm:grid-cols-[1fr_auto]"
       data-testid="quick-track"
       onSubmit={(e) => {
         e.preventDefault();
-        const v = code.trim().toUpperCase();
-        if (!CODE_RE.test(v)) return setError(true);
-        router.push(`/track?id=${encodeURIComponent(v)}`);
+        const normalized = repairId.trim().toUpperCase();
+        if (!REPAIR_ID_RE.test(normalized)) {
+          setError(true);
+          return;
+        }
+        router.push(`/track?id=${encodeURIComponent(normalized)}`);
       }}
     >
       <div>
-        <Label htmlFor="quick-code" className="sr-only">{t("track.serviceId")}</Label>
-        <Input id="quick-code" value={code} onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(false); }} placeholder="VAR-2026-000123" autoComplete="off" className="h-11 font-mono" aria-invalid={error || undefined} />
-        {error ? <p className="mt-1 text-xs text-destructive">{t("track.invalidCode")}</p> : null}
+        <Label htmlFor="quick-repair-id" className="sr-only">
+          {t("track.repairId")}
+        </Label>
+        <Input
+          id="quick-repair-id"
+          value={repairId}
+          onChange={(e) => {
+            setRepairId(e.target.value.toUpperCase());
+            setError(false);
+          }}
+          placeholder="RLR-7K4M-9P2X"
+          autoComplete="off"
+          spellCheck={false}
+          className="h-11 font-mono tracking-wider"
+          aria-invalid={error || undefined}
+        />
+        {error ? <p className="mt-1 text-xs text-destructive">{t("track.invalidRepairId")}</p> : null}
       </div>
-      <Button type="submit" size="lg" className="h-11"><SearchIcon /> {t("track.submit")}</Button>
+      <Button type="submit" size="lg" className="h-11">
+        <SearchIcon className="size-4" /> {t("track.submit")}
+      </Button>
     </form>
   );
 }
 
-type Step = "details" | "result";
-
+/**
+ * Customer Repair Tracking via unique, unpredictable Repair ID (e.g. RLR-7K4M-9P2X).
+ * No Gmail, password, customer account, or mobile OTP is required.
+ */
 export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
   const { t, locale } = useI18n();
-  const [step, setStep] = useState<Step>("details");
-  const [code, setCode] = useState(initialCode);
-  const [busy, setBusy] = useState(false);
+  const cleanedInitial = initialCode.trim().toUpperCase();
+  const hasValidInitial = !!cleanedInitial && REPAIR_ID_RE.test(cleanedInitial);
+  const [repairId, setRepairId] = useState(cleanedInitial);
+  const [busy, setBusy] = useState(hasValidInitial);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<VerifiedTrackingResult | null>(null);
+  const [result, setResult] = useState<PublicRepairTrackingResult | null>(null);
+  const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
 
-  // Always end the verified session when leaving the page.
-  useEffect(() => () => {
-    void signOut(getTrackingAuth()).catch(() => undefined);
-  }, []);
+  const lookup = useCallback(
+    async (idToCheck: string) => {
+      const normalized = idToCheck.trim().toUpperCase();
+      setError(null);
+      if (!REPAIR_ID_RE.test(normalized)) {
+        setError(t("track.invalidRepairId"));
+        return;
+      }
+      setBusy(true);
+      try {
+        const res = await runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: normalized });
+        if (res.ok) {
+          setResult(res.data);
+          setConfirmRejectId(null);
+        } else {
+          setResult(null);
+          setError(
+            res.error.code === "NOT_FOUND"
+              ? t("track.notFound")
+              : res.error.code === "RATE_LIMITED"
+                ? t("errors.rateLimited")
+                : t("errors.generic"),
+          );
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [t],
+  );
 
-  const describe = (e: unknown) => (e instanceof FirebaseError ? t(OTP_ERRORS[e.code] ?? "errors.generic") : t("errors.generic"));
-
-  const token = async () => {
-    const user = getTrackingAuth().currentUser;
-    if (!user) throw new Error("expired");
-    return user.getIdToken();
-  };
-
-  const load = async () => {
-    const res = await runCommand<VerifiedTrackingResult>("getVerifiedService", { serviceCode: code.trim().toUpperCase() }, await token());
-    if (res.ok) {
-      setResult(res.data);
-      setStep("result");
-      return true;
-    }
-    setError(res.error.code === "NOT_FOUND" ? t("track.notFound") : res.error.code === "RATE_LIMITED" ? t("errors.rateLimited") : t("errors.generic"));
-    return false;
-  };
-
-  /** Customer verifies their Gmail / Google account; the server checks it matches the repair. */
-  const verifyWithGoogle = async (e?: FormEvent) => {
-    e?.preventDefault();
-    setError(null);
-    if (!CODE_RE.test(code.trim().toUpperCase())) return setError(t("track.invalidCode"));
-    setBusy(true);
-    try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      await signInWithPopup(getTrackingAuth(), provider);
-      const ok = await load();
-      if (!ok) await signOut(getTrackingAuth()).catch(() => undefined);
-    } catch (err) {
-      setError(describe(err));
-    } finally {
+  useEffect(() => {
+    if (!hasValidInitial) return;
+    let live = true;
+    void runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: cleanedInitial }).then((res) => {
+      if (!live) return;
+      if (res.ok) {
+        setResult(res.data);
+        setError(null);
+      } else {
+        setResult(null);
+        setError(
+          res.error.code === "NOT_FOUND"
+            ? t("track.notFound")
+            : res.error.code === "RATE_LIMITED"
+              ? t("errors.rateLimited")
+              : t("errors.generic"),
+        );
+      }
       setBusy(false);
-    }
-  };
+    });
+    return () => {
+      live = false;
+    };
+  }, [cleanedInitial, hasValidInitial, t]);
 
-  const finish = async () => {
-    await signOut(getTrackingAuth()).catch(() => undefined);
-    setResult(null);
-    setStep("details");
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void lookup(repairId);
   };
 
   const decide = async (estimateId: string, version: number, decision: "approve" | "reject") => {
-    if (decision === "reject" && !window.confirm(t("estimate.rejectConfirm"))) return;
+    if (!result) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await runCommand("decideEstimateVerified", { serviceCode: result!.serviceCode, estimateId, version, decision }, await token());
-      if (!res.ok) setError(res.error.code === "CONFLICT" ? t("track.estimateChanged") : t("errors.generic"));
-      await load();
-    } catch {
-      setError(t("track.sessionExpired"));
-      setStep("details");
+      const res = await runCommand("decideEstimateByRepairId", {
+        repairId: result.repairId,
+        estimateId,
+        version,
+        decision,
+      });
+      if (!res.ok) {
+        setError(
+          res.error.code === "CONFLICT"
+            ? t("track.estimateChanged")
+            : res.error.code === "RATE_LIMITED"
+              ? t("errors.rateLimited")
+              : t("errors.generic"),
+        );
+      }
+      setConfirmRejectId(null);
+      await lookup(result.repairId);
     } finally {
       setBusy(false);
     }
   };
 
-  const downloadInvoice = async (id: string) => {
-    try {
-      const res = await fetch(`/api/invoices/${id}`, { headers: { Authorization: `Bearer ${await token()}` } });
-      if (!res.ok) throw new Error(String(res.status));
-      const url = URL.createObjectURL(await res.blob());
-      window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      setError(t("track.invoiceFailed"));
-    }
+  const reset = () => {
+    setResult(null);
+    setError(null);
+    setConfirmRejectId(null);
   };
 
   return (
-    <div className="space-y-5" data-testid="track-repair">
-      {error ? <p role="alert" className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive-soft-foreground" data-testid="track-error">{error}</p> : null}
-
-      {step === "details" ? (
-        <form onSubmit={verifyWithGoogle} noValidate className="grid gap-4" data-testid="track-form">
-          <div className="grid gap-1.5">
-            <Label htmlFor="track-code">{t("track.serviceId")}</Label>
-            <Input id="track-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="VAR-2026-000123" autoComplete="off" className="h-11 font-mono" />
-          </div>
-          <Button type="submit" size="lg" className="h-11" disabled={busy} data-testid="track-google">
-            {busy ? <Loader2Icon className="animate-spin" /> : (
-              <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7Z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8l4-3Z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8Z"/></svg>
-            )} {t("track.continueGoogle")}
-          </Button>
-          <p className="flex items-start gap-2 text-xs text-muted-foreground"><LockKeyholeIcon className="mt-0.5 size-3.5 shrink-0" /> {t("track.googlePrivacy")}</p>
-        </form>
+    <div className="space-y-6" data-testid="track-repair">
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-lg bg-destructive-soft px-3.5 py-2.5 text-sm text-destructive-soft-foreground"
+          data-testid="track-error"
+        >
+          {error}
+        </p>
       ) : null}
 
-      {step === "result" && result ? (
+      <form onSubmit={onSubmit} noValidate className="grid gap-4" data-testid="track-form">
+        <div className="grid gap-1.5">
+          <Label htmlFor="track-repair-id">{t("track.repairId")}</Label>
+          <div className="grid gap-2.5 sm:grid-cols-[1fr_auto]">
+            <Input
+              id="track-repair-id"
+              value={repairId}
+              onChange={(e) => setRepairId(e.target.value.toUpperCase())}
+              placeholder="RLR-7K4M-9P2X"
+              autoComplete="off"
+              spellCheck={false}
+              className="h-11 font-mono tracking-wider"
+            />
+            <Button type="submit" size="lg" className="h-11" disabled={busy} data-testid="track-submit">
+              {busy ? <Loader2Icon className="size-4 animate-spin" /> : <SearchIcon className="size-4" />}
+              {t("track.submit")}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("track.repairIdHint")}</p>
+        </div>
+
+        <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+          <LockKeyholeIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />
+          <span>{t("track.privacyNote")}</span>
+        </p>
+      </form>
+
+      {result ? (
         <div className="space-y-5" data-testid="track-result">
-          <div className="rounded-xl border border-border bg-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="font-mono text-sm font-semibold">{result.serviceCode}</p>
-                <p className="text-sm text-muted-foreground">{result.laptop}</p>
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {t("track.repairId")}
+                </p>
+                <p className="mt-0.5 font-mono text-lg font-bold tracking-wider text-foreground">
+                  {result.repairId}
+                </p>
+                <p className="mt-1 text-sm font-medium text-foreground">{result.laptop}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t(`categories.${result.problemCategory}` as TranslationKey)} · {t("track.referenceLabel")}{" "}
+                  <span className="font-mono">{result.referenceCode}</span>
+                </p>
               </div>
-              <ServiceStatusBadge status={result.status} />
+              {result.kind === "service" ? (
+                <ServiceStatusBadge status={result.status as ServiceStatus} />
+              ) : (
+                <BookingStatusBadge status={result.status as BookingStatus} />
+              )}
             </div>
-            <p className="mt-3 text-sm">{result.problem}</p>
-            <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
-              <div><dt className="text-xs text-muted-foreground">{t("finance.charges")}</dt><dd className="font-semibold"><Money paise={result.finance.chargesTotalPaise} /></dd></div>
-              <div><dt className="text-xs text-muted-foreground">{t("finance.paid")}</dt><dd className="font-semibold"><Money paise={result.finance.netPaidPaise} /></dd></div>
-              <div><dt className="text-xs text-muted-foreground">{t("finance.balance")}</dt><dd className="font-semibold"><Money paise={result.finance.balancePaise} /></dd></div>
-            </dl>
-            <div className="mt-4 flex flex-wrap gap-2 text-xs text-muted-foreground">
-              {result.receivedAt ? <span>{t("customerPortal.received")}: {formatDate(result.receivedAt, locale)}</span> : null}
-              <span>· {t("track.lastUpdated")}: {formatDateTime(result.lastUpdatedAt, locale)}</span>
-              {result.warrantyUntil ? <span className="text-success">· {t("customerPortal.warranty", { date: formatDate(result.warrantyUntil, locale) })}</span> : null}
+
+            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-3.5 text-xs text-muted-foreground">
+              {result.preferredDate && result.preferredSlot ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarIcon className="size-3.5 text-primary" />
+                  {t("track.scheduledSlot", {
+                    date: formatLongDate(`${result.preferredDate}T12:00:00+05:30`, locale),
+                    slot: result.preferredSlot,
+                  })}
+                </span>
+              ) : null}
+              {result.receivedAt ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarIcon className="size-3.5 text-primary" />
+                  {t("customerPortal.received")}: {formatDate(result.receivedAt, locale)}
+                </span>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5">
+                <ClockIcon className="size-3.5 text-primary" />
+                {t("track.lastUpdated")}: {formatDateTime(result.lastUpdatedAt, locale)}
+              </span>
+              {result.warrantyUntil ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-success">
+                  <ShieldCheckIcon className="size-3.5" />
+                  {t("customerPortal.warranty", { date: formatDate(result.warrantyUntil, locale) })}
+                </span>
+              ) : null}
             </div>
-            {result.readyForCollection ? <p className="mt-3 flex items-center gap-2 rounded-md bg-success-soft px-3 py-2 text-sm text-success-soft-foreground"><CheckCircle2Icon className="size-4" /> {t("track.ready")}</p> : null}
+
+            {result.readyForCollection ? (
+              <p className="mt-4 flex items-center gap-2 rounded-lg bg-success-soft px-3.5 py-2.5 text-sm font-medium text-success-soft-foreground">
+                <CheckCircle2Icon className="size-4 shrink-0" /> {t("track.ready")}
+              </p>
+            ) : null}
           </div>
 
           {result.estimates.map((e) => (
-            <div key={e.id} className={cn("rounded-xl border bg-card p-5", e.awaitingDecision ? "border-primary/50 ring-2 ring-primary/15" : "border-border")} data-testid="track-estimate">
+            <div
+              key={e.id}
+              className={cn(
+                "rounded-xl border bg-card p-5 shadow-xs",
+                e.awaitingDecision ? "border-primary/50 ring-2 ring-primary/15" : "border-border",
+              )}
+              data-testid="track-estimate"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold">{t("track.estimate")} {e.code} · v{e.version}</p>
-                <span className="text-xs text-muted-foreground">{t(`status.estimate.${e.status}` as TranslationKey)} · {t("estimate.validUntil")} {formatDate(`${e.validUntil}T12:00:00+05:30`, locale)}</span>
+                <p className="font-semibold">
+                  {t("track.estimate")} {e.code} · v{e.version}
+                </p>
+                <span className="text-xs text-muted-foreground">
+                  {t(`status.estimate.${e.status}` as TranslationKey)} · {t("estimate.validUntil")}{" "}
+                  {formatDate(`${e.validUntil}T12:00:00+05:30`, locale)}
+                </span>
               </div>
               <table className="mt-3 w-full text-sm">
                 <tbody>
                   {e.lines.map((l, i) => (
                     <tr key={i} className="border-b border-border last:border-0">
-                      <td className="py-1.5">{l.description} <span className="text-xs text-muted-foreground">× {l.quantity}</span></td>
-                      <td className="py-1.5 text-right"><Money paise={l.quantity * l.unitPricePaise} /></td>
+                      <td className="py-1.5">
+                        {l.description} <span className="text-xs text-muted-foreground">× {l.quantity}</span>
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">
+                        <Money paise={l.quantity * l.unitPricePaise} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               <dl className="mt-2 space-y-1 text-sm">
-                {e.discountPaise > 0 ? <div className="flex justify-between"><dt>{t("estimate.discount")}</dt><dd>− <Money paise={e.discountPaise} /></dd></div> : null}
-                <div className="flex justify-between"><dt>{t("estimate.tax", { rate: e.taxRateBps / 100 })}</dt><dd><Money paise={e.taxPaise} /></dd></div>
-                <div className="flex justify-between font-semibold"><dt>{t("estimate.total")}</dt><dd><Money paise={e.totalPaise} /></dd></div>
+                {e.discountPaise > 0 ? (
+                  <div className="flex justify-between">
+                    <dt>{t("estimate.discount")}</dt>
+                    <dd className="tabular-nums">
+                      − <Money paise={e.discountPaise} />
+                    </dd>
+                  </div>
+                ) : null}
+                <div className="flex justify-between">
+                  <dt>{t("estimate.tax", { rate: e.taxRateBps / 100 })}</dt>
+                  <dd className="tabular-nums">
+                    <Money paise={e.taxPaise} />
+                  </dd>
+                </div>
+                <div className="flex justify-between border-t border-border pt-1.5 font-semibold">
+                  <dt>{t("estimate.total")}</dt>
+                  <dd className="tabular-nums">
+                    <Money paise={e.totalPaise} />
+                  </dd>
+                </div>
               </dl>
+
               {e.awaitingDecision ? (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button disabled={busy} onClick={() => void decide(e.id, e.version, "approve")} data-testid="approve-estimate">{t("estimate.approve")}</Button>
-                  <Button disabled={busy} variant="outline" onClick={() => void decide(e.id, e.version, "reject")} data-testid="reject-estimate">{t("estimate.reject")}</Button>
+                <div className="mt-4 space-y-3">
+                  {confirmRejectId === e.id ? (
+                    <div className="rounded-lg border border-destructive/30 bg-destructive-soft/50 p-3 text-sm">
+                      <p className="font-medium text-foreground">{t("estimate.rejectConfirm")}</p>
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => void decide(e.id, e.version, "reject")}
+                          data-testid="confirm-reject-estimate"
+                        >
+                          {t("estimate.reject")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => setConfirmRejectId(null)}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        disabled={busy}
+                        onClick={() => void decide(e.id, e.version, "approve")}
+                        data-testid="approve-estimate"
+                      >
+                        {t("estimate.approve")}
+                      </Button>
+                      <Button
+                        disabled={busy}
+                        variant="outline"
+                        onClick={() => setConfirmRejectId(e.id)}
+                        data-testid="reject-estimate"
+                      >
+                        {t("estimate.reject")}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ) : null}
             </div>
           ))}
 
           {result.timeline.length ? (
-            <div className="rounded-xl border border-border bg-card p-5">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
               <p className="mb-3 font-semibold">{t("job.tabs.timeline")}</p>
               <ol className="space-y-3 border-l border-border pl-4">
                 {result.timeline.map((e, i) => (
                   <li key={i} className="relative text-sm">
                     <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-primary" />
-                    {e.toStatus ? <ServiceStatusBadge status={e.toStatus} /> : <span className="font-medium">{t(`timeline.types.${e.type}` as TranslationKey)}</span>}
+                    {e.toStatus ? (
+                      result.kind === "service" ? (
+                        <ServiceStatusBadge status={e.toStatus as never} />
+                      ) : (
+                        <BookingStatusBadge status={e.toStatus as never} />
+                      )
+                    ) : (
+                      <span className="font-medium">{t(`timeline.types.${e.type}` as TranslationKey)}</span>
+                    )}
                     {e.message ? <p className="mt-1 text-muted-foreground">{e.message}</p> : null}
                     {e.at ? <p className="text-xs text-muted-foreground">{formatDateTime(e.at, locale)}</p> : null}
                   </li>
@@ -233,23 +413,45 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
             </div>
           ) : null}
 
-          {result.payments.length ? (
-            <div className="rounded-xl border border-border bg-card p-5">
-              <p className="mb-3 font-semibold">{t("nav.items.payments")}</p>
-              <ul className="space-y-2 text-sm">
-                {result.payments.map((p) => (
-                  <li key={p.code} className="flex justify-between gap-3"><span>{t(`payments.types.${p.type}` as TranslationKey)} · {t(`payments.methods.${p.method}` as TranslationKey)}{p.at ? ` · ${formatDate(p.at, locale)}` : ""}</span><Money paise={p.amountPaise} /></li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap gap-2">
-            {result.invoice ? <Button variant="outline" onClick={() => void downloadInvoice(result.invoice!.id)}><FileDownIcon /> {t("customerPortal.invoice")} {result.invoice.code}</Button> : null}
-            <Button variant="ghost" onClick={() => void finish()} data-testid="track-done"><LogOutIcon /> {t("track.done")}</Button>
+          <div className="flex justify-end">
+            <Button variant="ghost" size="sm" onClick={reset} data-testid="track-done">
+              <RotateCcwIcon className="size-4" /> {t("track.done")}
+            </Button>
           </div>
         </div>
       ) : null}
+
+      <div className="rounded-xl border border-border bg-muted/30 p-4 text-sm">
+        <div className="flex items-start gap-2.5">
+          <HelpCircleIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+          <div className="space-y-2">
+            <p className="font-medium text-foreground">{t("track.lostIdTitle")}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{t("track.lostIdBody")}</p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button asChild size="sm" variant="outline">
+                <a href={telHref(BUSINESS_DEFAULTS.phones[0])}>
+                  <PhoneIcon className="size-3.5" /> {prettyPhone(BUSINESS_DEFAULTS.phones[0])}
+                </a>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <a
+                  href={waHref(
+                    BUSINESS_DEFAULTS.whatsappNumber,
+                    "Hello Rajesh Laptop Repairs, I misplaced my Repair ID and would like help recovering it.",
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircleIcon className="size-3.5" /> WhatsApp
+                </a>
+              </Button>
+              <Button asChild size="sm" variant="ghost">
+                <Link href="/contact">{t("site.nav.contact")}</Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

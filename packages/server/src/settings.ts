@@ -5,7 +5,7 @@ import { db } from "./firebase";
 
 export const DEFAULT_SETTINGS: BusinessSettingsDoc = {
   profile: null,
-  workingHours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: day !== 0, from: "10:00", to: "20:00" })),
+  workingHours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: true, from: "09:00", to: "21:00" })),
   holidays: [],
   booking: { maxPerSlot: 4, maxDaysAhead: 30, slots: [...TIME_SLOTS] },
   numbering: {

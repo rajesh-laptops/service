@@ -30,6 +30,7 @@ export const STAFF_QUEUES = {
   repair: ["APPROVED", "REPAIR_PENDING", "REPAIR_IN_PROGRESS", "PARTS_RECEIVED", "TESTING_FAILED"],
   testing: ["REPAIR_COMPLETED", "QUALITY_TESTING", "TESTING_PASSED"],
   parts: ["PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED"],
+  history: ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"],
 } satisfies Record<string, ServiceStatus[]>;
 
 function useMyJobs() {
@@ -52,8 +53,8 @@ function AttendanceCard() {
       <CardHeader><CardTitle>{t("attendance.today")}</CardTitle></CardHeader>
       <CardContent className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm">
-          <p>{t("attendance.checkIn")}: <span className="font-semibold">{time(a?.checkInAt)}</span>{a?.late ? <Badge tone="warning" className="ml-2">{t("attendance.late")}</Badge> : null}</p>
-          <p>{t("attendance.checkOut")}: <span className="font-semibold">{time(a?.checkOutAt)}</span></p>
+          <p>{t("attendance.checkIn")}: <span className="font-semibold tabular-nums">{time(a?.checkInAt)}</span>{a?.late ? <Badge tone="warning" className="ml-2">{t("attendance.late")}</Badge> : null}</p>
+          <p>{t("attendance.checkOut")}: <span className="font-semibold tabular-nums">{time(a?.checkOutAt)}</span></p>
         </div>
         <div className="flex gap-2">
           {!a?.checkInAt ? <CommandButton command="checkIn" input={{}} label={<><LogInIcon /> {t("attendance.checkInNow")}</>} success={t("attendance.checkedIn")} variant="default" testId="check-in" /> : null}
@@ -118,16 +119,23 @@ export function StaffDashboard() {
 export function StaffJobs({ queue }: { queue?: keyof typeof STAFF_QUEUES }) {
   const { t } = useI18n();
   const { profile } = useAuth();
-  const titles = { diagnosis: "nav.items.diagnosis", estimates: "nav.items.estimates", repair: "nav.items.repairUpdates", testing: "nav.items.testing", parts: "nav.items.parts" } as const;
+  const titles = {
+    diagnosis: "nav.items.diagnosis",
+    estimates: "nav.items.estimates",
+    repair: "nav.items.repairUpdates",
+    testing: "nav.items.testing",
+    parts: "nav.items.parts",
+    history: "nav.items.serviceHistory",
+  } as const;
   return (
     <ServicesTable
       constraints={[where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")]}
       deps={[profile?.uid]}
       basePath="/staff/job-details"
       title={queue ? t(titles[queue]) : t("nav.items.myJobs")}
-      description={queue ? t(`staffPortal.queues.${queue}`) : t("staffPortal.myJobsHint")}
+      description={queue === "history" ? t("staffPortal.historyHint") : queue ? t(`staffPortal.queues.${queue}`) : t("staffPortal.myJobsHint")}
       statuses={queue ? STAFF_QUEUES[queue] : undefined}
-      actions={queue === "parts" ? <Link className="text-sm text-primary hover:underline" href="/admin/inventory"><PackageIcon className="mr-1 inline size-4" />{t("nav.items.inventory")}</Link> : null}
+      actions={queue === "parts" ? <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href="/staff/my-jobs"><PackageIcon className="size-4" />{t("nav.items.myJobs")}</Link> : null}
     />
   );
 }

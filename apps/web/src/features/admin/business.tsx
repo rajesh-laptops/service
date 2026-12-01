@@ -276,17 +276,41 @@ export function AdminSettings() {
             <CardHeader><div><CardTitle>{t("settings.tabs.profile")}</CardTitle><CardDescription>{t("settings.profileHint")}</CardDescription></div></CardHeader>
             <CardContent>
               <SchemaForm testId="settings-profile" columns={2} schema={S.settingsUpdateSchema} submitLabel={t("common.saveChanges")}
-                initial={{ "profile.businessName": p?.businessName ?? "Rajesh Laptop Repairs", "profile.legalName": p?.legalName ?? "", "profile.tagline": p?.tagline ?? "", "profile.phone": p?.phone ?? "", "profile.whatsappNumber": p?.whatsappNumber ?? "", "profile.email": p?.email ?? "", "profile.address": p?.address ?? "", "profile.city": p?.city ?? "", "profile.state": p?.state ?? "", "profile.pincode": p?.pincode ?? "", "profile.gstin": p?.gstin ?? "", "profile.mapUrl": p?.mapUrl ?? BUSINESS_DEFAULTS.mapUrl, "profile.mapEmbedUrl": p?.mapEmbedUrl ?? "", "profile.shopNumber": p?.shopNumber ?? "", "profile.alternatePhone": p?.alternatePhone ?? "", "profile.landmark": p?.landmark ?? "", "profile.defaultLocale": p?.defaultLocale ?? "en" }}
+                initial={{
+                  "profile.businessName": p?.businessName ?? "Rajesh Laptop Repairs",
+                  "profile.legalName": p?.legalName ?? "",
+                  "profile.tagline": p?.tagline ?? "",
+                  "profile.phone": p?.phone ?? "9182457516",
+                  "profile.whatsappNumber": p?.whatsappNumber ?? "9182457516",
+                  "profile.alternatePhone": p?.alternatePhone ?? "8184827166",
+                  "profile.thirdPhone": p?.thirdPhone ?? "9959128316",
+                  "profile.email": p?.email ?? "",
+                  "profile.address": p?.address ?? "Ground Floor, Sai Shikara Plaza, Vemulawada Road, Mukarampura",
+                  "profile.landmark": p?.landmark ?? "beside Jafri Masjid Lane, near Geetha Bhavan",
+                  "profile.city": p?.city ?? "Karimnagar",
+                  "profile.state": p?.state ?? "Telangana",
+                  "profile.pincode": p?.pincode ?? "505001",
+                  "profile.gstin": p?.gstin ?? "",
+                  "profile.mapUrl": p?.mapUrl ?? BUSINESS_DEFAULTS.mapUrl,
+                  "profile.mapEmbedUrl": p?.mapEmbedUrl ?? "",
+                  "profile.youtubeUrl": p?.youtubeUrl ?? "https://www.youtube.com/@Rajeshlaptoprepairs",
+                  "profile.facebookUrl": p?.facebookUrl ?? "",
+                  "profile.shopNumber": p?.shopNumber ?? "",
+                  "profile.shopNumberConfirmed": p?.shopNumberConfirmed ?? false,
+                  "profile.defaultLocale": p?.defaultLocale ?? "en",
+                }}
                 extra={{ profile: { timezone: "Asia/Kolkata", currency: "INR" } }}
                 onSubmit={save}
                 fields={[
                   { name: "profile.businessName", label: t("settings.businessName"), type: "text", required: true },
                   { name: "profile.legalName", label: t("settings.legalName"), type: "text" },
-                  { name: "profile.shopNumber", label: t("settings.shopNumber"), type: "text", description: t("settings.shopNumberHint") },
+                  { name: "profile.shopNumber", label: t("settings.shopNumber"), type: "text", description: "Enter confirmed Shop No. (10 or 11). Leave blank until confirmed." },
+                  { name: "profile.shopNumberConfirmed", label: "Shop number confirmed", type: "switch", description: "Enable once Shop No. 10 or 11 is verified." },
                   { name: "profile.tagline", label: t("settings.tagline"), type: "text", wide: true },
                   { name: "profile.phone", label: t("common.phone"), type: "phone", required: true },
                   { name: "profile.whatsappNumber", label: t("settings.whatsappNumber"), type: "phone" },
                   { name: "profile.alternatePhone", label: t("settings.alternatePhone"), type: "phone" },
+                  { name: "profile.thirdPhone", label: "Third Contact Number", type: "phone" },
                   { name: "profile.email", label: t("common.email"), type: "email", required: true },
                   { name: "profile.gstin", label: "GSTIN", type: "text" },
                   { name: "profile.address", label: t("common.address"), type: "text", required: true, wide: true },
@@ -296,6 +320,8 @@ export function AdminSettings() {
                   { name: "profile.pincode", label: t("settings.pincode"), type: "text", required: true },
                   { name: "profile.mapUrl", label: t("settings.mapUrl"), type: "text", wide: true },
                   { name: "profile.mapEmbedUrl", label: t("settings.mapEmbedUrl"), type: "text", wide: true, description: t("settings.mapEmbedHint") },
+                  { name: "profile.youtubeUrl", label: "YouTube Channel URL", type: "text" },
+                  { name: "profile.facebookUrl", label: "Facebook Page URL (Rajesh Laptop Repair)", type: "text" },
                   { name: "profile.defaultLocale", label: t("settings.defaultLanguage"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })), required: true },
                 ]} />
             </CardContent>
@@ -304,10 +330,10 @@ export function AdminSettings() {
         <TabsContent value="hours" className="mt-4">
           <Card><CardContent>
             <SchemaForm schema={S.settingsUpdateSchema} submitLabel={t("common.saveChanges")} columns={2}
-              initial={Object.fromEntries(days.flatMap((d) => { const h = s?.workingHours?.find((x) => x.day === d); return [[`workingHours.${d}.open`, h?.open ?? d !== 0], [`workingHours.${d}.from`, h?.from ?? "10:00"], [`workingHours.${d}.to`, h?.to ?? "20:00"]]; }))}
+              initial={Object.fromEntries(days.flatMap((d) => { const h = s?.workingHours?.find((x) => x.day === d); return [[`workingHours.${d}.open`, h?.open ?? true], [`workingHours.${d}.from`, h?.from ?? "09:00"], [`workingHours.${d}.to`, h?.to ?? "21:00"]]; }))}
               transform={(input) => {
                 const wh = (input.workingHours ?? {}) as Record<string, { open: boolean; from: string; to: string }>;
-                return { workingHours: days.map((d) => ({ day: d, open: !!wh[String(d)]?.open, from: wh[String(d)]?.from ?? "10:00", to: wh[String(d)]?.to ?? "20:00" })) };
+                return { workingHours: days.map((d) => ({ day: d, open: !!wh[String(d)]?.open, from: wh[String(d)]?.from ?? "09:00", to: wh[String(d)]?.to ?? "21:00" })) };
               }}
               onSubmit={save}
               fields={days.flatMap((d) => [

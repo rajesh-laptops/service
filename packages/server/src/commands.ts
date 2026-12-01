@@ -8,9 +8,12 @@ import { AppError, forbidden } from "./errors";
 import { db } from "./firebase";
 import * as attendance from "./modules/attendance";
 import * as bookings from "./modules/bookings";
+import * as dealerOrders from "./modules/dealer-orders";
 import * as dealers from "./modules/dealers";
+import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
+import * as media from "./modules/media";
 import * as pub from "./modules/public";
 import * as reports from "./modules/reports";
 import * as services from "./modules/services";
@@ -24,7 +27,6 @@ import * as wa from "./whatsapp/service";
 type Access =
   | { kind: "public" }
   | { kind: "token" } // verified token, profile may not exist yet
-  | { kind: "verifiedEmail" } // Google (Gmail) sign-in token with a verified email (customers tracking a repair; no account)
   | { kind: "user"; roles: readonly UserRole[]; permission?: Permission };
 
 interface CommandDef {
@@ -47,11 +49,14 @@ const admin: Access = { kind: "user", roles: ADMIN };
 export const COMMANDS: Record<string, CommandDef> = {
   // ---- public ----
   createBooking: { schema: S.createBookingSchema, access: { kind: "public" }, handler: bookings.createBooking as never },
-  getSlotAvailability: { schema: z.object({ date: z.string() }), access: { kind: "public" }, handler: bookings.getSlotAvailability as never },
+  getSlotAvailability: { schema: z.object({ date: z.string().nullish().transform((v) => v ?? undefined) }), access: { kind: "public" }, handler: bookings.getSlotAvailability as never },
   listPublicRefurbished: { schema: empty, access: { kind: "public" }, handler: refurbished.listPublicRefurbished as never },
   listPublicReviews: { schema: empty, access: { kind: "public" }, handler: reviews.listPublicReviews as never },
-  getVerifiedService: { schema: S.verifiedTrackSchema, access: { kind: "verifiedEmail" }, handler: pub.getVerifiedService as never },
-  decideEstimateVerified: { schema: S.verifiedDecisionSchema, access: { kind: "verifiedEmail" }, handler: pub.decideEstimateVerified as never },
+  listPublicMedia: { schema: empty, access: { kind: "public" }, handler: media.listPublicMedia as never },
+  trackByRepairId: { schema: S.trackRepairIdSchema, access: { kind: "public" }, handler: pub.trackByRepairId as never },
+  decideEstimateByRepairId: { schema: S.repairIdDecisionSchema, access: { kind: "public" }, handler: pub.decideEstimateByRepairId as never },
+  getBootstrapStatus: { schema: empty, access: { kind: "public" }, handler: users.getBootstrapStatus as never },
+  bootstrapInitialAdmin: { schema: S.bootstrapAdminSchema, access: { kind: "public" }, handler: users.bootstrapInitialAdmin as never },
   submitContactRequest: { schema: S.contactRequestSchema, access: { kind: "public" }, handler: pub.submitContactRequest as never },
   completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
   getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
@@ -66,6 +71,9 @@ export const COMMANDS: Record<string, CommandDef> = {
   createManagedUser: { schema: S.createManagedUserSchema, access: { kind: "user", roles: ADMIN }, handler: users.createManagedUser as never },
   updateManagedUser: { schema: S.updateManagedUserSchema, access: staff("staff.manage"), handler: users.updateManagedUser as never },
   setUserStatus: { schema: S.userStatusSchema, access: admin, handler: users.setUserStatus as never },
+  deleteManagedUser: { schema: S.deleteManagedUserSchema, access: admin, handler: users.deleteManagedUser as never },
+  changeUserRole: { schema: S.changeUserRoleSchema, access: admin, handler: users.changeUserRole as never },
+  resetUserAccess: { schema: S.resetUserAccessSchema, access: admin, handler: users.resetUserAccess as never },
   revokeUserSessions: { schema: S.uidSchema, access: admin, handler: users.revokeUserSessions as never },
   resendInvitation: { schema: S.uidSchema, access: admin, handler: users.resendInvitation as never },
   updateUserPermissions: { schema: S.updatePermissionsSchema, access: admin, handler: users.updateUserPermissions as never },
@@ -107,18 +115,26 @@ export const COMMANDS: Record<string, CommandDef> = {
   convertDealerSubmissionToService: { schema: S.convertSubmissionSchema, access: staff("services.create"), handler: dealers.convertDealerSubmissionToService as never },
   createDealerLedgerTransaction: { schema: S.dealerLedgerSchema, access: admin, handler: dealers.createDealerLedgerTransaction as never },
   recordDealerSettlement: { schema: S.dealerLedgerSchema.omit({ type: true }), access: admin, handler: dealers.recordDealerSettlement as never },
+  createDealerOrder: { schema: S.createDealerOrderSchema, access: { kind: "user", roles: ["dealer"] }, handler: dealerOrders.createDealerOrder as never },
+  quoteDealerOrder: { schema: S.quoteDealerOrderSchema, access: staff("dealers.manage"), handler: dealerOrders.quoteDealerOrder as never },
+  respondDealerOrder: { schema: S.respondDealerOrderSchema, access: { kind: "user", roles: ["dealer"] }, handler: dealerOrders.respondDealerOrder as never },
+  updateDealerOrderStatus: { schema: S.updateDealerOrderStatusSchema, access: staff("dealers.manage"), handler: dealerOrders.updateDealerOrderStatus as never },
 
   // ---- finance ----
   createPayment: { schema: S.createPaymentSchema, access: staff("payments.create"), handler: finance.createPayment as never },
   recordRefund: { schema: S.refundSchema, access: staff("payments.refund"), handler: finance.recordRefund as never },
   createPaymentAdjustment: { schema: S.reversalSchema, access: admin, handler: finance.createPaymentAdjustment as never },
   generateInvoice: { schema: S.generateInvoiceSchema, access: staff("invoices.create"), handler: finance.generateInvoice as never },
+  createExpense: { schema: S.createExpenseSchema, access: staff("payments.create"), handler: expenses.createExpense as never },
+  deleteExpense: { schema: S.deleteExpenseSchema, access: admin, handler: expenses.deleteExpense as never },
 
-  // ---- inventory ----
+  // ---- inventory & website media ----
   importHistoricalReviews: { schema: empty, access: staff("settings.manage"), handler: reviews.importHistoricalReviews as never },
   syncGoogleReviews: { schema: empty, access: staff("settings.manage"), handler: ((ctx: CommandContext) => reviews.syncGoogleReviews(ctx)) as never },
   setReviewHidden: { schema: reviews.setReviewHiddenSchema, access: staff("settings.manage"), handler: reviews.setReviewHidden as never },
   getReviewSyncStatus: { schema: empty, access: staff("settings.manage"), handler: reviews.getReviewSyncStatus as never },
+  upsertMediaItem: { schema: S.upsertMediaItemSchema, access: staff("settings.manage"), handler: media.upsertMediaItem as never },
+  deleteMediaItem: { schema: S.deleteMediaItemSchema, access: staff("settings.manage"), handler: media.deleteMediaItem as never },
   updateEnquiry: { schema: pub.updateEnquirySchema, access: staff("customers.manage"), handler: pub.updateEnquiry as never },
   upsertRefurbishedListing: { schema: S.refurbishedListingSchema, access: staff("inventory.manage"), handler: refurbished.upsertRefurbishedListing as never },
   createInventoryItem: { schema: S.inventoryItemSchema, access: staff("inventory.manage"), handler: inventory.createInventoryItem as never },
@@ -191,11 +207,7 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 
   if (opts.idToken) token = await users.verifyIdTokenStrict(opts.idToken);
   if (def.access.kind !== "public" && !token) throw new AppError("UNAUTHENTICATED", "Please sign in to continue.");
-  let phoneIdentity: { uid: string; email: string } | null = null;
-  if (def.access.kind === "verifiedEmail") {
-    if (!token || token.firebase?.sign_in_provider !== "google.com" || !token.email || token.email_verified !== true) throw new AppError("UNAUTHENTICATED", "Verify your Google account first.");
-    phoneIdentity = { uid: token.uid, email: token.email.toLowerCase() };
-  } else if (token && def.access.kind !== "token") caller = await users.loadCaller(token.uid);
+  if (token && def.access.kind !== "token") caller = await users.loadCaller(token.uid);
 
   if (def.access.kind === "user") {
     if (!caller) throw new AppError("UNAUTHENTICATED", "Your account is not registered.");
@@ -217,8 +229,8 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
   if (!parsed.success) throw new AppError("VALIDATION_FAILED", "Some fields are invalid.", { fieldErrors: toFieldErrors(parsed.error) });
 
   const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
-  const result = await def.handler(ctx, parsed.data as never, phoneIdentity ?? token);
-  if (opts.processNotifications !== false && name !== "getVerifiedService" && name !== "getSlotAvailability") {
+  const result = await def.handler(ctx, parsed.data as never, token);
+  if (opts.processNotifications !== false && name !== "trackByRepairId" && name !== "getSlotAvailability" && name !== "getBootstrapStatus" && name !== "listPublicMedia") {
     await processRecentJobs(started).catch(() => undefined);
   }
   return result;

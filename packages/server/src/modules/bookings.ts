@@ -14,7 +14,7 @@ import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { bookingStatusDelta, bumpDaily, bumpSummary, inc } from "../aggregates";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId } from "../crypto";
+import { deterministicId, generateRepairId } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
 import { reserveNumber } from "../ids";
@@ -51,45 +51,52 @@ async function validateSlot(tx: Transaction, date: string, slot: string, exclude
 }
 
 /** Public slot availability for the booking form (counts only — no personal data). */
-export async function getSlotAvailability(_ctx: CommandContext, input: { date: string }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new AppError("VALIDATION_FAILED", "Invalid date.");
+export async function getSlotAvailability(_ctx: CommandContext, input: { date?: string }) {
+  const date = input?.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : businessDateKey();
   const settings = await getSettings();
-  const snap = await bookings().where("preferredDate", "==", input.date).where("status", "in", ACTIVE_BOOKING).select("preferredSlot").limit(500).get();
+  const snap = await bookings().where("preferredDate", "==", date).where("status", "in", ACTIVE_BOOKING).select("preferredSlot").limit(500).get();
   const counts: Record<string, number> = {};
   snap.docs.forEach((d) => (counts[d.get("preferredSlot") as string] = (counts[d.get("preferredSlot") as string] ?? 0) + 1));
-  const weekday = new Date(`${input.date}T12:00:00+05:30`).getUTCDay();
-  const closed = settings.holidays.includes(input.date) || settings.workingHours.find((h) => h.day === weekday)?.open === false;
-  return { date: input.date, closed, slots: settings.booking.slots.map((slot) => ({ slot, available: closed ? 0 : Math.max(0, settings.booking.maxPerSlot - (counts[slot] ?? 0)) })) };
+  const weekday = new Date(`${date}T12:00:00+05:30`).getUTCDay();
+  const closed = settings.holidays.includes(date) || settings.workingHours.find((h) => h.day === weekday)?.open === false;
+  return { date, closed, slots: settings.booking.slots.map((slot) => ({ slot, available: closed ? 0 : Math.max(0, settings.booking.maxPerSlot - (counts[slot] ?? 0)) })) };
 }
 
 export async function createBooking(ctx: CommandContext, input: z.output<typeof createBookingSchema>) {
   await enforceRateLimit("booking:ip", ctx.ip ?? "unknown", 20, 3600);
   await enforceRateLimit("booking:phone", input.phone, 5, 86400);
-  // Attachments are only accepted from a signed-in customer, inside their own upload folder.
   const caller = ctx.caller;
   if (input.images.length) {
-    if (!caller || caller.role !== "customer" || !caller.customerId) throw forbidden("Sign in with your phone number to attach photos.");
-    if (input.images.some((p) => !p.startsWith(`customers/${caller.customerId}/uploads/`))) throw forbidden("Invalid attachment path.");
+    if (!caller || (caller.role !== "admin" && caller.role !== "staff")) throw forbidden("Attachments are managed by service center staff.");
   }
-  if (caller?.role === "customer" && caller.phone && caller.phone !== input.phone) throw forbidden("Use your verified phone number.");
 
   const id = deterministicId("booking", input.phone, input.clientRequestId);
   const ref = bookings().doc(id);
   const actor = actorOf(ctx);
   return db().runTransaction(async (tx) => {
     const existing = await tx.get(ref);
-    if (existing.exists) return { bookingId: id, code: existing.get("code") as string, duplicate: true };
+    if (existing.exists) {
+      return {
+        bookingId: id,
+        code: existing.get("code") as string,
+        repairId: (existing.get("repairId") as string | undefined) ?? null,
+        duplicate: true,
+      };
+    }
     const settings = await validateSlot(tx, input.preferredDate, input.preferredSlot);
     const dup = await tx.get(bookings().where("customerPhone", "==", input.phone).where("preferredDate", "==", input.preferredDate).where("status", "in", ACTIVE_BOOKING).limit(1));
     if (!dup.empty) throw new AppError("CONFLICT", "You already have a booking on this date.", { rule: "DUPLICATE_BOOKING" });
     const customer = await resolveCustomer(tx, input.phone);
     const number = await reserveNumber(tx, "booking", settings.numbering.booking);
+    const repairId = generateRepairId();
 
     number.commit();
     const c = upsertCustomer(tx, customer, { name: input.name, phone: input.phone, email: input.email ?? null, locale: input.preferredLocale, consent: input.whatsappConsent, consentSource: "booking_form" }, { bookings: 1 });
     const doc = {
       id,
       code: number.code,
+      repairId,
+      serviceType: input.serviceType,
       customerId: c.id,
       customerName: input.name,
       customerPhone: input.phone,
@@ -117,10 +124,9 @@ export async function createBooking(ctx: CommandContext, input: z.output<typeof 
     bookingEvent(tx, id, { from: null, to: "NEW", message: "Booking received", actor });
     bumpSummary(tx, { ...bookingStatusDelta(null, "NEW"), totals: { bookings: inc(1) } });
     bumpDaily(tx, { bookings: 1 });
-    writeAudit(tx, { action: "booking.create", actor, targetType: "booking", targetId: id, summary: `Booking ${number.code} created`, requestId: ctx.requestId });
-    notifyInApp(tx, { recipientRole: "admin", title: `New booking ${number.code}`, body: `${input.name} · ${input.brand} ${input.model} · ${input.preferredDate} ${input.preferredSlot}`, link: `/admin/bookings?id=${id}` });
+    writeAudit(tx, { action: "booking.create", actor, targetType: "booking", targetId: id, summary: `Booking ${number.code} (${repairId}) created`, requestId: ctx.requestId });
+    notifyInApp(tx, { recipientRole: "admin", title: `New booking ${number.code}`, body: `${input.name} · ${input.brand} ${input.model} · ${input.preferredDate} ${input.preferredSlot} · Repair ID ${repairId}`, link: `/admin/bookings?id=${id}` });
     {
-      // Always enqueue: the processor checks consent/opt-out at send time and records why a message was skipped.
       enqueueNotification(tx, {
         dedupeKey: `booking_received:${id}`,
         event: "booking_received",
@@ -128,10 +134,10 @@ export async function createBooking(ctx: CommandContext, input: z.output<typeof 
         customerId: c.id,
         bookingId: id,
         locale: input.preferredLocale,
-        variables: { customer_name: input.name, booking_code: number.code, date: input.preferredDate, slot: input.preferredSlot, business_name: settings.profile?.businessName ?? APP_NAME },
+        variables: { customer_name: input.name, booking_code: number.code, repair_id: repairId, date: input.preferredDate, slot: input.preferredSlot, business_name: settings.profile?.businessName ?? APP_NAME },
       });
     }
-    return { bookingId: id, code: number.code, duplicate: false };
+    return { bookingId: id, code: number.code, repairId, duplicate: false };
   });
 }
 

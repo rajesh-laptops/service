@@ -16,13 +16,20 @@ type Env = Record<string, string | undefined>;
 export type AdminCredentialSource = "emulator" | "service-account-json" | "service-account-fields" | "application-default";
 
 export function resolveAdminCredentials(env: Env = process.env): { configured: true; source: AdminCredentialSource; projectId?: string } | { configured: false; reason: string } {
+  const targetProject = env.FIREBASE_ADMIN_PROJECT_ID || env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "rajesh-laptop-service";
   const projectId = env.FIREBASE_ADMIN_PROJECT_ID || env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT;
   if (env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_AUTH_EMULATOR_HOST) return { configured: true, source: "emulator", projectId: projectId || EMULATOR_PROJECT_ID };
   if (env.FIREBASE_SERVICE_ACCOUNT_JSON) return { configured: true, source: "service-account-json", projectId };
   if (env.FIREBASE_ADMIN_CLIENT_EMAIL && env.FIREBASE_ADMIN_PRIVATE_KEY && projectId) return { configured: true, source: "service-account-fields", projectId };
   // Cloud Functions / App Hosting / Cloud Run provide Application Default Credentials.
-  if (env.K_SERVICE || env.FUNCTION_TARGET || env.FIREBASE_CONFIG || env.GOOGLE_APPLICATION_CREDENTIALS) return { configured: true, source: "application-default", projectId };
-  return { configured: false, reason: "Firebase Admin credentials are not configured (set FIREBASE_SERVICE_ACCOUNT_JSON)." };
+  // Only trust implicit K_SERVICE / FUNCTION_TARGET ADC when the runtime GCP project explicitly
+  // matches targetProject (prevents preview sandboxes from failing with 7 PERMISSION_DENIED).
+  const runtimeProject = env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT;
+  const projectMatchesRuntime = Boolean(runtimeProject && runtimeProject === targetProject);
+  if (env.GOOGLE_APPLICATION_CREDENTIALS || env.FIREBASE_CONFIG || ((env.K_SERVICE || env.FUNCTION_TARGET) && projectMatchesRuntime)) {
+    return { configured: true, source: "application-default", projectId: targetProject };
+  }
+  return { configured: false, reason: `Firebase Admin credentials are not configured for project "${targetProject}" (set FIREBASE_SERVICE_ACCOUNT_JSON).` };
 }
 
 /**
@@ -97,8 +104,12 @@ export function db(): Firestore {
   const g = globalThis as GlobalWithDb;
   if (!g[DB_KEY]) {
     const instance = getFirestore(getAdminApp());
+    const useRest = !process.env.FIRESTORE_EMULATOR_HOST;
     try {
-      instance.settings({ ignoreUndefinedProperties: true });
+      instance.settings({
+        ignoreUndefinedProperties: true,
+        ...(useRest ? { preferRest: true } : {}),
+      });
     } catch {
       // Already configured by another copy of this module in the same process.
     }

@@ -50,11 +50,12 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
   const { t } = useI18n();
   const { ready, has } = useReady();
   const o = useOptions();
+  const canEdit = has("bookings.update");
+  const canReadStaff = canEdit || has("services.assign") || has("staff.view");
   const events = useLiveCollection<{ message: string; actor: { name: string }; at?: { toDate(): Date }; internal: boolean }>(ready && booking ? `bookings/${booking.id}/events` : null, [orderBy("at", "asc")], [ready, booking?.id]);
-  const staff = useLiveCollection<StaffProfile>(ready && booking ? "staffProfiles" : null, [], [ready, !!booking]);
+  const staff = useLiveCollection<StaffProfile>(ready && booking && canReadStaff ? "staffProfiles" : null, [], [ready, !!booking, canReadStaff]);
   if (!booking) return null;
   const b = booking;
-  const canEdit = has("bookings.update");
   const staffOptions = (staff.data ?? []).filter((s) => s.status === "active").map((s) => ({ value: s.id, label: s.name }));
   const open = ["NEW", "CONFIRMED", "RESCHEDULED", "RESCHEDULE_REQUESTED"].includes(b.status);
   return (
@@ -86,6 +87,7 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
       ) : null}
       <DetailSection title={t("bookings.customer")}>
         <DetailList items={[
+          { label: t("track.repairId"), value: <span className="font-mono font-semibold">{b.repairId ?? "—"}</span> },
           { label: t("common.name"), value: b.customerName },
           { label: t("common.phone"), value: formatPhone(b.customerPhone) },
           { label: t("common.email"), value: b.customerEmail ?? "—" },
@@ -131,13 +133,24 @@ export function AdminBookings() {
         state={state}
         csvName="bookings"
         initialSort={{ id: "created", desc: true }}
-        searchText={(b) => `${b.code} ${b.customerName} ${b.customerPhone} ${b.laptop.brand} ${b.laptop.model}`}
+        searchText={(b) => `${b.code} ${b.repairId ?? ""} ${b.customerName} ${b.customerPhone} ${b.laptop.brand} ${b.laptop.model}`}
         searchPlaceholder={t("bookings.search")}
         statusFilter={{ label: t("common.status"), options: BOOKING_STATUSES.map((s) => ({ value: s, label: t(`status.booking.${s}`) })), get: (b) => b.status }}
         onRowClick={(b) => setSelectedId(b.id)}
         empty={{ icon: CalendarCheck2Icon, title: t("bookings.empty") }}
         columns={[
-          { id: "code", header: t("fields.bookingId"), cell: (b) => <span className="font-mono text-xs font-medium">{b.code}</span>, value: (b) => b.code, sortable: true },
+          {
+            id: "code",
+            header: t("fields.bookingId"),
+            cell: (b) => (
+              <div>
+                <p className="font-mono text-xs font-medium">{b.code}</p>
+                {b.repairId ? <p className="font-mono text-[11px] text-primary">{b.repairId}</p> : null}
+              </div>
+            ),
+            value: (b) => b.code,
+            sortable: true,
+          },
           { id: "customer", header: t("fields.customer"), cell: (b) => <div><p className="font-medium">{b.customerName}</p><p className="text-xs text-muted-foreground">{formatPhone(b.customerPhone)}</p></div>, value: (b) => b.customerName, sortable: true },
           { id: "laptop", header: t("fields.laptop"), cell: (b) => `${b.laptop.brand} ${b.laptop.model}`, value: (b) => `${b.laptop.brand} ${b.laptop.model}` },
           { id: "category", header: t("fields.category"), cell: (b) => t(`categories.${b.problemCategory}`), value: (b) => b.problemCategory },
@@ -157,9 +170,11 @@ export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean })
   const { t } = useI18n();
   const router = useRouter();
   const o = useOptions();
-  const { ready } = useReady();
-  const staff = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [], [ready]);
-  const [requestId] = useState(() => (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, ""));
+  const { ready, has } = useReady();
+  const canReadStaff = has("services.assign") || has("staff.view") || has("bookings.update");
+  const staff = useLiveCollection<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
+  const makeRequestId = () => (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, "");
+  const [requestId, setRequestId] = useState(makeRequestId);
   const cond = ["good", "minor_wear", "damaged", "not_working", "not_checked"].map((v) => ({ value: v, label: t(`intake.conditions.${v}` as TranslationKey) }));
   void defaultOpen;
   return (
@@ -174,7 +189,10 @@ export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean })
       schema={S.createWalkInServiceSchema}
       extra={{ clientRequestId: requestId }}
       success={(d: { code: string; serviceId: string }) => t("services.toasts.created", { code: d.code })}
-      onDone={(d: { code: string; serviceId: string }) => router.push(`/admin/services/${d.serviceId}`)}
+      onDone={(d: { code: string; serviceId: string }) => {
+        setRequestId(makeRequestId());
+        router.push(`/admin/services/${d.serviceId}`);
+      }}
       initial={{ "customer.preferredLocale": "en", "intake.deviceCondition": "good", "intake.screenCondition": "good", "intake.bodyCondition": "good", "intake.keyboardCondition": "good", "intake.powerCondition": "powers_on" }}
       fields={[
         { name: "customer.name", label: t("fields.customerName"), type: "text", required: true },
@@ -218,13 +236,24 @@ export function ServicesTable({ constraints, deps, basePath, title, description,
         state={filtered}
         csvName="service-jobs"
         initialSort={{ id: "updated", desc: true }}
-        searchText={(j) => `${j.code} ${j.customerName} ${j.customerPhone} ${j.laptop.brand} ${j.laptop.model} ${j.laptop.serialNumber ?? ""}`}
+        searchText={(j) => `${j.code} ${j.repairId ?? ""} ${j.customerName} ${j.customerPhone} ${j.laptop.brand} ${j.laptop.model} ${j.laptop.serialNumber ?? ""}`}
         searchPlaceholder={t("services.search")}
         statusFilter={{ label: t("common.status"), options: (statuses ?? SERVICE_STATUSES).map((s) => ({ value: s, label: t(`status.service.${s}` as TranslationKey) })), get: (j) => j.status }}
         onRowClick={(j) => router.push(`${basePath}/${j.id}`)}
         empty={{ icon: ClipboardListIcon, title: t("services.empty") }}
         columns={[
-          { id: "code", header: t("fields.serviceId"), cell: (j) => <span className="font-mono text-xs font-medium">{j.code}</span>, value: (j) => j.code, sortable: true },
+          {
+            id: "code",
+            header: t("fields.serviceId"),
+            cell: (j) => (
+              <div>
+                <p className="font-mono text-xs font-medium">{j.code}</p>
+                {j.repairId ? <p className="font-mono text-[11px] text-primary">{j.repairId}</p> : null}
+              </div>
+            ),
+            value: (j) => j.code,
+            sortable: true,
+          },
           { id: "customer", header: t("fields.customer"), cell: (j) => <div><p className="font-medium">{j.customerName}</p><p className="text-xs text-muted-foreground">{formatPhone(j.customerPhone)}</p></div>, value: (j) => j.customerName, sortable: true },
           { id: "laptop", header: t("fields.laptop"), cell: (j) => `${j.laptop.brand} ${j.laptop.model}`, value: (j) => `${j.laptop.brand} ${j.laptop.model}` },
           { id: "problem", header: t("fields.problem"), cell: (j) => <span className="block max-w-[220px] truncate">{j.problemDescription}</span>, value: (j) => j.problemDescription },

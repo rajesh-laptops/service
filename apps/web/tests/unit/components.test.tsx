@@ -1,9 +1,10 @@
-import { contactRequestSchema } from "@lsc/validation";
-import { screen } from "@testing-library/react";
+import { contactRequestSchema, createDealerOrderSchema } from "@lsc/validation";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SchemaForm } from "@/components/app/schema-form";
 import { ServiceStatusBadge } from "@/components/feedback/status-badge";
+import { RefurbishedShowcaseImage } from "@/features/public/refurbished-hero-image";
 import { renderWithProviders } from "../setup/render";
 
 describe("ServiceStatusBadge", () => {
@@ -40,5 +41,54 @@ describe("SchemaForm", () => {
     await userEvent.type(screen.getByLabelText(/Message/), "My laptop does not charge any more.");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: "Asha Rani", phone: "9876543210", clientRequestId: "req_12345678" }));
+  });
+});
+
+describe("RefurbishedShowcaseImage", () => {
+  const alt = "Illustrative view of quality-checked refurbished business laptops";
+
+  it("starts at opacity-0, fades smoothly to opacity-100 on load, and respects prefers-reduced-motion", () => {
+    renderWithProviders(<RefurbishedShowcaseImage src="/images/service-refurbished-laptops.jpg" alt={alt} />);
+    const container = screen.getByTestId("refurbished-showcase-image");
+    const img = screen.getByAltText(alt);
+    expect(container).toHaveAttribute("data-image-state", "loading");
+    expect(img.className).toContain("opacity-0");
+    expect(img.className).toContain("transition-opacity");
+    expect(img.className).toContain("duration-700");
+    expect(img.className).toContain("motion-reduce:transition-none");
+
+    fireEvent.load(img);
+    expect(container).toHaveAttribute("data-image-state", "loaded");
+    expect(img.className).toContain("opacity-100");
+    expect(img.className).not.toContain("opacity-0");
+  });
+
+  it("renders a graceful fallback if the image fails to load", () => {
+    renderWithProviders(<RefurbishedShowcaseImage src="/images/broken.jpg" alt={alt} />);
+    const container = screen.getByTestId("refurbished-showcase-image");
+    const img = screen.getByAltText(alt);
+    fireEvent.error(img);
+    expect(container).toHaveAttribute("data-image-state", "error");
+    expect(screen.queryByAltText(alt)).not.toBeInTheDocument();
+  });
+});
+
+describe("Dealer order validation", () => {
+  it("validates dealer purchase requests and rejects invalid quantities", () => {
+    const ok = createDealerOrderSchema.safeParse({
+      kind: "refurbished",
+      itemTitle: "Dell Latitude 7420 i5 16GB/512GB",
+      quantity: 3,
+      clientRequestId: "ord_12345678",
+    });
+    expect(ok.success).toBe(true);
+
+    const bad = createDealerOrderSchema.safeParse({
+      kind: "refurbished",
+      itemTitle: "Dell Latitude",
+      quantity: 0,
+      clientRequestId: "ord_12345678",
+    });
+    expect(bad.success).toBe(false);
   });
 });

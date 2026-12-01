@@ -25,12 +25,13 @@ export function AdminDashboard() {
   const { t, locale } = useI18n();
   const { profile } = useAuth();
   const ready = !!profile;
+  const has = (p: string) => profile?.role === "admin" || (profile?.role === "staff" && profile.permissions.includes(p as never));
   const [{ today, from }] = useState(() => ({ today: toBusinessDateKey(new Date()), from: toBusinessDateKey(new Date(Date.now() - 29 * 86_400_000)) }));
-  const summary = useLiveDoc<DashboardAggregateDoc>(ready ? `dashboardAggregates/${AGGREGATE_DOC}` : null, [ready]);
-  const daily = useLiveCollection<DailyRevenueDoc>(ready ? "dashboardAggregates" : null, [where("date", ">=", from), orderBy("date")], [ready, from], 40);
-  const upcoming = useLiveCollection<BookingDoc>(ready ? "bookings" : null, [where("preferredDate", ">=", today), orderBy("preferredDate")], [ready, today], 30);
+  const summary = useLiveDoc<DashboardAggregateDoc>(ready && has("dashboard.view") ? `dashboardAggregates/${AGGREGATE_DOC}` : null, [ready]);
+  const daily = useLiveCollection<DailyRevenueDoc>(ready && has("dashboard.view") ? "dashboardAggregates" : null, [where("date", ">=", from), orderBy("date")], [ready, from], 40);
+  const upcoming = useLiveCollection<BookingDoc>(ready && has("bookings.view") ? "bookings" : null, [where("preferredDate", ">=", today), orderBy("preferredDate")], [ready, today], 30);
   const activity = useLiveCollection<AuditLogDoc>(profile?.role === "admin" ? "auditLogs" : null, [orderBy("at", "desc")], [profile?.role], 8);
-  const staff = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [], [ready], 100);
+  const staff = useLiveCollection<StaffProfile>(ready && (has("staff.view") || has("services.assign") || has("bookings.update")) ? "staffProfiles" : null, [], [ready], 100);
 
   const s = summary.data;
   const sb = s?.servicesByStatus;

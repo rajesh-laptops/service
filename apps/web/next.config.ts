@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
 const securityHeaders = [
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
@@ -14,8 +13,22 @@ const nextConfig: NextConfig = {
   // A separate build directory lets the emulator-backed E2E build coexist with the real one.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
-  // Dev only: allow hot reload when the app is opened via 127.0.0.1 as well as localhost.
-  allowedDevOrigins: ["127.0.0.1"],
+  compress: true,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
+  experimental: {
+    optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
+  },
+  // Dev only: allow hot reload and static assets when the app is opened via 127.0.0.1, localhost, or Cloud Run / AI Studio preview hosts.
+  allowedDevOrigins: [
+    "127.0.0.1",
+    "localhost",
+    "*.run.app",
+    "**.run.app",
+    "**.aistudio.google.com",
+    "**.googleusercontent.com",
+  ],
   // Shared workspace packages ship TypeScript source and are compiled by Next.
   transpilePackages: [
     "@lsc/constants",

@@ -2,7 +2,7 @@ export { executeCommand, COMMANDS, type CommandName, type ExecuteOptions } from 
 export { AppError, isAppError, toAppError, statusForCode } from "./errors";
 export { db, adminAuth, adminStorage, getAdminApp, isAdminConfigured, diagnoseAdminConfig, resolveAdminCredentials, EMULATOR_PROJECT_ID } from "./firebase";
 export type { Caller, CommandContext } from "./context";
-export { loadCaller, verifyIdTokenStrict, bootstrapFirstAdmin, syncClaims } from "./modules/users";
+export { loadCaller, verifyIdTokenStrict, bootstrapFirstAdmin, getBootstrapStatus, probeFirebaseAdmin, syncClaims } from "./modules/users";
 export { getInvoicePdf, storeInvoicePdf } from "./modules/finance";
 export { rebuildDashboardAggregates } from "./modules/reports";
 export { processNotificationJob, sweepNotificationJobs, enqueueApprovalReminders } from "./notifications/processor";
@@ -13,7 +13,8 @@ export { readWhatsAppConfig, whatsappPublicStatus, isSendConfigured } from "./wh
 export { DEFAULT_TEMPLATES } from "./whatsapp/defaults";
 export { DEFAULT_SETTINGS, getSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";
-export { assertInvoiceOwnedByEmail } from "./modules/public";
+export { listPublicMedia } from "./modules/media";
+export { generateRepairId } from "./crypto";
 export { listPublicRefurbished } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";

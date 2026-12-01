@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlusIcon, Loader2Icon, MicIcon, XIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, ImagePlusIcon, Loader2Icon, MicIcon, XIcon } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
 import { FormError } from "@/components/forms/form-field";
@@ -87,9 +87,17 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
   const set = (name: string, v: unknown) => {
     setValues((p) => ({ ...p, [name]: v }));
-    setErrors((p) => ({ ...p, [name]: "" }));
+    setErrors((p) => ({ ...p, [name]: "", _form: "" }));
+  };
+
+  const focusField = (fieldKey?: string) => {
+    if (!fieldKey) return;
+    const el = document.getElementById(`${formId}-${fieldKey}`);
+    el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    el?.focus();
   };
 
   const submit = async (e: FormEvent) => {
@@ -105,9 +113,10 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
         const field = fields.find((f) => key === f.name || key.startsWith(`${f.name}.`)) ?? fields.find((f) => f.name.endsWith(String(issue.path.at(-1))));
         if (field && !next[field.name]) next[field.name] = issue.message;
       }
-      if (!Object.keys(next).length) next._form = parsed.error.issues[0]?.message ?? "validation.required";
+      const firstKey = Object.keys(next)[0];
+      next._form = firstKey ? "errors.VALIDATION_FAILED" : (parsed.error.issues[0]?.message ?? "validation.required");
       setErrors(next);
-      document.getElementById(`${formId}-${Object.keys(next)[0]}`)?.focus();
+      focusField(firstKey);
       return;
     }
     setBusy(true);
@@ -116,10 +125,17 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
       if (result && typeof result === "object") {
         const next: Record<string, string> = {};
         for (const [key, msgs] of Object.entries(result)) {
+          const msg = msgs?.[0];
+          if (!msg) continue;
           const field = fields.find((f) => key === f.name || key.startsWith(`${f.name}.`));
-          if (field && msgs[0] && !next[field.name]) next[field.name] = msgs[0];
+          if (field && !next[field.name]) next[field.name] = msg;
+          else if (!next._form) next._form = msg;
         }
-        if (Object.keys(next).length) setErrors(next);
+        if (Object.keys(next).length) {
+          const firstKey = Object.keys(next).find((k) => k !== "_form");
+          setErrors(next);
+          focusField(firstKey);
+        }
       }
     } finally {
       setBusy(false);
@@ -160,11 +176,14 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
           case "textarea":
             control = <Textarea {...common} rows={4} value={v as string} placeholder={f.placeholder} onChange={(e) => set(f.name, e.target.value)} />;
             break;
-          case "select":
+          case "select": {
+            const selectedOption = f.options?.find((o) => o.value === (v as string));
             control = (
               <Select value={(v as string) || undefined} onValueChange={(x) => set(f.name, x)}>
                 <SelectTrigger {...common}>
-                  <SelectValue placeholder={f.placeholder ?? t("common.selectOption")} />
+                  <SelectValue placeholder={f.placeholder ?? t("common.selectOption")}>
+                    {selectedOption?.label}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {f.options?.map((o) => (
@@ -176,6 +195,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
               </Select>
             );
             break;
+          }
           case "switch":
             return (
               <div key={f.name} className={cn("flex items-center justify-between gap-4 rounded-lg border border-border p-3", f.wide && "sm:col-span-2")}>
@@ -239,8 +259,34 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
               </div>
             );
             break;
+          case "password": {
+            const revealed = !!revealedPasswords[f.name];
+            control = (
+              <div className="relative">
+                <Input
+                  {...common}
+                  type={revealed ? "text" : "password"}
+                  value={v as string}
+                  placeholder={f.placeholder}
+                  autoComplete="new-password"
+                  className="pr-11"
+                  onChange={(e) => set(f.name, e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setRevealedPasswords((p) => ({ ...p, [f.name]: !p[f.name] }))}
+                  aria-label={t(revealed ? "auth.hidePassword" : "auth.showPassword")}
+                  aria-pressed={revealed}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {revealed ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+                </button>
+              </div>
+            );
+            break;
+          }
           default:
-            control = <Input {...common} type={f.type} value={v as string} min={f.min} max={f.max} placeholder={f.placeholder} autoComplete={f.type === "password" ? "new-password" : undefined} onChange={(e) => set(f.name, e.target.value)} />;
+            control = <Input {...common} type={f.type} value={v as string} min={f.min} max={f.max} placeholder={f.placeholder} onChange={(e) => set(f.name, e.target.value)} />;
         }
         return (
           <div key={f.name} className={cn("grid content-start gap-1.5", f.wide && "sm:col-span-2")}>
@@ -251,7 +297,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
           </div>
         );
       })}
-      {errors._form ? <FormError message={tm(errors._form) ?? errors._form} className="sm:col-span-2" /> : null}
+      {errors._form ? <FormError message={tm(errors._form) ?? errors._form} className={cn(columns === 2 && "sm:col-span-2")} /> : null}
       <div className={cn("flex flex-wrap items-center justify-end gap-2 pt-1", columns === 2 && "sm:col-span-2")}>
         {footer}
         <Button type="submit" disabled={busy || !!uploading} data-testid={testId ? `${testId}-submit` : "form-submit"}>

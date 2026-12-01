@@ -5,7 +5,7 @@ import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { db } from "./firebase";
 import { businessYear } from "./time";
 
-export type NumberedKind = keyof BusinessSettingsDoc["numbering"] | "customer" | "part";
+export type NumberedKind = keyof BusinessSettingsDoc["numbering"] | "customer" | "part" | "dealerOrder";
 
 /**
  * Concurrency-safe business number allocation. MUST be called in the read phase of a Firestore

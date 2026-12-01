@@ -8,11 +8,15 @@ import type {
   AccountStatus,
   BookingStatus,
   ConsentStatus,
+  DealerOrderKind,
+  DealerOrderStatus,
   DealerTxnType,
   EstimateLineType,
   EstimateStatus,
+  ExpenseCategory,
   InventoryTxnType,
   Locale,
+  MediaItemType,
   NotificationChannel,
   NotificationEvent,
   NotificationJobStatus,
@@ -24,6 +28,7 @@ import type {
   ProblemCategory,
   ServiceSource,
   ServiceStatus,
+  ServiceType,
   StaffDesignation,
   SubmissionStatus,
   TemplateApprovalStatus,
@@ -67,6 +72,8 @@ export interface UserDoc extends Audited {
   dealerId?: string | null;
   designation?: StaffDesignation | null;
   lastLoginAt?: TimestampLike | null;
+  deletedAt?: TimestampLike | null;
+  deletedBy?: string | null;
 }
 
 export interface CustomerProfile extends Audited {
@@ -122,6 +129,9 @@ export interface LaptopInfo {
 export interface BookingDoc extends Audited {
   id: string;
   code: string;
+  /** Unpredictable customer-facing Repair ID used for tracking without OTP/account. */
+  repairId?: string | null;
+  serviceType?: ServiceType | null;
   customerId: string;
   customerName: string;
   customerPhone: string;
@@ -147,6 +157,8 @@ export interface BookingDoc extends Audited {
 export interface ServiceJobDoc extends Audited {
   id: string;
   code: string;
+  /** Unpredictable customer-facing Repair ID (e.g. RLR-7K4M-9P2X) for secure tracking without OTP. */
+  repairId?: string | null;
   source: { type: ServiceSource; refId: string | null; refCode: string | null };
   customerId: string;
   customerName: string;
@@ -302,6 +314,27 @@ export interface DealerTransactionDoc {
   createdAt: TimestampLike;
 }
 
+export interface DealerOrderDoc extends Audited {
+  id: string;
+  code: string;
+  dealerId: string;
+  dealerName: string;
+  kind: DealerOrderKind;
+  itemId: string | null;
+  itemTitle: string;
+  sku: string | null;
+  quantity: number;
+  requestedNotes: string | null;
+  listUnitPricePaise: Paise | null;
+  quotedUnitPricePaise: Paise | null;
+  quotedTotalPaise: Paise | null;
+  quoteNotes: string | null;
+  status: DealerOrderStatus;
+  paymentStatus: "UNPAID" | "PARTIAL" | "PAID";
+  invoiceRef: string | null;
+  statusNote: string | null;
+}
+
 /* -------------------------------- finance ----------------------------------- */
 
 export interface PaymentDoc {
@@ -328,6 +361,7 @@ export interface InvoiceDoc extends Audited {
   serviceId: string;
   serviceCode: string;
   customerId: string;
+  dealerId?: string | null;
   customerName: string;
   customerPhone: string;
   laptop: LaptopInfo;
@@ -520,10 +554,12 @@ export interface BusinessSettingsDoc {
     businessName: string;
     legalName?: string | null;
     shopNumber?: string | null;
+    shopNumberConfirmed?: boolean;
     tagline?: string | null;
     phone: string;
     whatsappNumber?: string | null;
     alternatePhone?: string | null;
+    thirdPhone?: string | null;
     email: string;
     address: string;
     landmark?: string | null;
@@ -533,6 +569,8 @@ export interface BusinessSettingsDoc {
     gstin?: string | null;
     mapUrl?: string | null;
     mapEmbedUrl?: string | null;
+    youtubeUrl?: string | null;
+    facebookUrl?: string | null;
     logoPath?: string | null;
     defaultLocale: Locale;
     timezone: string;
@@ -548,6 +586,7 @@ export interface BusinessSettingsDoc {
   attendance: { shiftStart: string; graceMinutes: number };
   automation: Partial<Record<NotificationEvent, boolean>>;
   invoiceTerms: string | null;
+  onboardingCompleted?: boolean;
   updatedAt?: TimestampLike;
 }
 
@@ -687,4 +726,65 @@ export interface ReviewSyncStatusDoc {
   lastError: string | null;
   imported: number;
   configured: boolean;
+}
+
+/** Customer-safe repair status returned for an unpredictable Repair ID (no OTP/login required). */
+export interface PublicRepairTrackingResult {
+  kind: "booking" | "service";
+  repairId: string;
+  referenceCode: string;
+  status: ServiceStatus | BookingStatus;
+  laptop: string;
+  problemCategory: ProblemCategory;
+  preferredDate: string | null;
+  preferredSlot: string | null;
+  receivedAt: string | null;
+  lastUpdatedAt: string;
+  readyForCollection: boolean;
+  timeline: { type: string; message: string; toStatus: ServiceStatus | BookingStatus | null; at: string | null }[];
+  estimates: {
+    id: string;
+    code: string;
+    version: number;
+    status: EstimateStatus;
+    lines: EstimateLine[];
+    subtotalPaise: Paise;
+    discountPaise: Paise;
+    taxPaise: Paise;
+    taxRateBps: number;
+    totalPaise: Paise;
+    validUntil: string;
+    awaitingDecision: boolean;
+  }[];
+  warrantyUntil: string | null;
+}
+
+/* ----------------------------- media & gallery ------------------------------ */
+
+export interface MediaItemDoc extends Audited {
+  id: string;
+  type: MediaItemType;
+  title: string;
+  caption: string | null;
+  /** Official Instagram post/reel permalink (when type === "instagram"). */
+  instagramUrl: string | null;
+  /** Authorized Firebase Storage path (when type === "photo" | "video"). */
+  storagePath: string | null;
+  /** Optional thumbnail Storage path for videos. */
+  thumbnailPath: string | null;
+  displayOrder: number;
+  active: boolean;
+}
+
+/* -------------------------------- expenses ---------------------------------- */
+
+export interface ExpenseDoc extends Audited {
+  id: string;
+  date: string;
+  category: ExpenseCategory;
+  title: string;
+  amountPaise: Paise;
+  method: PaymentMethod;
+  vendor: string | null;
+  notes: string | null;
 }

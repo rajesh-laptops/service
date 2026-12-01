@@ -306,10 +306,10 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
   const job = useLiveDoc<ServiceJobDoc>(ready ? `serviceJobs/${serviceId}` : null, [ready, serviceId]);
   const timeline = useLiveCollection<TimelineEvent>(ready ? `serviceJobs/${serviceId}/timeline` : null, [orderBy("at", "asc")], [ready, serviceId]);
   const intake = useLiveDoc<IntakeDoc>(ready ? `serviceIntake/${serviceId}` : null, [ready, serviceId]);
-  const diagnoses = useLiveCollection<DiagnosisDoc>(ready ? "diagnoses" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "desc")], [ready, serviceId]);
+  const diagnoses = useLiveCollection<DiagnosisDoc>(ready && has("services.view") ? "diagnoses" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "desc")], [ready, serviceId]);
   const estimates = useLiveCollection<EstimateDoc>(ready && has("services.view") ? "estimates" : null, [where("serviceId", "==", serviceId), orderBy("version", "desc")], [ready, serviceId]);
   const payments = useLiveCollection<PaymentDoc>(ready && has("payments.view") ? "payments" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "asc")], [ready, serviceId]);
-  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready ? `serviceJobs/${serviceId}/internalNotes` : null, [orderBy("at", "desc")], [ready, serviceId]);
+  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && has("services.view") ? `serviceJobs/${serviceId}/internalNotes` : null, [orderBy("at", "desc")], [ready, serviceId]);
   const staff = useLiveCollection<StaffProfile>(ready && has("services.assign") ? "staffProfiles" : null, [], [ready]);
   const items = useLiveCollection<InventoryItemDoc>(ready && has("inventory.view") ? "inventoryItems" : null, [where("active", "==", true)], [ready]);
   const settings = useLiveDoc<BusinessSettingsDoc>(ready ? "businessSettings/main" : null, [ready]);

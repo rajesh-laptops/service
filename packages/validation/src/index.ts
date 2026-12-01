@@ -8,18 +8,23 @@ import {
   ACCOUNT_STATUSES,
   REFURBISHED_GRADES,
   REFURBISHED_STATUSES,
+  DEALER_ORDER_KINDS,
+  DEALER_ORDER_STATUSES,
   DEALER_TXN_TYPES,
   DEFAULT_CURRENCY,
   DEFAULT_GRAPH_API_VERSION,
   DEFAULT_TIMEZONE,
   ESTIMATE_LINE_TYPES,
+  EXPENSE_CATEGORIES,
   INVENTORY_CATEGORIES,
   INVENTORY_TXN_TYPES,
+  MEDIA_ITEM_TYPES,
   NOTIFICATION_EVENTS,
   PAYMENT_METHODS,
   PERMISSIONS,
   PROBLEM_CATEGORIES,
   SERVICE_STATUSES,
+  SERVICE_TYPES,
   STAFF_DESIGNATIONS,
   SUPPORTED_LOCALES,
   TEMPLATE_APPROVAL_STATUSES,
@@ -143,10 +148,11 @@ export const customerContactSchema = z.object({
 export const createBookingSchema = z.object({
   name: requiredText(2, 80),
   phone: indianMobileSchema,
-  email: emailSchema, // required: customers track repairs by verifying this email with Google
+  email: optionalEmailSchema, // optional: customers track repairs via their unique Repair ID without Gmail or OTP
   brand: requiredText(1, 40),
   model: requiredText(1, 80),
   serialNumber: optionalText(60),
+  serviceType: z.enum(SERVICE_TYPES, { error: V.invalidOption }).default("drop_off"),
   problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }),
   description: problemDescription,
   preferredDate: dateKeySchema,
@@ -255,15 +261,26 @@ export const estimateDecisionSchema = z.object({
   /** Admin recording a decision given in person / by phone. */
   channel: z.enum(["portal", "in_person", "phone", "whatsapp"]).default("portal"),
 });
-/** OTP-verified tracking: the Service ID; the phone comes from the verified Firebase token, never from input. */
-export const verifiedTrackSchema = z.object({ serviceCode: z.string().trim().toUpperCase().regex(/^[A-Z]{1,6}-\d{4}-\d{6}$/, "validation.invalidServiceId") });
-/* The customer's email comes from the verified Google token, never from input. */
-export const verifiedDecisionSchema = verifiedTrackSchema.extend({
+/** Unpredictable Repair ID (RLR-XXXX-XXXX) used for customer tracking without OTP or accounts. */
+export const repairIdSchema = z
+  .string({ error: V.required })
+  .trim()
+  .toUpperCase()
+  .regex(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/, "validation.invalidServiceId");
+
+export const trackRepairIdSchema = z.object({
+  repairId: repairIdSchema,
+});
+
+export const repairIdDecisionSchema = trackRepairIdSchema.extend({
   estimateId: idSchema,
   version: z.number().int().min(1),
   decision: z.enum(["approve", "reject"]),
   note: optionalText(500),
 });
+
+export const verifiedTrackSchema = trackRepairIdSchema;
+export const verifiedDecisionSchema = repairIdDecisionSchema;
 
 export const repairUpdateSchema = z.object({
   serviceId: idSchema,
@@ -340,6 +357,36 @@ export const dealerLedgerSchema = z.object({
   reference: optionalText(120),
   notes: optionalText(500),
   clientRequestId: requestIdSchema,
+});
+
+export const createDealerOrderSchema = z.object({
+  kind: z.enum(DEALER_ORDER_KINDS, { error: V.invalidOption }),
+  itemId: idSchema.optional(),
+  itemTitle: requiredText(2, 160),
+  sku: optionalText(60),
+  quantity: z.number().int().min(1).max(500),
+  requestedNotes: optionalText(1000),
+  clientRequestId: requestIdSchema,
+});
+
+export const quoteDealerOrderSchema = z.object({
+  orderId: idSchema,
+  quotedUnitPricePaise: positivePaiseSchema,
+  quoteNotes: optionalText(1000),
+});
+
+export const respondDealerOrderSchema = z.object({
+  orderId: idSchema,
+  decision: z.enum(["approve", "reject", "cancel"]),
+  note: optionalText(500),
+});
+
+export const updateDealerOrderStatusSchema = z.object({
+  orderId: idSchema,
+  status: z.enum(DEALER_ORDER_STATUSES, { error: V.invalidOption }),
+  paymentStatus: z.enum(["UNPAID", "PARTIAL", "PAID"]).optional(),
+  invoiceRef: optionalText(80),
+  statusNote: optionalText(500),
 });
 
 /* --------------------------------- finance ---------------------------------- */
@@ -436,6 +483,14 @@ export const updateManagedUserSchema = z.object({
   designation: z.enum(STAFF_DESIGNATIONS).optional(),
 });
 export const userStatusSchema = z.object({ uid: idSchema, status: z.enum(ACCOUNT_STATUSES).exclude(["invited"]), reason: requiredText(3, 300) });
+export const deleteManagedUserSchema = z.object({ uid: idSchema, reason: requiredText(3, 300) });
+export const changeUserRoleSchema = z.object({
+  uid: idSchema,
+  role: z.enum(["staff", "dealer", "admin"]),
+  designation: z.enum(STAFF_DESIGNATIONS).optional(),
+  reason: requiredText(3, 300),
+});
+export const resetUserAccessSchema = z.object({ uid: idSchema, reason: optionalText(300) });
 export const uidSchema = z.object({ uid: idSchema });
 export const updatePermissionsSchema = z.object({ uid: idSchema, permissions: z.array(z.enum(PERMISSIONS)) });
 export const completeInvitationSchema = z.object({ token: z.string().min(20).max(200), password: passwordSchema });
@@ -496,10 +551,12 @@ export const businessProfileSchema = z.object({
   legalName: optionalText(120),
   /** Editable because the shop occupies Shop No. 10 / 11 — shown exactly as entered. */
   shopNumber: optionalText(40),
+  shopNumberConfirmed: z.boolean().optional(),
   tagline: optionalText(120),
   phone: indianMobileSchema,
   whatsappNumber: indianMobileSchema.optional(),
   alternatePhone: indianMobileSchema.optional(),
+  thirdPhone: indianMobileSchema.optional(),
   email: emailSchema,
   address: requiredText(5, 200),
   landmark: optionalText(120),
@@ -514,6 +571,8 @@ export const businessProfileSchema = z.object({
     .refine((u) => /^https:\/\/www\.google\.com\/maps\/embed\?/.test(u), V.invalidMapEmbed)
     .optional()
     .or(z.literal("").transform(() => undefined)),
+  youtubeUrl: z.url().optional().or(z.literal("").transform(() => undefined)),
+  facebookUrl: z.url().optional().or(z.literal("").transform(() => undefined)),
   defaultLocale: localeSchema,
   timezone: z.literal(DEFAULT_TIMEZONE),
   currency: z.literal(DEFAULT_CURRENCY),
@@ -573,9 +632,70 @@ export const reportSchema = z
   })
   .refine((d) => d.from <= d.to, { message: V.invalidTimeRange, path: ["to"] });
 
-export const trackServiceSchema = z.object({ serviceCode: z.string().trim().toUpperCase().regex(/^[A-Z]{1,6}-\d{4}-\d{6}$/, V.invalidOption), phone: indianMobileSchema });
+export const trackServiceSchema = trackRepairIdSchema;
 export const contactRequestSchema = z.object({ name: requiredText(2, 80), phone: indianMobileSchema, message: requiredText(10, 1000), clientRequestId: requestIdSchema });
 export const notificationReadSchema = z.object({ notificationId: idSchema });
+
+/* ------------------------- initial admin bootstrap -------------------------- */
+
+export const bootstrapAdminSchema = z
+  .object({
+    displayName: requiredText(2, 80),
+    email: emailSchema.transform((v) => v.toLowerCase()),
+    password: passwordSchema,
+    confirmPassword: z.string({ error: V.required }).min(1, V.required),
+    businessName: requiredText(2, 120),
+    businessEmail: emailSchema.transform((v) => v.toLowerCase()),
+    businessPhone: indianMobileSchema,
+    address: requiredText(5, 200),
+    city: requiredText(2, 60).default("Karimnagar"),
+    state: requiredText(2, 60).default("Telangana"),
+    pincode: pincodeSchema.default("505001"),
+    defaultLocale: localeSchema.default("en"),
+  })
+  .refine((d) => d.password === d.confirmPassword, { message: V.passwordMismatch, path: ["confirmPassword"] });
+
+/* ----------------------------- media & gallery ------------------------------ */
+
+export const INSTAGRAM_POST_RE = /^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\/[A-Za-z0-9_-]+\/?(\?.*)?$/i;
+
+export const upsertMediaItemSchema = z
+  .object({
+    mediaId: idSchema.optional(),
+    type: z.enum(MEDIA_ITEM_TYPES, { error: V.invalidOption }),
+    title: requiredText(2, 120),
+    caption: optionalText(500),
+    instagramUrl: z.string().trim().max(400).optional().transform((v) => (v ? v : undefined)),
+    storagePath: z.string().trim().max(400).regex(/^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/).optional(),
+    thumbnailPath: z.string().trim().max(400).regex(/^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/).optional(),
+    displayOrder: z.number().int().min(0).max(9999).default(0),
+    active: z.boolean().default(true),
+  })
+  .refine((d) => d.type !== "instagram" || (!!d.instagramUrl && INSTAGRAM_POST_RE.test(d.instagramUrl)), {
+    message: V.invalidOption,
+    path: ["instagramUrl"],
+  })
+  .refine((d) => d.type === "instagram" || !!d.storagePath, {
+    message: V.required,
+    path: ["storagePath"],
+  });
+
+export const deleteMediaItemSchema = z.object({ mediaId: idSchema });
+
+/* -------------------------------- expenses ---------------------------------- */
+
+export const createExpenseSchema = z.object({
+  date: dateKeySchema,
+  category: z.enum(EXPENSE_CATEGORIES, { error: V.invalidOption }),
+  title: requiredText(2, 140),
+  amountPaise: positivePaiseSchema,
+  method: z.enum(PAYMENT_METHODS, { error: V.invalidOption }),
+  vendor: optionalText(120),
+  notes: optionalText(500),
+  clientRequestId: requestIdSchema,
+});
+
+export const deleteExpenseSchema = z.object({ expenseId: idSchema, reason: requiredText(3, 300) });
 
 /** Flatten Zod issues into `{ "a.b": ["validation.required"] }`. */
 export function toFieldErrors(error: z.ZodError): Record<string, string[]> {

@@ -1,10 +1,14 @@
 import { sanitizePermissions } from "@lsc/business-rules";
-import { COLLECTIONS, DEFAULT_STAFF_PERMISSIONS, PERMISSIONS, type AccountStatus, type Locale, type Permission, type UserRole } from "@lsc/constants";
+import { COLLECTIONS, DEFAULT_CURRENCY, DEFAULT_STAFF_PERMISSIONS, DEFAULT_TIMEZONE, PERMISSIONS, type AccountStatus, type Locale, type Permission, type UserRole } from "@lsc/constants";
 import type { UserDoc } from "@lsc/shared-types";
 import {
+  bootstrapAdminSchema,
+  changeUserRoleSchema,
   completeInvitationSchema,
   createManagedUserSchema,
+  deleteManagedUserSchema,
   registerStaffSchema,
+  resetUserAccessSchema,
   updateManagedUserSchema,
   updateMyProfileSchema,
   updatePermissionsSchema,
@@ -19,6 +23,8 @@ import { actorOf, type Caller, type CommandContext } from "../context";
 import { randomToken, sha256 } from "../crypto";
 import { AppError, notFound } from "../errors";
 import { adminAuth, db } from "../firebase";
+import { enforceRateLimit } from "../ratelimit";
+import { settingsRef } from "../settings";
 
 const users = () => db().collection(COLLECTIONS.users);
 const INVITE_TTL_HOURS = 72;
@@ -76,9 +82,8 @@ export async function loadCaller(uid: string): Promise<Caller | null> {
 /* --------------------------- current user profile -------------------------- */
 
 /**
- * Called after every sign-in. For phone (OTP) users without a profile, links or creates the
- * customer profile by verified phone number and grants the customer role. Never grants any
- * other role — staff, dealer and admin accounts are created by an Admin only.
+ * Called after every sign-in. Only admin, staff, and dealer accounts exist — customers track
+ * repairs via their unique Repair ID and never hold a user profile.
  */
 export async function getCurrentUserProfile(token: DecodedIdToken): Promise<{ user: UserDoc; claimsUpdated: boolean }> {
   const ref = users().doc(token.uid);
@@ -91,8 +96,6 @@ export async function getCurrentUserProfile(token: DecodedIdToken): Promise<{ us
     return { user, claimsUpdated: claimsStale };
   }
 
-  // Only staff, dealer and admin accounts exist. Customers track repairs with Service ID + OTP
-  // and never get a user profile, so an unknown token is rejected (and recorded).
   await writeSecurityEvent("profile_missing", { uid: token.uid, provider: token.firebase?.sign_in_provider ?? null });
   throw new AppError("FORBIDDEN", "This account is not registered. Contact the service center.");
 }
@@ -117,33 +120,230 @@ export function newCustomerProfile(id: string, code: string, c: { name: string; 
 
 /* ------------------------------ first admin -------------------------------- */
 
+function mapBootstrapError(cause: unknown): AppError {
+  if (cause instanceof AppError) return cause;
+  const err = cause as { code?: string; message?: string; errorInfo?: { code?: string; message?: string } };
+  const code = err?.code || err?.errorInfo?.code || "";
+  const msg = err?.message || err?.errorInfo?.message || "";
+  if (code === "auth/configuration-not-found" || /CONFIGURATION_NOT_FOUND/i.test(msg)) {
+    return new AppError(
+      "NOT_CONFIGURED",
+      "Firebase Authentication is not enabled yet for project rajesh-laptop-service. Open Firebase Console → Build → Authentication → Get Started, enable Email/Password sign-in, and retry.",
+      { cause, expose: true },
+    );
+  }
+  if (code === "auth/operation-not-allowed" || /OPERATION_NOT_ALLOWED/i.test(msg)) {
+    return new AppError(
+      "NOT_CONFIGURED",
+      "Email/Password sign-in is disabled in Firebase Console. Enable Authentication → Sign-in method → Email/Password and retry.",
+      { cause, expose: true },
+    );
+  }
+  if (code === "auth/invalid-password" || code === "auth/weak-password") {
+    return new AppError("VALIDATION_FAILED", "Password must be at least 10 characters and include both letters and numbers.", {
+      cause,
+      fieldErrors: { password: ["validation.passwordWeak"] },
+    });
+  }
+  if (code === "auth/invalid-email") {
+    return new AppError("VALIDATION_FAILED", "Please enter a valid administrator email address.", {
+      cause,
+      fieldErrors: { email: ["validation.invalidEmail"] },
+    });
+  }
+  if (code === "auth/insufficient-permission" || /PERMISSION_DENIED/i.test(msg)) {
+    return new AppError(
+      "NOT_CONFIGURED",
+      "The Firebase service account lacks permission for Authentication or Firestore. Grant it the Firebase Admin SDK Administrator Service Agent role in IAM and retry.",
+      { cause, expose: true },
+    );
+  }
+  return new AppError(
+    "BUSINESS_RULE",
+    `Admin setup failed${code ? ` (${code})` : ""}: ${msg ? msg.slice(0, 180) : "Please check Firebase Authentication & Firestore settings and retry."}`,
+    { cause, expose: true },
+  );
+}
+
 /**
- * One-time bootstrap of the first Admin. Refuses to run once any admin exists. Run only from a
- * trusted shell (`pnpm bootstrap:admin`) with server credentials — it is not exposed over HTTP.
+ * One-time bootstrap of the first Admin. Refuses to run once any admin exists.
  */
-export async function bootstrapFirstAdmin(input: { email: string; password: string; displayName: string; phone?: string }): Promise<{ uid: string }> {
+export async function bootstrapFirstAdmin(input: { email: string; password: string; displayName: string; phone?: string; preferredLocale?: Locale }): Promise<{ uid: string }> {
   const existing = await users().where("role", "==", "admin").limit(1).get();
   if (!existing.empty) throw new AppError("CONFLICT", "An admin already exists. Use the Admin portal to create more users.");
   if (input.password.length < 10) throw new AppError("VALIDATION_FAILED", "Password must be at least 10 characters.");
-  const record = await adminAuth().createUser({ email: input.email, password: input.password, displayName: input.displayName, emailVerified: true });
+
+  const email = input.email.trim().toLowerCase();
+  let record;
+  try {
+    record = await adminAuth().createUser({ email, password: input.password, displayName: input.displayName, emailVerified: true });
+  } catch (cause) {
+    const code = (cause as { code?: string }).code;
+    if (code !== "auth/email-already-exists") throw mapBootstrapError(cause);
+    try {
+      const found = await adminAuth().getUserByEmail(email);
+      record = await adminAuth().updateUser(found.uid, {
+        password: input.password,
+        displayName: input.displayName,
+        emailVerified: true,
+        disabled: false,
+      });
+    } catch (updateCause) {
+      throw mapBootstrapError(updateCause);
+    }
+  }
+
   const user = {
     uid: record.uid,
     role: "admin" as const,
     status: "active" as const,
     displayName: input.displayName,
-    email: input.email.toLowerCase(),
+    email,
     phone: input.phone ?? null,
     permissions: [...PERMISSIONS],
-    preferredLocale: "en" as const,
+    preferredLocale: input.preferredLocale ?? ("en" as const),
     customerId: null,
     dealerId: null,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   };
-  await users().doc(record.uid).set(user);
-  await syncClaims(record.uid, { ...user, permissions: [] });
-  await writeAuditNow({ action: "user.bootstrap_admin", actor: { uid: "system", name: "Bootstrap", role: "system" }, targetType: "user", targetId: record.uid, summary: `First admin ${input.email} created` });
+  try {
+    await users().doc(record.uid).set(user);
+    await syncClaims(record.uid, { ...user, permissions: [] });
+    await writeAuditNow({ action: "user.bootstrap_admin", actor: { uid: "system", name: "Bootstrap", role: "system" }, targetType: "user", targetId: record.uid, summary: `First admin ${email} created` });
+  } catch (cause) {
+    throw mapBootstrapError(cause);
+  }
   return { uid: record.uid };
+}
+
+let completedBootstrapCache: { hasAdmin: true; onboardingCompleted: boolean } | null = null;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise.finally(() => {
+      if (timer) clearTimeout(timer);
+    }),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new AppError("INTERNAL", message, { expose: true })), ms);
+    }),
+  ]);
+}
+
+/** Non-destructive live readiness check for Firestore and Firebase Auth (used by /api/health?probe=1). */
+export async function probeFirebaseAdmin(timeoutMs = 4500): Promise<{
+  firestoreOk: boolean;
+  firestoreError: string | null;
+  authOk: boolean;
+  authError: string | null;
+}> {
+  const [fsRes, authRes] = await Promise.allSettled([
+    withTimeout(db().collection("system").doc("bootstrapLock").get(), timeoutMs, "Firestore timed out."),
+    withTimeout(adminAuth().listUsers(1), timeoutMs, "Firebase Auth timed out."),
+  ]);
+  const fsErr = fsRes.status === "rejected" ? mapBootstrapError(fsRes.reason).message : null;
+  const authErr = authRes.status === "rejected" ? mapBootstrapError(authRes.reason).message : null;
+  return {
+    firestoreOk: fsRes.status === "fulfilled",
+    firestoreError: fsErr,
+    authOk: authRes.status === "fulfilled",
+    authError: authErr,
+  };
+}
+
+/** Public check used by /setup. Never reveals user emails, counts, or secrets. */
+export async function getBootstrapStatus(timeoutArg?: unknown): Promise<{ hasAdmin: boolean; onboardingCompleted: boolean }> {
+  if (completedBootstrapCache) return completedBootstrapCache;
+  const timeoutMs = typeof timeoutArg === "number" && Number.isFinite(timeoutArg) && timeoutArg > 0 ? timeoutArg : 5000;
+
+  const [lockSnap, adminSnap, settingsSnap] = await withTimeout(
+    Promise.all([
+      db().collection("system").doc("bootstrapLock").get(),
+      users().where("role", "==", "admin").select().limit(1).get(),
+      settingsRef().get(),
+    ]),
+    timeoutMs,
+    "Database connection timed out while checking initialization status. Please retry.",
+  );
+
+  const hasAdmin = !adminSnap.empty || Boolean(lockSnap.exists && lockSnap.get("completedAt"));
+  const onboardingCompleted = Boolean(settingsSnap.exists && (settingsSnap.get("onboardingCompleted") || settingsSnap.get("profile.businessName")));
+  if (hasAdmin) {
+    completedBootstrapCache = { hasAdmin: true, onboardingCompleted };
+  }
+  return { hasAdmin, onboardingCompleted };
+}
+
+/**
+ * One-time browser Admin setup + business onboarding.
+ * Strictly guarded by an atomic Firestore lock (`system/bootstrapLock`) and existing-admin check:
+ * once ANY administrator exists, this endpoint permanently refuses all further calls.
+ */
+export async function bootstrapInitialAdmin(ctx: CommandContext, input: z.output<typeof bootstrapAdminSchema>) {
+  await enforceRateLimit("bootstrap:ip", ctx.ip ?? "unknown", 20, 900);
+  const existingAdmins = await users().where("role", "==", "admin").limit(1).get();
+  if (!existingAdmins.empty) {
+    await writeSecurityEvent("bootstrap_blocked_already_initialized", { ip: ctx.ip ?? "unknown" });
+    throw new AppError("CONFLICT", "An administrator already exists. Please sign in at /login.");
+  }
+
+  const lockRef = db().collection("system").doc("bootstrapLock");
+  await db().runTransaction(async (tx) => {
+    const lock = await tx.get(lockRef);
+    if (lock.exists) {
+      // Allow reclaiming an abandoned incomplete lock older than 60s when zero admins exist.
+      const completedAt = lock.get("completedAt");
+      const startedAt = lock.get("startedAt") as { toMillis?: () => number } | undefined;
+      const stale = !completedAt && (!startedAt?.toMillis || Date.now() - startedAt.toMillis() > 60_000);
+      if (!stale) throw new AppError("CONFLICT", "Initial setup is already in progress or completed.");
+      tx.set(lockRef, { startedAt: FieldValue.serverTimestamp(), ip: ctx.ip ?? null });
+      return;
+    }
+    tx.create(lockRef, { startedAt: FieldValue.serverTimestamp(), ip: ctx.ip ?? null });
+  });
+
+  let uid: string;
+  try {
+    const created = await bootstrapFirstAdmin({
+      email: input.email,
+      password: input.password,
+      displayName: input.displayName,
+      phone: input.businessPhone,
+      preferredLocale: input.defaultLocale,
+    });
+    uid = created.uid;
+    await settingsRef().set(
+      {
+        profile: {
+          businessName: input.businessName,
+          email: input.businessEmail,
+          phone: input.businessPhone,
+          whatsappNumber: input.businessPhone,
+          address: input.address,
+          city: input.city,
+          state: input.state,
+          pincode: input.pincode,
+          defaultLocale: input.defaultLocale,
+          timezone: DEFAULT_TIMEZONE,
+          currency: DEFAULT_CURRENCY,
+          shopNumberConfirmed: false,
+        },
+        onboardingCompleted: true,
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: uid,
+      },
+      { merge: true },
+    );
+    await lockRef.set({ completedAt: FieldValue.serverTimestamp(), adminUid: uid }, { merge: true });
+    completedBootstrapCache = { hasAdmin: true, onboardingCompleted: true };
+    return { uid, email: input.email, onboardingCompleted: true };
+  } catch (err) {
+    // Release lock only if no admin was created.
+    const check = await users().where("role", "==", "admin").limit(1).get().catch(() => null);
+    if (check && check.empty) await lockRef.delete().catch(() => undefined);
+    throw mapBootstrapError(err);
+  }
 }
 
 /* --------------------------- managed user accounts ------------------------- */
@@ -331,6 +531,7 @@ export async function setUserStatus(ctx: CommandContext, input: z.output<typeof 
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound("User");
     const before = snap.data() as UserDoc;
+    if (before.deletedAt) throw new AppError("BUSINESS_RULE", "Deleted accounts cannot be reactivated. Create a new account instead.", { rule: "USER_DELETED" });
     if (before.role === "admin" && input.status !== "active") {
       const admins = await tx.get(users().where("role", "==", "admin").where("status", "==", "active").limit(2));
       if (admins.size < 2) throw new AppError("BUSINESS_RULE", "At least one active admin must remain.", { rule: "LAST_ADMIN" });
@@ -348,6 +549,10 @@ export async function setUserStatus(ctx: CommandContext, input: z.output<typeof 
 }
 
 export async function revokeUserSessions(ctx: CommandContext, input: z.output<typeof uidSchema>) {
+  const snap = await users().doc(input.uid).get();
+  if (!snap.exists) throw notFound("User");
+  const user = snap.data() as UserDoc;
+  if (user.deletedAt) throw new AppError("BUSINESS_RULE", "This account has been permanently deleted.", { rule: "USER_DELETED" });
   await adminAuth().revokeRefreshTokens(input.uid);
   await writeAuditNow({ action: "user.sessions_revoked", actor: actorOf(ctx), targetType: "user", targetId: input.uid, summary: "All sessions revoked", requestId: ctx.requestId });
   return { uid: input.uid };
@@ -361,6 +566,7 @@ export async function updateUserPermissions(ctx: CommandContext, input: z.output
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound("User");
     const before = snap.data() as UserDoc;
+    if (before.deletedAt) throw new AppError("BUSINESS_RULE", "Deleted accounts cannot be modified.", { rule: "USER_DELETED" });
     if (before.role !== "staff") throw new AppError("BUSINESS_RULE", "Permissions can only be assigned to staff accounts.", { rule: "NOT_STAFF" });
     tx.update(ref, { permissions, updatedAt: FieldValue.serverTimestamp(), updatedBy: ctx.caller!.uid });
     writeAudit(tx, { action: "user.permissions", actor: actorOf(ctx), targetType: "user", targetId: input.uid, summary: "Permissions changed", before: { permissions: before.permissions }, after: { permissions }, requestId: ctx.requestId });
@@ -370,6 +576,161 @@ export async function updateUserPermissions(ctx: CommandContext, input: z.output
   // Force token refresh so rules see the new permissions immediately.
   await adminAuth().revokeRefreshTokens(input.uid);
   return { uid: input.uid, permissions };
+}
+
+/**
+ * Admin changes a managed user's permitted role (`staff`, `dealer`, or `admin`).
+ * Protects against self-demotion and removing the last active admin.
+ */
+export async function changeUserRole(ctx: CommandContext, input: z.output<typeof changeUserRoleSchema>) {
+  if (input.uid === ctx.caller!.uid) throw new AppError("FORBIDDEN", "You cannot change your own role.");
+  const ref = users().doc(input.uid);
+  const updated = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound("User");
+    const before = snap.data() as UserDoc;
+    if (before.deletedAt) throw new AppError("BUSINESS_RULE", "Deleted accounts cannot have their role changed.", { rule: "USER_DELETED" });
+    if (before.role === "customer") throw new AppError("FORBIDDEN", "Customer records cannot be promoted to portal roles.");
+    if (before.role === "admin" && input.role !== "admin") {
+      const admins = await tx.get(users().where("role", "==", "admin").where("status", "==", "active").limit(2));
+      if (admins.size < 2) throw new AppError("BUSINESS_RULE", "At least one active admin must remain.", { rule: "LAST_ADMIN" });
+    }
+    if (input.role === "dealer" && !before.dealerId) {
+      throw new AppError("BUSINESS_RULE", "Dealer accounts must be linked to a dealer profile. Create dealer logins from Dealers.", { rule: "DEALER_PROFILE_REQUIRED" });
+    }
+    const permissions = input.role === "admin" ? [...PERMISSIONS] : input.role === "staff" ? sanitizePermissions(before.permissions?.length ? before.permissions : DEFAULT_STAFF_PERMISSIONS) : [];
+    const designation = input.role === "staff" ? input.designation ?? before.designation ?? "technician" : null;
+    tx.update(ref, {
+      role: input.role,
+      permissions,
+      designation,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: ctx.caller!.uid,
+    });
+    if (input.role === "staff") {
+      tx.set(
+        db().collection(COLLECTIONS.staffProfiles).doc(input.uid),
+        {
+          id: input.uid,
+          name: before.displayName,
+          email: before.email ?? "",
+          phone: before.phone ?? "",
+          designation: designation ?? "technician",
+          status: before.status,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+    } else if (before.role === "staff") {
+      tx.set(db().collection(COLLECTIONS.staffProfiles).doc(input.uid), { status: "deactivated", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+    writeAudit(tx, {
+      action: "user.role_change",
+      actor: actorOf(ctx),
+      targetType: "user",
+      targetId: input.uid,
+      summary: `Role ${before.role} → ${input.role}`,
+      before: { role: before.role, permissions: before.permissions },
+      after: { role: input.role, permissions },
+      reason: input.reason,
+      requestId: ctx.requestId,
+    });
+    return { ...before, role: input.role, permissions, designation };
+  });
+  await syncClaims(input.uid, updated);
+  await adminAuth().revokeRefreshTokens(input.uid);
+  return { uid: input.uid, role: input.role };
+}
+
+/**
+ * Admin deletes a managed user's authentication access while preserving historical business
+ * records, service jobs, invoices, dealer ledgers, and audit logs.
+ */
+export async function deleteManagedUser(ctx: CommandContext, input: z.output<typeof deleteManagedUserSchema>) {
+  if (input.uid === ctx.caller!.uid) throw new AppError("FORBIDDEN", "You cannot delete your own account.");
+  const ref = users().doc(input.uid);
+  const removed = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound("User");
+    const before = snap.data() as UserDoc;
+    if (before.deletedAt) throw new AppError("BUSINESS_RULE", "This account has already been deleted.", { rule: "USER_DELETED" });
+    if (before.role === "customer") throw new AppError("FORBIDDEN", "Customer records are managed from Customers.");
+    if (before.role === "admin" && before.status === "active") {
+      const admins = await tx.get(users().where("role", "==", "admin").where("status", "==", "active").limit(2));
+      if (admins.size < 2) throw new AppError("BUSINESS_RULE", "At least one active admin must remain.", { rule: "LAST_ADMIN" });
+    }
+    tx.update(ref, {
+      status: "deactivated",
+      permissions: [],
+      deletedAt: FieldValue.serverTimestamp(),
+      deletedBy: ctx.caller!.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: ctx.caller!.uid,
+    });
+    if (before.role === "staff") {
+      tx.set(db().collection(COLLECTIONS.staffProfiles).doc(input.uid), { status: "deactivated", deletedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+    if (before.dealerId) {
+      tx.set(db().collection(COLLECTIONS.dealerProfiles).doc(before.dealerId), { status: "deactivated", uid: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+    writeAudit(tx, {
+      action: "user.delete",
+      actor: actorOf(ctx),
+      targetType: "user",
+      targetId: input.uid,
+      summary: `Removed ${before.role} access for ${before.email ?? before.displayName} (business history preserved)`,
+      before: { role: before.role, status: before.status, email: before.email },
+      after: { status: "deactivated", deleted: true },
+      reason: input.reason,
+      requestId: ctx.requestId,
+    });
+    return before;
+  });
+  await adminAuth().revokeRefreshTokens(input.uid).catch(() => undefined);
+  await adminAuth()
+    .deleteUser(input.uid)
+    .catch((err: { code?: string }) => {
+      if (err?.code !== "auth/user-not-found") throw err;
+    });
+  return { uid: input.uid, email: removed.email, deleted: true };
+}
+
+/**
+ * Admin resets a user's access: revokes active sessions and issues either a fresh activation invite
+ * (if still invited) or a one-time Firebase password reset link for active/suspended accounts.
+ */
+export async function resetUserAccess(ctx: CommandContext, input: z.output<typeof resetUserAccessSchema>) {
+  const snap = await users().doc(input.uid).get();
+  if (!snap.exists) throw notFound("User");
+  const user = snap.data() as UserDoc;
+  if (user.deletedAt) throw new AppError("BUSINESS_RULE", "Deleted accounts cannot be reset.", { rule: "USER_DELETED" });
+  if (!user.email) throw new AppError("BUSINESS_RULE", "This account does not have an email address.");
+  if (user.status === "deactivated") throw new AppError("BUSINESS_RULE", "Reactivate this account before resetting access.");
+  await adminAuth().revokeRefreshTokens(input.uid).catch(() => undefined);
+  if (user.status === "invited") {
+    const invite = await createInvitation(user.uid, user.email, user.role, ctx.caller!.uid);
+    await writeAuditNow({
+      action: "user.reset_access",
+      actor: actorOf(ctx),
+      targetType: "user",
+      targetId: user.uid,
+      summary: `Sessions revoked and fresh invite link created for ${user.email}`,
+      reason: input.reason ?? null,
+      requestId: ctx.requestId,
+    });
+    return { uid: user.uid, kind: "invite" as const, link: invite.invitePath };
+  }
+  const resetLink = await adminAuth().generatePasswordResetLink(user.email);
+  await writeAuditNow({
+    action: "user.reset_access",
+    actor: actorOf(ctx),
+    targetType: "user",
+    targetId: user.uid,
+    summary: `Sessions revoked and password reset link generated for ${user.email}`,
+    reason: input.reason ?? null,
+    requestId: ctx.requestId,
+  });
+  return { uid: user.uid, kind: "password_reset" as const, link: resetLink };
 }
 
 export async function updateMyProfile(ctx: CommandContext, input: z.output<typeof updateMyProfileSchema>) {

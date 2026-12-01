@@ -44,7 +44,7 @@ test.describe("public website", () => {
     const form = page.getByTestId("booking-form");
     await form.getByLabel(/Full name/).fill("E2E Customer");
     await form.getByLabel(/Mobile number/).fill(uniquePhone());
-    await form.getByLabel(/Gmail/).fill(`e2e${Date.now()}@gmail.com`);
+    await form.getByLabel(/Email/).fill(`e2e${Date.now()}@gmail.com`);
     await form.getByLabel(/Brand/).click();
     await page.getByRole("option", { name: "Dell" }).click();
     await form.getByLabel(/Model/).fill("Inspiron 15 3520");
@@ -57,15 +57,16 @@ test.describe("public website", () => {
     await expect(page.getByTestId("booking-success")).toContainText(/BK-\d{4}-\d{6}/);
   });
 
-  test("tracking verifies with Google (Gmail) only — no mobile OTP", async ({ page }) => {
-    await page.goto("/track?id=VAR-2026-000123");
-    await expect(page.locator("#track-code")).toHaveValue("VAR-2026-000123");
-    await expect(page.getByTestId("track-google")).toContainText("Continue with Google");
+  test("tracking uses unique Repair ID only — no mobile OTP or Gmail sign-in", async ({ page }) => {
+    await page.goto("/track?id=RLR-7K4M-9P2X");
+    await expect(page.locator("#track-repair-id")).toHaveValue("RLR-7K4M-9P2X");
+    await expect(page.getByTestId("track-submit")).toBeVisible();
     await expect(page.locator("#track-phone")).toHaveCount(0);
     await expect(page.getByText("Send OTP")).toHaveCount(0);
-    await page.locator("#track-code").fill("bad");
-    await page.getByTestId("track-google").click();
-    await expect(page.getByTestId("track-error")).toContainText("valid Service ID");
+    await expect(page.getByText("Continue with Google")).toHaveCount(0);
+    await page.locator("#track-repair-id").fill("bad");
+    await page.getByTestId("track-submit").click();
+    await expect(page.getByTestId("track-error")).toContainText("valid Repair ID");
   });
 
   test("customers see no sign-in or registration, and the shop location is linked", async ({ page }) => {

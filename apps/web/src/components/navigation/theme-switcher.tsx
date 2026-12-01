@@ -11,7 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip } from "@/components/ui/tooltip";
 import { useTranslation } from "@/lib/i18n/provider";
 import { THEMES, type Theme } from "@/lib/theme/config";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -27,20 +26,19 @@ export function ThemeSwitcher() {
   const { theme, resolvedTheme, setTheme } = useTheme();
   const TriggerIcon = resolvedTheme === "dark" ? MoonIcon : SunIcon;
   return (
-    <DropdownMenu>
-      <Tooltip content={t("shell.changeTheme")} side="bottom">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("shell.changeTheme")}
-            data-testid="theme-switcher"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <TriggerIcon className="size-[18px]" />
-          </Button>
-        </DropdownMenuTrigger>
-      </Tooltip>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          title={t("shell.changeTheme")}
+          aria-label={t("shell.changeTheme")}
+          data-testid="theme-switcher"
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <TriggerIcon className="size-[18px]" />
+        </Button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuLabel>{t("shell.theme")}</DropdownMenuLabel>
         <DropdownMenuSeparator />

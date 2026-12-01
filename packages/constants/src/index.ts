@@ -117,6 +117,15 @@ export type RefurbishedGrade = (typeof REFURBISHED_GRADES)[number];
 export const REFURBISHED_STATUSES = ["available", "reserved", "sold", "hidden"] as const;
 export type RefurbishedStatus = (typeof REFURBISHED_STATUSES)[number];
 
+export const SERVICE_TYPES = ["drop_off", "express_bench", "pickup_request"] as const;
+export type ServiceType = (typeof SERVICE_TYPES)[number];
+
+export const MEDIA_ITEM_TYPES = ["instagram", "photo", "video"] as const;
+export type MediaItemType = (typeof MEDIA_ITEM_TYPES)[number];
+
+export const EXPENSE_CATEGORIES = ["parts_purchase", "rent", "utilities", "salary", "tools", "marketing", "other"] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
 export const LAPTOP_BRANDS = ["Acer", "Apple", "Asus", "Dell", "HP", "Lenovo", "MSI", "Samsung", "Microsoft", "Avita", "Infinix", "Other"] as const;
 
 /* --------------------------------- services ---------------------------------- */
@@ -177,6 +186,21 @@ export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
 
 export const DEALER_TXN_TYPES = ["CHARGE", "PAYMENT", "SETTLEMENT", "ADJUSTMENT", "REFUND"] as const;
 export type DealerTxnType = (typeof DEALER_TXN_TYPES)[number];
+
+export const DEALER_ORDER_STATUSES = [
+  "REQUESTED",
+  "QUOTED",
+  "APPROVED",
+  "CONFIRMED",
+  "DISPATCHED",
+  "DELIVERED",
+  "REJECTED",
+  "CANCELLED",
+] as const;
+export type DealerOrderStatus = (typeof DEALER_ORDER_STATUSES)[number];
+
+export const DEALER_ORDER_KINDS = ["refurbished", "inventory_part", "custom_request"] as const;
+export type DealerOrderKind = (typeof DEALER_ORDER_KINDS)[number];
 
 /* ------------------------------ estimates/payments --------------------------- */
 
@@ -283,6 +307,7 @@ export const COLLECTIONS = {
   estimateApprovals: "estimateApprovals",
   dealerSubmissions: "dealerSubmissions",
   dealerTransactions: "dealerTransactions",
+  dealerOrders: "dealerOrders",
   payments: "payments",
   invoices: "invoices",
   inventoryItems: "inventoryItems",
@@ -307,6 +332,8 @@ export const COLLECTIONS = {
   refurbishedListings: "refurbishedListings",
   googleReviews: "googleReviews",
   reviewSync: "reviewSync",
+  mediaItems: "mediaItems",
+  expenses: "expenses",
   rateLimits: "rateLimits",
 } as const;
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];

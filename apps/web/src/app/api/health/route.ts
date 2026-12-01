@@ -1,4 +1,4 @@
-import { diagnoseAdminConfig, whatsappPublicStatus } from "@lsc/server";
+import { diagnoseAdminConfig, probeFirebaseAdmin, whatsappPublicStatus } from "@lsc/server";
 import { newRequestId, ok } from "@/lib/api/server";
 import { clientEnv } from "@/lib/env/client-env";
 import { getFirebaseClientConfig } from "@/lib/firebase/config";
@@ -6,9 +6,11 @@ import { getFirebaseClientConfig } from "@/lib/firebase/config";
 export const dynamic = "force-dynamic";
 
 /** Non-sensitive configuration health: presence and problems only, never values. */
-export async function GET() {
+export async function GET(req: Request) {
   const c = getFirebaseClientConfig();
   const admin = diagnoseAdminConfig();
+  const url = new URL(req.url);
+  const probe = url.searchParams.get("probe") === "1" && admin.configured ? await probeFirebaseAdmin() : undefined;
   return ok(
     {
       status: "ok",
@@ -21,6 +23,7 @@ export async function GET() {
         adminConfigured: admin.configured,
         adminSource: admin.source,
         adminProblems: admin.problems,
+        ...(probe ? { probe } : {}),
       },
       whatsapp: whatsappPublicStatus(),
       time: new Date().toISOString(),

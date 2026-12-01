@@ -41,7 +41,7 @@ export async function requirePortal(roles: readonly UserRole[], nextPath: string
   if (s.kind === "server_not_configured") return "server_not_configured";
   if (s.kind === "anonymous") {
     const requested = (await headers()).get("x-pathname");
-    const target = requested && requested.startsWith(nextPath) ? requested : nextPath;
+    const target = requested && requested.startsWith(nextPath) && !requested.startsWith(`${nextPath}/login`) ? requested : nextPath;
     redirect(`/login?next=${encodeURIComponent(target)}`);
   }
   if (s.kind === "inactive") redirect("/login?reason=inactive");

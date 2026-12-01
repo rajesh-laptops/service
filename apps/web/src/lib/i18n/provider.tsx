@@ -27,7 +27,9 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 export const LOCALE_STORAGE_KEY = "lsc-locale";
 
 export function persistLocale(locale: Locale): void {
-  document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=${LOCALE_COOKIE_MAX_AGE}; samesite=lax`;
+  const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+  const attrs = isHttps ? "samesite=none; secure" : "samesite=lax";
+  document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=${LOCALE_COOKIE_MAX_AGE}; ${attrs}`;
   try {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   } catch {
@@ -47,13 +49,45 @@ export function I18nProvider({
   const router = useRouter();
   const setLocale = useCallback(
     (next: Locale) => {
-      setLocaleState(resolveLocale(next));
-      persistLocale(resolveLocale(next));
+      const resolved = resolveLocale(next);
+      setLocaleState(resolved);
+      persistLocale(resolved);
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = resolved;
+      }
       // Server-rendered pages (public site, metadata) read the locale cookie, so re-render them.
       router.refresh();
     },
     [router],
   );
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      try {
+        const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+        if (!saved) return;
+        const resolved = resolveLocale(saved);
+        setLocaleState((curr) => {
+          if (curr === resolved) return curr;
+          persistLocale(resolved);
+          router.refresh();
+          return resolved;
+        });
+      } catch {
+        // Ignore storage access errors in private browsing.
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(syncFromStorage);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === LOCALE_STORAGE_KEY) syncFromStorage();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [router]);
 
   useEffect(() => {
     document.documentElement.lang = locale;

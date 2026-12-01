@@ -18,7 +18,7 @@ export function ColumnVisibilityMenu<TData>({ table }: { table: Table<TData> }) 
   const t = useTranslation();
   const columns = table.getAllLeafColumns().filter((c) => c.getCanHide());
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="h-9" data-testid="column-visibility">
           <Settings2Icon />

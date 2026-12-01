@@ -16,6 +16,7 @@ next-env.d.ts
 !.env.example
 *.serviceAccount.json
 service-account*.json
+*-firebase-adminsdk-*.json
 .runtimeconfig.json
 
 # Firebase

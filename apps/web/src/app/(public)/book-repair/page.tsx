@@ -9,14 +9,27 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("site.bookSlot") };
 }
 
-export default async function BookRepairPage() {
-  const { t } = await getServerTranslator();
-  const profile = await loadPublicProfile();
+export default async function BookRepairPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; brand?: string }>;
+}) {
+  const [{ t }, profile, params] = await Promise.all([
+    getServerTranslator(),
+    loadPublicProfile(),
+    searchParams,
+  ]);
+  const initialCategory = typeof params.category === "string" ? params.category.slice(0, 48) : undefined;
+  const initialBrand = typeof params.brand === "string" ? params.brand.slice(0, 48) : undefined;
   return (
     <>
       <PageHero eyebrow={t("site.bookSlot")} title={t("booking.title")} description={t("booking.description")} />
       <Section className="pt-10 sm:pt-12">
-        <BookingForm maxDaysAhead={profile?.maxDaysAhead ?? 14} />
+        <BookingForm
+          maxDaysAhead={profile?.maxDaysAhead ?? 14}
+          initialCategory={initialCategory}
+          initialBrand={initialBrand}
+        />
       </Section>
     </>
   );

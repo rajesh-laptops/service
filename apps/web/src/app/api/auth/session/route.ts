@@ -6,6 +6,18 @@ import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "@/lib/session/constants
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+function isHttpsRequest(req: Request): boolean {
+  const proto = req.headers.get("x-forwarded-proto") ?? req.headers.get("forwarded") ?? "";
+  const origin = req.headers.get("origin") ?? "";
+  const referer = req.headers.get("referer") ?? "";
+  return (
+    /https/i.test(proto) ||
+    origin.startsWith("https://") ||
+    referer.startsWith("https://") ||
+    req.url.startsWith("https://")
+  );
+}
+
 /** Exchange a fresh ID token for an httpOnly session cookie used by server-side portal guards. */
 export async function POST(req: Request) {
   const requestId = newRequestId();
@@ -25,17 +37,25 @@ export async function POST(req: Request) {
     // "Remember me": persistent cookie for 5 days. Otherwise a browser-session cookie (cleared when
     // the browser closes) backed by a server-side expiry of 12 hours.
     const expiresIn = remember ? SESSION_MAX_AGE_SECONDS : 12 * 60 * 60;
+    const isHttps = isHttpsRequest(req);
     const cookie = await adminAuth().createSessionCookie(idToken, { expiresIn: expiresIn * 1000 });
     const res = ok({ role: caller.role }, requestId);
-    res.cookies.set(SESSION_COOKIE, cookie, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", ...(remember ? { maxAge: SESSION_MAX_AGE_SECONDS } : {}) });
+    res.cookies.set(SESSION_COOKIE, cookie, {
+      httpOnly: true,
+      secure: isHttps,
+      sameSite: isHttps ? "none" : "lax",
+      path: "/",
+      ...(remember ? { maxAge: SESSION_MAX_AGE_SECONDS } : {}),
+    });
     return res;
   } catch (error) {
     return handleError(error, "auth.session", requestId);
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
+  const isHttps = isHttpsRequest(req);
   const res = NextResponse.json({ ok: true, data: { signedOut: true } });
-  res.cookies.set(SESSION_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
+  res.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: isHttps, sameSite: isHttps ? "none" : "lax", path: "/", maxAge: 0 });
   return res;
 }

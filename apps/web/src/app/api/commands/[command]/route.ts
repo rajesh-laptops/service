@@ -1,10 +1,22 @@
 import { executeCommand } from "@lsc/server";
 import { bearer, clientIp, handleError, newRequestId, ok } from "@/lib/api/server";
 import { createLogger } from "@/lib/logging";
+import { invalidatePublicCache } from "@/lib/public/cache";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const log = createLogger("command");
+
+const CACHE_INVALIDATION: Record<string, string[]> = {
+  updateBusinessSettings: ["public:profile"],
+  bootstrapInitialAdmin: ["public:profile"],
+  upsertRefurbishedListing: ["public:refurbished"],
+  upsertMediaItem: ["public:media"],
+  deleteMediaItem: ["public:media"],
+  setReviewHidden: ["public:reviews"],
+  syncGoogleReviews: ["public:reviews"],
+  importHistoricalReviews: ["public:reviews"],
+};
 
 /**
  * Single authenticated gateway for every backend operation. Identity comes only from the verified
@@ -18,6 +30,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ command
   try {
     const body = await req.json().catch(() => ({}));
     const data = await executeCommand(command, body, { idToken: bearer(req), ip: clientIp(req), requestId });
+    const keysToInvalidate = CACHE_INVALIDATION[command];
+    if (keysToInvalidate) invalidatePublicCache(keysToInvalidate);
     log.info("command.ok", { command, ms: Date.now() - started, requestId });
     return ok(data, requestId);
   } catch (error) {

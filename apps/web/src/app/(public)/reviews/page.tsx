@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { resolveBusinessInfo } from "@/config/business";
 import { ReviewsExplorer, Stars } from "@/features/public/reviews";
 import { PageHero, Section } from "@/features/public/section";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { loadPublicReviews } from "@/lib/public/content";
+import { loadPublicProfile } from "@/lib/public/profile";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerTranslator();
@@ -10,8 +12,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ReviewsPage() {
-  const { t } = await getServerTranslator();
-  const data = await loadPublicReviews();
+  const [{ t }, data, profile] = await Promise.all([
+    getServerTranslator(),
+    loadPublicReviews(),
+    loadPublicProfile(),
+  ]);
+  const info = resolveBusinessInfo(profile);
   return (
     <>
       <PageHero eyebrow={t("reviews.eyebrow")} title={t("reviews.title")} description={t("reviews.pageDescription")}>
@@ -24,7 +30,7 @@ export default async function ReviewsPage() {
         ) : null}
       </PageHero>
       <Section className="pt-10 sm:pt-12">
-        <ReviewsExplorer reviews={data.reviews} />
+        <ReviewsExplorer reviews={data.reviews} mapUrl={info.mapUrl} />
       </Section>
     </>
   );

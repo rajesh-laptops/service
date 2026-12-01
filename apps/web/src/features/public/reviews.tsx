@@ -1,14 +1,16 @@
 "use client";
 
-import { ChevronLeftIcon, ChevronRightIcon, MessageSquareReplyIcon, SearchIcon, StarIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, MessageSquareReplyIcon, SearchIcon, StarIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BUSINESS_DEFAULTS } from "@/config/business";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
 export interface ReviewItem {
   id: string;
+  source?: "historical_import" | "google_business_profile";
   reviewerName: string;
   rating: number | null;
   text: string | null;
@@ -37,28 +39,59 @@ function dateText(r: ReviewItem, locale: string): string | null {
 
 export function ReviewCard({ review, clamp = false, className }: { review: ReviewItem; clamp?: boolean; className?: string }) {
   const { t, locale } = useI18n();
+  const [expanded, setExpanded] = useState(false);
   const date = dateText(review, locale);
+  const canExpand = Boolean(clamp && review.text && review.text.length > 200);
+  const sourceLabel =
+    review.source === "google_business_profile"
+      ? "Synced from Google Business Profile"
+      : review.source === "historical_import"
+        ? "Verified Google review import"
+        : null;
+
   return (
-    <article className={cn("flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-sm", className)} data-testid="review-card">
+    <article className={cn("flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-xs", className)} data-testid="review-card">
       <header className="flex items-start gap-3">
         <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">
           {review.reviewerName.trim().charAt(0).toUpperCase() || "?"}
         </span>
-        <div className="min-w-0">
-          <p className="truncate font-semibold">{review.reviewerName}</p>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold text-foreground">{review.reviewerName}</p>
           <div className="flex flex-wrap items-center gap-2">
             <Stars rating={review.rating} />
             {date ? <span className="text-xs text-muted-foreground">{date}</span> : null}
           </div>
         </div>
       </header>
-      {review.text ? <p className={cn("mt-3 text-sm leading-relaxed text-foreground/90", clamp && "line-clamp-5")}>{review.text}</p> : <p className="mt-3 text-sm text-muted-foreground italic">{t("reviews.noText")}</p>}
+
+      {review.text ? (
+        <div className="mt-3">
+          <p className={cn("text-sm leading-relaxed text-foreground/90", clamp && !expanded && "line-clamp-5")}>{review.text}</p>
+          {canExpand ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="mt-1.5 text-xs font-medium text-primary hover:underline"
+            >
+              {expanded ? "Read less" : "Read more"}
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground italic">{t("reviews.noText")}</p>
+      )}
+
       {review.ownerReply ? (
         <div className="mt-4 rounded-xl bg-muted/60 p-3 text-sm">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><MessageSquareReplyIcon className="size-3.5" /> {t("reviews.ownerResponse")}{review.ownerReply.dateLabel ? ` · ${review.ownerReply.dateLabel}` : ""}</p>
-          <p className={cn("mt-1 text-foreground/80", clamp && "line-clamp-3")}>{review.ownerReply.text}</p>
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <MessageSquareReplyIcon className="size-3.5" /> {t("reviews.ownerResponse")}
+            {review.ownerReply.dateLabel ? ` · ${review.ownerReply.dateLabel}` : ""}
+          </p>
+          <p className={cn("mt-1 text-foreground/80", clamp && !expanded && "line-clamp-3")}>{review.ownerReply.text}</p>
         </div>
       ) : null}
+
+      {sourceLabel ? <p className="mt-auto pt-3 text-[11px] text-muted-foreground">{sourceLabel}</p> : null}
     </article>
   );
 }
@@ -139,15 +172,38 @@ export function ReviewsMarquee({ reviews }: { reviews: ReviewItem[] }) {
         tabIndex={0}
       >
         {items.map((r, i) => (
-          <div key={`${r.id}-${i}`} data-review-slide className="w-[85%] shrink-0 snap-start sm:w-[340px]" aria-hidden={i >= reviews.length || undefined}>
+          <div key={`${r.id}-${i}`} data-review-slide className="w-[85%] shrink-0 snap-start sm:w-[350px]" aria-hidden={i >= reviews.length || undefined}>
             <ReviewCard review={r} clamp className={i >= reviews.length ? "pointer-events-none" : undefined} />
           </div>
         ))}
       </div>
       <div className="mt-4 flex justify-end gap-2">
-        <Button variant="outline" size="icon" onClick={() => nudge(-1)} aria-label={t("reviews.previous")}><ChevronLeftIcon /></Button>
-        <Button variant="outline" size="icon" onClick={() => nudge(1)} aria-label={t("reviews.next")}><ChevronRightIcon /></Button>
+        <Button variant="outline" size="icon" onClick={() => nudge(-1)} aria-label={t("reviews.previous")}>
+          <ChevronLeftIcon />
+        </Button>
+        <Button variant="outline" size="icon" onClick={() => nudge(1)} aria-label={t("reviews.next")}>
+          <ChevronRightIcon />
+        </Button>
       </div>
+    </div>
+  );
+}
+
+export function GoogleReviewsNotice({ mapUrl }: { mapUrl?: string | null }) {
+  const url = mapUrl || BUSINESS_DEFAULTS.mapUrl;
+  return (
+    <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-6 sm:flex-row sm:items-center">
+      <div className="max-w-xl">
+        <p className="font-semibold text-foreground">Authentic Google Customer Reviews</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          We publish only verified customer reviews synced from our Google Business Profile or imported from our official review export—never invented testimonials or placeholder ratings.
+        </p>
+      </div>
+      <Button asChild variant="outline" className="shrink-0">
+        <a href={url} target="_blank" rel="noreferrer">
+          View on Google <ExternalLinkIcon className="size-4" />
+        </a>
+      </Button>
     </div>
   );
 }
@@ -156,8 +212,8 @@ type RatingFilter = "all" | "5" | "4" | "3" | "2" | "1" | "none";
 type Sort = "newest" | "highest" | "lowest";
 const PAGE = 12;
 
-/** /reviews: search, rating and reply filters, sorting and pagination over the authentic reviews. */
-export function ReviewsExplorer({ reviews }: { reviews: ReviewItem[] }) {
+/** /reviews: search, rating and reply filters, sorting and pagination over authentic reviews. */
+export function ReviewsExplorer({ reviews, mapUrl }: { reviews: ReviewItem[]; mapUrl?: string | null }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [rating, setRating] = useState<RatingFilter>("all");
@@ -190,38 +246,62 @@ export function ReviewsExplorer({ reviews }: { reviews: ReviewItem[] }) {
 
   return (
     <div className="space-y-6" data-testid="reviews-explorer">
-      <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
-        <label className="relative">
-          <span className="sr-only">{t("common.search")}</span>
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => { setQuery(e.target.value); reset(); }} placeholder={t("reviews.searchPlaceholder")} className="h-10 pl-9" data-testid="reviews-search" />
-        </label>
-        <select aria-label={t("reviews.filterRating")} value={rating} onChange={(e) => { setRating(e.target.value as RatingFilter); reset(); }} className="h-10 rounded-md border border-input bg-card px-3 text-sm" data-testid="reviews-rating">
-          <option value="all">{t("reviews.allRatings")}</option>
-          {(["5", "4", "3", "2", "1"] as const).map((n) => <option key={n} value={n}>{t("reviews.stars", { count: n })}</option>)}
-          <option value="none">{t("reviews.ratingNotStated")}</option>
-        </select>
-        <select aria-label={t("reviews.sort")} value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 rounded-md border border-input bg-card px-3 text-sm">
-          <option value="newest">{t("reviews.sortNewest")}</option>
-          <option value="highest">{t("reviews.sortHighest")}</option>
-          <option value="lowest">{t("reviews.sortLowest")}</option>
-        </select>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={withReply} onChange={(e) => { setWithReply(e.target.checked); reset(); }} className="size-4 accent-[var(--primary)]" />
-          {t("reviews.withReply")}
-        </label>
-      </div>
-      <p className="text-sm text-muted-foreground" aria-live="polite">{t("reviews.showing", { count: filtered.length, total: reviews.length })}</p>
+      {reviews.length > 0 ? (
+        <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
+          <label className="relative">
+            <span className="sr-only">{t("common.search")}</span>
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={query} onChange={(e) => { setQuery(e.target.value); reset(); }} placeholder={t("reviews.searchPlaceholder")} className="h-10 pl-9" data-testid="reviews-search" />
+          </label>
+          <select aria-label={t("reviews.filterRating")} value={rating} onChange={(e) => { setRating(e.target.value as RatingFilter); reset(); }} className="h-10 rounded-md border border-input bg-card px-3 text-sm" data-testid="reviews-rating">
+            <option value="all">{t("reviews.allRatings")}</option>
+            {(["5", "4", "3", "2", "1"] as const).map((n) => <option key={n} value={n}>{t("reviews.stars", { count: n })}</option>)}
+            <option value="none">{t("reviews.ratingNotStated")}</option>
+          </select>
+          <select aria-label={t("reviews.sort")} value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 rounded-md border border-input bg-card px-3 text-sm">
+            <option value="newest">{t("reviews.sortNewest")}</option>
+            <option value="highest">{t("reviews.sortHighest")}</option>
+            <option value="lowest">{t("reviews.sortLowest")}</option>
+          </select>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={withReply} onChange={(e) => { setWithReply(e.target.checked); reset(); }} className="size-4 accent-[var(--primary)]" />
+            {t("reviews.withReply")}
+          </label>
+        </div>
+      ) : null}
+
+      {reviews.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {t("reviews.showing", { count: filtered.length, total: reviews.length })}
+          </p>
+          <a href={mapUrl || BUSINESS_DEFAULTS.mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+            Read & leave a review on Google <ExternalLinkIcon className="size-3.5" />
+          </a>
+        </div>
+      ) : null}
+
       {shown.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{shown.map((r) => <ReviewCard key={r.id} review={r} />)}</div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {shown.map((r) => (
+            <ReviewCard key={r.id} review={r} />
+          ))}
+        </div>
+      ) : reviews.length ? (
+        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">{t("reviews.noMatches")}</p>
       ) : (
-        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">{reviews.length ? t("reviews.noMatches") : t("reviews.none")}</p>
+        <GoogleReviewsNotice mapUrl={mapUrl} />
       )}
+
       {pages > 1 ? (
         <nav className="flex items-center justify-center gap-2" aria-label={t("reviews.pagination")}>
-          <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}><ChevronLeftIcon /> {t("common.previous")}</Button>
+          <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>
+            <ChevronLeftIcon /> {t("common.previous")}
+          </Button>
           <span className="text-sm text-muted-foreground">{t("common.pageOf", { page: current, total: pages })}</span>
-          <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>{t("common.next")} <ChevronRightIcon /></Button>
+          <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>
+            {t("common.next")} <ChevronRightIcon />
+          </Button>
         </nav>
       ) : null}
     </div>

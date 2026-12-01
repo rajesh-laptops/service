@@ -43,7 +43,7 @@ service cloud.firestore {
       allow read: if id == customerId() || staffCan('customers.view');
     }
     match /staffProfiles/{id} {
-      allow read: if (signedIn() && uid() == id) || staffCan('staff.view') || staffCan('services.assign') || staffCan('bookings.update');
+      allow read: if (signedIn() && uid() == id) || staffCan('staff.view') || staffCan('services.assign') || staffCan('bookings.update') || staffCan('attendance.manage');
     }
     match /dealerProfiles/{id} {
       allow read: if id == dealerId() || staffCan('dealers.view');
@@ -76,7 +76,7 @@ service cloud.firestore {
       allow read: if staffCanSeeJob(job(serviceId)) || customerOwnsJob(job(serviceId)) || dealerOwnsJob(job(serviceId));
     }
     match /diagnoses/{id} {
-      allow read: if staffCan('services.viewAll') || (staffCan('services.view') && job(resource.data.serviceId).assignedTechnicianId == uid());
+      allow read: if staffCan('services.view');
     }
     match /estimates/{id} {
       allow read: if staffCan('services.view')
@@ -98,6 +98,9 @@ service cloud.firestore {
     match /dealerTransactions/{id} {
       allow read: if staffCan('payments.view') || staffCan('dealers.manage') || resource.data.dealerId == dealerId();
     }
+    match /dealerOrders/{id} {
+      allow read: if staffCan('dealers.view') || resource.data.dealerId == dealerId();
+    }
 
     // ---------------- finance ----------------
     match /payments/{id} {
@@ -106,16 +109,24 @@ service cloud.firestore {
     match /invoices/{id} {
       allow read: if staffCan('invoices.view') || (resource.data.customerId == customerId() && resource.data.dealerId == null) || (resource.data.dealerId != null && resource.data.dealerId == dealerId());
     }
+    match /expenses/{id} {
+      allow read: if staffCan('payments.view');
+    }
 
     // ---------------- inventory ----------------
-    match /inventoryItems/{id} { allow read: if staffCan('inventory.view'); }
+    match /inventoryItems/{id} {
+      allow read: if staffCan('inventory.view') || (dealerId() != '__none__' && resource.data.active == true);
+    }
     match /inventoryTransactions/{id} { allow read: if staffCan('inventory.view'); }
     match /suppliers/{id} { allow read: if staffCan('inventory.view'); }
-    // Refurbished catalogue: staff read here; the public site reads through a server command.
-    match /refurbishedListings/{id} { allow read: if staffCan('inventory.view'); }
-    // Google reviews (imported / synced): admin + staff with settings.manage; public via server.
+    // Refurbished catalogue: staff and active dealers (available units only); public via server command.
+    match /refurbishedListings/{id} {
+      allow read: if staffCan('inventory.view') || (dealerId() != '__none__' && resource.data.status == 'available');
+    }
+    // Google reviews & website gallery/Instagram media: staff with settings.manage; active gallery also readable publicly.
     match /googleReviews/{id} { allow read: if staffCan('settings.manage'); }
     match /reviewSync/{id} { allow read: if staffCan('settings.manage'); }
+    match /mediaItems/{id} { allow read: if resource.data.active == true || staffCan('settings.manage'); }
 
     // ---------------- attendance ----------------
     match /attendance/{id} { allow read: if staffCan('attendance.manage') || (active() && resource.data.staffId == uid()); }

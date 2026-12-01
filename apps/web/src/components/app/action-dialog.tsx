@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import type { z } from "zod";
 import { Button, type ButtonProps } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useCommand } from "@/hooks/use-command";
 import { newRequestId } from "@/lib/api/client";
 import { useTranslation } from "@/lib/i18n/provider";
@@ -69,7 +69,9 @@ export function ActionDialog<R = unknown>(p: ActionDialogProps<R>) {
             if (res.ok) {
               setOpen(false);
               p.onDone?.(res.data);
+              return undefined;
             }
+            return res.error.fieldErrors;
           }}
         />
       </DialogContent>
@@ -77,22 +79,55 @@ export function ActionDialog<R = unknown>(p: ActionDialogProps<R>) {
   );
 }
 
-/** One-click command button with optional confirmation text (e.g. confirm booking). */
+/** One-click command button with optional in-app confirmation dialog (e.g. confirm booking). */
 export function CommandButton<R = unknown>({ command, input, label, success, variant = "outline", confirm, onDone, testId, disabled }: { command: string; input: unknown; label: ReactNode; success: string; variant?: ButtonProps["variant"]; confirm?: string; onDone?: (d: R) => void; testId?: string; disabled?: boolean }) {
+  const t = useTranslation();
   const { run, pending } = useCommand<R>(command, { success });
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const execute = async () => {
+    const res = await run(input);
+    if (res.ok) {
+      setConfirmOpen(false);
+      onDone?.(res.data);
+    }
+  };
+
+  if (!confirm) {
+    return (
+      <Button
+        size="sm"
+        variant={variant}
+        disabled={pending || disabled}
+        data-testid={testId}
+        onClick={() => void execute()}
+      >
+        {label}
+      </Button>
+    );
+  }
+
   return (
-    <Button
-      size="sm"
-      variant={variant}
-      disabled={pending || disabled}
-      data-testid={testId}
-      onClick={async () => {
-        if (confirm && !window.confirm(confirm)) return;
-        const res = await run(input);
-        if (res.ok) onDone?.(res.data);
-      }}
-    >
-      {label}
-    </Button>
+    <Dialog open={confirmOpen} onOpenChange={(o) => !pending && setConfirmOpen(o)}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant={variant} disabled={pending || disabled} data-testid={testId}>
+          {label}
+        </Button>
+      </DialogTrigger>
+      <DialogContent closeLabel={t("common.close")}>
+        <DialogHeader>
+          <DialogTitle>{label}</DialogTitle>
+          <DialogDescription>{confirm}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirmOpen(false)}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="button" variant={variant === "destructive" ? "destructive" : "default"} disabled={pending} data-testid={testId ? `${testId}-confirm` : "command-confirm"} onClick={() => void execute()}>
+            {t("common.confirm")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

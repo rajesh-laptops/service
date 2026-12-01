@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { contactRequestSchema, createBookingSchema, passwordSchema, toFieldErrors, trackServiceSchema } from "@lsc/validation";
+import {
+  bootstrapAdminSchema,
+  contactRequestSchema,
+  createBookingSchema,
+  createExpenseSchema,
+  passwordSchema,
+  repairIdDecisionSchema,
+  toFieldErrors,
+  trackRepairIdSchema,
+  trackServiceSchema,
+  upsertMediaItemSchema,
+} from "@lsc/validation";
 
 const booking = {
   name: "Ravi Kumar",
   phone: "9876543210",
-  email: "ravi.kumar@gmail.com",
   brand: "Dell",
   model: "Inspiron 15",
   problemCategory: "display",
+  serviceType: "drop_off",
   description: "Screen flickers and turns black after a few minutes.",
   preferredDate: "2099-01-15",
   preferredSlot: "11:00",
@@ -18,10 +29,18 @@ const booking = {
 };
 
 describe("booking validation", () => {
-  it("accepts a complete booking and normalizes the phone to E.164", () => {
+  it("accepts a complete booking without email and normalizes phone to E.164", () => {
     const r = createBookingSchema.safeParse(booking);
     expect(r.success).toBe(true);
-    if (r.success) expect(r.data.phone).toBe("+919876543210");
+    if (r.success) {
+      expect(r.data.phone).toBe("+919876543210");
+      expect(r.data.email).toBeUndefined();
+      expect(r.data.serviceType).toBe("drop_off");
+    }
+  });
+  it("accepts optional email when supplied", () => {
+    const r = createBookingSchema.safeParse({ ...booking, email: "ravi.kumar@gmail.com" });
+    expect(r.success).toBe(true);
   });
   it("requires accepting the terms", () => {
     const r = createBookingSchema.safeParse({ ...booking, termsAccepted: false });
@@ -39,11 +58,21 @@ describe("booking validation", () => {
   });
 });
 
-describe("public forms", () => {
-  it("normalizes service codes for tracking", () => {
-    const r = trackServiceSchema.safeParse({ serviceCode: " var-2026-000123 ", phone: "9876543210" });
-    expect(r.success && r.data.serviceCode).toBe("VAR-2026-000123");
-    expect(trackServiceSchema.safeParse({ serviceCode: "123", phone: "9876543210" }).success).toBe(false);
+describe("public forms & Repair ID tracking", () => {
+  it("normalizes unpredictable Repair IDs and rejects invalid or sequential IDs", () => {
+    const r = trackRepairIdSchema.safeParse({ repairId: " rlr-7k4m-9p2x " });
+    expect(r.success && r.data.repairId).toBe("RLR-7K4M-9P2X");
+    expect(trackServiceSchema.safeParse({ repairId: "VAR-2026-000123" }).success).toBe(false);
+    expect(trackRepairIdSchema.safeParse({ repairId: "123" }).success).toBe(false);
+  });
+  it("validates Repair ID estimate decisions", () => {
+    const ok = repairIdDecisionSchema.safeParse({
+      repairId: "RLR-7K4M-9P2X",
+      estimateId: "est_123456",
+      version: 1,
+      decision: "approve",
+    });
+    expect(ok.success).toBe(true);
   });
   it("requires a meaningful contact message", () => {
     expect(contactRequestSchema.safeParse({ name: "Asha", phone: "9876543210", message: "hi", clientRequestId: "req_12345678" }).success).toBe(false);
@@ -52,5 +81,59 @@ describe("public forms", () => {
     expect(passwordSchema.safeParse("short1").success).toBe(false);
     expect(passwordSchema.safeParse("onlyletterslong").success).toBe(false);
     expect(passwordSchema.safeParse("Strong12345").success).toBe(true);
+  });
+});
+
+describe("admin bootstrap, media gallery & expenses validation", () => {
+  it("validates initial admin onboarding and checks password confirmation", () => {
+    const base = {
+      displayName: "Rajesh Admin",
+      email: "admin@example.com",
+      password: "StrongPassword12",
+      confirmPassword: "StrongPassword12",
+      businessName: "Rajesh Laptop Repairs",
+      businessEmail: "desk@example.com",
+      businessPhone: "9182457516",
+      address: "Ground Floor, Sai Shikara Plaza, Karimnagar",
+    };
+    expect(bootstrapAdminSchema.safeParse(base).success).toBe(true);
+    expect(bootstrapAdminSchema.safeParse({ ...base, confirmPassword: "DifferentPassword1" }).success).toBe(false);
+  });
+
+  it("validates official Instagram URLs and authorized gallery storage uploads", () => {
+    expect(
+      upsertMediaItemSchema.safeParse({
+        type: "instagram",
+        title: "Motherboard rework",
+        instagramUrl: "https://www.instagram.com/reel/C8AbCdEf123/",
+      }).success,
+    ).toBe(true);
+    expect(
+      upsertMediaItemSchema.safeParse({
+        type: "instagram",
+        title: "Invalid link",
+        instagramUrl: "https://example.com/fake",
+      }).success,
+    ).toBe(false);
+    expect(
+      upsertMediaItemSchema.safeParse({
+        type: "photo",
+        title: "Workshop bench",
+        storagePath: "gallery/item123/bench.jpg",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("validates expense entries", () => {
+    expect(
+      createExpenseSchema.safeParse({
+        date: "2026-05-01",
+        category: "parts_purchase",
+        title: "NVMe SSD batch",
+        amountPaise: 450000,
+        method: "upi",
+        clientRequestId: "exp_12345678",
+      }).success,
+    ).toBe(true);
   });
 });

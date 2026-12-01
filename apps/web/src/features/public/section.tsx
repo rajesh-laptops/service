@@ -15,7 +15,24 @@ export function PageHero({ eyebrow, title, description, children }: { eyebrow?: 
   );
 }
 
-export function Section({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
+export function Section({
+  children,
+  className,
+  id,
+  tinted = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  id?: string;
+  tinted?: boolean;
+}) {
+  if (tinted) {
+    return (
+      <section id={id} className="border-y border-border/60 bg-muted/35">
+        <div className={cn("mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24", className)}>{children}</div>
+      </section>
+    );
+  }
   return (
     <section id={id} className={cn("mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24", className)}>
       {children}
@@ -23,9 +40,22 @@ export function Section({ children, className, id }: { children: ReactNode; clas
   );
 }
 
-export function SectionHeading({ eyebrow, title, description, center = false }: { eyebrow?: string; title: string; description?: string; center?: boolean }) {
+export function SectionHeading({
+  eyebrow,
+  title,
+  description,
+  center = false,
+  align,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  center?: boolean;
+  align?: "left" | "center";
+}) {
+  const isCentered = center || align === "center";
   return (
-    <div className={cn("max-w-2xl", center && "mx-auto text-center")}>
+    <div className={cn("max-w-2xl", isCentered && "mx-auto text-center")}>
       {eyebrow ? <p className="text-sm font-semibold text-primary">{eyebrow}</p> : null}
       <h2 className="mt-2 text-2xl font-semibold tracking-tight text-balance sm:text-4xl">{title}</h2>
       {description ? <p className="mt-3 text-muted-foreground">{description}</p> : null}

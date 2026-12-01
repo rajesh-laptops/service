@@ -40,7 +40,7 @@ export function FilterDropdown<V extends string>({
     onChange(checked ? [...selected, value] : selected.filter((v) => v !== value));
   };
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="h-9 border-dashed" data-testid={testId}>
           <ListFilterIcon />

@@ -1,8 +1,8 @@
 "use client";
 
-import { LAPTOP_BRANDS, PROBLEM_CATEGORIES, SUPPORTED_LOCALES, TIME_SLOTS } from "@lsc/constants";
+import { LAPTOP_BRANDS, PROBLEM_CATEGORIES, SERVICE_TYPES, SUPPORTED_LOCALES, TIME_SLOTS } from "@lsc/constants";
 import * as S from "@lsc/validation";
-import { CalendarCheck2Icon, CheckCircle2Icon, Loader2Icon } from "lucide-react";
+import { CalendarCheck2Icon, CheckCircle2Icon, CheckIcon, CopyIcon, Loader2Icon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { SchemaForm } from "@/components/app/schema-form";
@@ -87,7 +87,15 @@ export function SlotPicker({ maxDaysAhead, date, slot, onChange }: { maxDaysAhea
   );
 }
 
-export function BookingForm({ maxDaysAhead }: { maxDaysAhead: number }) {
+export function BookingForm({
+  maxDaysAhead,
+  initialCategory,
+  initialBrand,
+}: {
+  maxDaysAhead: number;
+  initialCategory?: string;
+  initialBrand?: string;
+}) {
   const { t, locale } = useI18n();
   const [requestId] = useState(newRequestId);
   // Start on today, or tomorrow once today's last slot has passed (IST).
@@ -99,16 +107,42 @@ export function BookingForm({ maxDaysAhead }: { maxDaysAhead: number }) {
   });
   const [slot, setSlot] = useState("");
   const [slotError, setSlotError] = useState(false);
-  const [done, setDone] = useState<{ code: string; date: string; slot: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [done, setDone] = useState<{ code: string; repairId: string; date: string; slot: string } | null>(null);
+  const validCategory = PROBLEM_CATEGORIES.find((c) => c === initialCategory);
+  const validBrand = LAPTOP_BRANDS.find((b) => b.toLowerCase() === (initialBrand ?? "").toLowerCase());
+
+  const copyRepairId = async () => {
+    if (!done) return;
+    try {
+      await navigator.clipboard.writeText(done.repairId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard unavailable in restricted browser context; user can copy manually.
+    }
+  };
 
   if (done) {
     return (
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-10 text-center shadow-sm" data-testid="booking-success">
+      <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-8 text-center shadow-sm sm:p-10" data-testid="booking-success">
         <span className="flex size-14 items-center justify-center rounded-full bg-success-soft text-success"><CheckCircle2Icon className="size-7" /></span>
         <h2 className="text-xl font-semibold">{t("booking.successTitle")}</h2>
-        <p className="font-mono text-lg font-semibold">{done.code}</p>
+        <div className="w-full max-w-md rounded-xl border border-primary/25 bg-primary-soft/50 p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("booking.yourRepairId")}</p>
+          <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-foreground" data-testid="booking-repair-id">{done.repairId}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t("booking.bookingRef")}: <span className="font-mono">{done.code}</span></p>
+          <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void copyRepairId()}>
+            {copied ? <CheckIcon className="size-3.5 text-success" /> : <CopyIcon className="size-3.5" />}
+            {copied ? t("booking.copiedRepairId") : t("booking.copyRepairId")}
+          </Button>
+        </div>
         <p className="max-w-md text-sm text-muted-foreground">{t("booking.successBody", { date: formatLongDate(`${done.date}T12:00:00+05:30`, locale), slot: done.slot })}</p>
-        <div className="flex gap-2"><Button asChild variant="outline"><Link href="/">{t("common.backHome")}</Link></Button><Button asChild><Link href="/track">{t("site.nav.track")}</Link></Button></div>
+        <p className="max-w-md text-xs text-muted-foreground">{t("booking.saveRepairIdNote")}</p>
+        <div className="flex flex-wrap justify-center gap-2 pt-1">
+          <Button asChild variant="outline"><Link href="/">{t("common.backHome")}</Link></Button>
+          <Button asChild><Link href={`/track?id=${encodeURIComponent(done.repairId)}`}>{t("site.nav.track")}</Link></Button>
+        </div>
       </div>
     );
   }
@@ -126,18 +160,26 @@ export function BookingForm({ maxDaysAhead }: { maxDaysAhead: number }) {
           schema={S.createBookingSchema}
           submitLabel={t("booking.confirm")}
           extra={{ clientRequestId: requestId, preferredDate: date, preferredSlot: slot, images: [] }}
-          initial={{ preferredLocale: locale, whatsappConsent: true, termsAccepted: false }}
+          initial={{
+            preferredLocale: locale,
+            serviceType: "drop_off",
+            whatsappConsent: true,
+            termsAccepted: false,
+            ...(validCategory ? { problemCategory: validCategory } : {}),
+            ...(validBrand ? { brand: validBrand } : {}),
+          }}
           beforeSubmit={() => { if (!slot) setSlotError(true); return !!slot; }}
           onSubmit={async (input) => {
-            const res = await runCommand<{ code: string }>("createBooking", input);
-            if (res.ok) setDone({ code: res.data.code, date, slot });
+            const res = await runCommand<{ code: string; repairId: string }>("createBooking", input);
+            if (res.ok) setDone({ code: res.data.code, repairId: res.data.repairId, date, slot });
             else notifyApiError(t, res.error);
             return res.ok ? undefined : res.error.fieldErrors;
           }}
           fields={[
             { name: "name", label: t("fields.customerName"), type: "text", required: true },
             { name: "phone", label: t("fields.phone"), type: "phone", required: true },
-            { name: "email", label: t("booking.emailRequired"), type: "email", required: true },
+            { name: "email", label: t("booking.emailOptional"), type: "email" },
+            { name: "serviceType", label: t("booking.serviceType"), type: "select", options: SERVICE_TYPES.map((st) => ({ value: st, label: t(`booking.serviceTypes.${st}` as never) })) },
             { name: "preferredLocale", label: t("fields.language"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })) },
             { name: "brand", label: t("fields.brand"), type: "select", required: true, options: LAPTOP_BRANDS.map((b) => ({ value: b, label: b })) },
             { name: "model", label: t("fields.model"), type: "text", required: true },

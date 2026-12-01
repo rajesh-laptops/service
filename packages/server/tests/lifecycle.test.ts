@@ -132,41 +132,36 @@ describe("complete customer journey: booking → delivery", () => {
     expect((await jobOf(serviceId)).status).toBe("AWAITING_CUSTOMER_APPROVAL");
   });
 
-  it("customers have no accounts: a Google token gets no profile and no portal access", async () => {
+  it("customers have no accounts and OTP tracking commands are permanently removed", async () => {
     customerToken = await signInWithGoogle("ravi.kumar@gmail.com");
     await expectError(call(customerToken, "getCurrentUserProfile"), "FORBIDDEN");
     await expectError(call(customerToken, "confirmBooking", { bookingId }), "UNAUTHENTICATED");
     await expectError(call(customerToken, "recordCustomerApproval", { estimateId, version: 1, decision: "approve" }), "UNAUTHENTICATED");
     const profiles = await db().collection(COLLECTIONS.users).where("email", "==", "ravi.kumar@gmail.com").get();
     expect(profiles.size).toBe(0);
-    // Phone OTP is no longer accepted for tracking.
-    const phoneToken = await signInWithPhone(CUSTOMER_PHONE);
-    await expectError(call(phoneToken, "getVerifiedService", { serviceCode: (await jobOf(serviceId)).code }), "UNAUTHENTICATED");
+    await expectError(call(customerToken, "getVerifiedService", { repairId: "RLR-7K4M-9P2X" }), "NOT_FOUND");
   });
 
-  it("Google-verified tracking shows the repair and approves the exact estimate version", async () => {
-    const code = (await jobOf(serviceId)).code as string;
-    // A password (non-phone) token cannot use the OTP endpoints.
-    await expectError(call(staffToken, "getVerifiedService", { serviceCode: code }), "UNAUTHENTICATED");
-    const view = await call<{ status: string; estimates: { id: string; awaitingDecision: boolean; totalPaise: number }[]; timeline: unknown[] }>(customerToken, "getVerifiedService", { serviceCode: code });
+  it("unpredictable Repair ID tracking shows customer-safe status and approves the exact estimate version without OTP or login", async () => {
+    const repairId = (await jobOf(serviceId)).repairId as string;
+    expect(repairId).toMatch(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    const view = await call<{ repairId: string; status: string; estimates: { id: string; awaitingDecision: boolean; totalPaise: number }[]; timeline: unknown[] }>(null, "trackByRepairId", { repairId });
+    expect(view.repairId).toBe(repairId);
     expect(view.status).toBe("AWAITING_CUSTOMER_APPROVAL");
     expect(view.estimates.find((e) => e.id === estimateId)?.awaitingDecision).toBe(true);
     expect(view.timeline.length).toBeGreaterThan(0);
-    await expectError(call(customerToken, "decideEstimateVerified", { serviceCode: code, estimateId, version: 2, decision: "approve" }), "CONFLICT", "VERSION_MISMATCH");
-    await call(customerToken, "decideEstimateVerified", { serviceCode: code, estimateId, version: 1, decision: "approve" });
+    await expectError(call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 2, decision: "approve" }), "CONFLICT", "VERSION_MISMATCH");
+    await call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 1, decision: "approve" });
     const job = await jobOf(serviceId);
     expect(job.status).toBe("REPAIR_PENDING");
     expect(job.finance.chargesTotalPaise).toBe(188800);
     expect(job.approvedEstimateVersion).toBe(1);
-    await expectError(call(customerToken, "decideEstimateVerified", { serviceCode: code, estimateId, version: 1, decision: "reject" }), "CONFLICT", "ESTIMATE_NOT_PENDING");
+    await expectError(call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 1, decision: "reject" }), "CONFLICT", "ESTIMATE_NOT_PENDING");
   });
 
-  it("another Google account cannot see or decide this repair", async () => {
-    const code = (await jobOf(serviceId)).code as string;
-    const other = await signInWithGoogle("someone.else@gmail.com");
-    await expectError(call(other, "getVerifiedService", { serviceCode: code }), "NOT_FOUND");
-    await expectError(call(other, "decideEstimateVerified", { serviceCode: code, estimateId, version: 1, decision: "reject" }), "NOT_FOUND");
-    await expectError(call(null, "getVerifiedService", { serviceCode: code }), "UNAUTHENTICATED");
+  it("unknown Repair IDs return NOT_FOUND", async () => {
+    await expectError(call(null, "trackByRepairId", { repairId: "RLR-AAAA-BBBB" }), "NOT_FOUND");
+    await expectError(call(null, "decideEstimateByRepairId", { repairId: "RLR-AAAA-BBBB", estimateId, version: 1, decision: "reject" }), "NOT_FOUND");
   });
 
   it("repair with parts consumption updates stock transactionally", async () => {

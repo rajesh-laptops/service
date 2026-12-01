@@ -37,8 +37,13 @@ export async function upsertRefurbishedListing(ctx: CommandContext, input: z.out
 
 /** Public catalogue: only listings marked available or reserved, newest first. */
 export async function listPublicRefurbished(): Promise<Omit<RefurbishedListingDoc, "createdBy" | "updatedBy" | "createdAt" | "updatedAt">[]> {
-  const snap = await col().where("status", "in", ["available", "reserved"]).orderBy("updatedAt", "desc").limit(24).get();
-  return snap.docs.map((d) => {
+  const snap = await col().where("status", "in", ["available", "reserved"]).limit(100).get();
+  const sorted = [...snap.docs].sort((a, b) => {
+    const at = (a.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+    const bt = (b.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+    return bt - at;
+  });
+  return sorted.slice(0, 24).map((d) => {
     const x = d.data() as RefurbishedListingDoc;
     return {
       id: d.id, title: x.title, brand: x.brand, model: x.model, processor: x.processor, ramGb: x.ramGb, storage: x.storage, display: x.display,

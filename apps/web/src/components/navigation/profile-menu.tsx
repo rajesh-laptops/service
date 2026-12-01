@@ -15,7 +15,7 @@ export function ProfileMenu() {
   const name = profile?.displayName ?? "…";
   const profileHref = portal === "admin" ? "/admin/settings" : `/${portal}/profile`;
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger aria-label={t("shell.profile")} data-testid="profile-menu" className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
         <Avatar name={name} className="size-8" />
       </DropdownMenuTrigger>

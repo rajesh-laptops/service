@@ -1,7 +1,7 @@
 "use client";
 
 import { FirebaseError } from "firebase/app";
-import { browserLocalPersistence, browserSessionPersistence, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { ArrowLeftIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon, Loader2Icon, MailIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -75,12 +75,12 @@ export function AuthFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function PasswordInput({ id, value, onChange, autoComplete, invalid }: { id: string; value: string; onChange: (v: string) => void; autoComplete: string; invalid?: boolean }) {
+function PasswordInput({ id, value, onChange, autoComplete, invalid, describedBy }: { id: string; value: string; onChange: (v: string) => void; autoComplete: string; invalid?: boolean; describedBy?: string }) {
   const { t } = useI18n();
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
-      <Input id={id} type={show ? "text" : "password"} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} className="h-11 pr-11" aria-invalid={invalid || undefined} />
+      <Input id={id} type={show ? "text" : "password"} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} className="h-11 pr-11" aria-invalid={invalid || undefined} aria-describedby={describedBy} />
       <button type="button" onClick={() => setShow((s) => !s)} aria-label={t(show ? "auth.hidePassword" : "auth.showPassword")} aria-pressed={show} data-testid={`${id}-toggle`}
         className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {show ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
@@ -105,7 +105,7 @@ export function LoginScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const { status, profile, completeSignIn } = useAuth();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => params.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -128,13 +128,19 @@ export function LoginScreen() {
     setBusy(true);
     try {
       const auth = getFirebaseAuth();
-      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence).catch(() =>
+        setPersistence(auth, browserSessionPersistence).catch(() =>
+          setPersistence(auth, inMemoryPersistence).catch(() => undefined),
+        ),
+      );
       await signInWithEmailAndPassword(auth, email.trim(), password);
       try {
         const p = await completeSignIn({ remember });
-        router.replace(next ?? PORTAL_HOME[p.role]);
+        const safeRoleNext = next && next.startsWith(`/${p.role}`) ? next : null;
+        router.replace(safeRoleNext ?? PORTAL_HOME[p.role]);
         router.refresh();
       } catch (err) {
+        await fetch("/api/auth/session", { method: "DELETE" }).catch(() => undefined);
         await signOut(auth).catch(() => undefined);
         throw err;
       }
@@ -179,8 +185,8 @@ export function LoginScreen() {
             <Label htmlFor="password">{t("auth.password")}</Label>
             <Link href={`/forgot-password${EMAIL_RE.test(email.trim()) ? `?email=${encodeURIComponent(email.trim())}` : ""}`} className="text-xs font-medium text-primary hover:underline">{t("auth.forgot")}</Link>
           </div>
-          <PasswordInput id="password" value={password} onChange={setPassword} autoComplete="current-password" invalid={!!errors.password} />
-          {errors.password ? <p className="text-xs text-destructive">{errors.password}</p> : null}
+          <PasswordInput id="password" value={password} onChange={setPassword} autoComplete="current-password" invalid={!!errors.password} describedBy={errors.password ? "password-error" : undefined} />
+          {errors.password ? <p id="password-error" className="text-xs text-destructive">{errors.password}</p> : null}
         </div>
         <label className="flex items-center gap-2 text-sm">
           <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} data-testid="remember-me" />

@@ -199,6 +199,10 @@
     font-feature-settings: "cv11", "ss01";
     text-rendering: optimizeLegibility;
   }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
   /* Indic scripts need extra vertical room for matras and conjuncts. */
   html:lang(te) body,
   html:lang(hi) body {

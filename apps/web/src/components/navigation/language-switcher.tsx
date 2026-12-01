@@ -10,27 +10,32 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip } from "@/components/ui/tooltip";
 import { LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
+
+const LOCALE_SHORT: Record<string, string> = {
+  en: "EN",
+  te: "తెలుగు",
+  hi: "हिन्दी",
+};
 
 export function LanguageSwitcher() {
   const { locale, setLocale, t } = useI18n();
   return (
-    <DropdownMenu>
-      <Tooltip content={t("shell.changeLanguage")} side="bottom">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("shell.changeLanguage")}
-            data-testid="language-switcher"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <LanguagesIcon className="size-[18px]" />
-          </Button>
-        </DropdownMenuTrigger>
-      </Tooltip>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          title={t("shell.changeLanguage")}
+          aria-label={t("shell.changeLanguage")}
+          data-testid="language-switcher"
+          className="h-8 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          <LanguagesIcon className="size-4 shrink-0" />
+          <span>{LOCALE_SHORT[locale] ?? locale.toUpperCase()}</span>
+        </Button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuLabel>{t("shell.language")}</DropdownMenuLabel>
         <DropdownMenuSeparator />

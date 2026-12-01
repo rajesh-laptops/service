@@ -24,7 +24,7 @@ import { FieldValue, Timestamp, type DocumentReference, type Transaction } from 
 import { bumpDaily, bumpSummary, inc, serviceStatusDelta } from "../aggregates";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId } from "../crypto";
+import { deterministicId, generateRepairId } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
 import { reserveNumber } from "../ids";
@@ -88,6 +88,7 @@ export function notificationVars(job: ServiceJobDoc, extra: Record<string, strin
   return {
     customer_name: job.customerName,
     service_code: job.code,
+    repair_id: job.repairId ?? job.code,
     laptop: `${job.laptop.brand} ${job.laptop.model}`,
     business_name: businessName,
     ...extra,
@@ -151,11 +152,11 @@ function requirePermission(ctx: CommandContext, permission: Permission) {
 type SourceSpec = { kind: "booking"; bookingId: string; assignedTechnicianId?: string } | { kind: "dealer"; submissionId: string; assignedTechnicianId?: string };
 
 interface NewJobData {
+  repairId: string;
   source: ServiceJobDoc["source"];
   customerId: string;
   customerName: string;
   customerPhone: string;
-  /** Lower-cased; customers verify this Gmail/Google account to track the repair. */
   customerEmail: string | null;
   preferredLocale: "en" | "te" | "hi";
   dealerId: string | null;
@@ -240,6 +241,7 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
       if (!["NEW", "CONFIRMED", "RESCHEDULED"].includes(b.status)) throw new AppError("INVALID_TRANSITION", `A ${b.status} booking cannot be converted.`, { rule: "INVALID_TRANSITION" });
       prevBookingStatus = b.status;
       data = {
+        repairId: b.repairId || generateRepairId(),
         source: { type: "booking", refId: b.id, refCode: b.code },
         customerId: b.customerId,
         customerName: b.customerName,
@@ -261,6 +263,7 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
       if (dealerSub.status !== "ACCEPTED") throw new AppError("INVALID_TRANSITION", "Only accepted submissions can be converted.", { rule: "INVALID_TRANSITION" });
       customerRes = await resolveCustomer(tx, dealerSub.endCustomerPhone);
       data = {
+        repairId: generateRepairId(),
         source: { type: "dealer", refId: dealerSub.id, refCode: dealerSub.code },
         customerId: "",
         customerName: dealerSub.endCustomerName,
@@ -305,8 +308,8 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
       locale: data.preferredLocale,
       variables: notificationVars(job, {}, settings.profile?.businessName ?? APP_NAME),
     });
-    writeAudit(tx, { action: "service.create", actor, targetType: "serviceJob", targetId: ref.id, summary: `${number.code} created from ${spec.kind}`, requestId: ctx.requestId });
-    return { serviceId: ref.id, code: number.code, duplicate: false };
+    writeAudit(tx, { action: "service.create", actor, targetType: "serviceJob", targetId: ref.id, summary: `${number.code} (${data.repairId}) created from ${spec.kind}`, requestId: ctx.requestId });
+    return { serviceId: ref.id, code: number.code, repairId: data.repairId, duplicate: false };
   });
 }
 
@@ -348,7 +351,9 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
 
     number.commit();
     const c = upsertCustomer(tx, customerRes, { name: input.customer.name, phone: input.customer.phone, email: input.customer.email ?? null, locale: input.customer.preferredLocale, consent: input.customer.whatsappConsent, consentSource: "walk_in" }, { services: 1 });
+    const walkInRepairId = generateRepairId();
     let job = writeNewJob(tx, ref, number.code, {
+      repairId: walkInRepairId,
       source: { type: "walk_in", refId: null, refCode: null },
       customerId: c.id,
       customerName: c.name,
@@ -569,9 +574,9 @@ export async function publishEstimate(ctx: CommandContext, input: z.output<typeo
  * Record a customer's estimate decision. `otp` is set when the customer proved ownership of the
  * registered mobile number with a Firebase phone OTP on the tracking page (no account needed).
  */
-export async function recordCustomerApproval(ctx: CommandContext, input: z.output<typeof estimateDecisionSchema>, otp?: { uid: string; email: string }) {
+export async function recordCustomerApproval(ctx: CommandContext, input: z.output<typeof estimateDecisionSchema>, otp?: { uid: string; email?: string | null; phone?: string | null }) {
   const caller = ctx.caller;
-  const actor: Actor = otp ? { uid: otp.uid, name: "Customer (Google verified)", role: "customer" } : actorOf(ctx);
+  const actor: Actor = otp ? { uid: otp.uid, name: otp.phone ? "Customer (OTP verified)" : "Customer (Google verified)", role: "customer" } : actorOf(ctx);
   if (!otp && !caller) throw new AppError("UNAUTHENTICATED", "Please sign in.");
   const settings = await getSettings();
   return db().runTransaction(async (tx) => {
@@ -594,8 +599,12 @@ export async function recordCustomerApproval(ctx: CommandContext, input: z.outpu
     const jSnap = await tx.get(ref);
     if (!jSnap.exists) throw notFound("Service job");
     let job = { ...(jSnap.data() as ServiceJobDoc), id: jSnap.id };
-    // OTP customers may only decide on their own (non-dealer) jobs.
-    if (otp && ((job.customerEmail ?? "").toLowerCase() !== otp.email || job.dealerId)) throw notFound("Estimate");
+    // OTP/Google-verified customers may only decide on their own (non-dealer) jobs.
+    if (otp) {
+      const phoneMatches = !!otp.phone && job.customerPhone === otp.phone;
+      const emailMatches = !!otp.email && (job.customerEmail ?? "").toLowerCase() === otp.email.toLowerCase();
+      if ((!phoneMatches && !emailMatches) || job.dealerId) throw notFound("Estimate");
+    }
     if (est.status !== "PUBLISHED" || job.currentEstimateId !== est.id) throw new AppError("CONFLICT", "This estimate is no longer awaiting a decision.", { rule: "ESTIMATE_NOT_PENDING" });
     if (est.version !== input.version) throw new AppError("CONFLICT", "The estimate was revised. Please review the latest version.", { rule: "VERSION_MISMATCH" });
     if (est.validUntil < new Date().toISOString().slice(0, 10)) throw new AppError("BUSINESS_RULE", "This estimate has expired. Ask the service center for a new one.", { rule: "ESTIMATE_EXPIRED" });

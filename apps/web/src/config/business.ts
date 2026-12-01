@@ -1,12 +1,161 @@
+import type { PublicProfile } from "@/lib/public/profile";
+
+export interface WorkingHourEntry {
+  day: number;
+  open: boolean;
+  from: string;
+  to: string;
+}
+
 /**
- * Business facts supplied by the owner that are safe to ship before Settings are filled in.
- * Everything else (address, shop number, phones, hours) comes from Admin → Settings → Business
- * profile so the owner can edit it without a deployment. Nothing here is invented.
+ * Verified business details supplied by Rajesh Laptop Repairs, Karimnagar.
+ * Admin Settings in Firestore override these values when edited by the owner.
+ * Shop number (10 or 11) is intentionally editable and flagged for confirmation until verified.
  */
 export const BUSINESS_DEFAULTS = {
   name: "Rajesh Laptop Repairs",
-  /** Google Maps location shared by the owner. */
-  mapUrl: "https://maps.app.goo.gl/LfYufFwu4FvfvWzM6",
-  /** Brands serviced, as listed by the owner. */
-  brands: ["Dell", "HP", "Lenovo", "ASUS", "Acer", "MSI", "MacBook"],
+  category: "Laptop Repair & Computer Repair Services",
+  locationLabel: "Karimnagar, Telangana, India",
+  website: "https://rajeshlaptoprepairs.co.in",
+  streetAddress: "Ground Floor, Sai Shikara Plaza, Vemulawada Road, beside Jafri Masjid Lane, near Geetha Bhavan, Mukarampura",
+  landmark: "beside Jafri Masjid Lane, near Geetha Bhavan",
+  city: "Karimnagar",
+  state: "Telangana",
+  pincode: "505001",
+  country: "India",
+  fullAddress: "Ground Floor, Sai Shikara Plaza, Vemulawada Road, beside Jafri Masjid Lane, near Geetha Bhavan, Mukarampura, Karimnagar, Telangana – 505001, India",
+  shopNumberPlaceholder: "Shop No. 10 / 11",
+  phones: ["+919182457516", "+918184827166", "+919959128316"] as const,
+  whatsappNumber: "+919182457516",
+  hoursLabel: "Monday – Sunday, 9:00 AM – 9:00 PM (IST)",
+  workingHours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: true, from: "09:00", to: "21:00" })) as WorkingHourEntry[],
+  youtubeUrl: "https://www.youtube.com/@Rajeshlaptoprepairs",
+  facebookName: "Rajesh Laptop Repair",
+  mapUrl: "https://share.google/ZizsoduT759GmPVJc",
+  brands: ["Dell", "HP", "Lenovo", "ASUS", "Acer", "MSI", "Apple MacBook"] as const,
 } as const;
+
+export interface ResolvedBusinessInfo {
+  businessName: string;
+  tagline: string | null;
+  shopNumber: string | null;
+  shopNumberConfirmed: boolean;
+  streetAddress: string;
+  landmark: string | null;
+  city: string;
+  state: string;
+  pincode: string;
+  fullAddress: string;
+  phones: string[];
+  primaryPhone: string;
+  whatsappNumber: string;
+  email: string | null;
+  mapUrl: string;
+  mapEmbedUrl: string | null;
+  youtubeUrl: string;
+  facebookUrl: string | null;
+  facebookName: string;
+  workingHours: WorkingHourEntry[];
+  warrantyDays: number | null;
+}
+
+/**
+ * Merges live Firestore Admin Settings over verified business defaults.
+ * Never invents coordinates, place IDs, awards, or unconfirmed shop numbers.
+ */
+export function resolveBusinessInfo(profile: PublicProfile | null): ResolvedBusinessInfo {
+  const p = profile?.configured ? profile : null;
+  const shopNumber = p?.shopNumber?.trim() || null;
+  const shopNumberConfirmed = Boolean(p?.shopNumberConfirmed && shopNumber);
+
+  const phonesRaw = p
+    ? [p.phone, p.alternatePhone, p.thirdPhone].filter((x): x is string => Boolean(x))
+    : [...BUSINESS_DEFAULTS.phones];
+  const phones = Array.from(new Set(phonesRaw.length ? phonesRaw : [...BUSINESS_DEFAULTS.phones]));
+
+  const streetAddress = p?.address
+    ? [shopNumberConfirmed ? shopNumber : null, p.streetAddress || p.address].filter(Boolean).join(", ")
+    : BUSINESS_DEFAULTS.streetAddress;
+
+  const fullAddress = p?.address
+    ? p.address
+    : BUSINESS_DEFAULTS.fullAddress;
+
+  return {
+    businessName: p?.businessName || BUSINESS_DEFAULTS.name,
+    tagline: p?.tagline ?? null,
+    shopNumber,
+    shopNumberConfirmed,
+    streetAddress,
+    landmark: p?.landmark ?? BUSINESS_DEFAULTS.landmark,
+    city: p?.city || BUSINESS_DEFAULTS.city,
+    state: p?.state || BUSINESS_DEFAULTS.state,
+    pincode: p?.pincode || BUSINESS_DEFAULTS.pincode,
+    fullAddress,
+    phones,
+    primaryPhone: phones[0] ?? BUSINESS_DEFAULTS.phones[0],
+    whatsappNumber: p?.whatsappNumber || phones[0] || BUSINESS_DEFAULTS.whatsappNumber,
+    email: p?.email ?? null,
+    mapUrl: p?.mapUrl || BUSINESS_DEFAULTS.mapUrl,
+    mapEmbedUrl: p?.mapEmbedUrl ?? null,
+    youtubeUrl: p?.youtubeUrl || BUSINESS_DEFAULTS.youtubeUrl,
+    facebookUrl: p?.facebookUrl ?? null,
+    facebookName: BUSINESS_DEFAULTS.facebookName,
+    workingHours: p?.workingHours?.length === 7 ? p.workingHours : BUSINESS_DEFAULTS.workingHours,
+    warrantyDays: profile?.warrantyDays ?? null,
+  };
+}
+
+/** Formats 24-hour HH:MM into readable 12-hour format (e.g., 09:00 -> 9:00 AM). */
+export function formatTime12h(hm: string): string {
+  const [hStr, mStr] = hm.split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (Number.isNaN(h) || Number.isNaN(m)) return hm;
+  const suffix = h >= 12 ? "PM" : "AM";
+  const hr = h % 12 === 0 ? 12 : h % 12;
+  return `${hr}:${String(m).padStart(2, "0")} ${suffix}`;
+}
+
+/** Computes live open/closed status in Asia/Kolkata timezone from workingHours. */
+export function getOpenStatusIST(workingHours: WorkingHourEntry[], now: Date = new Date()): { isOpen: boolean; todayLabel: string } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const weekdayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const weekday = parts.find((p) => p.type === "weekday")?.value ?? "Mon";
+  const hour = parts.find((p) => p.type === "hour")?.value ?? "09";
+  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
+  const dayIndex = weekdayMap[weekday] ?? 1;
+  const currentHm = `${hour === "24" ? "00" : hour}:${minute}`;
+
+  const entry = workingHours.find((w) => w.day === dayIndex);
+  if (!entry || !entry.open) {
+    return { isOpen: false, todayLabel: "Closed today" };
+  }
+  const isOpen = currentHm >= entry.from && currentHm < entry.to;
+  return {
+    isOpen,
+    todayLabel: `${formatTime12h(entry.from)} – ${formatTime12h(entry.to)} IST`,
+  };
+}
+
+/** Builds a clean https://wa.me link from any Indian or E.164 phone number. */
+export function whatsappUrl(phone: string, text?: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const normalized = digits.length === 10 ? `91${digits}` : digits;
+  const base = `https://wa.me/${normalized}`;
+  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
+}
+
+export const telHref = (phone: string): string => `tel:${phone.startsWith("+") ? phone : `+91${phone}`}`;
+export const waHref = whatsappUrl;
+export const prettyPhone = (phone: string): string => {
+  const d = phone.replace(/[^\d]/g, "").slice(-10);
+  return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : phone;
+};

@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
 import type { UserRole } from "@lsc/constants";
 import { diagnoseAdminConfig } from "@lsc/server";
@@ -10,6 +10,10 @@ import { ServerSetupRequired } from "./server-setup-required";
 
 /** Server component: authorizes the request before any portal UI is rendered. */
 export async function PortalLayout({ portal, roles, path, children }: { portal: Portal; roles: readonly UserRole[]; path: string; children: ReactNode }) {
+  const requestedPath = ((await headers()).get("x-pathname") ?? "").split("?")[0];
+  if (requestedPath === `/${portal}/login`) {
+    return <>{children}</>;
+  }
   const caller = await requirePortal(roles, path);
   if (caller === "server_not_configured") return <ServerSetupRequired problems={diagnoseAdminConfig().problems} />;
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";

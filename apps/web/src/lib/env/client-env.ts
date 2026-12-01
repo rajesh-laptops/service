@@ -63,7 +63,8 @@ const usingEmulators = /^(true|1|yes)$/i.test(process.env.NEXT_PUBLIC_USE_FIREBA
  * rajesh-laptop-service project (src/config/firebase-web.ts). Emulator builds keep their own values.
  */
 function firebaseValue(value: string | undefined, key: keyof typeof FIREBASE_WEB_DEFAULTS): string | undefined {
-  if (value && value.trim()) return value;
+  const cleaned = value?.trim();
+  if (cleaned && cleaned !== "undefined" && cleaned !== "null") return cleaned;
   return usingEmulators ? value : FIREBASE_WEB_DEFAULTS[key];
 }
 
