@@ -51,10 +51,10 @@ export function SlotPicker({ maxDaysAhead, date, slot, onChange }: { maxDaysAhea
           const active = d === date;
           return (
             <button key={d} type="button" onClick={() => onChange(d, "")} aria-pressed={active}
-              className={cn("flex w-16 shrink-0 snap-start flex-col items-center rounded-xl border px-2 py-2.5 text-center transition-all", active ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/25" : "border-border bg-card hover:border-primary/50")}>
-              <span className={cn("text-[11px] uppercase", active ? "text-primary-foreground/80" : "text-muted-foreground")}>{t(`weekdays.${dt.getUTCDay()}` as never)}</span>
-              <span className="text-lg font-semibold leading-tight">{d.slice(8)}</span>
-              <span className={cn("text-[11px]", active ? "text-primary-foreground/80" : "text-muted-foreground")}>{new Intl.DateTimeFormat(locale === "en" ? "en-IN" : `${locale}-IN`, { month: "short", timeZone: "Asia/Kolkata" }).format(dt)}</span>
+              className={cn("flex w-16 shrink-0 snap-start flex-col items-center rounded-xl border px-2 py-2.5 text-center transition-all duration-150 active:scale-[0.98]", active ? "border-brand-accent bg-brand-accent text-brand-accent-foreground shadow-sm" : "border-border bg-card hover:border-brand-accent/50")}>
+              <span className={cn("text-[11px] uppercase", active ? "text-brand-accent-foreground/85" : "text-muted-foreground")}>{t(`weekdays.${dt.getUTCDay()}` as never)}</span>
+              <span className="text-lg font-semibold leading-tight tabular-nums">{d.slice(8)}</span>
+              <span className={cn("text-[11px]", active ? "text-brand-accent-foreground/85" : "text-muted-foreground")}>{new Intl.DateTimeFormat(locale === "en" ? "en-IN" : `${locale}-IN`, { month: "short", timeZone: "Asia/Kolkata" }).format(dt)}</span>
             </button>
           );
         })}
@@ -73,7 +73,7 @@ export function SlotPicker({ maxDaysAhead, date, slot, onChange }: { maxDaysAhea
                   const active = s.slot === slot;
                   return (
                     <button key={s.slot} type="button" disabled={disabled} onClick={() => onChange(date, s.slot)} aria-pressed={active} data-testid={`slot-${s.slot}`}
-                      className={cn("rounded-lg border px-3 py-2.5 text-sm font-medium transition-all disabled:cursor-not-allowed disabled:opacity-40", active ? "border-primary bg-primary-soft text-primary-soft-foreground ring-2 ring-primary/30" : "border-border bg-card hover:border-primary/50")}>
+                      className={cn("rounded-lg border px-3 py-2.5 text-sm font-medium tabular-nums transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40", active ? "border-brand-accent bg-brand-accent-soft text-brand-accent-soft-foreground ring-2 ring-brand-accent/25" : "border-border bg-card hover:border-brand-accent/50")}>
                       {s.slot}
                       <span className="block text-[11px] font-normal text-muted-foreground">{past ? t("booking.past") : s.available <= 0 ? t("booking.full") : t("booking.left", { count: s.available })}</span>
                     </button>
@@ -125,10 +125,10 @@ export function BookingForm({
 
   if (done) {
     return (
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-8 text-center shadow-sm sm:p-10" data-testid="booking-success">
+      <div className="animate-tab-enter flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-8 text-center shadow-sm sm:p-10" data-testid="booking-success">
         <span className="flex size-14 items-center justify-center rounded-full bg-success-soft text-success"><CheckCircle2Icon className="size-7" /></span>
         <h2 className="text-xl font-semibold">{t("booking.successTitle")}</h2>
-        <div className="w-full max-w-md rounded-xl border border-primary/25 bg-primary-soft/50 p-4">
+        <div className="w-full max-w-md rounded-xl border border-brand-accent/30 bg-brand-accent-soft/60 p-4">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("booking.yourRepairId")}</p>
           <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-foreground" data-testid="booking-repair-id">{done.repairId}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t("booking.bookingRef")}: <span className="font-mono">{done.code}</span></p>
@@ -141,7 +141,7 @@ export function BookingForm({
         <p className="max-w-md text-xs text-muted-foreground">{t("booking.saveRepairIdNote")}</p>
         <div className="flex flex-wrap justify-center gap-2 pt-1">
           <Button asChild variant="outline"><Link href="/">{t("common.backHome")}</Link></Button>
-          <Button asChild><Link href={`/track?id=${encodeURIComponent(done.repairId)}`}>{t("site.nav.track")}</Link></Button>
+          <Button asChild variant="accent"><Link href={`/track?id=${encodeURIComponent(done.repairId)}`}>{t("site.nav.track")}</Link></Button>
         </div>
       </div>
     );
@@ -149,10 +149,10 @@ export function BookingForm({
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <section className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-        <h2 className="flex items-center gap-2 font-semibold"><CalendarCheck2Icon className="size-5 text-primary" /> {t("booking.pickSlot")}</h2>
+      <section className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+        <h2 className="flex items-center gap-2 font-semibold"><CalendarCheck2Icon className="size-5 text-brand-accent" /> {t("booking.pickSlot")}</h2>
         <SlotPicker maxDaysAhead={maxDaysAhead} date={date} slot={slot} onChange={(d, s) => { setDate(d); setSlot(s); setSlotError(false); }} />
-        {slotError ? <p role="alert" className="text-sm text-destructive">{t("booking.selectSlot")}</p> : null}
+        {slotError ? <p role="alert" className="animate-tab-enter text-sm text-destructive">{t("booking.selectSlot")}</p> : null}
       </section>
       <section className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
         <SchemaForm

@@ -25,7 +25,7 @@ export function Stars({ rating, className }: { rating: number | null; className?
   return (
     <span className={cn("inline-flex items-center gap-0.5", className)} role="img" aria-label={t("reviews.ratingLabel", { rating })}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <StarIcon key={n} className={cn("size-4", n <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40")} aria-hidden="true" />
+        <StarIcon key={n} className={cn("size-4", n <= rating ? "fill-warning text-warning" : "text-muted-foreground/35")} aria-hidden="true" />
       ))}
     </span>
   );
@@ -264,7 +264,7 @@ export function ReviewsExplorer({ reviews, mapUrl }: { reviews: ReviewItem[]; ma
             <option value="lowest">{t("reviews.sortLowest")}</option>
           </select>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={withReply} onChange={(e) => { setWithReply(e.target.checked); reset(); }} className="size-4 accent-[var(--primary)]" />
+            <input type="checkbox" checked={withReply} onChange={(e) => { setWithReply(e.target.checked); reset(); }} className="size-4 accent-[var(--brand-accent)]" />
             {t("reviews.withReply")}
           </label>
         </div>
@@ -298,7 +298,7 @@ export function ReviewsExplorer({ reviews, mapUrl }: { reviews: ReviewItem[]; ma
           <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>
             <ChevronLeftIcon /> {t("common.previous")}
           </Button>
-          <span className="text-sm text-muted-foreground">{t("common.pageOf", { page: current, total: pages })}</span>
+          <span className="text-sm tabular-nums text-muted-foreground">{t("common.pageOf", { page: current, total: pages })}</span>
           <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>
             {t("common.next")} <ChevronRightIcon />
           </Button>

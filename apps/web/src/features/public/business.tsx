@@ -49,9 +49,9 @@ export function BrandsStrip() {
         <Link
           key={b.slug}
           href={`/brands/${b.slug}`}
-          className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card px-4 py-4 text-center transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm"
+          className="card-interactive group flex flex-col items-center justify-center rounded-xl border border-border bg-card px-4 py-4 text-center hover:border-brand-accent/40"
         >
-          <span className="text-base font-semibold tracking-tight text-foreground group-hover:text-primary">{b.name}</span>
+          <span className="text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-brand-accent">{b.name}</span>
           <span className="mt-1 text-[11px] text-muted-foreground">View service</span>
         </Link>
       ))}
@@ -64,7 +64,7 @@ export function ContactActions({ profile, className }: { profile: PublicProfile 
   const info = resolveBusinessInfo(profile);
   return (
     <div className={cn("flex flex-wrap gap-2.5", className)}>
-      <Button asChild size="lg">
+      <Button asChild size="lg" variant="accent">
         <a href={telHref(info.primaryPhone)} data-testid="call-button">
           <PhoneIcon /> {t("visit.call")}
         </a>
@@ -73,7 +73,7 @@ export function ContactActions({ profile, className }: { profile: PublicProfile 
         asChild
         size="lg"
         variant="outline"
-        className="border-emerald-600/40 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+        className="border-success/35 text-success hover:bg-success-soft hover:text-success"
       >
         <a href={waHref(info.whatsappNumber, t("visit.waGreeting"))} target="_blank" rel="noreferrer" data-testid="whatsapp-button">
           <MessageCircleIcon /> WhatsApp
@@ -105,10 +105,10 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
           <span
             className={cn(
               "inline-flex items-center gap-1.5 text-xs font-semibold",
-              status.isOpen ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400",
+              status.isOpen ? "text-success" : "text-warning",
             )}
           >
-            <span className={cn("size-2 rounded-full", status.isOpen ? "bg-emerald-500" : "bg-amber-500")} aria-hidden="true" />
+            <span className={cn("size-2 rounded-full", status.isOpen ? "bg-success" : "bg-warning")} aria-hidden="true" />
             {status.isOpen ? "Open now" : "Currently closed"} · {status.todayLabel}
           </span>
         </div>
@@ -119,7 +119,11 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
             <p className="leading-relaxed text-foreground">{info.fullAddress}</p>
             {info.shopNumberConfirmed && info.shopNumber ? (
               <p className="mt-1 text-xs font-medium text-muted-foreground">Shop No.: {info.shopNumber}</p>
-            ) : null}
+            ) : (
+              <p className="mt-1.5 rounded-md bg-warning-soft px-2.5 py-1.5 text-xs text-warning-soft-foreground">
+                Shop No. 10 / 11 — pending confirmation (editable in Admin → Settings).
+              </p>
+            )}
           </address>
         </div>
 
@@ -158,15 +162,15 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
 
         <div className="flex flex-wrap items-center gap-4 border-t border-border pt-4 text-xs font-medium text-muted-foreground">
           <a href={info.youtubeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-foreground">
-            <YoutubeIcon className="size-4 text-red-600" /> YouTube Channel
+            <YoutubeIcon className="size-4 text-destructive" /> YouTube Channel
           </a>
           {info.facebookUrl ? (
             <a href={info.facebookUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-foreground">
-              <FacebookIcon className="size-4 text-blue-600" /> {info.facebookName}
+              <FacebookIcon className="size-4 text-primary" /> {info.facebookName}
             </a>
           ) : (
             <span className="inline-flex items-center gap-1.5">
-              <FacebookIcon className="size-4 text-blue-600" /> Facebook: {info.facebookName}
+              <FacebookIcon className="size-4 text-primary" /> Facebook: {info.facebookName}
             </span>
           )}
           <a href={info.mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
@@ -225,20 +229,20 @@ function RefurbishedImage({ src, alt }: { src: string | null; alt: string }) {
   );
 }
 
-export function RefurbishedGrid({ items, whatsapp }: { items: RefurbishedItem[]; bucket?: string | null; whatsapp: string | null }) {
+export function RefurbishedGrid({ items, bucket, whatsapp }: { items: RefurbishedItem[]; bucket: string | null; whatsapp: string | null }) {
   const { t } = useI18n();
   const waNumber = whatsapp || BUSINESS_DEFAULTS.whatsappNumber;
-  const img = (path: string) => (/^https:\/\//i.test(path) ? path : null);
+  const img = (path: string) => (bucket ? `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media` : null);
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="refurbished-grid">
       {items.map((l) => {
         const src = l.images[0] ? img(l.images[0]) : null;
         return (
-          <article key={l.id} className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md">
+          <article key={l.id} className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card">
             <div className="relative aspect-[4/3] overflow-hidden bg-muted">
               <RefurbishedImage src={src} alt={l.title} />
               {l.status === "reserved" ? (
-                <span className="absolute top-3 left-3 rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white">
+                <span className="absolute top-3 left-3 rounded-md bg-warning px-2.5 py-1 text-xs font-semibold text-warning-foreground shadow-xs">
                   {t("refurbished.statuses.reserved")}
                 </span>
               ) : null}
@@ -263,7 +267,7 @@ export function RefurbishedGrid({ items, whatsapp }: { items: RefurbishedItem[];
                     </p>
                   ) : null}
                 </div>
-                <Button asChild size="sm">
+                <Button asChild size="sm" variant="accent">
                   <a href={waHref(waNumber, t("refurbished.enquiry", { title: l.title }))} target="_blank" rel="noreferrer">
                     {t("refurbished.enquire")}
                   </a>
@@ -296,7 +300,7 @@ export function FloatingWhatsApp({ number }: { number: string | null }) {
       target="_blank"
       rel="noreferrer"
       aria-label={t("visit.chatWhatsapp")}
-      className="fixed right-4 bottom-4 z-40 flex size-13 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg shadow-emerald-900/25 transition-transform hover:scale-105 focus-visible:ring-4 focus-visible:ring-emerald-300 focus-visible:outline-none"
+      className="fixed right-4 bottom-4 z-40 flex size-13 items-center justify-center rounded-full bg-success text-success-foreground shadow-lg transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
     >
       <MessageCircleIcon className="size-6" />
     </a>

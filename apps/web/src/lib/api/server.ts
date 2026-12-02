@@ -41,12 +41,7 @@ export function handleError(error: unknown, route: string, requestId: string) {
 }
 
 export function clientIp(req: Request): string | null {
-  return (
-    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip")?.trim() ||
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    null
-  );
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || null;
 }
 
 export function bearer(req: Request): string | null {

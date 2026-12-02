@@ -34,7 +34,6 @@ export async function getPublicBusinessProfile() {
   const raw = (await settingsRef().get()).data() as Partial<BusinessSettingsDoc> | undefined;
   const s = mergeSettings(raw);
   const p = s.profile;
-  const confirmedShopNumber = p?.shopNumberConfirmed && p?.shopNumber?.trim() ? p.shopNumber.trim() : null;
   return {
     configured: !!p,
     businessName: p?.businessName ?? null,
@@ -44,14 +43,14 @@ export async function getPublicBusinessProfile() {
     thirdPhone: p?.thirdPhone ?? null,
     whatsappNumber: p?.whatsappNumber ?? null,
     email: p?.email ?? null,
-    shopNumber: confirmedShopNumber,
-    shopNumberConfirmed: Boolean(confirmedShopNumber),
-    streetAddress: p ? [confirmedShopNumber, p.address].filter(Boolean).join(", ") : null,
+    shopNumber: p?.shopNumber ?? null,
+    shopNumberConfirmed: p?.shopNumberConfirmed ?? false,
+    streetAddress: p ? [p.shopNumber, p.address].filter(Boolean).join(", ") : null,
     landmark: p?.landmark ?? null,
     city: p?.city ?? null,
     state: p?.state ?? null,
     pincode: p?.pincode ?? null,
-    address: p ? [confirmedShopNumber, p.address, p.landmark, p.city, `${p.state} ${p.pincode}`].filter(Boolean).join(", ") : null,
+    address: p ? [p.shopNumber, p.address, p.landmark, p.city, `${p.state} ${p.pincode}`].filter(Boolean).join(", ") : null,
     mapUrl: p?.mapUrl ?? null,
     mapEmbedUrl: p?.mapEmbedUrl ?? null,
     youtubeUrl: p?.youtubeUrl ?? null,

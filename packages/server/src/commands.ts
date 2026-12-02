@@ -13,7 +13,6 @@ import * as dealers from "./modules/dealers";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
-import * as invitations from "./modules/invitations";
 import * as media from "./modules/media";
 import * as pub from "./modules/public";
 import * as reports from "./modules/reports";
@@ -55,26 +54,17 @@ export const COMMANDS: Record<string, CommandDef> = {
   listPublicReviews: { schema: empty, access: { kind: "public" }, handler: reviews.listPublicReviews as never },
   listPublicMedia: { schema: empty, access: { kind: "public" }, handler: media.listPublicMedia as never },
   trackByRepairId: { schema: S.trackRepairIdSchema, access: { kind: "public" }, handler: pub.trackByRepairId as never },
-  getEstimateByApprovalToken: { schema: S.getEstimateByApprovalTokenSchema, access: { kind: "public" }, handler: pub.getEstimateByApprovalToken as never },
-  decideEstimateByToken: { schema: S.decideEstimateByTokenSchema, access: { kind: "public" }, handler: pub.decideEstimateByToken as never },
+  decideEstimateByRepairId: { schema: S.repairIdDecisionSchema, access: { kind: "public" }, handler: pub.decideEstimateByRepairId as never },
   getBootstrapStatus: { schema: empty, access: { kind: "public" }, handler: users.getBootstrapStatus as never },
+  bootstrapInitialAdmin: { schema: S.bootstrapAdminSchema, access: { kind: "public" }, handler: users.bootstrapInitialAdmin as never },
   submitContactRequest: { schema: S.contactRequestSchema, access: { kind: "public" }, handler: pub.submitContactRequest as never },
   completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
-  getInvitationByToken: { schema: S.getInvitationByTokenSchema, access: { kind: "public" }, handler: invitations.getInvitationByToken as never },
   getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
 
   // ---- session ----
   getCurrentUserProfile: { schema: empty, access: { kind: "token" }, handler: (async (_ctx: CommandContext, _i: unknown, token: unknown) => users.getCurrentUserProfile(token as never)) as never },
-  acceptInvitation: { schema: S.acceptInvitationSchema, access: { kind: "token" }, handler: ((ctx: CommandContext, input: never, token: unknown) => invitations.acceptInvitation(ctx, input, token as never)) as never },
   updateMyProfile: { schema: S.updateMyProfileSchema, access: { kind: "user", roles: ANY }, handler: users.updateMyProfile as never },
   markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
-
-  // ---- invitations (admin only) ----
-  createStaffInvitation: { schema: S.createStaffInvitationSchema, access: admin, handler: invitations.createStaffInvitation as never },
-  createDealerInvitation: { schema: S.createDealerInvitationSchema, access: admin, handler: invitations.createDealerInvitation as never },
-  listInvitations: { schema: S.listInvitationsSchema, access: admin, handler: invitations.listInvitations as never },
-  revokeInvitation: { schema: S.revokeInvitationSchema, access: admin, handler: invitations.revokeInvitation as never },
-  regenerateInvitation: { schema: S.regenerateInvitationSchema, access: admin, handler: invitations.regenerateInvitation as never },
 
   // ---- users ----
   registerStaffAccount: { schema: S.registerStaffSchema, access: { kind: "user", roles: ADMIN }, handler: users.registerStaffAccount as never },
@@ -240,16 +230,7 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 
   const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
   const result = await def.handler(ctx, parsed.data as never, token);
-  if (
-    opts.processNotifications !== false &&
-    name !== "trackByRepairId" &&
-    name !== "getEstimateByApprovalToken" &&
-    name !== "getInvitationByToken" &&
-    name !== "listInvitations" &&
-    name !== "getSlotAvailability" &&
-    name !== "getBootstrapStatus" &&
-    name !== "listPublicMedia"
-  ) {
+  if (opts.processNotifications !== false && name !== "trackByRepairId" && name !== "getSlotAvailability" && name !== "getBootstrapStatus" && name !== "listPublicMedia") {
     await processRecentJobs(started).catch(() => undefined);
   }
   return result;

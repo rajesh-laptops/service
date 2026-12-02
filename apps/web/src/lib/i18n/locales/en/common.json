@@ -62,10 +62,7 @@
     "viewAll": "View all",
     "yes": "Yes",
     "delete": "Delete",
-    "open": "Open",
-    "copyLink": "Copy link",
-    "linkCopied": "Link copied",
-    "uploadsDisabled": "File uploads are currently disabled until an external media storage provider is configured on the server."
+    "open": "Open"
   },
   "locales": {
     "en": "English",
@@ -161,8 +158,7 @@
       "catalog": "Services & brands",
       "expenses": "Expenses",
       "mediaGallery": "Gallery & Instagram",
-      "integrationStatus": "Integration status",
-      "invitations": "Invitations"
+      "integrationStatus": "Integration status"
     }
   },
   "shell": {
@@ -216,11 +212,7 @@
     "submit": "Create Admin & Complete Setup",
     "retrying": "Connecting to server (attempt {attempt} of {max})…",
     "retryNow": "Retry connection",
-    "slowHint": "The initialization check is taking longer than expected. Automatic retry is active, or click retry now.",
-    "cliOnlyTitle": "Server-side CLI setup required",
-    "cliOnlyBody": "Public administrator creation in the browser is permanently disabled for security. Run the one-time CLI bootstrap command on a trusted server with Firebase Admin credentials.",
-    "cliCommandLabel": "Run once on server",
-    "cliRecoveryHint": "If the administrator email already exists in Firebase Authentication, the script stops safely without changing any password. Reset the password in Firebase Console or use a fresh admin email."
+    "slowHint": "The initialization check is taking longer than expected. Automatic retry is active, or click retry now."
   },
   "errors": {
     "title": "Something went wrong",
@@ -698,20 +690,7 @@
     "referenceLabel": "Ref:",
     "scheduledSlot": "Scheduled slot: {date} at {slot}",
     "lostIdTitle": "Lost or misplaced your Repair ID?",
-    "lostIdBody": "Contact our Karimnagar service desk with your name and registered phone number. Our team will verify your repair and share your Repair ID.",
-    "approvalViaLinkOnly": "Tracking is read-only. To approve or reject this estimate, please open the private single-use approval link sent to you via WhatsApp or ask our service desk for the link."
-  },
-  "approve": {
-    "title": "Review & Decide Estimate",
-    "subtitle": "Review the itemized repair estimate below and submit your one-time decision. No account or OTP required.",
-    "loading": "Verifying approval link…",
-    "noteLabel": "Optional note for our technician",
-    "notePlaceholder": "Add any questions or instructions (optional)",
-    "approvedSuccess": "Thank you! Your estimate approval has been recorded and our technician has been notified.",
-    "rejectedSuccess": "Your decision to decline this estimate has been recorded. Our team will follow up regarding collection.",
-    "expiresAt": "This single-use link expires on {time}.",
-    "backToTrack": "View repair tracking",
-    "contactForNewLink": "Need a fresh approval link or have questions about your estimate? Contact our Karimnagar service desk."
+    "lostIdBody": "Contact our Karimnagar service desk with your name and registered phone number. Our team will verify your repair and share your Repair ID."
   },
   "legal": {
     "privacy": {
@@ -1522,9 +1501,7 @@
     "mapEmbedHint": "Optional. Google Maps → Share → Embed a map → copy only the src link. Without it the map is built from the address.",
     "mapEmbedUrl": "Map embed link",
     "shopNumber": "Shop number",
-    "shopNumberHint": "Leave blank until your shop number is confirmed. Hidden on public pages until confirmed.",
-    "shopNumberConfirmed": "Shop number confirmed",
-    "shopNumberConfirmedHint": "Enable only after verifying your shop number so it appears in public addresses."
+    "shopNumberHint": "Shown exactly as entered, e.g. \"Shop No. 10 & 11\"."
   },
   "profile": {
     "address": "Address",
@@ -1556,7 +1533,6 @@
     "estimate_approved": "Estimate approved",
     "estimate_rejected": "Estimate rejected",
     "repair_started": "Repair started",
-    "repair_progress_update": "Repair progress update",
     "parts_required": "Parts required",
     "parts_delayed": "Parts delayed",
     "repair_completed": "Repair completed",
@@ -1579,7 +1555,6 @@
       "estimate_approved": "When the customer approves.",
       "estimate_rejected": "When the customer rejects.",
       "repair_started": "When repair begins.",
-      "repair_progress_update": "When staff post a customer-visible repair progress note.",
       "parts_required": "When parts must be ordered.",
       "parts_delayed": "When parts are delayed.",
       "repair_completed": "When repair is finished.",
@@ -1887,7 +1862,7 @@
     "viewPublic": "View public gallery",
     "add": "Add media item",
     "edit": "Edit media item",
-    "dialogHint": "Add an official Instagram post/reel URL or upload an authorized photo or video via the configured media storage provider.",
+    "dialogHint": "Add an official Instagram post/reel URL or upload an authorized photo or video to Firebase Storage.",
     "type": "Media type",
     "types": {
       "instagram": "Instagram post / reel",
@@ -1987,22 +1962,21 @@
     "firebaseClient": "Firebase Web SDK",
     "firebaseAdmin": "Firebase Admin SDK",
     "whatsappApi": "WhatsApp Cloud API",
-    "mediaStorage": "External Media Storage",
     "otpRemoved": "Customer Tracking Security",
     "connected": "Connected and ready",
     "missingConfig": "Missing NEXT_PUBLIC_FIREBASE_* values",
     "missingAdminCreds": "Set FIREBASE_SERVICE_ACCOUNT_JSON on the server to enable Admin writes",
-    "optionalUnconfigured": "Optional — configure credentials when ready",
+    "optionalUnconfigured": "Optional — configure Meta credentials when ready",
     "repairIdActive": "Unpredictable Repair ID active (OTP permanently removed)",
     "ready": "Ready",
     "needsAttention": "Action needed",
     "securitySummary": "Production Security Posture",
-    "securitySummaryHint": "Enforced across server commands, Firestore rules, and role-scoped upload APIs.",
+    "securitySummaryHint": "Enforced across server commands, Firestore rules, and Storage rules.",
     "checks": {
       "0": "Mobile OTP & paid SMS workflows permanently removed",
-      "1": "Customer repair tracking is read-only; estimate approvals use single-use hashed tokens",
+      "1": "Customer repair tracking uses rate-limited unpredictable Repair IDs",
       "2": "Strict RBAC enforced server-side for Admin, Staff, and Dealer portals",
-      "3": "Public registration and browser admin setup disabled; first admin created only via server CLI"
+      "3": "Public registration disabled; /setup locks atomically after first Admin"
     }
   },
   "homePage": {

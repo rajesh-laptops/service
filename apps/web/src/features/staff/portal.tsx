@@ -35,16 +35,7 @@ export const STAFF_QUEUES = {
 
 function useMyJobs() {
   const { profile } = useAuth();
-  const canView =
-    !!profile &&
-    (profile.role === "admin" ||
-      profile.permissions?.includes("services.view") ||
-      profile.permissions?.includes("services.viewAll"));
-  return useLiveCollection<ServiceJobDoc>(
-    canView ? "serviceJobs" : null,
-    [where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")],
-    [profile?.uid, canView],
-  );
+  return useLiveCollection<ServiceJobDoc>(profile ? "serviceJobs" : null, [where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")], [profile?.uid]);
 }
 
 function time(ts: { toDate(): Date } | null | undefined) {
@@ -66,7 +57,7 @@ function AttendanceCard() {
           <p>{t("attendance.checkOut")}: <span className="font-semibold tabular-nums">{time(a?.checkOutAt)}</span></p>
         </div>
         <div className="flex gap-2">
-          {!a?.checkInAt ? <CommandButton command="checkIn" input={{}} label={<><LogInIcon /> {t("attendance.checkInNow")}</>} success={t("attendance.checkedIn")} variant="default" testId="check-in" /> : null}
+          {!a?.checkInAt ? <CommandButton command="checkIn" input={{}} label={<><LogInIcon /> {t("attendance.checkInNow")}</>} success={t("attendance.checkedIn")} variant="accent" testId="check-in" /> : null}
           {a?.checkInAt && !a.checkOutAt ? <CommandButton command="checkOut" input={{}} label={<><LogOutIcon /> {t("attendance.checkOutNow")}</>} success={t("attendance.checkedOut")} testId="check-out" /> : null}
         </div>
       </CardContent>
@@ -84,10 +75,10 @@ export function StaffDashboard() {
   return (
     <PortalPage title={t("staffPortal.welcome", { name: profile?.displayName ?? "" })} description={t("staffPortal.subtitle")}>
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard testId="staff-assigned" label={t("staffPortal.assigned")} value={mine.filter((j) => !["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"].includes(j.status)).length} icon={ClipboardListIcon} tone="blue" className="p-4" />
-        <StatCard label={t("nav.items.diagnosis")} value={n(STAFF_QUEUES.diagnosis!)} icon={StethoscopeIcon} tone="navy" className="p-4" />
+        <StatCard testId="staff-assigned" label={t("staffPortal.assigned")} value={mine.filter((j) => !["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"].includes(j.status)).length} icon={ClipboardListIcon} tone="orange" className="p-4" />
+        <StatCard label={t("nav.items.diagnosis")} value={n(STAFF_QUEUES.diagnosis!)} icon={StethoscopeIcon} tone="blue" className="p-4" />
         <StatCard label={t("staffPortal.awaitingApproval")} value={n(["AWAITING_CUSTOMER_APPROVAL"])} icon={ClipboardListIcon} tone="amber" className="p-4" />
-        <StatCard label={t("dashboard.stats.inRepair")} value={n(STAFF_QUEUES.repair!)} icon={WrenchIcon} tone="blue" className="p-4" />
+        <StatCard label={t("dashboard.stats.inRepair")} value={n(STAFF_QUEUES.repair!)} icon={WrenchIcon} tone="navy" className="p-4" />
         <StatCard label={t("dashboard.stats.testingPending")} value={n(["REPAIR_COMPLETED", "QUALITY_TESTING"])} icon={FlaskConicalIcon} tone="green" className="p-4" />
       </section>
       <div className="grid gap-4 lg:grid-cols-3">
@@ -97,10 +88,10 @@ export function StaffDashboard() {
           <CardContent>
             {fresh.length === 0 ? <EmptyState size="compact" icon={ClipboardListIcon} title={t("staffPortal.noNew")} /> : (
               <ul className="divide-y divide-border">{fresh.map((j) => (
-                <li key={j.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                  <Link href={`/staff/job-details/${j.id}`} className="font-mono text-xs text-primary hover:underline">{j.code}</Link>
+                <li key={j.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm transition-colors duration-150 hover:bg-muted/45">
+                  <Link href={`/staff/job-details/${j.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">{j.code}</Link>
                   <span className="flex-1 truncate">{j.laptop.brand} {j.laptop.model} — {j.problemDescription}</span>
-                  <span className="text-xs text-muted-foreground">{j.updatedAt ? formatDate(j.updatedAt.toDate(), locale) : ""}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{j.updatedAt ? formatDate(j.updatedAt.toDate(), locale) : ""}</span>
                 </li>
               ))}</ul>
             )}
@@ -112,8 +103,8 @@ export function StaffDashboard() {
         <CardContent>
           {mine.length === 0 ? <EmptyState size="compact" icon={WrenchIcon} title={t("staffPortal.noJobs")} /> : (
             <ul className="divide-y divide-border">{mine.slice(0, 12).map((j) => (
-              <li key={j.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <Link href={`/staff/job-details/${j.id}`} className="font-mono text-xs text-primary hover:underline">{j.code}</Link>
+              <li key={j.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm transition-colors duration-150 hover:bg-muted/45">
+                <Link href={`/staff/job-details/${j.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">{j.code}</Link>
                 <span className="flex-1 truncate">{j.customerName} · {j.laptop.brand} {j.laptop.model}</span>
                 <ServiceStatusBadge status={j.status} />
               </li>
@@ -141,7 +132,6 @@ export function StaffJobs({ queue }: { queue?: keyof typeof STAFF_QUEUES }) {
       constraints={[where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")]}
       deps={[profile?.uid]}
       basePath="/staff/job-details"
-      permission="services.view"
       title={queue ? t(titles[queue]) : t("nav.items.myJobs")}
       description={queue === "history" ? t("staffPortal.historyHint") : queue ? t(`staffPortal.queues.${queue}`) : t("staffPortal.myJobsHint")}
       statuses={queue ? STAFF_QUEUES[queue] : undefined}
@@ -170,9 +160,9 @@ export function StaffAttendance() {
           <CardContent>
             {(history.data ?? []).length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} /> : (
               <ul className="divide-y divide-border">{(history.data ?? []).map((a) => (
-                <li key={a.id} className="flex justify-between py-2 text-sm">
+                <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                   <span>{formatDate(`${a.date}T12:00:00+05:30`, locale)}</span>
-                  <span className="text-muted-foreground">{time(a.checkInAt)} – {time(a.checkOutAt)} · {(a.workedMinutes / 60).toFixed(1)}h</span>
+                  <span className="text-muted-foreground tabular-nums">{time(a.checkInAt)} – {time(a.checkOutAt)} · {(a.workedMinutes / 60).toFixed(1)}h</span>
                   <span>{a.late ? <Badge tone="warning">{t("attendance.late")}</Badge> : null}{a.corrected ? <Badge tone="outline" className="ml-1">{t("attendance.corrected")}</Badge> : null}</span>
                 </li>
               ))}</ul>

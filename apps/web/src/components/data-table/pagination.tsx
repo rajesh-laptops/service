@@ -28,7 +28,7 @@ export function Pagination<TData>({ table }: { table: Table<TData> }) {
 
   return (
     <div className="flex flex-col-reverse items-center justify-between gap-3 border-t border-border px-4 py-3 sm:flex-row">
-      <p className="text-[13px] text-muted-foreground" data-testid="pagination-range">
+      <p className="text-[13px] text-muted-foreground tabular-nums" data-testid="pagination-range">
         {t("common.showingRange", { from, to, total })}
       </p>
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
@@ -49,7 +49,7 @@ export function Pagination<TData>({ table }: { table: Table<TData> }) {
             </SelectContent>
           </Select>
         </div>
-        <span className="text-[13px] font-medium" data-testid="pagination-page">
+        <span className="text-[13px] font-medium tabular-nums" data-testid="pagination-page">
           {t("common.pageOf", { page: pageIndex + 1, total: pageCount })}
         </span>
         <div className="flex items-center gap-1">

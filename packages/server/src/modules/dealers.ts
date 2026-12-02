@@ -1,18 +1,17 @@
 import { canTransitionSubmission, dealerTxnEffect, validateDealerTxn } from "@lsc/business-rules";
-import { COLLECTIONS, type DealerPermission, type DealerTxnType, type SubmissionStatus } from "@lsc/constants";
+import { COLLECTIONS, type DealerTxnType, type SubmissionStatus } from "@lsc/constants";
 import type { Actor, DealerProfile, DealerSubmissionDoc } from "@lsc/shared-types";
 import {
   convertSubmissionSchema,
   createDealerAccountSchema,
   dealerLedgerSchema,
   dealerSubmissionSchema,
-  isSafeMediaReference,
   reviewSubmissionSchema,
   updateDealerSchema,
   updateDealerSubmissionSchema,
   type z,
 } from "@lsc/validation";
-import { FieldValue, Timestamp, type DocumentReference, type Transaction } from "firebase-admin/firestore";
+import { FieldValue, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { bumpSummary, inc } from "../aggregates";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
@@ -22,20 +21,9 @@ import { adminAuth, db } from "../firebase";
 import { reserveNumber } from "../ids";
 import { notifyInApp } from "../notifications/outbox";
 import { getSettings } from "../settings";
-import { hasDealerPermission, sanitizeDealerPermissions } from "./invitations";
 import { createServiceFromSource } from "./services";
 import { syncClaims } from "./users";
-
-/** Verify a dealer profile is live, active, and holds the optional dealer permission. */
-export async function isActiveDealerWithPermission(dealerId: string | null | undefined, perm?: DealerPermission): Promise<boolean> {
-  if (!dealerId) return false;
-  const snap = await dealers().doc(dealerId).get();
-  if (!snap.exists) return false;
-  const data = snap.data() as DealerProfile;
-  if (data.status !== "active") return false;
-  if (perm && !hasDealerPermission(data, perm)) return false;
-  return true;
-}
+import { Timestamp } from "firebase-admin/firestore";
 
 const dealers = () => db().collection(COLLECTIONS.dealerProfiles);
 const submissions = () => db().collection(COLLECTIONS.dealerSubmissions);
@@ -105,17 +93,12 @@ export const recordDealerSettlement = (ctx: CommandContext, input: Omit<z.output
 
 export async function createDealer(ctx: CommandContext, input: z.output<typeof createDealerAccountSchema>) {
   const actor = actorOf(ctx);
-  if (input.createLogin && ctx.caller?.role !== "admin") {
-    throw forbidden("Only administrators can create dealer login accounts.");
-  }
-  const email = input.email.trim().toLowerCase();
-  const dealerPermissions = sanitizeDealerPermissions(input.dealerPermissions);
   const existing = await dealers().where("phone", "==", input.phone).limit(1).get();
   if (!existing.empty) throw new AppError("CONFLICT", "A dealer with this phone number already exists.");
   let uid: string | null = null;
   if (input.createLogin) {
     try {
-      uid = (await adminAuth().createUser({ email, displayName: input.ownerName, password: randomToken(24) })).uid;
+      uid = (await adminAuth().createUser({ email: input.email, displayName: input.ownerName, password: randomToken(24) })).uid;
     } catch (cause) {
       if ((cause as { code?: string }).code === "auth/email-already-exists") throw new AppError("CONFLICT", "An account with this email already exists.");
       throw cause;
@@ -133,13 +116,12 @@ export async function createDealer(ctx: CommandContext, input: z.output<typeof c
       businessName: input.businessName,
       ownerName: input.ownerName,
       phone: input.phone,
-      email,
+      email: input.email,
       address: input.address,
       city: input.city,
       businessType: input.businessType,
       status: uid ? "invited" : "active",
       discountBps: input.discountBps,
-      dealerPermissions,
       notes: input.notes ?? null,
       balancePaise: 0,
       totalSubmissions: 0,
@@ -153,10 +135,9 @@ export async function createDealer(ctx: CommandContext, input: z.output<typeof c
         role: "dealer",
         status: "invited",
         displayName: input.ownerName,
-        email,
+        email: input.email,
         phone: input.phone,
         permissions: [],
-        dealerPermissions,
         preferredLocale: "en",
         customerId: null,
         dealerId: ref.id,
@@ -173,47 +154,7 @@ export async function createDealer(ctx: CommandContext, input: z.output<typeof c
   if (uid) {
     await syncClaims(uid, { role: "dealer", status: "invited", permissions: [], dealerId: ref.id, customerId: null });
     const token = randomToken(32);
-    const tokenHash = sha256(token);
-    await db().collection(COLLECTIONS.invitations).doc(tokenHash).set({
-      id: tokenHash,
-      tokenHash,
-      uid,
-      email,
-      role: "dealer",
-      status: "pending",
-      displayName: input.ownerName,
-      phone: input.phone,
-      designation: null,
-      permissions: [],
-      dealerConfig: {
-        businessName: input.businessName,
-        ownerName: input.ownerName,
-        phone: input.phone,
-        address: input.address,
-        city: input.city,
-        businessType: input.businessType,
-        discountBps: input.discountBps,
-        dealerPermissions,
-        notes: input.notes ?? null,
-      },
-      notes: input.notes ?? null,
-      isLegacyPrecreated: true,
-      createdBy: actor.uid,
-      createdByName: actor.name,
-      used: false,
-      usedAt: null,
-      acceptedAt: null,
-      acceptedByUid: null,
-      acceptedByEmail: null,
-      acceptedByName: null,
-      revokedAt: null,
-      revokedBy: null,
-      revokedByName: null,
-      revokeReason: null,
-      regeneratedFromId: null,
-      expiresAt: Timestamp.fromMillis(Date.now() + 72 * 3600_000),
-      createdAt: FieldValue.serverTimestamp(),
-    });
+    await db().collection(COLLECTIONS.invitations).doc(sha256(token)).set({ uid, email: input.email, role: "dealer", createdBy: actor.uid, used: false, expiresAt: Timestamp.fromMillis(Date.now() + 72 * 3600_000), createdAt: FieldValue.serverTimestamp() });
     invitePath = `/invite/${token}`;
   }
   return { ...result, uid, invitePath };
@@ -221,28 +162,13 @@ export async function createDealer(ctx: CommandContext, input: z.output<typeof c
 
 export async function updateDealer(ctx: CommandContext, input: z.output<typeof updateDealerSchema>) {
   const actor = actorOf(ctx);
-  if (input.dealerPermissions !== undefined && ctx.caller?.role !== "admin") {
-    throw forbidden("Only administrators can modify dealer permissions.");
-  }
-  const { dealerId, dealerPermissions, ...rest } = input;
-  const patch: Record<string, unknown> = { ...rest };
-  if (dealerPermissions !== undefined) {
-    patch.dealerPermissions = sanitizeDealerPermissions(dealerPermissions);
-  }
+  const { dealerId, ...patch } = input;
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(dealers().doc(dealerId));
     if (!snap.exists) throw notFound("Dealer");
-    const before = snap.data() as DealerProfile;
     // Balance and code are never editable here.
     tx.update(snap.ref, { ...patch, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
-    if (dealerPermissions !== undefined && before.uid) {
-      tx.set(
-        db().collection(COLLECTIONS.users).doc(before.uid),
-        { dealerPermissions: patch.dealerPermissions, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid },
-        { merge: true },
-      );
-    }
-    writeAudit(tx, { action: "dealer.update", actor, targetType: "dealer", targetId: dealerId, summary: "Dealer profile updated", before, after: patch, requestId: ctx.requestId });
+    writeAudit(tx, { action: "dealer.update", actor, targetType: "dealer", targetId: dealerId, summary: "Dealer profile updated", before: snap.data(), after: patch, requestId: ctx.requestId });
     return { dealerId };
   });
 }
@@ -257,9 +183,7 @@ function dealerScope(ctx: CommandContext): string {
 
 function validateDealerUploads(paths: string[], dealerId: string, requestKey: string) {
   const prefix = `dealers/${dealerId}/submissions/${requestKey}/`;
-  if (paths.some((p) => !p.startsWith(prefix) && !(p.startsWith("https://") && isSafeMediaReference(p)))) {
-    throw new AppError("VALIDATION_FAILED", "Invalid upload path.");
-  }
+  if (paths.some((p) => !p.startsWith(prefix))) throw new AppError("VALIDATION_FAILED", "Invalid upload path.");
 }
 
 export async function createDealerSubmission(ctx: CommandContext, input: z.output<typeof dealerSubmissionSchema>) {
@@ -272,9 +196,6 @@ export async function createDealerSubmission(ctx: CommandContext, input: z.outpu
     if (existing.exists) return { submissionId: ref.id, code: existing.get("code") as string, duplicate: true };
     const dealerSnap = await tx.get(dealers().doc(dealerId));
     if (!dealerSnap.exists || dealerSnap.get("status") !== "active") throw forbidden("Your dealer account is not active.");
-    if (!hasDealerPermission(dealerSnap.data() as DealerProfile, "dealer.submissions.create")) {
-      throw forbidden("Your dealer account does not have permission to create submissions.");
-    }
     const settings = await getSettings(tx);
     const number = await reserveNumber(tx, "submission", settings.numbering.submission);
     number.commit();
@@ -317,11 +238,7 @@ export async function updateDealerSubmission(ctx: CommandContext, input: z.outpu
   const dealerId = dealerScope(ctx);
   const actor = actorOf(ctx);
   return db().runTransaction(async (tx) => {
-    const [snap, dealerSnap] = await Promise.all([tx.get(submissions().doc(input.submissionId)), tx.get(dealers().doc(dealerId))]);
-    if (!dealerSnap.exists || dealerSnap.get("status") !== "active") throw forbidden("Your dealer account is not active.");
-    if (!hasDealerPermission(dealerSnap.data() as DealerProfile, "dealer.submissions.create")) {
-      throw forbidden("Your dealer account does not have permission to edit submissions.");
-    }
+    const snap = await tx.get(submissions().doc(input.submissionId));
     if (!snap.exists || snap.get("dealerId") !== dealerId) throw notFound("Submission");
     const sub = snap.data() as DealerSubmissionDoc & { uploadKey: string };
     if (sub.status !== "DRAFT" && sub.status !== "NEEDS_INFORMATION") throw new AppError("INVALID_TRANSITION", "This submission can no longer be edited.", { rule: "INVALID_TRANSITION" });
@@ -356,13 +273,6 @@ export async function reviewDealerSubmission(ctx: CommandContext, input: z.outpu
   if ((input.action === "reject" || input.action === "request_info") && !input.note) throw new AppError("VALIDATION_FAILED", "Please add a note for the dealer.");
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(submissions().doc(input.submissionId));
-    const dealerProfileSnap =
-      caller.role === "dealer" && caller.dealerId ? await tx.get(dealers().doc(caller.dealerId)) : null;
-    if (caller.role === "dealer") {
-      if (!dealerProfileSnap?.exists || dealerProfileSnap.get("status") !== "active") {
-        throw forbidden("Your dealer account is not active.");
-      }
-    }
     if (!snap.exists) throw notFound("Submission");
     const sub = snap.data() as DealerSubmissionDoc;
     if (caller.role === "dealer" && sub.dealerId !== caller.dealerId) throw notFound("Submission");

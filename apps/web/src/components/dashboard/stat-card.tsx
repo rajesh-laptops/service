@@ -3,13 +3,14 @@ import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-export type StatTone = "blue" | "green" | "amber" | "navy";
+export type StatTone = "blue" | "orange" | "green" | "amber" | "navy";
 
 const TONE: Record<StatTone, string> = {
-  blue: "bg-primary-soft text-primary-soft-foreground",
-  green: "bg-success-soft text-success-soft-foreground",
-  amber: "bg-warning-soft text-warning-soft-foreground",
-  navy: "bg-neutral-soft text-neutral-soft-foreground",
+  blue: "border-primary/15 bg-primary-soft text-primary-soft-foreground",
+  orange: "border-brand-accent/20 bg-brand-accent-soft text-brand-accent-soft-foreground",
+  green: "border-success/15 bg-success-soft text-success-soft-foreground",
+  amber: "border-warning/20 bg-warning-soft text-warning-soft-foreground",
+  navy: "border-border bg-neutral-soft text-neutral-soft-foreground",
 };
 
 export interface StatCardProps {
@@ -33,12 +34,18 @@ export function StatCard({
   testId,
 }: StatCardProps) {
   return (
-    <Card className={cn("p-5", className)} data-testid={testId}>
+    <Card
+      className={cn(
+        "p-5 transition-[border-color,box-shadow] duration-150 hover:border-border/80 hover:shadow-card-hover",
+        className,
+      )}
+      data-testid={testId}
+    >
       <div className="flex items-start justify-between gap-3">
         <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
         <span
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-[10px]",
+            "flex size-9 shrink-0 items-center justify-center rounded-[10px] border",
             TONE[tone],
           )}
         >
@@ -46,7 +53,7 @@ export function StatCard({
         </span>
       </div>
       <p
-        className="mt-2 text-[28px] leading-none font-semibold tracking-tight tabular-nums"
+        className="mt-2.5 text-[28px] leading-none font-semibold tracking-tight tabular-nums"
         data-slot="stat-value"
       >
         {value}

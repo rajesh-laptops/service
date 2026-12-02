@@ -9,11 +9,12 @@ export interface ActivityItem {
   icon: LucideIcon;
   title: string;
   meta: string;
-  tone?: "blue" | "green" | "amber" | "red" | "neutral";
+  tone?: "blue" | "orange" | "green" | "amber" | "red" | "neutral";
 }
 
 const TONE = {
   blue: "bg-primary-soft text-primary-soft-foreground",
+  orange: "bg-brand-accent-soft text-brand-accent-soft-foreground",
   green: "bg-success-soft text-success-soft-foreground",
   amber: "bg-warning-soft text-warning-soft-foreground",
   red: "bg-destructive-soft text-destructive-soft-foreground",
@@ -53,7 +54,7 @@ export function ActivityFeed({
             ) : null}
             <span
               className={cn(
-                "relative flex size-8 shrink-0 items-center justify-center rounded-full",
+                "relative flex size-8 shrink-0 items-center justify-center rounded-full border border-border/50",
                 TONE[item.tone ?? "neutral"],
               )}
             >

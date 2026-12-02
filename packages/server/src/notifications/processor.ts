@@ -116,12 +116,7 @@ export async function enqueueApprovalReminders(): Promise<number> {
         customerId: jobSnap.get("customerId"),
         serviceId: jobSnap.id,
         bookingId: null,
-        variables: {
-          customer_name: jobSnap.get("customerName"),
-          service_code: jobSnap.get("code"),
-          repair_id: jobSnap.get("repairId") ?? jobSnap.get("code"),
-          business_name: (await getSettings()).profile?.businessName ?? "Rajesh Laptop Repairs",
-        },
+        variables: { customer_name: jobSnap.get("customerName"), service_code: jobSnap.get("code"), business_name: (await getSettings()).profile?.businessName ?? "Rajesh Laptop Repairs" },
         locale: jobSnap.get("preferredLocale") ?? "en",
         status: "PENDING",
         attempts: 0,

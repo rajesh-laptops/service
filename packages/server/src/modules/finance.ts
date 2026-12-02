@@ -1,20 +1,19 @@
-import { can, netPaid, paymentStatusFor, validatePayment, validateRefund } from "@lsc/business-rules";
+import { paymentStatusFor, validatePayment, validateRefund } from "@lsc/business-rules";
 import { APP_NAME, COLLECTIONS, type PaymentMethod, type PaymentType } from "@lsc/constants";
 import type { BusinessSettingsDoc, DiagnosisDoc, EstimateDoc, InvoiceDoc, PaymentDoc, ServiceJobDoc } from "@lsc/shared-types";
 import { createPaymentSchema, generateInvoiceSchema, refundSchema, reversalSchema, type z } from "@lsc/validation";
 import { FieldValue, Timestamp, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { bumpDaily, bumpSummary, inc } from "../aggregates";
 import { writeAudit } from "../audit";
-import { actorOf, type Caller, type CommandContext } from "../context";
+import { actorOf, type CommandContext } from "../context";
 import { deterministicId } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
-import { db } from "../firebase";
+import { adminStorage, db } from "../firebase";
 import { reserveNumber } from "../ids";
 import { enqueueNotification } from "../notifications/outbox";
 import { renderInvoicePdf } from "../pdf/invoice";
 import { getSettings } from "../settings";
 import { addTimeline, serviceRef } from "../timeline";
-import { isActiveDealerWithPermission } from "./dealers";
 import { applyTransition, notificationVars } from "./services";
 
 function requireFinance(ctx: CommandContext, permission: "payments.create" | "payments.refund" | "invoices.create") {
@@ -172,16 +171,8 @@ export async function generateInvoice(ctx: CommandContext, input: z.output<typeo
 
     number.commit();
     const invRef = db().collection(COLLECTIONS.invoices).doc();
-    const paymentRecords = payments.docs.map((d) => d.data() as PaymentDoc);
-    const methods = [
-      ...new Set(
-        paymentRecords
-          .filter((p) => p.type === "PAYMENT" && p.status === "COMPLETED" && !p.reversed)
-          .map((p) => p.method),
-      ),
-    ];
+    const methods = [...new Set(payments.docs.filter((d) => d.get("type") === "PAYMENT").map((d) => d.get("method") as PaymentMethod))];
     const total = job.dealerId && typeof job.dealerPricePaise === "number" ? job.dealerPricePaise : est.totalPaise;
-    const paidPaise = paymentRecords.length > 0 ? Math.max(0, netPaid(paymentRecords)) : job.finance.netPaidPaise;
     const doc = {
       id: invRef.id,
       code: number.code,
@@ -199,8 +190,8 @@ export async function generateInvoice(ctx: CommandContext, input: z.output<typeo
       taxPaise: est.taxPaise,
       taxRateBps: est.taxRateBps,
       totalPaise: total,
-      paidPaise,
-      balancePaise: Math.max(0, total - paidPaise),
+      paidPaise: job.finance.netPaidPaise,
+      balancePaise: Math.max(0, total - job.finance.netPaidPaise),
       paymentMethods: methods,
       warrantyDays: job.repairDeclined ? 0 : settings.warranty.defaultDays,
       notes: input.notes ?? null,
@@ -227,32 +218,32 @@ export async function generateInvoice(ctx: CommandContext, input: z.output<typeo
     writeAudit(tx, { action: "invoice.generate", actor, targetType: "invoice", targetId: invRef.id, summary: `${number.code} for ${job.code}`, requestId: ctx.requestId });
     return { invoiceId: invRef.id, code: number.code, duplicate: false };
   });
+  if (!result.duplicate) await storeInvoicePdf(result.invoiceId).catch(() => undefined);
   return result;
 }
 
-/** Deterministically render the invoice PDF from the stored immutable invoice snapshot (no external bucket required). */
+/** Render and store the PDF privately. Download always goes through an authorized route. */
+export async function storeInvoicePdf(invoiceId: string): Promise<string> {
+  const snap = await db().collection(COLLECTIONS.invoices).doc(invoiceId).get();
+  if (!snap.exists) throw notFound("Invoice");
+  const bytes = await renderInvoicePdf(snap.data() as InvoiceDoc & { business: Record<string, string>; terms: string | null });
+  const path = `invoices/${invoiceId}/${snap.get("code")}.pdf`;
+  await adminStorage().bucket().file(path).save(Buffer.from(bytes), { contentType: "application/pdf", resumable: false, metadata: { cacheControl: "private, max-age=0" } });
+  await snap.ref.update({ pdfPath: path });
+  return path;
+}
+
 export async function getInvoicePdf(invoiceId: string): Promise<{ bytes: Uint8Array; filename: string; invoice: InvoiceDoc }> {
   const snap = await db().collection(COLLECTIONS.invoices).doc(invoiceId).get();
   if (!snap.exists) throw notFound("Invoice");
   const invoice = snap.data() as InvoiceDoc & { business: Record<string, string>; terms: string | null };
-  return { bytes: await renderInvoicePdf(invoice), filename: `${invoice.code}.pdf`, invoice };
-}
-
-/**
- * Authorize the caller against the stored invoice and live dealer profile BEFORE rendering PDF bytes.
- * Enforces `invoices.view` for admin/staff and both live active dealer status + `dealer.invoices.view` for dealers.
- */
-export async function getAuthorizedInvoicePdf(
-  invoiceId: string,
-  caller: Caller,
-): Promise<{ bytes: Uint8Array; filename: string; invoice: InvoiceDoc }> {
-  const snap = await db().collection(COLLECTIONS.invoices).doc(invoiceId).get();
-  if (!snap.exists) throw notFound("Invoice");
-  const invoice = snap.data() as InvoiceDoc & { business: Record<string, string>; terms: string | null; dealerId?: string | null };
-  let allowed = can(caller, "invoices.view");
-  if (!allowed && caller.role === "dealer" && caller.dealerId && invoice.dealerId === caller.dealerId) {
-    allowed = await isActiveDealerWithPermission(caller.dealerId, "dealer.invoices.view");
+  if (invoice.pdfPath) {
+    try {
+      const [buf] = await adminStorage().bucket().file(invoice.pdfPath).download();
+      return { bytes: new Uint8Array(buf), filename: `${invoice.code}.pdf`, invoice };
+    } catch {
+      // fall through and regenerate deterministically from the stored snapshot
+    }
   }
-  if (!allowed) throw notFound("Invoice");
   return { bytes: await renderInvoicePdf(invoice), filename: `${invoice.code}.pdf`, invoice };
 }

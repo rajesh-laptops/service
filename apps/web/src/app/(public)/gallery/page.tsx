@@ -35,14 +35,14 @@ export default async function GalleryPage() {
         description={t("gallery.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild size="lg">
+          <Button asChild size="lg" variant="accent">
             <Link href="/book-repair">
               <CalendarCheck2Icon className="size-4" /> {t("site.bookSlot")}
             </Link>
           </Button>
           <Button asChild size="lg" variant="outline">
             <a href={info.youtubeUrl} target="_blank" rel="noreferrer">
-              <YoutubeIcon className="size-4 text-red-500" /> {t("gallery.visitYoutube")}
+              <YoutubeIcon className="size-4 text-destructive" /> {t("gallery.visitYoutube")}
             </a>
           </Button>
         </div>

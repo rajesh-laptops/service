@@ -29,7 +29,7 @@ export default async function ServicesPage() {
         description={t("servicesPage.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild size="lg">
+          <Button asChild size="lg" variant="accent">
             <Link href="/book-repair">
               {t("servicesPage.bookSlot")} <ArrowRightIcon className="size-4" />
             </Link>
@@ -39,7 +39,7 @@ export default async function ServicesPage() {
               <PhoneIcon className="size-4" /> {t("servicesPage.callDesk")}
             </a>
           </Button>
-          <Button asChild size="lg" variant="outline" className="border-emerald-600/40 text-emerald-700 dark:text-emerald-400">
+          <Button asChild size="lg" variant="outline" className="border-success/35 text-success hover:bg-success-soft hover:text-success">
             <a href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, I need help with a laptop issue.")} target="_blank" rel="noreferrer">
               <MessageCircleIcon className="size-4" /> {t("servicesPage.whatsappEnquiry")}
             </a>
@@ -56,7 +56,7 @@ export default async function ServicesPage() {
               {items.map((svc) => (
                 <article
                   key={svc.slug}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+                  className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card hover:border-brand-accent/40"
                 >
                   <Link href={`/services/${svc.slug}`} className="block aspect-[4/3] overflow-hidden bg-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}

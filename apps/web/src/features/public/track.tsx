@@ -32,6 +32,44 @@ import { formatDate, formatDateTime, formatLongDate } from "@/lib/utils/format";
 
 const REPAIR_ID_RE = /^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
+/** Derive real workflow progress percentage (0-100) strictly from actual status without inventing states. */
+function trackingProgressPercent(kind: PublicRepairTrackingResult["kind"], status: string): number {
+  if (kind === "booking") {
+    if (status === "CANCELLED") return 0;
+    if (status === "CONFIRMED" || status === "RESCHEDULED") return 20;
+    return 12;
+  }
+  const map: Record<string, number> = {
+    SERVICE_CREATED: 15,
+    LAPTOP_RECEIVED: 20,
+    INTAKE_COMPLETED: 25,
+    ASSIGNED_TO_TECHNICIAN: 32,
+    DIAGNOSIS_PENDING: 38,
+    DIAGNOSIS_IN_PROGRESS: 45,
+    DIAGNOSIS_COMPLETED: 52,
+    ESTIMATE_PREPARED: 56,
+    AWAITING_CUSTOMER_APPROVAL: 60,
+    APPROVED: 66,
+    REPAIR_PENDING: 70,
+    REPAIR_IN_PROGRESS: 76,
+    PARTS_REQUIRED: 72,
+    PARTS_ORDERED: 74,
+    PARTS_RECEIVED: 78,
+    REPAIR_COMPLETED: 85,
+    QUALITY_TESTING: 90,
+    TESTING_FAILED: 82,
+    TESTING_PASSED: 94,
+    READY_FOR_COLLECTION: 96,
+    PAYMENT_PENDING: 96,
+    PARTIALLY_PAID: 98,
+    PAID: 99,
+    DELIVERED: 100,
+    WARRANTY_ACTIVE: 100,
+    CLOSED: 100,
+  };
+  return map[status] ?? 20;
+}
+
 /** Compact entry on the home page: validates Repair ID format and opens /track?id=... */
 export function QuickTrack() {
   const { t } = useI18n();
@@ -70,9 +108,9 @@ export function QuickTrack() {
           className="h-11 font-mono tracking-wider"
           aria-invalid={error || undefined}
         />
-        {error ? <p className="mt-1 text-xs text-destructive">{t("track.invalidRepairId")}</p> : null}
+        {error ? <p className="animate-tab-enter mt-1 text-xs text-destructive">{t("track.invalidRepairId")}</p> : null}
       </div>
-      <Button type="submit" size="lg" className="h-11">
+      <Button type="submit" variant="accent" size="lg" className="h-11">
         <SearchIcon className="size-4" /> {t("track.submit")}
       </Button>
     </form>
@@ -91,6 +129,7 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
   const [busy, setBusy] = useState(hasValidInitial);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PublicRepairTrackingResult | null>(null);
+  const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
 
   const lookup = useCallback(
     async (idToCheck: string) => {
@@ -105,6 +144,7 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
         const res = await runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: normalized });
         if (res.ok) {
           setResult(res.data);
+          setConfirmRejectId(null);
         } else {
           setResult(null);
           setError(
@@ -152,17 +192,48 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
     void lookup(repairId);
   };
 
+  const decide = async (estimateId: string, version: number, decision: "approve" | "reject") => {
+    if (!result) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await runCommand("decideEstimateByRepairId", {
+        repairId: result.repairId,
+        estimateId,
+        version,
+        decision,
+      });
+      if (!res.ok) {
+        setError(
+          res.error.code === "CONFLICT"
+            ? t("track.estimateChanged")
+            : res.error.code === "RATE_LIMITED"
+              ? t("errors.rateLimited")
+              : t("errors.generic"),
+        );
+      }
+      setConfirmRejectId(null);
+      await lookup(result.repairId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const reset = () => {
     setResult(null);
     setError(null);
+    setConfirmRejectId(null);
   };
+
+  const progressPct = result ? trackingProgressPercent(result.kind, result.status) : 0;
+  const terminalNegative = result && ["CANCELLED", "REJECTED", "UNREPAIRABLE"].includes(result.status);
 
   return (
     <div className="space-y-6" data-testid="track-repair">
       {error ? (
         <p
           role="alert"
-          className="rounded-lg bg-destructive-soft px-3.5 py-2.5 text-sm text-destructive-soft-foreground"
+          className="animate-tab-enter rounded-lg border border-destructive/20 bg-destructive-soft px-3.5 py-2.5 text-sm text-destructive-soft-foreground"
           data-testid="track-error"
         >
           {error}
@@ -182,7 +253,7 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
               spellCheck={false}
               className="h-11 font-mono tracking-wider"
             />
-            <Button type="submit" size="lg" className="h-11" disabled={busy} data-testid="track-submit">
+            <Button type="submit" variant="accent" size="lg" className="h-11" disabled={busy} data-testid="track-submit">
               {busy ? <Loader2Icon className="size-4 animate-spin" /> : <SearchIcon className="size-4" />}
               {t("track.submit")}
             </Button>
@@ -197,8 +268,8 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
       </form>
 
       {result ? (
-        <div className="space-y-5" data-testid="track-result">
-          <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+        <div className="animate-tab-enter space-y-5" data-testid="track-result">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-card">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -220,6 +291,20 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
               )}
             </div>
 
+            {!terminalNegative ? (
+              <div className="mt-4 space-y-1.5">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
+                  <div
+                    className={cn(
+                      "animate-bar-grow h-2 rounded-full transition-all duration-300",
+                      progressPct >= 96 ? "bg-success" : "bg-brand-accent",
+                    )}
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
+
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-3.5 text-xs text-muted-foreground">
               {result.preferredDate && result.preferredSlot ? (
                 <span className="inline-flex items-center gap-1.5">
@@ -236,7 +321,7 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
                   {t("customerPortal.received")}: {formatDate(result.receivedAt, locale)}
                 </span>
               ) : null}
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 tabular-nums">
                 <ClockIcon className="size-3.5 text-primary" />
                 {t("track.lastUpdated")}: {formatDateTime(result.lastUpdatedAt, locale)}
               </span>
@@ -249,7 +334,7 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
             </div>
 
             {result.readyForCollection ? (
-              <p className="mt-4 flex items-center gap-2 rounded-lg bg-success-soft px-3.5 py-2.5 text-sm font-medium text-success-soft-foreground">
+              <p className="mt-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-3.5 py-2.5 text-sm font-medium text-success-soft-foreground">
                 <CheckCircle2Icon className="size-4 shrink-0" /> {t("track.ready")}
               </p>
             ) : null}
@@ -259,8 +344,8 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
             <div
               key={e.id}
               className={cn(
-                "rounded-xl border bg-card p-5 shadow-xs",
-                e.awaitingDecision ? "border-primary/50 ring-2 ring-primary/15" : "border-border",
+                "rounded-xl border bg-card p-5 shadow-card",
+                e.awaitingDecision ? "border-brand-accent/60 ring-2 ring-brand-accent/15" : "border-border",
               )}
               data-testid="track-estimate"
             >
@@ -268,36 +353,38 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
                 <p className="font-semibold">
                   {t("track.estimate")} {e.code} · v{e.version}
                 </p>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   {t(`status.estimate.${e.status}` as TranslationKey)} · {t("estimate.validUntil")}{" "}
                   {formatDate(`${e.validUntil}T12:00:00+05:30`, locale)}
                 </span>
               </div>
-              <table className="mt-3 w-full text-sm">
-                <tbody>
-                  {e.lines.map((l, i) => (
-                    <tr key={i} className="border-b border-border last:border-0">
-                      <td className="py-1.5">
-                        {l.description} <span className="text-xs text-muted-foreground">× {l.quantity}</span>
-                      </td>
-                      <td className="py-1.5 text-right tabular-nums">
-                        <Money paise={l.quantity * l.unitPricePaise} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <dl className="mt-2 space-y-1 text-sm">
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <tbody>
+                    {e.lines.map((l, i) => (
+                      <tr key={i} className="border-b border-border last:border-0">
+                        <td className="py-1.5 pr-3">
+                          {l.description} <span className="text-xs text-muted-foreground">× {l.quantity}</span>
+                        </td>
+                        <td className="py-1.5 text-right whitespace-nowrap tabular-nums">
+                          <Money paise={l.quantity * l.unitPricePaise} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <dl className="mt-3 space-y-1.5 rounded-lg bg-muted/40 p-3 text-sm">
                 {e.discountPaise > 0 ? (
                   <div className="flex justify-between">
-                    <dt>{t("estimate.discount")}</dt>
+                    <dt className="text-muted-foreground">{t("estimate.discount")}</dt>
                     <dd className="tabular-nums">
                       − <Money paise={e.discountPaise} />
                     </dd>
                   </div>
                 ) : null}
                 <div className="flex justify-between">
-                  <dt>{t("estimate.tax", { rate: e.taxRateBps / 100 })}</dt>
+                  <dt className="text-muted-foreground">{t("estimate.tax", { rate: e.taxRateBps / 100 })}</dt>
                   <dd className="tabular-nums">
                     <Money paise={e.taxPaise} />
                   </dd>
@@ -311,24 +398,67 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
               </dl>
 
               {e.awaitingDecision ? (
-                <p
-                  className="mt-4 flex items-start gap-2 rounded-lg border border-primary/30 bg-primary-soft/50 px-3 py-2.5 text-xs text-foreground"
-                  data-testid="track-approval-link-notice"
-                >
-                  <LockKeyholeIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                  <span>{t("track.approvalViaLinkOnly")}</span>
-                </p>
+                <div className="mt-4 space-y-3">
+                  {confirmRejectId === e.id ? (
+                    <div className="animate-tab-enter rounded-lg border border-destructive/30 bg-destructive-soft/60 p-3.5 text-sm">
+                      <p className="font-medium text-foreground">{t("estimate.rejectConfirm")}</p>
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => void decide(e.id, e.version, "reject")}
+                          data-testid="confirm-reject-estimate"
+                        >
+                          {t("estimate.reject")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => setConfirmRejectId(null)}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="accent"
+                        disabled={busy}
+                        onClick={() => void decide(e.id, e.version, "approve")}
+                        data-testid="approve-estimate"
+                      >
+                        {t("estimate.approve")}
+                      </Button>
+                      <Button
+                        disabled={busy}
+                        variant="outline"
+                        onClick={() => setConfirmRejectId(e.id)}
+                        data-testid="reject-estimate"
+                      >
+                        {t("estimate.reject")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               ) : null}
             </div>
           ))}
 
           {result.timeline.length ? (
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
               <p className="mb-3 font-semibold">{t("job.tabs.timeline")}</p>
               <ol className="space-y-3 border-l border-border pl-4">
                 {result.timeline.map((e, i) => (
                   <li key={i} className="relative text-sm">
-                    <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-primary" />
+                    <span
+                      className={cn(
+                        "absolute -left-[21px] top-1.5 size-2.5 rounded-full",
+                        i === result.timeline.length - 1 ? "bg-brand-accent ring-4 ring-brand-accent/15" : "bg-primary",
+                      )}
+                    />
                     {e.toStatus ? (
                       result.kind === "service" ? (
                         <ServiceStatusBadge status={e.toStatus as never} />
@@ -339,7 +469,7 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
                       <span className="font-medium">{t(`timeline.types.${e.type}` as TranslationKey)}</span>
                     )}
                     {e.message ? <p className="mt-1 text-muted-foreground">{e.message}</p> : null}
-                    {e.at ? <p className="text-xs text-muted-foreground">{formatDateTime(e.at, locale)}</p> : null}
+                    {e.at ? <p className="text-xs text-muted-foreground tabular-nums">{formatDateTime(e.at, locale)}</p> : null}
                   </li>
                 ))}
               </ol>

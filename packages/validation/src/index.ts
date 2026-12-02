@@ -10,18 +10,14 @@ import {
   REFURBISHED_STATUSES,
   DEALER_ORDER_KINDS,
   DEALER_ORDER_STATUSES,
-  DEALER_PERMISSIONS,
   DEALER_TXN_TYPES,
   DEFAULT_CURRENCY,
-  DEFAULT_DEALER_PERMISSIONS,
   DEFAULT_GRAPH_API_VERSION,
   DEFAULT_TIMEZONE,
   ESTIMATE_LINE_TYPES,
   EXPENSE_CATEGORIES,
   INVENTORY_CATEGORIES,
   INVENTORY_TXN_TYPES,
-  INVITATION_ROLES,
-  INVITATION_STATUSES,
   MEDIA_ITEM_TYPES,
   NOTIFICATION_EVENTS,
   PAYMENT_METHODS,
@@ -97,12 +93,7 @@ export const optionalText = (max = 200) =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
-export const emailSchema = z
-  .string({ error: V.required })
-  .trim()
-  .min(1, V.required)
-  .transform((v) => v.toLowerCase())
-  .pipe(z.email(V.invalidEmail));
+export const emailSchema = z.string({ error: V.required }).trim().min(1, V.required).pipe(z.email(V.invalidEmail));
 export const optionalEmailSchema = z
   .string()
   .trim()
@@ -126,22 +117,8 @@ export const idSchema = z.string().trim().min(1, V.required).max(128).regex(/^[A
 export const paiseSchema = z.number({ error: V.invalidAmount }).int(V.invalidAmount).min(0, V.invalidAmount).max(100_000_000_00, V.invalidAmount);
 export const positivePaiseSchema = paiseSchema.refine((v) => v > 0, V.invalidAmount);
 export const quantitySchema = z.number({ error: V.invalidQuantity }).int(V.invalidQuantity).min(1, V.invalidQuantity).max(100_000, V.invalidQuantity);
-export const HTTPS_MEDIA_URL_RE =
-  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{2,5})?(?:\/[^\s<>"'`\\]*)?$/i;
-export function isSafeMediaReference(value: string): boolean {
-  if (/^[A-Za-z0-9/_.-]+$/.test(value) && !value.includes("..")) return true;
-  if (!HTTPS_MEDIA_URL_RE.test(value)) return false;
-  const slashIdx = value.indexOf("/", 8);
-  const authority = slashIdx === -1 ? value.slice(8) : value.slice(8, slashIdx);
-  return !authority.includes("@");
-}
-/** Media reference: either a legacy relative object path or a validated HTTPS URL from a configured media provider. */
-export const storagePathSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(1000)
-  .refine(isSafeMediaReference, V.invalidOption);
+/** Storage object path uploaded by the client; validated against an allowed prefix server-side. */
+export const storagePathSchema = z.string().trim().min(1).max(400).regex(/^[A-Za-z0-9/_.-]+$/, V.invalidOption);
 export const attachmentsSchema = z.array(storagePathSchema).max(12).default([]);
 export const passwordSchema = z
   .string()
@@ -295,21 +272,6 @@ export const trackRepairIdSchema = z.object({
   repairId: repairIdSchema,
 });
 
-export const approvalTokenSchema = z
-  .string({ error: V.required })
-  .trim()
-  .regex(/^[A-Za-z0-9_-]{32,128}$/, V.invalidOption);
-
-export const getEstimateByApprovalTokenSchema = z.object({
-  token: approvalTokenSchema,
-});
-
-export const decideEstimateByTokenSchema = z.object({
-  token: approvalTokenSchema,
-  decision: z.enum(["approve", "reject"]),
-  note: optionalText(500),
-});
-
 export const repairIdDecisionSchema = trackRepairIdSchema.extend({
   estimateId: idSchema,
   version: z.number().int().min(1),
@@ -361,10 +323,7 @@ export const dealerProfileSchema = z.object({
   notes: optionalText(1000),
 });
 export type DealerProfileInput = z.input<typeof dealerProfileSchema>;
-export const updateDealerSchema = dealerProfileSchema.partial().extend({
-  dealerId: idSchema,
-  dealerPermissions: z.array(z.enum(DEALER_PERMISSIONS)).optional(),
-});
+export const updateDealerSchema = dealerProfileSchema.partial().extend({ dealerId: idSchema });
 
 export const dealerSubmissionSchema = z.object({
   endCustomerName: requiredText(2, 80),
@@ -535,86 +494,7 @@ export const resetUserAccessSchema = z.object({ uid: idSchema, reason: optionalT
 export const uidSchema = z.object({ uid: idSchema });
 export const updatePermissionsSchema = z.object({ uid: idSchema, permissions: z.array(z.enum(PERMISSIONS)) });
 export const completeInvitationSchema = z.object({ token: z.string().min(20).max(200), password: passwordSchema });
-export const createDealerAccountSchema = dealerProfileSchema.extend({
-  createLogin: z.boolean().default(true),
-  dealerPermissions: z.array(z.enum(DEALER_PERMISSIONS)).optional(),
-});
-
-/* ------------------------------ invitations --------------------------------- */
-
-const optionalIndianMobileSchema = z
-  .string()
-  .trim()
-  .optional()
-  .transform((v) => (v ? v : undefined))
-  .pipe(indianMobileSchema.optional());
-
-export const invitationTokenSchema = z
-  .string({ error: V.required })
-  .trim()
-  .regex(/^[A-Za-z0-9_-]{32,128}$/, V.invalidOption);
-
-export const createStaffInvitationSchema = z
-  .object({
-    displayName: requiredText(2, 80),
-    email: emailSchema,
-    phone: optionalIndianMobileSchema,
-    designation: z.enum(STAFF_DESIGNATIONS).default("technician"),
-    permissions: z.array(z.enum(PERMISSIONS)).min(1, V.required),
-    notes: optionalText(500),
-    expiresInHours: z.number().int().min(1).max(720).default(72),
-  })
-  .strict();
-export type CreateStaffInvitationInput = z.input<typeof createStaffInvitationSchema>;
-
-export const createDealerInvitationSchema = z
-  .object({
-    ownerName: requiredText(2, 80),
-    businessName: requiredText(2, 100),
-    email: emailSchema,
-    phone: optionalIndianMobileSchema,
-    address: optionalText(250),
-    city: optionalText(60),
-    businessType: z.enum(["retail_shop", "service_center", "corporate", "other"], { error: V.invalidOption }).default("retail_shop"),
-    discountBps: z.number().int().min(0).max(10000).default(0),
-    dealerPermissions: z.array(z.enum(DEALER_PERMISSIONS)).min(1, V.required).default([...DEFAULT_DEALER_PERMISSIONS]),
-    notes: optionalText(1000),
-    expiresInHours: z.number().int().min(1).max(720).default(72),
-  })
-  .strict();
-export type CreateDealerInvitationInput = z.input<typeof createDealerInvitationSchema>;
-
-export const getInvitationByTokenSchema = z.object({ token: invitationTokenSchema }).strict();
-
-export const acceptInvitationSchema = z
-  .object({
-    token: invitationTokenSchema,
-    displayName: requiredText(2, 80).optional(),
-  })
-  .strict();
-
-export const revokeInvitationSchema = z
-  .object({
-    invitationId: idSchema,
-    reason: optionalText(300),
-  })
-  .strict();
-
-export const regenerateInvitationSchema = z
-  .object({
-    invitationId: idSchema,
-    expiresInHours: z.number().int().min(1).max(720).default(72),
-  })
-  .strict();
-
-export const listInvitationsSchema = z
-  .object({
-    role: z.enum(INVITATION_ROLES).optional(),
-    status: z.enum(INVITATION_STATUSES).optional(),
-    limit: z.number().int().min(1).max(200).default(100),
-  })
-  .strict();
-
+export const createDealerAccountSchema = dealerProfileSchema.extend({ createLogin: z.boolean().default(true) });
 export const updateMyProfileSchema = z.object({
   displayName: requiredText(2, 80).optional(),
   preferredLocale: localeSchema.optional(),
@@ -669,7 +549,7 @@ export const optOutSchema = z.object({ phone: e164Schema, action: z.enum(["opt_o
 export const businessProfileSchema = z.object({
   businessName: requiredText(2, 80),
   legalName: optionalText(120),
-  /** Editable in Admin Settings and hidden publicly until explicitly confirmed. */
+  /** Editable because the shop occupies Shop No. 10 / 11 — shown exactly as entered. */
   shopNumber: optionalText(40),
   shopNumberConfirmed: z.boolean().optional(),
   tagline: optionalText(120),
@@ -737,16 +617,7 @@ export const refurbishedListingSchema = z.object({
   conditionNotes: optionalText(500),
   pricePaise: z.number().int().min(100, V.invalidAmount).max(100_000_000, V.invalidAmount),
   warrantyMonths: z.number().int().min(0).max(36),
-  images: z
-    .array(
-      z
-        .string()
-        .trim()
-        .max(1000)
-        .refine((v) => /^refurbished\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || isSafeMediaReference(v), V.invalidOption),
-    )
-    .max(8)
-    .default([]),
+  images: z.array(z.string().regex(/^refurbished\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/)).max(8).default([]),
   status: z.enum(REFURBISHED_STATUSES).default("available"),
 });
 
@@ -795,18 +666,8 @@ export const upsertMediaItemSchema = z
     title: requiredText(2, 120),
     caption: optionalText(500),
     instagramUrl: z.string().trim().max(400).optional().transform((v) => (v ? v : undefined)),
-    storagePath: z
-      .string()
-      .trim()
-      .max(1000)
-      .refine((v) => /^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || isSafeMediaReference(v), V.invalidOption)
-      .optional(),
-    thumbnailPath: z
-      .string()
-      .trim()
-      .max(1000)
-      .refine((v) => /^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || isSafeMediaReference(v), V.invalidOption)
-      .optional(),
+    storagePath: z.string().trim().max(400).regex(/^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/).optional(),
+    thumbnailPath: z.string().trim().max(400).regex(/^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/).optional(),
     displayOrder: z.number().int().min(0).max(9999).default(0),
     active: z.boolean().default(true),
   })

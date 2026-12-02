@@ -19,18 +19,3 @@ export async function enforceRateLimit(scope: string, key: string, limit: number
   });
   if (count > limit) throw new AppError("RATE_LIMITED", "Too many requests. Please try again later.");
 }
-
-/** Deletes expired rate-limit counter documents in bounded batches (called from scheduled maintenance). */
-export async function cleanupExpiredRateLimits(limit = 200): Promise<number> {
-  const snap = await db()
-    .collection(COLLECTIONS.rateLimits)
-    .where("expiresAt", "<=", Timestamp.now())
-    .limit(limit)
-    .get();
-  if (snap.empty) return 0;
-  const batch = db().batch();
-  for (const doc of snap.docs) batch.delete(doc.ref);
-  await batch.commit();
-  return snap.size;
-}
-

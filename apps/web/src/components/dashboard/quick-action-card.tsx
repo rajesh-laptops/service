@@ -22,19 +22,19 @@ export function QuickActionCard({
     <Link
       href={href}
       className={cn(
-        "group flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-primary/40 hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        "card-interactive group flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card p-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         className,
       )}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary-soft text-primary-soft-foreground">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-primary/15 bg-primary-soft text-primary-soft-foreground transition-colors duration-150 group-hover:border-brand-accent/25 group-hover:bg-brand-accent-soft group-hover:text-brand-accent-soft-foreground">
         <Icon className="size-[18px]" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-semibold">{title}</span>
+        <span className="block text-[13px] font-semibold tracking-tight">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{description}</span>
       </span>
       <ChevronRightIcon
-        className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+        className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-accent"
         aria-hidden="true"
       />
     </Link>

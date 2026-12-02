@@ -15,7 +15,10 @@ export function ToastProvider() {
       position="bottom-right"
       closeButton
       richColors
-      toastOptions={{ className: "font-sans text-sm", duration: 5000 }}
+      toastOptions={{
+        className: "font-sans text-sm rounded-lg border border-border shadow-elevated",
+        duration: 5000,
+      }}
     />
   );
 }

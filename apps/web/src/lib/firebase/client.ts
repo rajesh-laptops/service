@@ -6,11 +6,12 @@ import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from "firebase/app-check";
 import { getAuth, type Auth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
+import { getStorage, type FirebaseStorage } from "firebase/storage";
 import { clientEnv } from "@/lib/env/client-env";
 import { AppError } from "@/lib/errors";
 import { createLogger } from "@/lib/logging";
 import { getFirebaseClientConfig } from "./config";
-import { connectAuthToEmulator, connectFirestoreToEmulator, shouldUseEmulators } from "./emulator";
+import { connectAuthToEmulator, connectFirestoreToEmulator, connectStorageToEmulator, shouldUseEmulators } from "./emulator";
 
 const log = createLogger("firebase");
 let appCheck: AppCheck | null = null;
@@ -61,4 +62,10 @@ export function getFirestoreDb(): Firestore {
   const db = getFirestore(getFirebaseApp());
   if (shouldUseEmulators()) connectFirestoreToEmulator(db);
   return db;
+}
+
+export function getFirebaseStorage(): FirebaseStorage {
+  const storage = getStorage(getFirebaseApp());
+  if (shouldUseEmulators()) connectStorageToEmulator(storage);
+  return storage;
 }

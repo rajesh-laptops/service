@@ -5,7 +5,7 @@ import { NOTIFICATION_EVENTS, SUPPORTED_LOCALES, WHATSAPP_TEMPLATE_CATEGORIES } 
 import type { NotificationJobDoc, StaffProfile, WhatsAppConversationDoc, WhatsAppMessageDoc, WhatsAppTemplateDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
-import { AlertOctagonIcon, CheckCircle2Icon, CopyIcon, FileTextIcon, MessageCircleIcon, MessagesSquareIcon, RefreshCwIcon, SendIcon, XCircleIcon } from "lucide-react";
+import { AlertOctagonIcon, ArrowLeftIcon, CheckCircle2Icon, CopyIcon, FileTextIcon, MessageCircleIcon, MessagesSquareIcon, RefreshCwIcon, SendIcon, XCircleIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
@@ -73,13 +73,12 @@ function Check({ ok, label }: { ok: boolean; label: string }) {
 
 export function AdminWhatsAppCenter() {
   const { t, locale } = useI18n();
-  const { ready, has } = useReady();
-  const canView = has("whatsapp.view");
+  const { ready } = useReady();
   const { status, error, reload } = useWaStatus();
   const [since] = useState(() => new Date(Date.now() - 30 * 86_400_000));
-  const messages = useLiveCollection<WhatsAppMessageDoc>(ready && canView ? "whatsappMessages" : null, [where("createdAt", ">=", since), orderBy("createdAt", "desc")], [ready, canView], 1000);
-  const failed = useLiveCollection<WhatsAppMessageDoc>(ready && canView ? "whatsappMessages" : null, [where("status", "==", "failed"), orderBy("createdAt", "desc")], [ready, canView], 100);
-  const jobs = useLiveCollection<NotificationJobDoc>(ready && canView ? "notificationJobs" : null, [orderBy("createdAt", "desc")], [ready, canView], 200);
+  const messages = useLiveCollection<WhatsAppMessageDoc>(ready ? "whatsappMessages" : null, [where("createdAt", ">=", since), orderBy("createdAt", "desc")], [ready], 1000);
+  const failed = useLiveCollection<WhatsAppMessageDoc>(ready ? "whatsappMessages" : null, [where("status", "==", "failed"), orderBy("createdAt", "desc")], [ready], 100);
+  const jobs = useLiveCollection<NotificationJobDoc>(ready ? "notificationJobs" : null, [orderBy("createdAt", "desc")], [ready], 200);
   const out = (messages.data ?? []).filter((m) => m.direction === "outbound");
   const count = (s: string) => out.filter((m) => m.status === s).length;
   const webhookUrl = typeof window !== "undefined" ? `${window.location.origin}/api/whatsapp/webhook` : "";
@@ -162,19 +161,17 @@ export function AdminWhatsAppCenter() {
 
 export function AdminInbox() {
   const { t, locale } = useI18n();
-  const { ready, has } = useReady();
-  const canView = has("whatsapp.view");
-  const canReadStaff = has("staff.view") || has("services.assign") || has("bookings.update") || has("attendance.manage");
-  const convs = useLiveCollection<WhatsAppConversationDoc>(ready && canView ? "whatsappConversations" : null, [orderBy("lastMessageAt", "desc")], [ready, canView], 300);
-  const templates = useLiveCollection<WhatsAppTemplateDoc>(ready && canView ? "whatsappTemplates" : null, [where("approvalStatus", "==", "APPROVED")], [ready, canView]);
-  const staff = useLiveCollection<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
+  const { ready } = useReady();
+  const convs = useLiveCollection<WhatsAppConversationDoc>(ready ? "whatsappConversations" : null, [orderBy("lastMessageAt", "desc")], [ready], 300);
+  const templates = useLiveCollection<WhatsAppTemplateDoc>(ready ? "whatsappTemplates" : null, [where("approvalStatus", "==", "APPROVED")], [ready]);
+  const staff = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [], [ready]);
   const [filter, setFilter] = useState<"all" | "unread" | "open" | "resolved">("all");
   const [q, setQ] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const list = (convs.data ?? []).filter((c) => (filter === "all" || (filter === "unread" ? c.unreadCount > 0 : c.status === filter)) && `${c.phone} ${c.customerName ?? ""} ${c.lastMessagePreview ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   const active = (convs.data ?? []).find((c) => c.id === activeId) ?? null;
-  const thread = useLiveCollection<WhatsAppMessageDoc>(ready && canView && activeId ? "whatsappMessages" : null, [where("conversationId", "==", activeId ?? "-"), orderBy("createdAt", "asc")], [ready, canView, activeId], 500);
-  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && canView && activeId ? `whatsappConversations/${activeId}/notes` : null, [orderBy("at", "desc")], [ready, canView, activeId], 50);
+  const thread = useLiveCollection<WhatsAppMessageDoc>(ready && activeId ? "whatsappMessages" : null, [where("conversationId", "==", activeId ?? "-"), orderBy("createdAt", "asc")], [ready, activeId], 500);
+  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && activeId ? `whatsappConversations/${activeId}/notes` : null, [orderBy("at", "desc")], [ready, activeId], 50);
   const send = useCommand("sendWhatsAppMessage", { success: t("inbox.sent") });
   const markRead = useCommand("conversationAction", { silent: true });
   const [text, setText] = useState("");
@@ -198,17 +195,24 @@ export function AdminInbox() {
   return (
     <PortalPage title={t("nav.items.inbox")} description={t("inbox.description")}>
       <Card className="grid min-h-[600px] overflow-hidden md:grid-cols-[320px_1fr]" data-testid="inbox">
-        <div className="flex flex-col border-b border-border md:border-r md:border-b-0">
+        <div className={cn("flex flex-col border-b border-border md:border-r md:border-b-0", active && "hidden md:flex")}>
           <div className="space-y-2 border-b border-border p-3">
             <Input placeholder={t("common.search")} aria-label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
-            <div className="flex gap-1">{(["all", "unread", "open", "resolved"] as const).map((f) => <Button key={f} size="sm" variant={filter === f ? "default" : "ghost"} onClick={() => setFilter(f)}>{t(`inbox.filters.${f}`)}</Button>)}</div>
+            <div className="flex flex-wrap gap-1">{(["all", "unread", "open", "resolved"] as const).map((f) => <Button key={f} size="sm" variant={filter === f ? "default" : "ghost"} onClick={() => setFilter(f)}>{t(`inbox.filters.${f}`)}</Button>)}</div>
           </div>
           {list.length === 0 ? <EmptyState size="compact" icon={MessagesSquareIcon} title={t("inbox.empty")} description={t("inbox.emptyHint")} /> : (
-            <ul className="flex-1 divide-y divide-border overflow-y-auto">
+            <ul className="scrollbar-thin flex-1 divide-y divide-border overflow-y-auto">
               {list.map((c) => (
                 <li key={c.id}>
-                  <button type="button" onClick={() => setActiveId(c.id)} className={cn("w-full px-3 py-2.5 text-left hover:bg-accent", activeId === c.id && "bg-accent")}>
-                    <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{c.customerName ?? formatPhone(c.phone)}</span>{c.unreadCount > 0 ? <Badge tone="info">{c.unreadCount}</Badge> : null}</div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveId(c.id)}
+                    className={cn(
+                      "w-full border-l-2 border-l-transparent px-3 py-2.5 text-left transition-colors duration-150 hover:bg-accent/70",
+                      activeId === c.id && "border-l-brand-accent bg-accent/80",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{c.customerName ?? formatPhone(c.phone)}</span>{c.unreadCount > 0 ? <Badge tone="accent" className="tabular-nums">{c.unreadCount}</Badge> : null}</div>
                     <p className="truncate text-xs text-muted-foreground">{c.lastMessagePreview ?? ""}</p>
                     <p className="text-[11px] text-muted-foreground">{c.lastMessageAt ? formatRelative(c.lastMessageAt.toDate(), locale) : ""}{c.optedOut ? ` · ${t("inbox.optedOut")}` : ""}{c.status === "resolved" ? ` · ${t("inbox.resolved")}` : ""}</p>
                   </button>
@@ -222,7 +226,12 @@ export function AdminInbox() {
         ) : (
           <div className="flex min-h-0 flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-              <div><p className="font-semibold">{active.customerName ?? formatPhone(active.phone)}</p><p className="text-xs text-muted-foreground">{formatPhone(active.phone)} · {windowOpen ? t("inbox.windowOpen") : t("inbox.windowClosed")}</p></div>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label={t("common.back")} onClick={() => setActiveId(null)}>
+                  <ArrowLeftIcon className="size-4" />
+                </Button>
+                <div><p className="font-semibold">{active.customerName ?? formatPhone(active.phone)}</p><p className="text-xs text-muted-foreground">{formatPhone(active.phone)} · {windowOpen ? t("inbox.windowOpen") : t("inbox.windowClosed")}</p></div>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <ActionDialog command="conversationAction" title={t("inbox.assign")} triggerLabel={t("inbox.assign")} triggerVariant="outline" schema={S.conversationActionSchema} extra={{ conversationId: active.id, action: "assign" }} success={t("common.saved")} fields={[{ name: "assigneeUid", label: t("nav.items.staff"), type: "select", options: (staff.data ?? []).map((s) => ({ value: s.id, label: s.name })) }]} />
                 <ActionDialog command="conversationAction" title={t("inbox.addNote")} triggerLabel={t("inbox.addNote")} triggerVariant="outline" schema={S.conversationActionSchema} extra={{ conversationId: active.id, action: "note" }} success={t("common.saved")} fields={[{ name: "note", label: t("common.notes"), type: "textarea", required: true }]} />
@@ -230,11 +239,11 @@ export function AdminInbox() {
                 <CommandButton command="handleWhatsAppOptOut" input={{ phone: active.phone, action: active.optedOut ? "opt_in" : "opt_out", source: "admin_inbox" }} label={active.optedOut ? t("customers.optIn") : t("customers.optOut")} success={t("common.saved")} variant="ghost" confirm={t("customers.consentConfirm")} />
               </div>
             </div>
-            <div className="flex-1 space-y-2 overflow-y-auto bg-muted/20 p-4" data-testid="thread">
+            <div className="scrollbar-thin flex-1 space-y-2.5 overflow-y-auto bg-muted/20 p-4" data-testid="thread">
               {(thread.data ?? []).map((m) => (
-                <div key={m.id} className={cn("max-w-[75%] rounded-xl px-3 py-2 text-sm shadow-xs", m.direction === "outbound" ? "ml-auto bg-primary-soft" : "bg-card")}>
+                <div key={m.id} className={cn("max-w-[82%] rounded-xl border px-3.5 py-2.5 text-sm shadow-xs sm:max-w-[75%]", m.direction === "outbound" ? "ml-auto border-primary/15 bg-primary-soft" : "border-border bg-card")}>
                   <p className="whitespace-pre-line">{m.body}</p>
-                  <p className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">{m.createdAt ? formatDateTime(m.createdAt.toDate(), locale) : ""}{m.direction === "outbound" ? <MessageStatusBadge status={m.status} /> : null}{m.sentBy ? ` · ${m.sentBy.name}` : ""}</p>
+                  <p className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">{m.createdAt ? formatDateTime(m.createdAt.toDate(), locale) : ""}{m.direction === "outbound" ? <MessageStatusBadge status={m.status} /> : null}{m.sentBy ? ` · ${m.sentBy.name}` : ""}</p>
                   {m.error ? <p className="text-[11px] text-destructive">{m.error.message}</p> : null}
                 </div>
               ))}
@@ -260,7 +269,7 @@ export function AdminInbox() {
                 <Textarea rows={2} placeholder={windowOpen ? t("inbox.placeholder") : t("inbox.windowClosedHint")} aria-label={t("inbox.placeholder")} value={text} disabled={!windowOpen || active.optedOut} onChange={(e) => setText(e.target.value)} />
               )}
               <div className="flex justify-end">
-                <Button onClick={submit} disabled={send.pending || active.optedOut || (template ? vars.filter(Boolean).length !== template.variables.length : !text.trim() || !windowOpen)} data-testid="inbox-send"><SendIcon /> {t("inbox.send")}</Button>
+                <Button variant="accent" onClick={submit} disabled={send.pending || active.optedOut || (template ? vars.filter(Boolean).length !== template.variables.length : !text.trim() || !windowOpen)} data-testid="inbox-send"><SendIcon /> {t("inbox.send")}</Button>
               </div>
             </div>
           </div>
@@ -274,9 +283,8 @@ export function AdminInbox() {
 
 export function AdminTemplates() {
   const { t } = useI18n();
-  const { ready, has } = useReady();
-  const canView = has("whatsapp.view");
-  const state = useLiveCollection<WhatsAppTemplateDoc>(ready && canView ? "whatsappTemplates" : null, [orderBy("name")], [ready, canView]);
+  const { ready } = useReady();
+  const state = useLiveCollection<WhatsAppTemplateDoc>(ready ? "whatsappTemplates" : null, [orderBy("name")], [ready]);
   const fields = [
     { name: "name", label: t("templates.name"), type: "text" as const, required: true },
     { name: "metaName", label: t("templates.metaName"), type: "text" as const, required: true, description: t("templates.metaNameHint") },

@@ -144,8 +144,23 @@ export function DataTable<TData>({
               <TableRow
                 key={row.id}
                 data-testid="data-row"
+                tabIndex={onRowClick ? 0 : undefined}
                 onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                className={cn(onRowClick && "cursor-pointer")}
+                onKeyDown={
+                  onRowClick
+                    ? (e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onRowClick(row.original);
+                        }
+                      }
+                    : undefined
+                }
+                className={cn(
+                  onRowClick &&
+                    "cursor-pointer focus-visible:bg-brand-accent-soft/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                )}
               >
                 {row.getVisibleCells().map((cell) => {
                   const meta = cell.column.columnDef.meta as DataTableColumnMeta | undefined;

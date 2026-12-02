@@ -5,12 +5,10 @@ import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, SERVICE_STATUSES, type EstimateLi
 import type { BusinessSettingsDoc, DiagnosisDoc, EstimateDoc, IntakeDoc, InventoryItemDoc, PaymentDoc, ServiceJobDoc, StaffProfile, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
-import { ArrowLeftIcon, CheckIcon, ClipboardIcon, CopyIcon, FileDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, ClipboardIcon, FileDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
-import { AttachmentGallery } from "@/components/app/attachment-gallery";
 import { Money } from "@/components/app/money";
 import { Timeline } from "@/components/app/timeline";
 import { DetailList } from "@/components/dialogs/detail-drawer";
@@ -85,15 +83,7 @@ interface Line {
   unitPrice: string;
 }
 
-function EstimateEditor({
-  job,
-  gstBps,
-  onPublished,
-}: {
-  job: Job;
-  gstBps: number;
-  onPublished?: (info: { approvalPath?: string; approvalExpiresAt?: string }) => void;
-}) {
+function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
   const { t, tm } = useI18n();
   const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<Line[]>([{ type: "labour", description: "", quantity: "1", unitPrice: "" }]);
@@ -101,9 +91,7 @@ function EstimateEditor({
   const [validUntil, setValidUntil] = useState(() => toBusinessDateKey(new Date(Date.now() + 7 * 86_400_000)));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const { run, pending } = useCommand<{ estimateId: string; code: string; version: number; approvalPath?: string; approvalExpiresAt?: string }>("publishEstimate", {
-    success: t("job.toasts.estimate"),
-  });
+  const { run, pending } = useCommand("publishEstimate", { success: t("job.toasts.estimate") });
   const input = {
     serviceId: job.id,
     lines: lines.map((l) => ({ type: l.type, description: l.description, quantity: Number(l.quantity), unitPricePaise: Math.round(Number(l.unitPrice || 0) * 100) })),
@@ -123,28 +111,23 @@ function EstimateEditor({
     if (!totals) return setError("validation.invalidAmount");
     setError(null);
     const res = await run(input);
-    if (res.ok) {
-      setOpen(false);
-      if (res.data?.approvalPath) {
-        onPublished?.({ approvalPath: res.data.approvalPath, approvalExpiresAt: res.data.approvalExpiresAt });
-      }
-    }
+    if (res.ok) setOpen(false);
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" data-testid="action-estimate">{t("job.actions.estimate")}</Button>
+        <Button size="sm" variant="accent" data-testid="action-estimate">{t("job.actions.estimate")}</Button>
       </DialogTrigger>
       <DialogContent className="max-w-3xl" closeLabel={t("common.close")}>
         <DialogHeader>
           <DialogTitle>{t("job.actions.estimate")}</DialogTitle>
           <DialogDescription>{t("estimate.editorHint")}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {lines.map((l, idx) => (
-            <div key={idx} className="grid grid-cols-12 gap-2">
+            <div key={idx} className="grid grid-cols-2 gap-2 rounded-lg border border-border/70 bg-muted/25 p-2.5 sm:grid-cols-12 sm:border-0 sm:bg-transparent sm:p-0">
               <Select value={l.type} onValueChange={(v) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, type: v as EstimateLineType } : x)))}>
-                <SelectTrigger className="col-span-3" aria-label={t("estimate.type")}>
+                <SelectTrigger className="col-span-2 sm:col-span-3" aria-label={t("estimate.type")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -153,12 +136,14 @@ function EstimateEditor({
                   ))}
                 </SelectContent>
               </Select>
-              <Input className="col-span-5" placeholder={t("estimate.description")} aria-label={t("estimate.description")} value={l.description} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)))} />
-              <Input className="col-span-1" type="number" min="1" aria-label={t("estimate.qty")} value={l.quantity} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))} />
-              <Input className="col-span-2" type="number" min="0" step="0.01" placeholder="₹" aria-label={t("estimate.unitPrice")} value={l.unitPrice} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, unitPrice: e.target.value } : x)))} />
-              <Button variant="ghost" size="icon" className="col-span-1" aria-label={t("common.remove")} disabled={lines.length === 1} onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}>
-                <Trash2Icon />
-              </Button>
+              <Input className="col-span-2 sm:col-span-5" placeholder={t("estimate.description")} aria-label={t("estimate.description")} value={l.description} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)))} />
+              <Input className="col-span-1 sm:col-span-1" type="number" min="1" aria-label={t("estimate.qty")} value={l.quantity} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))} />
+              <div className="col-span-1 flex items-center gap-1.5 sm:col-span-3">
+                <Input className="flex-1" type="number" min="0" step="0.01" placeholder="₹" aria-label={t("estimate.unitPrice")} value={l.unitPrice} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, unitPrice: e.target.value } : x)))} />
+                <Button variant="ghost" size="icon" aria-label={t("common.remove")} disabled={lines.length === 1} onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}>
+                  <Trash2Icon />
+                </Button>
+              </div>
             </div>
           ))}
           <Button variant="outline" size="sm" onClick={() => setLines((p) => [...p, { type: "part", description: "", quantity: "1", unitPrice: "" }])}>
@@ -171,16 +156,16 @@ function EstimateEditor({
           <label className="grid gap-1 text-[13px] font-medium">{t("common.notes")}<Input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         </div>
         {totals ? (
-          <dl className="grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-3 text-sm sm:grid-cols-4">
-            <div><dt className="text-xs text-muted-foreground">{t("estimate.subtotal")}</dt><dd><Money paise={totals.subtotalPaise} /></dd></div>
-            <div><dt className="text-xs text-muted-foreground">{t("estimate.discount")}</dt><dd><Money paise={totals.discountPaise} /></dd></div>
-            <div><dt className="text-xs text-muted-foreground">{t("estimate.tax", { rate: (gstBps / 100).toFixed(0) })}</dt><dd><Money paise={totals.taxPaise} /></dd></div>
-            <div><dt className="text-xs text-muted-foreground">{t("estimate.total")}</dt><dd className="font-semibold" data-testid="estimate-total"><Money paise={totals.totalPaise} /></dd></div>
+          <dl className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/50 p-3.5 text-sm sm:grid-cols-4">
+            <div><dt className="text-xs text-muted-foreground">{t("estimate.subtotal")}</dt><dd className="tabular-nums"><Money paise={totals.subtotalPaise} /></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t("estimate.discount")}</dt><dd className="tabular-nums"><Money paise={totals.discountPaise} /></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t("estimate.tax", { rate: (gstBps / 100).toFixed(0) })}</dt><dd className="tabular-nums"><Money paise={totals.taxPaise} /></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t("estimate.total")}</dt><dd className="font-semibold text-foreground tabular-nums" data-testid="estimate-total"><Money paise={totals.totalPaise} /></dd></div>
           </dl>
         ) : null}
-        {error ? <p role="alert" className="text-xs font-medium text-destructive">{tm(error)}</p> : null}
+        {error ? <p role="alert" className="animate-tab-enter text-xs font-medium text-destructive">{tm(error)}</p> : null}
         <div className="flex justify-end">
-          <Button onClick={submit} disabled={pending} data-testid="estimate-submit">{pending ? t("common.saving") : t("estimate.publish")}</Button>
+          <Button variant="accent" onClick={submit} disabled={pending} data-testid="estimate-submit">{pending ? t("common.saving") : t("estimate.publish")}</Button>
         </div>
         <p className="text-xs text-muted-foreground">{t("estimate.serverNote")}</p>
       </DialogContent>
@@ -190,19 +175,7 @@ function EstimateEditor({
 
 /* ------------------------------ action bar -------------------------------- */
 
-function JobActions({
-  job,
-  staff,
-  items,
-  gstBps,
-  onEstimatePublished,
-}: {
-  job: Job;
-  staff: (StaffProfile & { id: string })[];
-  items: (InventoryItemDoc & { id: string })[];
-  gstBps: number;
-  onEstimatePublished?: (info: { approvalPath?: string; approvalExpiresAt?: string }) => void;
-}) {
+function JobActions({ job, staff, items, gstBps }: { job: Job; staff: (StaffProfile & { id: string })[]; items: (InventoryItemDoc & { id: string })[]; gstBps: number }) {
   const { t } = useI18n();
   const { has, isAdmin } = usePerms();
   const s = job.status;
@@ -227,7 +200,7 @@ function JobActions({
           { name: "attachments", label: t("diagnosis.attachments"), type: "files", folder: `customers/${job.customerId}/services/${job.id}/diagnosis`, wide: true },
         ]} />
       ) : null}
-      {has("estimates.create") && ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"].includes(s) ? <EstimateEditor job={job} gstBps={gstBps} onPublished={onEstimatePublished} /> : null}
+      {has("estimates.create") && ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"].includes(s) ? <EstimateEditor job={job} gstBps={gstBps} /> : null}
       {has("estimates.approve") && s === "AWAITING_CUSTOMER_APPROVAL" && job.currentEstimateId ? <DecisionOnBehalf job={job} /> : null}
       {has("services.update") && s === "REPAIR_PENDING" ? <CommandButton command="recordRepairUpdate" input={{ serviceId: job.id, message: "Repair started", startRepair: true }} label={t("job.actions.startRepair")} success={t("job.toasts.updated")} variant="default" testId="action-start-repair" /> : null}
       {has("services.update") && ["REPAIR_IN_PROGRESS", "PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED", "TESTING_FAILED"].includes(s) ? (
@@ -315,9 +288,7 @@ function JobActions({
 
 function DecisionOnBehalf({ job }: { job: Job }) {
   const { t } = useI18n();
-  const { has } = usePerms();
-  const canReadEstimate = has("services.view") || has("services.viewAll");
-  const est = useLiveDoc<EstimateDoc>(job.currentEstimateId && canReadEstimate ? `estimates/${job.currentEstimateId}` : null, [job.currentEstimateId, canReadEstimate]);
+  const est = useLiveDoc<EstimateDoc>(job.currentEstimateId ? `estimates/${job.currentEstimateId}` : null, [job.currentEstimateId]);
   if (!est.data) return null;
   return (
     <ActionDialog command="recordCustomerApproval" title={t("job.actions.decision")} description={t("estimate.decisionHint", { code: est.data.code, version: est.data.version })} triggerLabel={t("job.actions.decision")} triggerVariant="outline" schema={S.estimateDecisionSchema} extra={{ estimateId: est.data.id, version: est.data.version }} success={t("job.toasts.decision")} fields={[
@@ -334,20 +305,16 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
   const { t, locale } = useI18n();
   const { has, profile } = usePerms();
   const ready = !!profile;
-  const canViewService = has("services.view") || has("services.viewAll");
-  const isTeam = profile?.role === "admin" || profile?.role === "staff";
-  const job = useLiveDoc<ServiceJobDoc>(ready && canViewService ? `serviceJobs/${serviceId}` : null, [ready, canViewService, serviceId]);
-  const timeline = useLiveCollection<TimelineEvent>(ready && canViewService ? `serviceJobs/${serviceId}/timeline` : null, [orderBy("at", "asc")], [ready, canViewService, serviceId]);
-  const intake = useLiveDoc<IntakeDoc>(ready && canViewService ? `serviceIntake/${serviceId}` : null, [ready, canViewService, serviceId]);
+  const job = useLiveDoc<ServiceJobDoc>(ready ? `serviceJobs/${serviceId}` : null, [ready, serviceId]);
+  const timeline = useLiveCollection<TimelineEvent>(ready ? `serviceJobs/${serviceId}/timeline` : null, [orderBy("at", "asc")], [ready, serviceId]);
+  const intake = useLiveDoc<IntakeDoc>(ready ? `serviceIntake/${serviceId}` : null, [ready, serviceId]);
   const diagnoses = useLiveCollection<DiagnosisDoc>(ready && has("services.view") ? "diagnoses" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "desc")], [ready, serviceId]);
   const estimates = useLiveCollection<EstimateDoc>(ready && has("services.view") ? "estimates" : null, [where("serviceId", "==", serviceId), orderBy("version", "desc")], [ready, serviceId]);
   const payments = useLiveCollection<PaymentDoc>(ready && has("payments.view") ? "payments" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "asc")], [ready, serviceId]);
-  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && canViewService ? `serviceJobs/${serviceId}/internalNotes` : null, [orderBy("at", "desc")], [ready, canViewService, serviceId]);
+  const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && has("services.view") ? `serviceJobs/${serviceId}/internalNotes` : null, [orderBy("at", "desc")], [ready, serviceId]);
   const staff = useLiveCollection<StaffProfile>(ready && has("services.assign") ? "staffProfiles" : null, [], [ready]);
   const items = useLiveCollection<InventoryItemDoc>(ready && has("inventory.view") ? "inventoryItems" : null, [where("active", "==", true)], [ready]);
-  const settings = useLiveDoc<BusinessSettingsDoc>(ready && isTeam ? "businessSettings/main" : null, [ready, isTeam]);
-  const [approvalLink, setApprovalLink] = useState<{ path: string; expiresAt?: string } | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const settings = useLiveDoc<BusinessSettingsDoc>(ready ? "businessSettings/main" : null, [ready]);
   const gstBps = settings.data?.tax?.gstRateBps ?? 1800;
   const visibleTimeline = useMemo(() => timeline.data ?? [], [timeline.data]);
 
@@ -360,21 +327,6 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
     );
   }
   const j = job.data as Job;
-  const fullApprovalUrl =
-    approvalLink?.path && typeof window !== "undefined"
-      ? `${window.location.origin}${approvalLink.path}`
-      : approvalLink?.path ?? "";
-  const copyApprovalUrl = async () => {
-    if (!fullApprovalUrl) return;
-    try {
-      await navigator.clipboard.writeText(fullApprovalUrl);
-      setCopiedLink(true);
-      toast.success(t("common.linkCopied"));
-      setTimeout(() => setCopiedLink(false), 2000);
-    } catch {
-      toast.error(t("common.copyFailed"));
-    }
-  };
   return (
     <PageContainer>
       <Button asChild variant="ghost" size="sm" className="-ml-2 self-start">
@@ -385,11 +337,6 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-mono text-xl font-semibold tracking-tight" data-testid="job-code">{j.code}</h1>
-              {j.repairId ? (
-                <span className="rounded bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary" data-testid="job-repair-id">
-                  {j.repairId}
-                </span>
-              ) : null}
               <span data-testid="job-status"><ServiceStatusBadge status={j.status} /></span>
             </div>
             <p className="text-sm text-muted-foreground">
@@ -398,43 +345,15 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
             </p>
             <p className="text-xs text-muted-foreground">{t("job.technician")}: {j.assignedTechnicianName ?? t("job.unassigned")} · {t(`sources.${j.source.type}`)} {j.source.refCode ?? ""}</p>
           </div>
-          <dl className="grid grid-cols-3 gap-4 text-right text-sm">
-            <div><dt className="text-xs text-muted-foreground">{t("finance.charges")}</dt><dd className="font-semibold"><Money paise={j.finance.chargesTotalPaise} /></dd></div>
-            <div><dt className="text-xs text-muted-foreground">{t("finance.paid")}</dt><dd className="font-semibold"><Money paise={j.finance.netPaidPaise} /></dd></div>
-            <div><dt className="text-xs text-muted-foreground">{t("finance.balance")}</dt><dd className="font-semibold" data-testid="job-balance"><Money paise={Math.max(0, j.finance.chargesTotalPaise - j.finance.netPaidPaise)} /></dd></div>
+          <dl className="grid grid-cols-3 gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-right text-sm">
+            <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.charges")}</dt><dd className="mt-0.5 font-semibold tabular-nums"><Money paise={j.finance.chargesTotalPaise} /></dd></div>
+            <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.paid")}</dt><dd className="mt-0.5 font-semibold text-success tabular-nums"><Money paise={j.finance.netPaidPaise} /></dd></div>
+            <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.balance")}</dt><dd className={`mt-0.5 font-semibold tabular-nums ${j.finance.chargesTotalPaise - j.finance.netPaidPaise > 0 ? "text-brand-accent-soft-foreground" : ""}`} data-testid="job-balance"><Money paise={Math.max(0, j.finance.chargesTotalPaise - j.finance.netPaidPaise)} /></dd></div>
           </dl>
         </div>
         <div className="mt-4 border-t border-border pt-4">
-          <JobActions
-            job={j}
-            staff={staff.data ?? []}
-            items={items.data ?? []}
-            gstBps={gstBps}
-            onEstimatePublished={(info) => {
-              if (info.approvalPath) {
-                setApprovalLink({ path: info.approvalPath, expiresAt: info.approvalExpiresAt });
-                setCopiedLink(false);
-              }
-            }}
-          />
+          <JobActions job={j} staff={staff.data ?? []} items={items.data ?? []} gstBps={gstBps} />
         </div>
-        {approvalLink ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs" data-testid="approval-link-banner">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="font-semibold text-foreground">{t("approve.title")}</p>
-              <p className="truncate font-mono text-muted-foreground">{fullApprovalUrl}</p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Button type="button" size="sm" variant="outline" onClick={() => void copyApprovalUrl()}>
-                {copiedLink ? <CheckIcon className="size-3.5 text-success" /> : <CopyIcon className="size-3.5" />}
-                {copiedLink ? t("common.linkCopied") : t("common.copyLink")}
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setApprovalLink(null)}>
-                {t("common.close")}
-              </Button>
-            </div>
-          </div>
-        ) : null}
       </Card>
       <Tabs defaultValue="timeline">
         <TabsList className="flex h-auto flex-wrap">
@@ -468,7 +387,6 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
               ) : (
                 <EmptyState size="compact" icon={ClipboardIcon} title={t("intake.pending")} />
               )}
-              {intake.data?.photos?.length ? <AttachmentGallery items={intake.data.photos} className="mt-4 space-y-2" /> : null}
             </CardContent>
           </Card>
         </TabsContent>
@@ -483,7 +401,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
               { label: t("diagnosis.hours"), value: d.estimatedHours },
               { label: t("diagnosis.risks"), value: d.riskNotes ?? "—" },
               { label: t("job.technician"), value: `${d.technicianName} · ${d.createdAt ? formatDateTime(d.createdAt.toDate(), locale) : ""}` },
-            ]} />{d.attachments?.length ? <AttachmentGallery items={d.attachments} className="mt-4 space-y-2" /> : null}</CardContent></Card>
+            ]} /></CardContent></Card>
           ))}
         </TabsContent>
         <TabsContent value="estimates" className="mt-4 space-y-3">
@@ -531,7 +449,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
 export function EstimateCard({ estimate: e, actions }: { estimate: EstimateDoc & { id: string }; actions?: React.ReactNode }) {
   const { t, locale } = useI18n();
   return (
-    <Card data-testid="estimate-card">
+    <Card data-testid="estimate-card" className={e.status === "PUBLISHED" ? "border-brand-accent/40 ring-1 ring-brand-accent/15" : undefined}>
       <CardHeader>
         <div>
           <CardTitle className="font-mono">{e.code} · v{e.version}</CardTitle>
@@ -540,22 +458,24 @@ export function EstimateCard({ estimate: e, actions }: { estimate: EstimateDoc &
         <EstimateStatusBadge status={e.status} />
       </CardHeader>
       <CardContent className="space-y-3">
-        <table className="w-full text-sm">
-          <tbody>
-            {e.lines.map((l, i) => (
-              <tr key={i} className="border-b border-border last:border-0">
-                <td className="py-1.5">{l.description} <span className="text-xs text-muted-foreground">({t(`estimate.lineTypes.${l.type}`)})</span></td>
-                <td className="py-1.5 text-right text-muted-foreground">{l.quantity} × <Money paise={l.unitPricePaise} /></td>
-                <td className="py-1.5 text-right"><Money paise={l.quantity * l.unitPricePaise} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <dl className="ml-auto grid max-w-xs grid-cols-2 gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">{t("estimate.subtotal")}</dt><dd className="text-right"><Money paise={e.subtotalPaise} /></dd>
-          {e.discountPaise ? (<><dt className="text-muted-foreground">{t("estimate.discount")}</dt><dd className="text-right">−<Money paise={e.discountPaise} /></dd></>) : null}
-          <dt className="text-muted-foreground">{t("estimate.tax", { rate: (e.taxRateBps / 100).toFixed(0) })}</dt><dd className="text-right"><Money paise={e.taxPaise} /></dd>
-          <dt className="font-semibold">{t("estimate.total")}</dt><dd className="text-right font-semibold"><Money paise={e.totalPaise} /></dd>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <tbody>
+              {e.lines.map((l, i) => (
+                <tr key={i} className="border-b border-border last:border-0">
+                  <td className="py-2 pr-3">{l.description} <span className="text-xs text-muted-foreground">({t(`estimate.lineTypes.${l.type}`)})</span></td>
+                  <td className="py-2 pr-3 text-right whitespace-nowrap text-muted-foreground tabular-nums">{l.quantity} × <Money paise={l.unitPricePaise} /></td>
+                  <td className="py-2 text-right font-medium whitespace-nowrap tabular-nums"><Money paise={l.quantity * l.unitPricePaise} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <dl className="ml-auto grid max-w-xs grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg bg-muted/40 p-3 text-sm">
+          <dt className="text-muted-foreground">{t("estimate.subtotal")}</dt><dd className="text-right tabular-nums"><Money paise={e.subtotalPaise} /></dd>
+          {e.discountPaise ? (<><dt className="text-muted-foreground">{t("estimate.discount")}</dt><dd className="text-right tabular-nums">−<Money paise={e.discountPaise} /></dd></>) : null}
+          <dt className="text-muted-foreground">{t("estimate.tax", { rate: (e.taxRateBps / 100).toFixed(0) })}</dt><dd className="text-right tabular-nums"><Money paise={e.taxPaise} /></dd>
+          <dt className="border-t border-border pt-1 font-semibold">{t("estimate.total")}</dt><dd className="border-t border-border pt-1 text-right font-semibold tabular-nums"><Money paise={e.totalPaise} /></dd>
         </dl>
         {e.notes ? <p className="text-xs text-muted-foreground">{e.notes}</p> : null}
         {actions}

@@ -13,7 +13,6 @@ import {
   HistoryIcon,
   IndianRupeeIcon,
   LayersIcon,
-  Loader2Icon,
   SearchCheckIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
@@ -27,6 +26,8 @@ import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
 import { ChartCard } from "@/components/dashboard/chart-card";
 import { StatCard } from "@/components/dashboard/stat-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { LoadingSkeleton } from "@/components/feedback/loading-skeleton";
 import { BookingStatusBadge, ServiceStatusBadge } from "@/components/feedback/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,21 +46,17 @@ export function AdminAnalytics() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
   const canView = has("reports.view");
-  const canViewDashboard = canView && has("dashboard.view");
-  const canViewJobs = canView && has("services.viewAll");
-  const canViewExpenses = canView && has("payments.view");
-  const canViewStaff = canView && (has("staff.view") || has("services.assign") || has("bookings.update") || has("attendance.manage"));
   const [{ from }] = useState(() => ({ from: toBusinessDateKey(new Date(Date.now() - 29 * 86_400_000)) }));
-  const summary = useLiveDoc<DashboardAggregateDoc>(ready && canViewDashboard ? `dashboardAggregates/${AGGREGATE_DOC}` : null, [ready, canViewDashboard]);
+  const summary = useLiveDoc<DashboardAggregateDoc>(ready && canView ? `dashboardAggregates/${AGGREGATE_DOC}` : null, [ready, canView]);
   const daily = useLiveCollection<DailyRevenueDoc>(
-    ready && canViewDashboard ? "dashboardAggregates" : null,
+    ready && canView ? "dashboardAggregates" : null,
     [where("date", ">=", from), orderBy("date")],
-    [ready, canViewDashboard, from],
+    [ready, canView, from],
     40,
   );
-  const jobs = useLiveCollection<ServiceJobDoc>(ready && canViewJobs ? "serviceJobs" : null, [orderBy("updatedAt", "desc")], [ready, canViewJobs], 250);
-  const expenses = useLiveCollection<ExpenseDoc>(ready && canViewExpenses ? "expenses" : null, [orderBy("date", "desc")], [ready, canViewExpenses], 200);
-  const staff = useLiveCollection<StaffProfile>(ready && canViewStaff ? "staffProfiles" : null, [], [ready, canViewStaff], 100);
+  const jobs = useLiveCollection<ServiceJobDoc>(ready && canView ? "serviceJobs" : null, [orderBy("updatedAt", "desc")], [ready, canView], 250);
+  const expenses = useLiveCollection<ExpenseDoc>(ready && canView ? "expenses" : null, [orderBy("date", "desc")], [ready, canView], 200);
+  const staff = useLiveCollection<StaffProfile>(ready && canView ? "staffProfiles" : null, [], [ready, canView], 100);
 
   const days = useMemo(() => daily.data ?? [], [daily.data]);
   const total30dRevenuePaise = days.reduce((a, d) => a + (d.collectedPaise ?? 0) - (d.refundedPaise ?? 0), 0);
@@ -125,22 +122,39 @@ export function AdminAnalytics() {
         <StatCard label={t("analytics.revenue30d")} value={<Money paise={total30dRevenuePaise} />} icon={IndianRupeeIcon} tone="green" />
         <StatCard label={t("analytics.expenses30d")} value={<Money paise={total30dExpensesPaise} />} icon={TrendingUpIcon} tone="amber" />
         <StatCard label={t("analytics.bookings30d")} value={total30dBookings} icon={ClipboardListIcon} tone="blue" />
-        <StatCard label={t("analytics.completionRate")} value={`${completionRate}%`} icon={WrenchIcon} tone="navy" />
+        <StatCard label={t("analytics.completionRate")} value={`${completionRate}%`} icon={WrenchIcon} tone="orange" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ChartCard title={t("analytics.revenueTrend")} description={t("analytics.last14Days")}>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="revenue" fill="var(--color-primary)" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {chartData.every((c) => c.revenue === 0 && c.bookings === 0) ? (
+            <EmptyState size="compact" icon={IndianRupeeIcon} title={t("analytics.noData")} />
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <BarChart data={chartData} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
+                  <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} width={56} />
+                  <Tooltip
+                    cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+                    contentStyle={{
+                      background: "var(--popover)",
+                      color: "var(--popover-foreground)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 10,
+                      fontSize: 12,
+                      boxShadow: "var(--shadow-elevated)",
+                    }}
+                    labelStyle={{ color: "var(--muted-foreground)", fontWeight: 500 }}
+                    itemStyle={{ color: "var(--popover-foreground)", fontWeight: 600 }}
+                    formatter={(v) => [`₹${v}`, t("dashboard.revenue")]}
+                  />
+                  <Bar dataKey="revenue" fill="var(--chart-1)" activeBar={{ fill: "var(--chart-2)" }} radius={[5, 5, 0, 0]} maxBarSize={30} animationDuration={450} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </ChartCard>
 
         <Card>
@@ -148,16 +162,27 @@ export function AdminAnalytics() {
             <CardTitle>{t("analytics.topBrands")}</CardTitle>
             <CardDescription>{t("analytics.topBrandsHint")}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2.5">
+          <CardContent className="space-y-3">
             {brandBreakdown.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("analytics.noData")}</p>
+              <EmptyState size="compact" icon={LayersIcon} title={t("analytics.noData")} />
             ) : (
-              brandBreakdown.map(([brand, count]) => (
-                <div key={brand} className="flex items-center justify-between text-sm">
-                  <span className="font-medium">{brand}</span>
-                  <span className="font-mono tabular-nums text-muted-foreground">{count}</span>
-                </div>
-              ))
+              brandBreakdown.map(([brand, count], idx) => {
+                const maxCount = Math.max(1, brandBreakdown[0]?.[1] ?? 1);
+                return (
+                  <div key={brand} className="space-y-1">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium">{brand}</span>
+                      <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">{count}</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={`animate-bar-grow h-1.5 rounded-full ${idx === 0 ? "bg-brand-accent" : "bg-chart-1"}`}
+                        style={{ width: `${(count / maxCount) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
             )}
           </CardContent>
         </Card>
@@ -378,7 +403,7 @@ export function AdminRepairTracking() {
 
 /* ============================= service history ============================= */
 
-const HISTORY_STATUSES = ["DELIVERED", "CLOSED", "CANCELLED", "REJECTED"] as const;
+const HISTORY_STATUSES = ["DELIVERED", "CLOSED", "CANCELLED", "REJECTED", "UNREPAIRABLE"] as const;
 
 export function AdminServiceHistory() {
   const { t } = useI18n();
@@ -486,10 +511,6 @@ interface HealthResponse {
     whatsapp?: {
       configured?: boolean;
     };
-    mediaStorage?: {
-      configured?: boolean;
-      provider?: string;
-    };
     time?: string;
   };
 }
@@ -519,7 +540,6 @@ export function AdminSystemStatus() {
 
   const fb = health?.data?.firebase;
   const wa = health?.data?.whatsapp;
-  const ms = health?.data?.mediaStorage;
 
   const checks = [
     {
@@ -540,13 +560,6 @@ export function AdminSystemStatus() {
       label: t("systemStatus.whatsappApi"),
       ok: !!wa?.configured,
       detail: wa?.configured ? t("systemStatus.connected") : t("systemStatus.optionalUnconfigured"),
-    },
-    {
-      label: t("systemStatus.mediaStorage"),
-      ok: !!ms?.configured,
-      detail: ms?.configured
-        ? `${t("systemStatus.connected")}${ms.provider ? ` (${ms.provider})` : ""}`
-        : t("systemStatus.optionalUnconfigured"),
     },
     {
       label: t("systemStatus.otpRemoved"),
@@ -571,9 +584,7 @@ export function AdminSystemStatus() {
       }
     >
       {loading ? (
-        <div className="flex items-center gap-2 rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-          <Loader2Icon className="size-4 animate-spin text-primary" /> {t("common.loading")}
-        </div>
+        <LoadingSkeleton variant="cards" rows={4} label={t("common.loading")} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {checks.map((item) => (

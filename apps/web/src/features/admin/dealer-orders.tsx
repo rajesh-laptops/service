@@ -22,8 +22,7 @@ import { useReady } from "./operations";
 export function AdminDealerOrders() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
-  const canView = has("dealers.view");
-  const state = useLiveCollection<DealerOrderDoc>(ready && canView ? "dealerOrders" : null, [orderBy("createdAt", "desc")], [ready, canView]);
+  const state = useLiveCollection<DealerOrderDoc>(ready ? "dealerOrders" : null, [orderBy("createdAt", "desc")], [ready]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = (state.data ?? []).find((o) => o.id === selectedId) ?? null;
 
@@ -72,12 +71,7 @@ export function AdminDealerOrders() {
                   schema={S.quoteDealerOrderSchema}
                   extra={{ orderId: selected.id }}
                   initial={{
-                    quotedUnitPricePaise:
-                      selected.quotedUnitPricePaise !== null && selected.quotedUnitPricePaise !== undefined
-                        ? (selected.quotedUnitPricePaise / 100).toFixed(2)
-                        : selected.listUnitPricePaise !== null && selected.listUnitPricePaise !== undefined
-                          ? (selected.listUnitPricePaise / 100).toFixed(2)
-                          : "",
+                    quotedUnitPricePaise: selected.quotedUnitPricePaise ?? selected.listUnitPricePaise ?? undefined,
                     quoteNotes: selected.quoteNotes ?? "",
                   }}
                   success={t("common.saved")}

@@ -1,7 +1,7 @@
 "use client";
 
 import { EyeIcon, EyeOffIcon, ImagePlusIcon, Loader2Icon, MicIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
 import { FormError } from "@/components/forms/form-field";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { getUploadStatus, uploadFiles, validateUpload, type UploadStatus } from "@/lib/data/uploads";
+import { uploadFiles, validateUpload } from "@/lib/data/uploads";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
@@ -87,21 +87,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
-  const [uploadStatus, setUploadStatus] = useState<UploadStatus | null>(null);
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
-  const hasFileField = fields.some((f) => f.type === "files");
-
-  useEffect(() => {
-    if (!hasFileField) return;
-    let live = true;
-    void getUploadStatus().then((st) => {
-      if (live) setUploadStatus(st);
-    });
-    return () => {
-      live = false;
-    };
-  }, [hasFileField]);
-
   const set = (name: string, v: unknown) => {
     setValues((p) => ({ ...p, [name]: v }));
     setErrors((p) => ({ ...p, [name]: "", _form: "" }));
@@ -159,12 +145,11 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
   const onFiles = async (f: FieldDef, list: FileList | null) => {
     if (!list?.length || !f.folder) return;
     const files = Array.from(list).slice(0, (f.maxFiles ?? 6) - ((values[f.name] as string[]) ?? []).length);
-    const kind = f.accept ?? "image";
-    const bad = files.map((x) => validateUpload(x, kind)).find(Boolean);
+    const bad = files.map((x) => validateUpload(x, f.accept ?? "image")).find(Boolean);
     if (bad) return setErrors((p) => ({ ...p, [f.name]: bad }));
     setUploading(f.name);
     try {
-      const paths = await uploadFiles(files, f.folder, kind);
+      const paths = await uploadFiles(files, f.folder);
       set(f.name, [...((values[f.name] as string[]) ?? []), ...paths]);
     } catch {
       setErrors((p) => ({ ...p, [f.name]: "validation.uploadFailed" }));
@@ -235,30 +220,17 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
             );
           case "files": {
             const list = (v as string[]) ?? [];
-            const uploadsDisabled = uploadStatus !== null && !uploadStatus.configured;
             control = (
               <div className="space-y-2">
-                {uploadsDisabled ? (
-                  <p className="rounded-lg border border-dashed border-border bg-muted/40 px-3.5 py-3 text-xs text-muted-foreground" data-testid="uploads-disabled-notice">
-                    {t("common.uploadsDisabled")}
-                  </p>
-                ) : (
-                  <>
-                    <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-colors hover:bg-accent", uploading === f.name && "pointer-events-none opacity-60")}>
-                      {uploading === f.name ? <Loader2Icon className="size-4 animate-spin" /> : f.accept === "audio" ? <MicIcon className="size-4" /> : <ImagePlusIcon className="size-4" />}
-                      {uploading === f.name ? t("common.uploading") : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
-                    </label>
-                    <input id={id} type="file" className="sr-only" multiple={f.accept !== "audio"} accept={f.accept === "audio" ? "audio/*" : "image/*"} capture={f.accept === "audio" ? undefined : "environment"} onChange={(e) => void onFiles(f, e.target.files)} />
-                  </>
-                )}
+                <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-[color,background-color,border-color] duration-150 hover:border-brand-accent/50 hover:bg-brand-accent-soft/40 hover:text-foreground", uploading === f.name && "pointer-events-none opacity-60")}>
+                  {uploading === f.name ? <Loader2Icon className="size-4 animate-spin" /> : f.accept === "audio" ? <MicIcon className="size-4" /> : <ImagePlusIcon className="size-4" />}
+                  {uploading === f.name ? t("common.uploading") : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
+                </label>
+                <input id={id} type="file" className="sr-only" multiple={f.accept !== "audio"} accept={f.accept === "audio" ? "audio/*" : "image/*"} capture={f.accept === "audio" ? undefined : "environment"} onChange={(e) => void onFiles(f, e.target.files)} />
                 {list.length ? (
                   <ul className="flex flex-wrap gap-2">
                     {list.map((p) => (
-                      <li key={p} className="flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs">
-                        {f.accept !== "audio" && /^https:\/\//i.test(p) ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- External provider HTTPS URL
-                          <img src={p} alt="" className="size-7 rounded object-cover" />
-                        ) : null}
+                      <li key={p} className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
                         <span className="max-w-[160px] truncate">{p.split("/").pop()}</span>
                         <button type="button" aria-label={t("common.remove")} onClick={() => set(f.name, list.filter((x) => x !== p))} className="rounded p-0.5 hover:bg-accent">
                           <XIcon className="size-3" />
@@ -328,7 +300,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
       {errors._form ? <FormError message={tm(errors._form) ?? errors._form} className={cn(columns === 2 && "sm:col-span-2")} /> : null}
       <div className={cn("flex flex-wrap items-center justify-end gap-2 pt-1", columns === 2 && "sm:col-span-2")}>
         {footer}
-        <Button type="submit" disabled={busy || !!uploading} data-testid={testId ? `${testId}-submit` : "form-submit"}>
+        <Button type="submit" variant="accent" disabled={busy || !!uploading} data-testid={testId ? `${testId}-submit` : "form-submit"}>
           {busy ? <Loader2Icon className="animate-spin" /> : null}
           {busy ? t("common.saving") : submitLabel}
         </Button>

@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  DEALER_ORDER_STATUSES,
-  DEFAULT_DEALER_PERMISSIONS,
-  INVENTORY_CATEGORIES,
-  PROBLEM_CATEGORIES,
-  SUPPORTED_LOCALES,
-  type DealerOrderStatus,
-  type DealerPermission,
-  type DealerTxnType,
-} from "@lsc/constants";
+import { DEALER_ORDER_STATUSES, INVENTORY_CATEGORIES, PROBLEM_CATEGORIES, SUPPORTED_LOCALES, type DealerOrderStatus, type DealerTxnType } from "@lsc/constants";
 import type {
   DealerOrderDoc,
   DealerProfile,
@@ -87,21 +78,7 @@ export function DealerOrderStatusBadge({ status }: { status: DealerOrderStatus }
 function useDealer() {
   const { profile } = useAuth();
   const did = profile?.dealerId ?? null;
-  const dealerPerms = Array.isArray(profile?.dealerPermissions)
-    ? profile.dealerPermissions
-    : [...DEFAULT_DEALER_PERMISSIONS];
-  const canDealer = (perm: DealerPermission, liveDealer?: DealerProfile | null) => {
-    if (!did) return false;
-    if (liveDealer) {
-      if (liveDealer.status !== "active") return false;
-      if (Array.isArray(liveDealer.dealerPermissions)) {
-        return liveDealer.dealerPermissions.includes(perm);
-      }
-      return DEFAULT_DEALER_PERMISSIONS.includes(perm);
-    }
-    return dealerPerms.includes(perm);
-  };
-  return { did, ready: !!did, canDealer };
+  return { did, ready: !!did };
 }
 
 function useSubmissions() {
@@ -142,7 +119,7 @@ export function DealerDashboard() {
           <Button asChild variant="outline">
             <Link href="/dealer/catalogue"><ShoppingBagIcon /> {t("nav.items.catalogue")}</Link>
           </Button>
-          <Button asChild>
+          <Button asChild variant="accent">
             <Link href="/dealer/submit-laptop"><SendIcon /> {t("nav.items.submitLaptop")}</Link>
           </Button>
         </div>
@@ -152,7 +129,7 @@ export function DealerDashboard() {
         <StatCard label={t("dealerPortal.total")} value={list.length} icon={LaptopIcon} tone="blue" />
         <StatCard label={t("dealerPortal.inService")} value={n(["CONVERTED_TO_SERVICE", "ACCEPTED"])} icon={StoreIcon} tone="navy" />
         <StatCard label={t("dealerOrders.activeOrders")} value={openOrders} icon={ShoppingCartIcon} tone="blue" />
-        <StatCard label={t("dealerOrders.pendingQuotes")} value={quotedOrders} icon={FileTextIcon} tone="amber" />
+        <StatCard label={t("dealerOrders.pendingQuotes")} value={quotedOrders} icon={FileTextIcon} tone="orange" />
         <StatCard testId="dealer-balance" label={t("dealers.balance")} value={<Money paise={dealer.data?.balancePaise ?? 0} />} icon={WalletIcon} tone="green" />
       </section>
 
@@ -211,13 +188,12 @@ export function DealerDashboard() {
 
 export function DealerCatalogue() {
   const { t } = useI18n();
-  const { did, canDealer } = useDealer();
+  const { did } = useDealer();
   const dealer = useLiveDoc<DealerProfile>(did ? `dealerProfiles/${did}` : null, [did]);
-  const canViewCatalogue = canDealer("dealer.catalogue.view", dealer.data);
   const catalogue = useLiveCollection<RefurbishedListingDoc>(
-    did && canViewCatalogue ? "refurbishedListings" : null,
+    did ? "refurbishedListings" : null,
     [where("status", "==", "available"), orderBy("updatedAt", "desc")],
-    [did, canViewCatalogue],
+    [did],
   );
   const discountBps = dealer.data?.discountBps ?? 0;
 
@@ -294,13 +270,12 @@ export function DealerCatalogue() {
 
 export function DealerInventory() {
   const { t } = useI18n();
-  const { did, canDealer } = useDealer();
+  const { did } = useDealer();
   const dealer = useLiveDoc<DealerProfile>(did ? `dealerProfiles/${did}` : null, [did]);
-  const canViewInventory = canDealer("dealer.inventory.view", dealer.data);
   const items = useLiveCollection<InventoryItemDoc>(
-    did && canViewInventory ? "inventoryItems" : null,
+    did ? "inventoryItems" : null,
     [where("active", "==", true), orderBy("name", "asc")],
-    [did, canViewInventory],
+    [did],
   );
   const discountBps = dealer.data?.discountBps ?? 0;
 
@@ -401,6 +376,7 @@ export function DealerOrders() {
           command="createDealerOrder"
           title={t("dealerOrders.newRequest")}
           triggerLabel={<><PlusIcon /> {t("dealerOrders.newRequest")}</>}
+          triggerVariant="accent"
           idempotent
           schema={S.createDealerOrderSchema}
           extra={{ kind: "custom_request" }}
@@ -455,7 +431,7 @@ export function DealerOrders() {
 
           {selected.status === "QUOTED" ? (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={respond.pending} onClick={() => void respond.run({ orderId: selected.id, decision: "approve" })}>
+              <Button size="sm" variant="accent" disabled={respond.pending} onClick={() => void respond.run({ orderId: selected.id, decision: "approve" })}>
                 <CheckIcon /> {t("dealerOrders.approveQuote")}
               </Button>
               <Button size="sm" variant="outline" disabled={respond.pending} onClick={() => void respond.run({ orderId: selected.id, decision: "reject" })}>
@@ -498,13 +474,11 @@ export function DealerOrders() {
 
 export function DealerInvoices() {
   const { t, locale } = useI18n();
-  const { did, canDealer } = useDealer();
-  const dealer = useLiveDoc<DealerProfile>(did ? `dealerProfiles/${did}` : null, [did]);
-  const canViewInvoices = canDealer("dealer.invoices.view", dealer.data);
+  const { did } = useDealer();
   const invoices = useLiveCollection<InvoiceDoc>(
-    did && canViewInvoices ? "invoices" : null,
+    did ? "invoices" : null,
     [where("dealerId", "==", did ?? "-"), orderBy("createdAt", "desc")],
-    [did, canViewInvoices],
+    [did],
   );
 
   return (
@@ -592,7 +566,7 @@ export function DealerSubmissions() {
   const router = useRouter();
   const subs = useSubmissions();
   return (
-    <PortalPage title={t("nav.items.submissions")} actions={<Button asChild><Link href="/dealer/submit-laptop">{t("nav.items.submitLaptop")}</Link></Button>}>
+    <PortalPage title={t("nav.items.submissions")} actions={<Button asChild variant="accent"><Link href="/dealer/submit-laptop">{t("nav.items.submitLaptop")}</Link></Button>}>
       <LiveTable
         testId="dealer-submissions"
         state={subs}
@@ -663,8 +637,8 @@ export function DealerSubmissionDetail({ submissionId }: { submissionId: string 
       </div>
       {(estimates.data ?? []).map((e) => (
         <EstimateCard key={e.id} estimate={e} actions={e.status === "PUBLISHED" && job.data?.currentEstimateId === e.id ? (
-          <div className="flex gap-2">
-            <Button size="sm" disabled={decide.pending} onClick={() => decide.run({ estimateId: e.id, version: e.version, decision: "approve" })}>{t("estimate.approve")}</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="accent" disabled={decide.pending} onClick={() => decide.run({ estimateId: e.id, version: e.version, decision: "approve" })}>{t("estimate.approve")}</Button>
             <Button size="sm" variant="outline" disabled={decide.pending} onClick={() => decide.run({ estimateId: e.id, version: e.version, decision: "reject" })}>{t("estimate.reject")}</Button>
           </div>
         ) : null} />

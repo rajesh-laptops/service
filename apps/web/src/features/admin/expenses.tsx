@@ -3,9 +3,9 @@
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@lsc/constants";
 import type { ExpenseDoc, PaymentDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
-import { orderBy, Timestamp, where } from "firebase/firestore";
+import { orderBy } from "firebase/firestore";
 import { IndianRupeeIcon, TrendingDownIcon, TrendingUpIcon, WalletIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ActionDialog } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
 import { Money } from "@/components/app/money";
@@ -68,9 +68,6 @@ export function AdminExpenses() {
   const canCreate = has("payments.create");
   const isAdmin = profile?.role === "admin";
 
-  const monthPrefix = toBusinessDateKey(new Date()).slice(0, 7);
-  const monthStart = useMemo(() => Timestamp.fromDate(new Date(`${monthPrefix}-01T00:00:00+05:30`)), [monthPrefix]);
-
   const expensesState = useLiveCollection<ExpenseDoc>(
     ready && canView ? "expenses" : null,
     [orderBy("date", "desc")],
@@ -78,27 +75,26 @@ export function AdminExpenses() {
   );
   const paymentsState = useLiveCollection<PaymentDoc>(
     ready && canView ? "payments" : null,
-    [where("createdAt", ">=", monthStart), orderBy("createdAt", "desc")],
-    [ready, canView, monthPrefix],
-    1000,
+    [orderBy("createdAt", "desc")],
+    [ready, canView],
+    200,
   );
 
   const expenses = expensesState.data ?? [];
   const payments = paymentsState.data ?? [];
+  const monthPrefix = toBusinessDateKey(new Date()).slice(0, 7);
 
   const totalExpensesPaise = expenses.reduce((sum, e) => sum + (e.amountPaise ?? 0), 0);
   const monthExpensesPaise = expenses
     .filter((e) => e.date?.startsWith(monthPrefix))
     .reduce((sum, e) => sum + (e.amountPaise ?? 0), 0);
-  const monthPayments = payments.filter((p) => p.createdAt && toBusinessDateKey(p.createdAt.toDate()).startsWith(monthPrefix));
-  const monthCollectedPaise = monthPayments
+  const collectedPaise = payments
     .filter((p) => p.type === "PAYMENT")
     .reduce((sum, p) => sum + (p.amountPaise ?? 0), 0);
-  const monthRefundedPaise = monthPayments
+  const refundedPaise = payments
     .filter((p) => p.type === "REFUND" || p.type === "REVERSAL")
     .reduce((sum, p) => sum + (p.amountPaise ?? 0), 0);
-  const monthRevenuePaise = monthCollectedPaise - monthRefundedPaise;
-  const monthNetCashflowPaise = monthRevenuePaise - monthExpensesPaise;
+  const netBalancePaise = collectedPaise - refundedPaise - totalExpensesPaise;
 
   return (
     <PortalPage
@@ -110,7 +106,6 @@ export function AdminExpenses() {
         <StatCard
           label={t("expenses.monthTotal")}
           value={<Money paise={monthExpensesPaise} />}
-          hint={monthPrefix}
           icon={TrendingDownIcon}
           tone="amber"
         />
@@ -122,17 +117,15 @@ export function AdminExpenses() {
         />
         <StatCard
           label={t("expenses.revenueCollected")}
-          value={<Money paise={monthRevenuePaise} />}
-          hint={monthPrefix}
+          value={<Money paise={collectedPaise - refundedPaise} />}
           icon={IndianRupeeIcon}
           tone="green"
         />
         <StatCard
           label={t("expenses.netCashflow")}
-          value={<Money paise={monthNetCashflowPaise} />}
-          hint={monthPrefix}
+          value={<Money paise={netBalancePaise} />}
           icon={TrendingUpIcon}
-          tone={monthNetCashflowPaise >= 0 ? "blue" : "amber"}
+          tone={netBalancePaise >= 0 ? "blue" : "amber"}
         />
       </div>
 

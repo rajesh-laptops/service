@@ -1,4 +1,4 @@
-import type { AccountStatus, DealerPermission, Locale, Permission, UserRole } from "@lsc/constants";
+import type { AccountStatus, Locale, Permission, UserRole } from "@lsc/constants";
 import type { Actor } from "@lsc/shared-types";
 
 /** The verified identity behind a command. Never derived from client-supplied fields. */
@@ -7,7 +7,6 @@ export interface Caller {
   role: UserRole;
   status: AccountStatus;
   permissions: Permission[];
-  dealerPermissions: DealerPermission[];
   displayName: string;
   email: string | null;
   phone: string | null;

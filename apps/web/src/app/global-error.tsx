@@ -21,16 +21,16 @@ export default function GlobalError({
           minHeight: "100dvh",
           margin: 0,
           background: "#f8fafc",
-          color: "#101828",
+          color: "#0f172a",
         }}
       >
         <div style={{ textAlign: "center", maxWidth: 420, padding: 24 }}>
           <h1 style={{ fontSize: 20, fontWeight: 600 }}>Something went wrong</h1>
-          <p style={{ fontSize: 14, color: "#64748b" }}>
+          <p style={{ fontSize: 14, color: "#475569" }}>
             The application failed to load. Please try again.
           </p>
           {error.digest ? (
-            <p style={{ fontSize: 12, color: "#64748b", fontFamily: "monospace" }}>
+            <p style={{ fontSize: 12, color: "#475569", fontFamily: "monospace" }}>
               Reference: {error.digest}
             </p>
           ) : null}
@@ -38,10 +38,10 @@ export default function GlobalError({
             onClick={reset}
             style={{
               marginTop: 12,
-              padding: "8px 16px",
+              padding: "9px 18px",
               borderRadius: 10,
               border: 0,
-              background: "#2563eb",
+              background: "#334e68",
               color: "#fff",
               fontWeight: 500,
               cursor: "pointer",

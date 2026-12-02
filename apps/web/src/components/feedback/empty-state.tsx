@@ -23,7 +23,7 @@ export function EmptyState({
     <div
       data-slot="empty-state"
       className={cn(
-        "flex flex-col items-center justify-center text-center",
+        "animate-tab-enter flex flex-col items-center justify-center text-center",
         size === "default" ? "gap-3 px-6 py-14" : "gap-2 px-4 py-8",
         className,
       )}
@@ -31,7 +31,7 @@ export function EmptyState({
       {Icon ? (
         <div
           className={cn(
-            "flex items-center justify-center rounded-full bg-muted text-muted-foreground",
+            "flex items-center justify-center rounded-xl border border-border bg-muted/70 text-primary shadow-xs",
             size === "default" ? "size-12" : "size-10",
           )}
         >
@@ -41,7 +41,7 @@ export function EmptyState({
       <div className="max-w-md space-y-1">
         <p
           className={cn(
-            "font-semibold text-foreground",
+            "font-semibold tracking-tight text-foreground",
             size === "default" ? "text-[15px]" : "text-sm",
           )}
         >

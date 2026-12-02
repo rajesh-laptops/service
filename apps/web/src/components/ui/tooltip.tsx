@@ -20,7 +20,7 @@ export function TooltipContent({
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
-          "z-50 max-w-xs rounded-md bg-navy px-2.5 py-1.5 text-xs font-medium text-white shadow-elevated animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 dark:bg-slate-700",
+          "z-50 max-w-xs rounded-md bg-navy px-2.5 py-1.5 text-xs font-medium text-white shadow-elevated duration-150 animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 dark:border dark:border-border dark:bg-popover dark:text-popover-foreground",
           className,
         )}
         {...props}

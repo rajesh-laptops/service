@@ -62,15 +62,15 @@ export default async function HomePage() {
       <FaqJsonLd faqs={HOME_FAQS} />
 
       {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-slate-50 via-background to-background dark:from-[#0f172a] dark:via-background dark:to-background">
+      <section className="relative overflow-hidden border-b border-border bg-muted/30">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[440px] bg-[radial-gradient(60rem_28rem_at_75%_-10%,rgba(37,99,235,0.12),transparent_65%)] dark:bg-[radial-gradient(60rem_28rem_at_75%_-10%,rgba(59,130,246,0.18),transparent_65%)]"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(56rem_26rem_at_75%_-10%,rgba(51,78,104,0.10),transparent_65%)] dark:bg-[radial-gradient(56rem_26rem_at_75%_-10%,rgba(82,113,144,0.18),transparent_65%)]"
         />
-        <div className="relative mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
+        <div className="animate-page-enter relative mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
           <div className="grid items-center gap-10 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12">
             <div>
-              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-brand-accent uppercase">
                 <MapPinIcon className="size-3.5" /> {t("homeHero.locationLine")}
               </p>
               <h1 className="mt-4 text-3xl font-bold tracking-tight text-foreground sm:text-5xl sm:leading-[1.08]">
@@ -82,7 +82,7 @@ export default async function HomePage() {
 
               {/* Primary & Direct Contact Actions */}
               <div className="mt-7 flex flex-wrap gap-3">
-                <Button asChild size="lg" className="h-11 px-6" data-testid="hero-book">
+                <Button asChild size="lg" variant="accent" className="h-11 px-6" data-testid="hero-book">
                   <Link href="/book-repair">
                     {t("homeHero.bookRepair")} <ArrowRightIcon className="size-4" />
                   </Link>
@@ -96,7 +96,7 @@ export default async function HomePage() {
                   asChild
                   size="lg"
                   variant="outline"
-                  className="h-11 border-emerald-600/40 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+                  className="h-11 border-success/35 text-success hover:bg-success-soft hover:text-success"
                 >
                   <a href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, I would like to enquire about a laptop repair.")} target="_blank" rel="noreferrer">
                     <MessageCircleIcon className="size-4" /> {t("homeHero.whatsapp")}
@@ -120,7 +120,7 @@ export default async function HomePage() {
 
             {/* Framed Editorial Hardware Visual */}
             <div className="relative">
-              <div className="overflow-hidden rounded-2xl border border-border bg-slate-950 shadow-xl shadow-slate-900/10">
+              <div className="overflow-hidden rounded-2xl border border-border bg-navy shadow-lg">
                 {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
                 <img
                   src="/images/hero-chip-level-lab.jpg"
@@ -129,9 +129,9 @@ export default async function HomePage() {
                   decoding="async"
                   className="aspect-[16/10] w-full object-cover"
                 />
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0b1220] px-4 py-3 text-xs text-slate-300">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sidebar-border bg-navy px-4 py-3 text-xs text-sidebar-foreground">
                   <span>{t("homePage.heroCaption")}</span>
-                  <span className="text-slate-400">{t("homePage.heroImageNote")}</span>
+                  <span className="text-sidebar-muted">{t("homePage.heroImageNote")}</span>
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2.5 text-center sm:text-left">
@@ -208,7 +208,7 @@ export default async function HomePage() {
             <Link
               key={svc.slug}
               href={`/services/${svc.slug}`}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+              className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card hover:border-brand-accent/40"
             >
               <div className="aspect-[4/3] overflow-hidden bg-muted">
                 {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
@@ -221,11 +221,11 @@ export default async function HomePage() {
                 />
               </div>
               <div className="flex flex-1 flex-col p-4">
-                <p className="text-[11px] font-semibold tracking-wide text-primary uppercase">{svc.group}</p>
-                <h3 className="mt-1 font-semibold text-foreground group-hover:text-primary">{svc.title}</h3>
+                <p className="text-[11px] font-semibold tracking-wide text-brand-accent uppercase">{svc.group}</p>
+                <h3 className="mt-1 font-semibold text-foreground transition-colors group-hover:text-primary">{svc.title}</h3>
                 <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">{svc.summary}</p>
-                <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-semibold text-primary">
-                  {t("homePage.viewDetails")} <ArrowRightIcon className="size-3.5" />
+                <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-semibold text-primary group-hover:text-brand-accent">
+                  {t("homePage.viewDetails")} <ArrowRightIcon className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                 </span>
               </div>
             </Link>
@@ -284,7 +284,7 @@ export default async function HomePage() {
         <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {PROCESS_STEP_KEYS.map((step) => (
             <li key={step.num} className="flex flex-col rounded-2xl border border-border bg-card p-5 shadow-xs">
-              <span className="font-mono text-xs font-bold tracking-wider text-primary">{step.num}</span>
+              <span className="font-mono text-xs font-bold tracking-wider text-brand-accent">{step.num}</span>
               <h3 className="mt-2 font-semibold text-foreground">{t(step.titleKey)}</h3>
               <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{t(step.bodyKey)}</p>
             </li>
@@ -445,24 +445,24 @@ export default async function HomePage() {
       </Section>
 
       {/* 11. ONLINE ENQUIRY & BOOKING CTA */}
-      <section className="border-t border-slate-800 bg-[#0b1220] text-white">
+      <section className="border-t border-sidebar-border bg-navy text-sidebar-foreground">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wider text-blue-400 uppercase">{BUSINESS_DEFAULTS.name} · Karimnagar</p>
+            <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">{BUSINESS_DEFAULTS.name} · Karimnagar</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
               {t("homePage.ctaHeading")}
             </h2>
-            <p className="mt-2 text-sm text-slate-300">
+            <p className="mt-2 text-sm text-sidebar-muted">
               {t("homePage.ctaBody")}
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Button asChild size="lg" className="bg-primary text-white hover:bg-primary-hover">
+            <Button asChild size="lg" variant="accent">
               <Link href="/book-repair">
                 <LaptopIcon className="size-4" /> {t("homePage.bookRepairSlot")}
               </Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="border-white/20 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+            <Button asChild size="lg" variant="outline" className="border-sidebar-border bg-sidebar-accent/40 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground">
               <Link href="/contact">{t("homePage.sendEnquiry")}</Link>
             </Button>
           </div>

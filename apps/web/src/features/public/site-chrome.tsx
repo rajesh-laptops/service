@@ -40,16 +40,16 @@ export function SiteLogo({ inverted = false }: { inverted?: boolean }) {
   return (
     <Link
       href="/"
-      className="flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-primary to-indigo-600 text-white shadow-md shadow-primary/25">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-accent text-brand-accent-foreground shadow-xs transition-transform duration-150 group-hover:scale-[1.03]">
         <LaptopIcon className="size-[18px]" aria-hidden="true" />
       </span>
       <span className="flex flex-col leading-none">
         <span className={cn("text-[15px] font-semibold tracking-tight", inverted ? "text-white" : "text-foreground")}>
           {BUSINESS_DEFAULTS.name}
         </span>
-        <span className={cn("mt-0.5 text-[11px] font-medium", inverted ? "text-slate-400" : "text-muted-foreground")}>
+        <span className={cn("mt-0.5 text-[11px] font-medium", inverted ? "text-sidebar-muted" : "text-muted-foreground")}>
           Karimnagar
         </span>
       </span>
@@ -81,8 +81,10 @@ export function SiteHeader() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 border-b transition-colors",
-        scrolled ? "border-border bg-background/90 backdrop-blur-lg" : "border-border/60 bg-background/95",
+        "sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-200",
+        scrolled
+          ? "border-border bg-background/92 shadow-xs backdrop-blur-lg"
+          : "border-border/60 bg-background/95",
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -94,9 +96,12 @@ export function SiteHeader() {
               <Link
                 key={l.href}
                 href={l.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                  "relative whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150",
+                  active
+                    ? "text-foreground after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand-accent"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {t(l.key)}
@@ -112,7 +117,7 @@ export function SiteHeader() {
               <Link href={account.href}>{account.label}</Link>
             </Button>
           ) : null}
-          <Button asChild className="hidden whitespace-nowrap sm:inline-flex" data-testid="header-book">
+          <Button asChild variant="accent" className="hidden whitespace-nowrap sm:inline-flex" data-testid="header-book">
             <Link href="/book-repair">{t("site.bookSlot")}</Link>
           </Button>
           <Button
@@ -129,19 +134,30 @@ export function SiteHeader() {
       </div>
 
       {open ? (
-        <nav className="border-t border-border bg-background px-4 pb-5 lg:hidden" aria-label={t("site.nav.label")}>
-          {NAV_LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="block border-b border-border py-3 text-sm font-medium text-foreground">
-              {t(l.key)}
-            </Link>
-          ))}
+        <nav className="animate-tab-enter border-t border-border bg-background px-4 pb-5 lg:hidden" aria-label={t("site.nav.label")}>
+          {NAV_LINKS.map((l) => {
+            const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
+            return (
+              <Link
+                key={l.href}
+                href={l.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "block border-b border-border py-3 text-sm font-medium transition-colors",
+                  active ? "text-brand-accent-soft-foreground" : "text-foreground",
+                )}
+              >
+                {t(l.key)}
+              </Link>
+            );
+          })}
           <div className="mt-4 grid grid-cols-2 gap-2">
             <Button asChild variant="outline">
               <a href={telHref(BUSINESS_DEFAULTS.phones[0])}>
                 <PhoneIcon /> {t("site.footer.callNow")}
               </a>
             </Button>
-            <Button asChild>
+            <Button asChild variant="accent">
               <Link href="/book-repair">{t("site.bookSlot")}</Link>
             </Button>
           </div>
@@ -161,34 +177,34 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
   const info = resolveBusinessInfo(profile);
 
   return (
-    <footer className="border-t border-slate-800/80 bg-[#0b1220] text-slate-300">
+    <footer className="border-t border-sidebar-border bg-navy text-sidebar-foreground">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <div className="space-y-4">
           <SiteLogo inverted />
-          <p className="max-w-sm text-sm leading-relaxed text-slate-400">
+          <p className="max-w-sm text-sm leading-relaxed text-sidebar-muted">
             {info.tagline ?? "Specialist laptop repair, chip-level motherboard diagnostics, upgrades, and quality-checked refurbished laptops in Karimnagar, Telangana."}
           </p>
           <ul className="space-y-2.5 text-sm">
             <li className="flex gap-2.5">
-              <MapPinIcon className="mt-0.5 size-4 shrink-0 text-blue-400" />
+              <MapPinIcon className="mt-0.5 size-4 shrink-0 text-brand-accent" />
               <div>
-                <a href={info.mapUrl} target="_blank" rel="noreferrer" className="hover:text-white">
+                <a href={info.mapUrl} target="_blank" rel="noreferrer" className="transition-colors hover:text-white">
                   {info.fullAddress}
                 </a>
-                {info.shopNumberConfirmed && info.shopNumber ? (
-                  <p className="mt-0.5 text-xs text-slate-400">Shop No.: {info.shopNumber}</p>
+                {!info.shopNumberConfirmed ? (
+                  <p className="mt-0.5 text-xs text-warning">Shop No. 10 / 11 — confirm exact shop number in Admin Settings.</p>
                 ) : null}
               </div>
             </li>
             <li className="flex gap-2.5">
-              <ClockIcon className="mt-0.5 size-4 shrink-0 text-blue-400" />
+              <ClockIcon className="mt-0.5 size-4 shrink-0 text-brand-accent" />
               <span>{BUSINESS_DEFAULTS.hoursLabel}</span>
             </li>
             <li className="flex gap-2.5">
-              <PhoneIcon className="mt-0.5 size-4 shrink-0 text-blue-400" />
+              <PhoneIcon className="mt-0.5 size-4 shrink-0 text-brand-accent" />
               <div className="flex flex-wrap gap-x-3 gap-y-1">
                 {info.phones.map((num) => (
-                  <a key={num} href={telHref(num)} className="tabular-nums hover:text-white">
+                  <a key={num} href={telHref(num)} className="tabular-nums transition-colors hover:text-white">
                     {prettyPhone(num)}
                   </a>
                 ))}
@@ -196,35 +212,35 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
             </li>
             {info.email ? (
               <li className="flex gap-2.5">
-                <MailIcon className="mt-0.5 size-4 shrink-0 text-blue-400" />
-                <a href={`mailto:${info.email}`} className="hover:text-white">
+                <MailIcon className="mt-0.5 size-4 shrink-0 text-brand-accent" />
+                <a href={`mailto:${info.email}`} className="transition-colors hover:text-white">
                   {info.email}
                 </a>
               </li>
             ) : null}
           </ul>
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-slate-300">
+          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-sidebar-foreground">
             <a
               href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, I need assistance with my laptop.")}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-emerald-400"
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
             >
-              <MessageCircleIcon className="size-4" /> WhatsApp
+              <MessageCircleIcon className="size-4 text-brand-accent" /> WhatsApp
             </a>
-            <a href={info.youtubeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-red-400">
-              <YoutubeIcon className="size-4" /> YouTube
+            <a href={info.youtubeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
+              <YoutubeIcon className="size-4 text-brand-accent" /> YouTube
             </a>
             {info.facebookUrl ? (
-              <a href={info.facebookUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-blue-400">
-                <FacebookIcon className="size-4" /> {info.facebookName}
+              <a href={info.facebookUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
+                <FacebookIcon className="size-4 text-brand-accent" /> {info.facebookName}
               </a>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-sidebar-muted">
                 <FacebookIcon className="size-4" /> Facebook: {info.facebookName}
               </span>
             )}
-            <a href={info.mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-white">
+            <a href={info.mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
               Google Maps <ExternalLinkIcon className="size-3.5" />
             </a>
           </div>
@@ -233,41 +249,41 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
         <div>
           <p className="text-sm font-semibold text-white">{t("site.footer.explore")}</p>
           <ul className="mt-4 space-y-2.5 text-sm">
-            <li><Link href="/services" className="hover:text-white">{t("site.nav.services")}</Link></li>
-            <li><Link href="/book-repair" className="hover:text-white">{t("site.bookSlot")}</Link></li>
-            <li><Link href="/track" className="hover:text-white">{t("site.nav.track")}</Link></li>
-            <li><Link href="/refurbished" className="hover:text-white">{t("site.nav.refurbished")}</Link></li>
-            <li><Link href="/gallery" className="hover:text-white">{t("site.nav.gallery")}</Link></li>
-            <li><Link href="/reviews" className="hover:text-white">{t("site.nav.reviews")}</Link></li>
-            <li><Link href="/about" className="hover:text-white">{t("site.nav.about")}</Link></li>
-            <li><Link href="/contact" className="hover:text-white">{t("site.nav.contact")}</Link></li>
+            <li><Link href="/services" className="transition-colors hover:text-white">{t("site.nav.services")}</Link></li>
+            <li><Link href="/book-repair" className="transition-colors hover:text-white">{t("site.bookSlot")}</Link></li>
+            <li><Link href="/track" className="transition-colors hover:text-white">{t("site.nav.track")}</Link></li>
+            <li><Link href="/refurbished" className="transition-colors hover:text-white">{t("site.nav.refurbished")}</Link></li>
+            <li><Link href="/gallery" className="transition-colors hover:text-white">{t("site.nav.gallery")}</Link></li>
+            <li><Link href="/reviews" className="transition-colors hover:text-white">{t("site.nav.reviews")}</Link></li>
+            <li><Link href="/about" className="transition-colors hover:text-white">{t("site.nav.about")}</Link></li>
+            <li><Link href="/contact" className="transition-colors hover:text-white">{t("site.nav.contact")}</Link></li>
           </ul>
         </div>
 
         <div>
           <p className="text-sm font-semibold text-white">{t("site.footer.popularServices")}</p>
           <ul className="mt-4 space-y-2.5 text-sm">
-            <li><Link href="/services/chip-level-motherboard-repair" className="hover:text-white">Chip-Level Motherboard</Link></li>
-            <li><Link href="/services/laptop-not-powering-on" className="hover:text-white">Laptop Not Powering On</Link></li>
-            <li><Link href="/services/laptop-screen-replacement" className="hover:text-white">Screen Replacement</Link></li>
-            <li><Link href="/services/battery-replacement" className="hover:text-white">Battery Replacement</Link></li>
-            <li><Link href="/services/ssd-hdd-upgrades" className="hover:text-white">SSD &amp; HDD Upgrades</Link></li>
-            <li><Link href="/services/macbook-repair" className="hover:text-white">MacBook Repair</Link></li>
+            <li><Link href="/services/chip-level-motherboard-repair" className="transition-colors hover:text-white">Chip-Level Motherboard</Link></li>
+            <li><Link href="/services/laptop-not-powering-on" className="transition-colors hover:text-white">Laptop Not Powering On</Link></li>
+            <li><Link href="/services/laptop-screen-replacement" className="transition-colors hover:text-white">Screen Replacement</Link></li>
+            <li><Link href="/services/battery-replacement" className="transition-colors hover:text-white">Battery Replacement</Link></li>
+            <li><Link href="/services/ssd-hdd-upgrades" className="transition-colors hover:text-white">SSD &amp; HDD Upgrades</Link></li>
+            <li><Link href="/services/macbook-repair" className="transition-colors hover:text-white">MacBook Repair</Link></li>
           </ul>
         </div>
 
         <div>
           <p className="text-sm font-semibold text-white">{t("site.footer.account")}</p>
           <ul className="mt-4 space-y-2.5 text-sm">
-            <li><Link href="/login" className="hover:text-white">{t("site.signIn")}</Link></li>
-            <li className="pt-2"><Link href="/privacy" className="hover:text-white">{t("site.nav.privacy")}</Link></li>
-            <li><Link href="/terms" className="hover:text-white">{t("site.nav.terms")}</Link></li>
+            <li><Link href="/login" className="transition-colors hover:text-white">{t("site.signIn")}</Link></li>
+            <li className="pt-2"><Link href="/privacy" className="transition-colors hover:text-white">{t("site.nav.privacy")}</Link></li>
+            <li><Link href="/terms" className="transition-colors hover:text-white">{t("site.nav.terms")}</Link></li>
           </ul>
         </div>
       </div>
 
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-slate-400 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-sidebar-muted sm:px-6">
           <p>© {new Date().getFullYear()} {info.businessName}, Karimnagar, Telangana.</p>
           <p>Customers never need an account — book or track repairs anytime.</p>
         </div>

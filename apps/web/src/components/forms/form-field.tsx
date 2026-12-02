@@ -99,7 +99,11 @@ export function FormError({
   className?: string;
 }) {
   return (
-    <p id={id} role="alert" className={cn("text-xs font-medium text-destructive", className)}>
+    <p
+      id={id}
+      role="alert"
+      className={cn("animate-tab-enter text-xs font-medium text-destructive", className)}
+    >
       {message}
     </p>
   );

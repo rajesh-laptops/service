@@ -1,5 +1,6 @@
 import { connectAuthEmulator, type Auth } from "firebase/auth";
 import { connectFirestoreEmulator, type Firestore } from "firebase/firestore";
+import { connectStorageEmulator, type FirebaseStorage } from "firebase/storage";
 import { clientEnv } from "@/lib/env/client-env";
 import type { EmulatorEndpoints } from "./types";
 
@@ -47,4 +48,13 @@ export function connectFirestoreToEmulator(
   if (connected.has(db)) return;
   connectFirestoreEmulator(db, endpoints.host, endpoints.firestorePort);
   connected.add(db);
+}
+
+export function connectStorageToEmulator(
+  storage: FirebaseStorage,
+  endpoints = getEmulatorEndpoints(),
+): void {
+  if (connected.has(storage)) return;
+  connectStorageEmulator(storage, endpoints.host, endpoints.storagePort);
+  connected.add(storage);
 }

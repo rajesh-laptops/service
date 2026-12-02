@@ -28,21 +28,15 @@ export interface ActionDialogProps<R> {
   onDone?: (data: R) => void;
   disabled?: boolean;
   wide?: boolean;
-  defaultOpen?: boolean;
   transform?: (input: Record<string, unknown>) => Record<string, unknown>;
 }
 
 /** Button + dialog + validated form bound to one backend command. Closes only on real success. */
 export function ActionDialog<R = unknown>(p: ActionDialogProps<R>) {
   const t = useTranslation();
-  const [prevDefaultOpen, setPrevDefaultOpen] = useState(Boolean(p.defaultOpen));
-  const [open, setOpen] = useState(Boolean(p.defaultOpen));
+  const [open, setOpen] = useState(false);
   const [requestId, setRequestId] = useState(newRequestId);
   const { run } = useCommand<R>(p.command, { success: p.success });
-  if (Boolean(p.defaultOpen) !== prevDefaultOpen) {
-    setPrevDefaultOpen(Boolean(p.defaultOpen));
-    if (p.defaultOpen) setOpen(true);
-  }
   return (
     <Dialog
       open={open}
@@ -129,7 +123,7 @@ export function CommandButton<R = unknown>({ command, input, label, success, var
           <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirmOpen(false)}>
             {t("common.cancel")}
           </Button>
-          <Button type="button" variant={variant === "destructive" ? "destructive" : "default"} disabled={pending} data-testid={testId ? `${testId}-confirm` : "command-confirm"} onClick={() => void execute()}>
+          <Button type="button" variant={variant === "destructive" ? "destructive" : "accent"} disabled={pending} data-testid={testId ? `${testId}-confirm` : "command-confirm"} onClick={() => void execute()}>
             {t("common.confirm")}
           </Button>
         </DialogFooter>
