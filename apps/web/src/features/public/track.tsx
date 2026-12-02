@@ -179,7 +179,9 @@ export function TrackRepair({
               ? t("track.notFound")
               : res.error.code === "RATE_LIMITED"
                 ? t("errors.rateLimited")
-                : t("errors.generic"),
+                : res.error.code === "NOT_CONFIGURED"
+                  ? t("errors.NOT_CONFIGURED")
+                  : t("errors.generic"),
           );
         }
       } finally {
@@ -192,8 +194,9 @@ export function TrackRepair({
   useEffect(() => {
     if (!hasValidInitial) return;
     let live = true;
-    void runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: cleanedInitial }).then((res) => {
-      if (!live) return;
+    const controller = new AbortController();
+    void runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: cleanedInitial }, null, { signal: controller.signal }).then((res) => {
+      if (!live || controller.signal.aborted) return;
       if (res.ok) {
         setResult(res.data);
         setError(null);
@@ -204,13 +207,16 @@ export function TrackRepair({
             ? t("track.notFound")
             : res.error.code === "RATE_LIMITED"
               ? t("errors.rateLimited")
-              : t("errors.generic"),
+              : res.error.code === "NOT_CONFIGURED"
+                ? t("errors.NOT_CONFIGURED")
+                : t("errors.generic"),
         );
       }
       setBusy(false);
     });
     return () => {
       live = false;
+      controller.abort();
     };
   }, [cleanedInitial, hasValidInitial, t]);
 
@@ -267,6 +273,8 @@ export function TrackRepair({
           await lookup(result.repairId);
         } else if (res.error.code === "RATE_LIMITED") {
           setError(t("errors.rateLimited"));
+        } else if (res.error.code === "NOT_CONFIGURED") {
+          setError(t("errors.NOT_CONFIGURED"));
         } else {
           setError(t("errors.generic"));
         }

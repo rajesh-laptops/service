@@ -35,8 +35,13 @@ export function fail(error: AppError, requestId: string) {
 /** Map anything thrown to the shared envelope with structured logging (internal details never leak). */
 export function handleError(error: unknown, route: string, requestId: string) {
   const e = toAppError(error);
-  if (e.status >= 500) log.error("request.failed", { route, code: e.code, requestId, error: e.cause ?? e });
-  else log.warn("request.rejected", { route, code: e.code, rule: e.rule, requestId });
+  if (e.code === "NOT_CONFIGURED" || e.code === "NOT_IMPLEMENTED") {
+    log.warn("request.unavailable", { route, code: e.code, requestId });
+  } else if (e.status >= 500) {
+    log.error("request.failed", { route, code: e.code, requestId, error: e.cause ?? e });
+  } else {
+    log.warn("request.rejected", { route, code: e.code, rule: e.rule, requestId });
+  }
   return fail(e, requestId);
 }
 

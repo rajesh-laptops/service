@@ -289,6 +289,7 @@ function passwordStrength(pw: string): "weak" | "fair" | "strong" {
 
 function mapInviteError(code: string, message: string, t: (k: TranslationKey) => string): string {
   const lower = message.toLowerCase();
+  if (code === "NOT_CONFIGURED") return t("errors.NOT_CONFIGURED");
   if (code === "FORBIDDEN" && lower.includes("revoked")) return t("auth.inviteRevoked");
   if (code === "FORBIDDEN" && lower.includes("email")) return t("auth.inviteEmailMismatch");
   if (code === "BUSINESS_RULE") return t("auth.inviteExpired");
