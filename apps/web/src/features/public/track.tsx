@@ -3,10 +3,13 @@
 import type { BookingStatus, ServiceStatus } from "@lsc/constants";
 import type { PublicRepairTrackingResult } from "@lsc/shared-types";
 import {
+  CalendarClockIcon,
   CalendarIcon,
   CheckCircle2Icon,
   ClockIcon,
   HelpCircleIcon,
+  KeyRoundIcon,
+  LaptopIcon,
   Loader2Icon,
   LockKeyholeIcon,
   MessageCircleIcon,
@@ -31,11 +34,12 @@ import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime, formatLongDate } from "@/lib/utils/format";
 
 const REPAIR_ID_RE = /^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+const APPROVAL_TOKEN_RE = /^[A-Za-z0-9_-]{24,128}$/;
 
 /** Derive real workflow progress percentage (0-100) strictly from actual status without inventing states. */
 function trackingProgressPercent(kind: PublicRepairTrackingResult["kind"], status: string): number {
   if (kind === "booking") {
-    if (status === "CANCELLED") return 0;
+    if (status === "CANCELLED" || status === "CUSTOMER_CANCELLED" || status === "REJECTED") return 0;
     if (status === "CONFIRMED" || status === "RESCHEDULED") return 20;
     return 12;
   }
@@ -120,16 +124,39 @@ export function QuickTrack() {
 /**
  * Customer Repair Tracking via unique, unpredictable Repair ID (e.g. RLR-7K4M-9P2X).
  * No Gmail, password, customer account, or mobile OTP is required.
+ * Estimate approvals strictly require a separate single-use cryptographic approval token.
  */
-export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
+export function TrackRepair({
+  initialCode = "",
+  initialApprovalToken = "",
+}: {
+  initialCode?: string;
+  initialApprovalToken?: string;
+}) {
   const { t, locale } = useI18n();
   const cleanedInitial = initialCode.trim().toUpperCase();
+  const cleanedToken = APPROVAL_TOKEN_RE.test(initialApprovalToken.trim()) ? initialApprovalToken.trim() : "";
   const hasValidInitial = !!cleanedInitial && REPAIR_ID_RE.test(cleanedInitial);
   const [repairId, setRepairId] = useState(cleanedInitial);
+  const [approvalToken, setApprovalToken] = useState(cleanedToken);
+  const [manualToken, setManualToken] = useState("");
   const [busy, setBusy] = useState(hasValidInitial);
   const [error, setError] = useState<string | null>(null);
+  const [decisionNotice, setDecisionNotice] = useState<"approved" | "rejected" | null>(null);
   const [result, setResult] = useState<PublicRepairTrackingResult | null>(null);
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
+
+  // Immediately strip sensitive approvalToken/token query parameters from the address bar and history.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("approvalToken") || url.searchParams.has("token")) {
+      url.searchParams.delete("approvalToken");
+      url.searchParams.delete("token");
+      const nextUrl = `${url.pathname}${url.searchParams.toString() ? `?${url.searchParams.toString()}` : ""}${url.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, []);
 
   const lookup = useCallback(
     async (idToCheck: string) => {
@@ -189,31 +216,62 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
+    setDecisionNotice(null);
     void lookup(repairId);
+  };
+
+  const applyManualToken = (e: FormEvent) => {
+    e.preventDefault();
+    const cleaned = manualToken.trim();
+    if (!APPROVAL_TOKEN_RE.test(cleaned)) {
+      setError(t("track.approvalTokenInvalid"));
+      return;
+    }
+    setError(null);
+    setApprovalToken(cleaned);
+    setManualToken("");
   };
 
   const decide = async (estimateId: string, version: number, decision: "approve" | "reject") => {
     if (!result) return;
+    if (!approvalToken || !APPROVAL_TOKEN_RE.test(approvalToken)) {
+      setError(t("track.approvalTokenInvalid"));
+      return;
+    }
     setBusy(true);
     setError(null);
+    setDecisionNotice(null);
     try {
       const res = await runCommand("decideEstimateByRepairId", {
         repairId: result.repairId,
+        approvalToken,
         estimateId,
         version,
         decision,
       });
-      if (!res.ok) {
-        setError(
-          res.error.code === "CONFLICT"
-            ? t("track.estimateChanged")
-            : res.error.code === "RATE_LIMITED"
-              ? t("errors.rateLimited")
-              : t("errors.generic"),
-        );
+      if (res.ok) {
+        setApprovalToken("");
+        setDecisionNotice(decision === "approve" ? "approved" : "rejected");
+        setConfirmRejectId(null);
+        await lookup(result.repairId);
+      } else {
+        const tokenFailure =
+          res.error.code === "FORBIDDEN" ||
+          (res.error.code === "BUSINESS_RULE" && res.error.rule === "TOKEN_EXPIRED") ||
+          (res.error.code === "CONFLICT" && res.error.rule === "TOKEN_ALREADY_USED");
+        if (tokenFailure) {
+          setApprovalToken("");
+          setError(t("track.approvalTokenInvalid"));
+        } else if (res.error.code === "CONFLICT") {
+          setError(t("track.estimateChanged"));
+          await lookup(result.repairId);
+        } else if (res.error.code === "RATE_LIMITED") {
+          setError(t("errors.rateLimited"));
+        } else {
+          setError(t("errors.generic"));
+        }
+        setConfirmRejectId(null);
       }
-      setConfirmRejectId(null);
-      await lookup(result.repairId);
     } finally {
       setBusy(false);
     }
@@ -222,11 +280,13 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
   const reset = () => {
     setResult(null);
     setError(null);
+    setDecisionNotice(null);
     setConfirmRejectId(null);
   };
 
   const progressPct = result ? trackingProgressPercent(result.kind, result.status) : 0;
-  const terminalNegative = result && ["CANCELLED", "REJECTED", "UNREPAIRABLE"].includes(result.status);
+  const terminalNegative = result && ["CANCELLED", "CUSTOMER_CANCELLED", "REJECTED", "UNREPAIRABLE"].includes(result.status);
+  const completedJob = result && ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED", "CUSTOMER_CANCELLED"].includes(result.status);
 
   return (
     <div className="space-y-6" data-testid="track-repair">
@@ -237,6 +297,17 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
           data-testid="track-error"
         >
           {error}
+        </p>
+      ) : null}
+
+      {decisionNotice ? (
+        <p
+          role="status"
+          className="animate-tab-enter flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft px-3.5 py-2.5 text-sm font-medium text-success-soft-foreground"
+          data-testid="track-decision-success"
+        >
+          <CheckCircle2Icon className="size-4 shrink-0" />
+          <span>{t(decisionNotice === "approved" ? "track.decisionSuccessApproved" : "track.decisionSuccessRejected")}</span>
         </p>
       ) : null}
 
@@ -272,16 +343,30 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
           <div className="rounded-xl border border-border bg-card p-5 shadow-card">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                {result.customerFirstName ? (
+                  <p className="text-xs font-medium text-primary" data-testid="track-greeting">
+                    {t("track.greeting", { name: result.customerFirstName })}
+                  </p>
+                ) : null}
+                <p className="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {t("track.repairId")}
                 </p>
-                <p className="mt-0.5 font-mono text-lg font-bold tracking-wider text-foreground">
+                <p className="mt-0.5 font-mono text-lg font-bold tracking-wider text-foreground" data-testid="track-repair-id-value">
                   {result.repairId}
                 </p>
-                <p className="mt-1 text-sm font-medium text-foreground">{result.laptop}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  <LaptopIcon className="size-4 text-primary" />
+                  <span>{result.laptop || `${result.laptopBrand} ${result.laptopModel}`.trim()}</span>
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {t(`categories.${result.problemCategory}` as TranslationKey)} · {t("track.referenceLabel")}{" "}
                   <span className="font-mono">{result.referenceCode}</span>
+                  {result.serialNumberMasked ? (
+                    <>
+                      {" "}
+                      · {t("track.serialMasked")}: <span className="font-mono" data-testid="track-serial-masked">{result.serialNumberMasked}</span>
+                    </>
+                  ) : null}
                 </p>
               </div>
               {result.kind === "service" ? (
@@ -293,7 +378,14 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
 
             {!terminalNegative ? (
               <div className="mt-4 space-y-1.5">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
+                <div
+                  className="h-2 w-full overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-label={t("track.progressLabel")}
+                  aria-valuenow={progressPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
                   <div
                     className={cn(
                       "animate-bar-grow h-2 rounded-full transition-all duration-300",
@@ -305,33 +397,76 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
               </div>
             ) : null}
 
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-3.5 text-xs text-muted-foreground">
+            {result.problemDescription ? (
+              <div className="mt-4 rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2.5 text-sm">
+                <p className="text-xs font-medium text-muted-foreground">{t("track.reportedProblem")}</p>
+                <p className="mt-0.5 text-foreground" data-testid="track-problem">{result.problemDescription}</p>
+              </div>
+            ) : null}
+
+            <dl className="mt-4 grid gap-3 border-t border-border pt-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+              {result.bookingDate ? (
+                <div className="space-y-0.5">
+                  <dt className="text-muted-foreground">{t("track.bookingDate")}</dt>
+                  <dd className="flex items-center gap-1.5 font-medium text-foreground tabular-nums">
+                    <CalendarIcon className="size-3.5 text-primary" />
+                    {formatDate(result.bookingDate, locale)}
+                  </dd>
+                </div>
+              ) : null}
               {result.preferredDate && result.preferredSlot ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarIcon className="size-3.5 text-primary" />
-                  {t("track.scheduledSlot", {
-                    date: formatLongDate(`${result.preferredDate}T12:00:00+05:30`, locale),
-                    slot: result.preferredSlot,
-                  })}
-                </span>
+                <div className="space-y-0.5">
+                  <dt className="text-muted-foreground">{t("fields.appointment")}</dt>
+                  <dd className="font-medium text-foreground">
+                    {t("track.scheduledSlot", {
+                      date: formatLongDate(`${result.preferredDate}T12:00:00+05:30`, locale),
+                      slot: result.preferredSlot,
+                    })}
+                  </dd>
+                </div>
               ) : null}
               {result.receivedAt ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarIcon className="size-3.5 text-primary" />
-                  {t("customerPortal.received")}: {formatDate(result.receivedAt, locale)}
-                </span>
+                <div className="space-y-0.5">
+                  <dt className="text-muted-foreground">{t("customerPortal.received")}</dt>
+                  <dd className="flex items-center gap-1.5 font-medium text-foreground tabular-nums">
+                    <CalendarIcon className="size-3.5 text-primary" />
+                    {formatDate(result.receivedAt, locale)}
+                  </dd>
+                </div>
               ) : null}
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <ClockIcon className="size-3.5 text-primary" />
-                {t("track.lastUpdated")}: {formatDateTime(result.lastUpdatedAt, locale)}
-              </span>
+              {result.estimatedDeliveryAt || !completedJob ? (
+                <div className="space-y-0.5" data-testid="track-eta">
+                  <dt className="text-muted-foreground">{t("track.estimatedDelivery")}</dt>
+                  <dd className="flex items-center gap-1.5 font-medium text-foreground tabular-nums">
+                    <CalendarClockIcon className="size-3.5 text-brand-accent" />
+                    {result.estimatedDeliveryAt
+                      ? formatLongDate(result.estimatedDeliveryAt, locale)
+                      : t("track.estimatedDeliveryPending")}
+                  </dd>
+                </div>
+              ) : null}
+              <div className="space-y-0.5">
+                <dt className="text-muted-foreground">{t("track.lastUpdated")}</dt>
+                <dd className="flex items-center gap-1.5 font-medium text-foreground tabular-nums">
+                  <ClockIcon className="size-3.5 text-primary" />
+                  {formatDateTime(result.lastUpdatedAt, locale)}
+                </dd>
+              </div>
               {result.warrantyUntil ? (
-                <span className="inline-flex items-center gap-1.5 font-medium text-success">
-                  <ShieldCheckIcon className="size-3.5" />
-                  {t("customerPortal.warranty", { date: formatDate(result.warrantyUntil, locale) })}
-                </span>
+                <div className="space-y-0.5" data-testid="track-warranty">
+                  <dt className="text-muted-foreground">{t("home.values.warranty.title")}</dt>
+                  <dd className="flex items-center gap-1.5 font-medium text-success tabular-nums">
+                    <ShieldCheckIcon className="size-3.5" />
+                    {result.warrantyDays
+                      ? t("track.warrantyCoverage", {
+                          days: result.warrantyDays,
+                          date: formatDate(result.warrantyUntil, locale),
+                        })
+                      : t("customerPortal.warranty", { date: formatDate(result.warrantyUntil, locale) })}
+                  </dd>
+                </div>
               ) : null}
-            </div>
+            </dl>
 
             {result.readyForCollection ? (
               <p className="mt-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-3.5 py-2.5 text-sm font-medium text-success-soft-foreground">
@@ -399,47 +534,88 @@ export function TrackRepair({ initialCode = "" }: { initialCode?: string }) {
 
               {e.awaitingDecision ? (
                 <div className="mt-4 space-y-3">
-                  {confirmRejectId === e.id ? (
-                    <div className="animate-tab-enter rounded-lg border border-destructive/30 bg-destructive-soft/60 p-3.5 text-sm">
-                      <p className="font-medium text-foreground">{t("estimate.rejectConfirm")}</p>
-                      <div className="mt-2.5 flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          disabled={busy}
-                          onClick={() => void decide(e.id, e.version, "reject")}
-                          data-testid="confirm-reject-estimate"
-                        >
-                          {t("estimate.reject")}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => setConfirmRejectId(null)}
-                        >
-                          {t("common.cancel")}
-                        </Button>
-                      </div>
-                    </div>
+                  {approvalToken ? (
+                    <>
+                      <p className="flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft/70 px-3 py-2 text-xs font-medium text-success-soft-foreground">
+                        <KeyRoundIcon className="size-3.5 shrink-0" />
+                        <span>{t("track.approvalTokenReady")}</span>
+                      </p>
+                      {confirmRejectId === e.id ? (
+                        <div className="animate-tab-enter rounded-lg border border-destructive/30 bg-destructive-soft/60 p-3.5 text-sm">
+                          <p className="font-medium text-foreground">{t("estimate.rejectConfirm")}</p>
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={busy}
+                              onClick={() => void decide(e.id, e.version, "reject")}
+                              data-testid="confirm-reject-estimate"
+                            >
+                              {t("estimate.reject")}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => setConfirmRejectId(null)}
+                            >
+                              {t("common.cancel")}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="accent"
+                            disabled={busy}
+                            onClick={() => void decide(e.id, e.version, "approve")}
+                            data-testid="approve-estimate"
+                          >
+                            {t("estimate.approve")}
+                          </Button>
+                          <Button
+                            disabled={busy}
+                            variant="outline"
+                            onClick={() => setConfirmRejectId(e.id)}
+                            data-testid="reject-estimate"
+                          >
+                            {t("estimate.reject")}
+                          </Button>
+                        </div>
+                      )}
+                    </>
                   ) : (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="accent"
-                        disabled={busy}
-                        onClick={() => void decide(e.id, e.version, "approve")}
-                        data-testid="approve-estimate"
-                      >
-                        {t("estimate.approve")}
-                      </Button>
-                      <Button
-                        disabled={busy}
-                        variant="outline"
-                        onClick={() => setConfirmRejectId(e.id)}
-                        data-testid="reject-estimate"
-                      >
-                        {t("estimate.reject")}
-                      </Button>
+                    <div
+                      className="rounded-lg border border-border bg-muted/40 p-4 text-sm"
+                      data-testid="approval-link-required"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <LockKeyholeIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+                        <div className="w-full space-y-2.5">
+                          <p className="font-medium text-foreground">{t("track.approvalLinkRequiredTitle")}</p>
+                          <p className="text-xs leading-relaxed text-muted-foreground">
+                            {t("track.approvalLinkRequiredBody")}
+                          </p>
+                          <form onSubmit={applyManualToken} className="grid gap-2 pt-1 sm:grid-cols-[1fr_auto]">
+                            <Label htmlFor={`approval-token-${e.id}`} className="sr-only">
+                              {t("track.approvalTokenPasteLabel")}
+                            </Label>
+                            <Input
+                              id={`approval-token-${e.id}`}
+                              value={manualToken}
+                              onChange={(ev) => setManualToken(ev.target.value)}
+                              placeholder={t("track.approvalTokenPlaceholder")}
+                              autoComplete="off"
+                              spellCheck={false}
+                              className="h-9 font-mono text-xs"
+                              data-testid="manual-approval-token"
+                            />
+                            <Button type="submit" size="sm" variant="outline" data-testid="apply-approval-token">
+                              {t("track.approvalTokenApply")}
+                            </Button>
+                          </form>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>

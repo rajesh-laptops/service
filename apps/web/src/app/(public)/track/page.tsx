@@ -8,15 +8,23 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("site.nav.track") };
 }
 
-export default async function TrackPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
+export default async function TrackPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ id?: string; approvalToken?: string; token?: string }>;
+}) {
   const { t } = await getServerTranslator();
-  const { id } = await searchParams;
+  const { id, approvalToken, token } = await searchParams;
+  const rawToken = typeof approvalToken === "string" ? approvalToken : typeof token === "string" ? token : "";
   return (
     <>
       <PageHero eyebrow={t("site.nav.track")} title={t("track.title")} description={t("track.description")} />
-      <Section className="max-w-2xl pt-10 sm:pt-12">
+      <Section className="max-w-3xl pt-10 sm:pt-12">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <TrackRepair initialCode={typeof id === "string" ? id.slice(0, 32).toUpperCase() : ""} />
+          <TrackRepair
+            initialCode={typeof id === "string" ? id.slice(0, 32).toUpperCase() : ""}
+            initialApprovalToken={rawToken.trim().slice(0, 128)}
+          />
         </div>
       </Section>
     </>

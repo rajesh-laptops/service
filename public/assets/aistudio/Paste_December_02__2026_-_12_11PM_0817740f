@@ -1,0 +1,1302 @@
+# MASTER IMPLEMENTATION PROMPT
+# RAJESH LAPTOP REPAIRS
+## Complete Staff Invitation, Registration, Technician Operations, Attendance and WhatsApp Integration
+### EXISTING WORKFLOW PRESERVATION — MANDATORY
+
+You are a Principal Software Architect, Senior Full-Stack Engineer, Firebase Backend Engineer, Security Engineer, UI/UX Designer and QA Automation Engineer.
+
+Your responsibility is to inspect, understand, improve and complete the existing Staff Management and Technician Operations System inside my GitHub repository.
+
+You must work with the existing application, not create a replacement application.
+
+Your objective is to deliver a complete, professional, production-quality Staff Management and Technician Operations experience while preserving all existing workflows, features, functionality, business logic, database structures, repair lifecycle, API contracts, permissions and integrations.
+
+This is an implementation task, not a planning-only task.
+
+FIRST SEARCH GITHUB.
+THEN ANALYZE THE EXISTING IMPLEMENTATION.
+THEN IDENTIFY MISSING FUNCTIONALITY.
+THEN IMPLEMENT THE REQUIRED IMPROVEMENTS.
+THEN TEST THE COMPLETE SYSTEM.
+
+Do not ask me to manually execute individual development phases.
+
+==================================================
+1. GITHUB REPOSITORY
+==================================================
+
+Repository:
+https://github.com/rajesh-laptops/service
+
+Branch:
+feature/full-platform
+
+Inspect the latest commit on this branch before doing any work.
+
+Existing technology:
+
+- Next.js App Router
+- React
+- TypeScript
+- Tailwind CSS
+- Radix UI / shadcn components
+- Lucide icons
+- Zod validation
+- Firebase Authentication
+- Cloud Firestore
+- Firebase Admin SDK
+- Firebase Cloud Functions v2
+- Node.js 22
+- Existing Admin Portal
+- Existing Staff Portal
+- Existing Dealer Portal
+- Existing Customer Website
+- Existing WhatsApp Cloud API
+- Existing notification outbox
+- Existing English, Telugu and Hindi translations
+
+Use the existing package manager, scripts, architecture and coding conventions.
+
+==================================================
+2. ABSOLUTE RULE — DO NOT CHANGE THE EXISTING WORKFLOW
+==================================================
+
+THIS IS THE MOST IMPORTANT REQUIREMENT.
+
+The existing application already contains working business workflows.
+
+You MUST preserve them.
+
+Do not redesign the business process or introduce a new process that conflicts with the current application.
+
+Strict requirements:
+
+1. Do not change the existing workflow sequence.
+2. Do not remove existing features.
+3. Do not replace existing functions with different functions.
+4. Do not change existing business rules.
+5. Do not change the existing repair lifecycle.
+6. Do not replace existing status values.
+7. Do not rename persisted Firestore fields.
+8. Do not rename existing collections.
+9. Do not create duplicate collections.
+10. Do not create duplicate dashboards.
+11. Do not create a second Firebase Authentication system.
+12. Do not bypass existing server commands.
+13. Do not bypass existing permissions.
+14. Do not weaken Firestore security rules.
+15. Do not remove existing integrations.
+16. Do not replace real Firebase operations with mock data.
+17. Do not change the existing customer booking workflow.
+18. Do not change the existing customer tracking workflow.
+19. Do not change the existing Dealer workflow.
+20. Do not change the existing Admin workflow.
+
+Use additive and backward-compatible improvements.
+
+If a requested feature already exists, inspect it, test it and improve it only where necessary.
+
+If a requested feature conflicts with an existing business rule, preserve the existing business rule and report the conflict instead of silently changing it.
+
+If a new field is necessary, make it optional and backward-compatible unless a migration is genuinely required.
+
+Do not introduce new service statuses when an existing status already represents the required operation.
+
+==================================================
+3. EXISTING ARCHITECTURE — INSPECT BEFORE EDITING
+==================================================
+
+Start by inspecting these existing files and their dependencies:
+
+- packages/constants/src/index.ts
+- packages/shared-types/src/index.ts
+- packages/validation/src/index.ts
+- packages/server/src/commands.ts
+- packages/server/src/modules/users.ts
+- packages/server/src/modules/services.ts
+- packages/server/src/modules/attendance.ts
+- packages/server/src/whatsapp/defaults.ts
+- packages/server/src/whatsapp/service.ts
+- firebase/firestore.rules
+- firebase/firestore.indexes.json
+- firebase.json
+- apps/web/src/features/admin/people.tsx
+- apps/web/src/features/staff/portal.tsx
+- Existing staff and admin route components
+- Existing authentication and session modules
+- Existing Firestore hooks
+- Existing UI components
+- Existing translations
+- Existing integration and unit tests
+
+Also inspect all related modules discovered through imports and command references.
+
+Do not assume these are the only relevant files.
+
+Trace every operation from its UI button to the server command, validation schema, backend handler, Firestore transaction, audit event and notification.
+
+Create an accurate implementation map.
+
+==================================================
+4. STAFF INVITATION — PRESERVE EXISTING ARCHITECTURE
+==================================================
+
+Improve the existing Admin Staff Management and invitation system.
+
+Existing functionality to preserve:
+
+- createManagedUser
+- Existing Admin-controlled staff creation
+- Existing Firebase Authentication integration
+- Existing invited account state
+- Existing staffProfiles record
+- Existing invitations collection
+- Existing random invitation token generation
+- Existing SHA-256 token hashing
+- Existing invitation completion command
+- Existing invitation validation
+- Existing invitation expiration and single-use protection
+- Existing role assignment
+- Existing permission assignment
+
+Do not replace the existing invitation architecture.
+
+Inspect the current invitation expiration implementation and documentation. Reconcile any existing inconsistencies without changing the established policy without a demonstrated requirement.
+
+Admin must be able to invite Staff and Technicians using the existing staff role and designation model.
+
+Technician must remain an existing staff designation, not a newly invented authorization role.
+
+### Admin Invite Staff interface
+
+Improve the existing `/admin/staff` interface.
+
+Provide a professional invitation form with:
+
+Required:
+- Full Name
+- Email Address
+- Mobile Number
+- Designation
+
+Optional:
+- Department
+- Employee ID
+- Joining Date
+- Invitation Message
+
+Use the existing role and permission model.
+
+Buttons:
+
+- Invite Staff
+- Generate Invitation Link
+- Copy Invitation Link
+- Send WhatsApp
+- Send Email
+- Resend Invitation
+- Revoke Invitation
+- Cancel
+
+Only show actions that have real backend implementations.
+
+Where existing functionality is available, reuse it.
+
+Do not create a second staff creation command.
+
+### Invitation security
+
+Maintain:
+
+- Secure random token generation.
+- Hash-only token storage.
+- Expiration.
+- Single-use validation.
+- Revocation.
+- Email matching.
+- Server-side role assignment.
+- Registration rate limiting.
+- Audit logging.
+
+Never trust client-supplied roles or permissions.
+
+==================================================
+5. STAFF INVITATION DELIVERY — WHATSAPP AND EMAIL
+==================================================
+
+Improve invitation delivery without replacing the existing WhatsApp integration.
+
+### WhatsApp
+
+Use the existing Cloud API provider and notification infrastructure wherever applicable.
+
+Suggested invitation:
+
+Hello {{staff_name}}!
+
+You have been invited to join Rajesh Laptop Repairs as a {{designation}}.
+
+Please complete your registration using your secure invitation link:
+
+{{invitation_link}}
+
+Invitation expiry: {{expiry_date}}
+
+Welcome to Rajesh Laptop Repairs!
+
+Use approved Meta templates where required.
+
+Preserve:
+- WhatsApp configuration.
+- Template approval validation.
+- Outbox processing.
+- Retry handling.
+- Webhook status updates.
+- Logging.
+- Error handling.
+
+### Email
+
+Inspect whether an email provider is already configured.
+
+If available, integrate with the existing provider.
+
+If unavailable, implement a provider abstraction using environment configuration without inventing successful delivery.
+
+Suggested subject:
+
+You're Invited to Join Rajesh Laptop Repairs
+
+Email content must include:
+
+- Staff name.
+- Designation.
+- Invitation link.
+- Expiration.
+- Registration instructions.
+- Contact instructions.
+
+Maintain accurate states:
+
+- Pending
+- Queued
+- Sent
+- Delivered, if provider supports it
+- Failed
+- Not Configured
+
+Never claim an email or WhatsApp message was delivered without actual provider confirmation.
+
+==================================================
+6. INVITATION MANAGEMENT
+==================================================
+
+Improve existing Admin invitation visibility.
+
+Display available information from the actual existing invitation and user records:
+
+- Staff Name
+- Email
+- Phone
+- Designation
+- Created Date
+- Expiry Date
+- Invitation Status
+- Registration Status
+- WhatsApp Status, if available
+- Email Status, if available
+
+Actions:
+
+- View
+- Copy Link
+- Resend
+- Revoke
+- View Registration Status
+
+Do not expose raw invitation tokens in database reads or ordinary logs.
+
+Do not introduce duplicate invitation records when resending.
+
+==================================================
+7. STAFF REGISTRATION — PRESERVE CURRENT ROUTE AND FLOW
+==================================================
+
+Inspect the existing invitation registration route.
+
+The repository currently documents the invitation route as:
+
+/invite/{token}
+
+Preserve this existing route and its behavior.
+
+Do not replace it with a new registration route unless there is a proven technical necessity.
+
+Registration flow:
+
+1. Staff opens the invitation link.
+2. Backend validates the invitation.
+3. Display the existing registration form.
+4. Verify the invited email.
+5. Collect required registration details.
+6. Validate password and confirmation.
+7. Complete the existing registration operation.
+8. Activate the account according to existing business rules.
+9. Consume the invitation.
+10. Record the audit event.
+11. Redirect to the existing login page.
+
+Preserve the existing Firebase Auth account creation and invited-account architecture.
+
+Do not create a second account or duplicate staff profile.
+
+Handle partial failures and retry safely.
+
+Never store passwords in Firestore.
+
+Never allow the browser to assign roles or permissions.
+
+### Registration UI
+
+Improve:
+
+- Page layout.
+- Branding.
+- Form labels.
+- Validation.
+- Password visibility.
+- Password strength feedback.
+- Loading state.
+- Error state.
+- Success state.
+- Mobile responsiveness.
+
+Use professional customer-friendly wording adapted to staff registration.
+
+==================================================
+8. STAFF PROFILE AND ACCOUNT MANAGEMENT
+==================================================
+
+Improve the existing staff profile functionality.
+
+Use the existing user and staffProfiles documents.
+
+Fields may include:
+
+- Full Name
+- Email
+- Phone
+- Employee ID
+- Designation
+- Joining Date
+- Preferred Language
+- Profile Completion
+
+Only add missing fields where required.
+
+Do not create duplicate profile documents.
+
+Admin controls:
+
+- Staff designation.
+- Permissions.
+- Account status.
+- Employee ID.
+- Account activation.
+- Account suspension.
+
+Staff controls only permitted personal profile fields.
+
+Never allow staff to modify:
+
+- UID
+- Role
+- Permissions
+- Account status
+- Other employees' profiles
+- Admin-controlled information
+
+Preserve existing Firebase session handling and claims synchronization.
+
+==================================================
+9. LOGIN AND ACCESS CONTROL
+==================================================
+
+Preserve the existing login page and authentication process.
+
+Existing requirements:
+
+- Email and password.
+- Password reset.
+- Secure session cookie.
+- Server-side session verification.
+- Account status validation.
+- Role-based redirects.
+- Logout.
+- Session revocation.
+
+Preserve the existing httpOnly __session cookie architecture.
+
+Do not introduce another authentication provider.
+
+Do not bypass server-side role checks.
+
+Disabled or suspended staff must not access protected operations.
+
+==================================================
+10. TECHNICIAN DASHBOARD — IMPROVE EXISTING DASHBOARD
+==================================================
+
+Existing route:
+
+/staff/dashboard
+
+Existing component:
+
+apps/web/src/features/staff/portal.tsx
+
+Inspect the complete existing dashboard before redesigning it.
+
+Preserve existing assigned-job logic, status calculations, queue filters and attendance integration.
+
+Improve the dashboard UI with professional responsive components.
+
+Display actual authorized live data:
+
+- Technician Name
+- Staff ID, if configured
+- Today's Date
+- Attendance Status
+- Assigned Jobs
+- Pending Diagnosis
+- Awaiting Customer Approval
+- Repair In Progress
+- Waiting for Parts
+- Testing Pending
+- Completed Repairs
+- Overdue Jobs, if supported by actual data
+
+Do not invent statistics.
+
+Do not display fake job counts.
+
+Existing dashboard cards must continue to navigate to the correct filtered pages.
+
+Provide:
+
+- Today's Work
+- My Assignments
+- Urgent Tasks
+- Recently Updated Jobs
+- Notifications
+- Attendance Summary
+
+Keep existing permissions and data visibility.
+
+==================================================
+11. ADD NEW LAPTOP — INTEGRATE WITH EXISTING JOB CREATION
+==================================================
+
+Inspect the existing createWalkInService functionality and its UI.
+
+Do not create a duplicate service-job creation system.
+
+If a technician is authorized with the existing services.create permission, provide access to the existing compatible job creation workflow.
+
+If the permission is absent, do not bypass it or automatically grant it.
+
+Reuse existing:
+
+- Customer resolution.
+- Laptop details.
+- Problem details.
+- Service ID generation.
+- Intake logic.
+- Technician assignment.
+- Status history.
+- Timeline.
+- Audit events.
+- WhatsApp notification.
+- Transaction handling.
+
+If an additional Add New Laptop interface is required, connect it to the existing trusted backend operation.
+
+Potential form fields, only where supported by existing schemas:
+
+Customer:
+- Customer Name
+- Phone Number
+- Preferred Language
+
+Laptop:
+- Brand
+- Model
+- Serial Number
+- Accessories Received
+- Physical Condition
+
+Problem:
+- Category
+- Description
+- Symptoms
+- Additional Notes
+
+Initial inspection:
+- Power
+- Display
+- Charging
+- Keyboard
+- Battery
+- Visible Damage
+
+Do not add duplicate fields where the existing intake form already captures the information.
+
+Preserve the existing Service ID and Repair ID conventions.
+
+Prevent duplicate submission.
+
+==================================================
+12. WHATSAPP CUSTOMER NOTIFICATIONS
+==================================================
+
+Preserve the existing WhatsApp Cloud API implementation.
+
+Existing files include:
+
+- packages/server/src/whatsapp/defaults.ts
+- packages/server/src/whatsapp/service.ts
+- Existing provider modules
+- Existing outbox and webhook modules
+
+Preserve existing event definitions and template mappings.
+
+Inspect current notification variables before modifying anything.
+
+Ensure customer notifications continue working for the existing service lifecycle.
+
+Support the existing notification events, including:
+
+- Laptop Received
+- Service ID Generated
+- Diagnosis Completed
+- Estimate Sent
+- Estimate Approval Required
+- Estimate Approved
+- Estimate Rejected
+- Repair Started
+- Parts Required
+- Repair Completed
+- Testing Started
+- Testing Passed
+- Ready for Collection
+- Laptop Delivered
+- Warranty Information
+
+Do not create duplicate WhatsApp systems.
+
+Do not send messages outside the configured eligibility and consent rules.
+
+==================================================
+13. MY REPAIRS — PRESERVE EXISTING SERVICE LIFECYCLE
+==================================================
+
+Improve the existing Technician My Jobs and repair workspace.
+
+Preserve all existing 30 service statuses and their transition rules.
+
+Do not replace them with a different status list.
+
+Use the existing business-rules package and canTransitionService logic.
+
+Preserve:
+
+- Assignment restrictions.
+- Job ownership.
+- Diagnosis.
+- Estimates.
+- Customer approval.
+- Repair updates.
+- Parts.
+- Quality testing.
+- Ready for Collection.
+- Delivery.
+- Warranty.
+- Audit logs.
+- Timeline.
+
+Improve the presentation of:
+
+- Service ID.
+- Customer details.
+- Laptop details.
+- Current status.
+- Assigned technician.
+- Created date.
+- Last updated.
+- Estimate state.
+- Parts state.
+- Testing state.
+
+Maintain the existing Repair Workspace structure and operations.
+
+==================================================
+14. DIAGNOSIS AND ESTIMATE MANAGEMENT
+==================================================
+
+Improve existing diagnosis functionality.
+
+Reuse the existing diagnosis command and validation schema.
+
+Preserve existing fields, including actual diagnosis findings and recommended repair information.
+
+Technicians may submit diagnosis using their existing permissions.
+
+Preserve Admin review and estimate approval responsibilities.
+
+Do not allow unauthorized technicians to change pricing.
+
+Preserve:
+
+- Integer paise calculations.
+- Existing tax logic.
+- Estimate versions.
+- Customer approval checks.
+- Financial audit history.
+- Existing estimate lifecycle.
+
+Do not create a second estimate collection.
+
+==================================================
+15. REPAIR EXECUTION AND PARTS
+==================================================
+
+Improve existing repair controls.
+
+Reuse existing commands:
+
+- updateServiceStatus
+- recordRepairUpdate
+- requestParts
+- markPartsReceived
+- recordPartsConsumption
+
+Use the actual command names and schemas discovered in the repository.
+
+Do not invent replacement command names.
+
+Preserve the existing transition graph.
+
+Provide clear actions based on current status and permissions.
+
+Buttons must be hidden or disabled when an operation is not allowed.
+
+Do not bypass Admin-controlled operations.
+
+==================================================
+16. QUALITY TESTING
+==================================================
+
+Improve the existing quality-testing interface.
+
+Reuse the existing qualityTestingSchema and completeQualityTesting command.
+
+Preserve the existing testing result model and lifecycle guards.
+
+Display existing checks and results.
+
+Use:
+
+- Passed
+- Failed
+- Not Applicable, only if supported by the existing schema.
+
+Never allow Ready for Collection to bypass existing quality testing requirements.
+
+Preserve existing Admin override functionality and audit requirements.
+
+==================================================
+17. ATTENDANCE — PRESERVE EXISTING LOGIC
+==================================================
+
+Existing route:
+
+/staff/attendance
+
+Existing backend:
+
+packages/server/src/modules/attendance.ts
+
+Existing functionality:
+
+- Check In
+- Check Out
+- Attendance History
+- Working Minutes
+- Late Calculation
+- Leave Requests
+- Admin Attendance Corrections
+
+Preserve all existing operations.
+
+Do not replace the attendance document structure.
+
+Do not change business date calculation or Asia/Kolkata timezone behavior.
+
+Improve:
+
+- Attendance Card.
+- Check-in button.
+- Check-out button.
+- Today's attendance information.
+- Attendance history.
+- Monthly summary, if supported.
+- Leave request interface.
+- Loading and error states.
+
+If additional break functionality is requested, inspect the current business rules and schema first. Implement it only as a backward-compatible extension that does not break existing attendance records or calculations.
+
+Do not silently change attendance calculations.
+
+==================================================
+18. LEAVE MANAGEMENT
+==================================================
+
+Preserve the existing requestLeave and decideLeave commands.
+
+Improve the interface for:
+
+- Leave date range.
+- Reason.
+- Submission.
+- Request status.
+- Admin decision.
+- Decision notes.
+
+Maintain the existing restriction preventing staff from approving their own leave.
+
+Preserve audit history.
+
+==================================================
+19. NOTIFICATIONS
+==================================================
+
+Inspect the existing notification architecture.
+
+Improve the existing notification UI without creating duplicate collections.
+
+Display relevant staff notifications such as:
+
+- New Assignment.
+- Repair Updates.
+- Admin Instructions.
+- Parts Request Result.
+- Testing Required.
+- Job Reassignment.
+- Leave Request Result.
+
+Use actual notification records.
+
+Preserve recipient UID and role authorization.
+
+==================================================
+20. ADMIN INTEGRATION
+==================================================
+
+Preserve existing Admin modules and routes.
+
+Improve existing Admin Staff Management and invitation interfaces.
+
+Admin must retain existing capabilities:
+
+- Create Staff.
+- Invite Staff.
+- View Staff.
+- Update Staff.
+- Change Permissions.
+- Change Account Status.
+- Revoke Sessions.
+- Resend Invitation.
+- Assign Technicians.
+- View Repair Jobs.
+- Review Diagnosis.
+- Approve Estimates.
+- Manage Attendance.
+- Manage Leave.
+- Review Audit Logs.
+- Monitor WhatsApp Notifications.
+
+Do not create a second Admin dashboard.
+
+All changes must use the existing user, staff profile, service job and attendance records.
+
+==================================================
+21. FIRESTORE DATA MODEL
+==================================================
+
+Inspect the actual existing collections and types.
+
+Important existing collections include:
+
+- users
+- staffProfiles
+- invitations
+- serviceJobs
+- serviceJobs/{id}/timeline
+- serviceJobs/{id}/internalNotes
+- serviceIntake
+- diagnoses
+- estimates
+- attendance
+- leaveRequests
+- notifications
+- notificationJobs
+- auditLogs
+- securityEvents
+
+These are existing data structures.
+
+Reuse them.
+
+Do not blindly create the example collections from this prompt.
+
+Do not duplicate staff, repair, attendance or invitation records.
+
+Any required schema change must be:
+
+- Backward-compatible.
+- Validated.
+- Documented.
+- Covered by tests.
+- Compatible with existing records.
+
+==================================================
+22. SECURITY RULES
+==================================================
+
+Preserve deny-by-default security.
+
+Preserve the existing server-command-only write architecture.
+
+Do not permit direct client writes.
+
+Preserve:
+
+- Custom claims.
+- Role checks.
+- Permission checks.
+- Staff assignment checks.
+- Dealer isolation.
+- Customer privacy.
+- Admin restrictions.
+- Audit logs.
+- Invitation security.
+
+Test all changes using Firebase Emulator.
+
+Never weaken security rules to make a feature work.
+
+==================================================
+23. UI/UX — PROFESSIONAL DESIGN
+==================================================
+
+Create a premium, modern, professional Technician and Staff experience.
+
+Brand:
+
+- Slate blue.
+- Orange #F97316.
+- Green #15803D.
+- White and neutral backgrounds.
+
+Maintain the existing design system.
+
+Do not create a completely unrelated theme.
+
+### Staff Dashboard
+
+- Professional welcome section.
+- Clear statistic cards.
+- Clean job lists.
+- Responsive navigation.
+- Clear status badges.
+- Useful icons.
+- Consistent spacing.
+
+### Staff Navigation
+
+Preserve the existing route structure.
+
+Mobile navigation should be simple and accessible.
+
+Provide navigation to:
+
+- Dashboard.
+- My Jobs.
+- Attendance.
+- Notifications.
+- Profile.
+
+Only include existing or implemented routes.
+
+### Forms
+
+Every form must have:
+
+- Proper labels.
+- Helpful placeholders.
+- Correct validation.
+- Inline error messages.
+- Loading states.
+- Disabled states.
+- Success feedback.
+- Error feedback.
+
+### Buttons
+
+Inspect every button.
+
+Ensure it performs its advertised action.
+
+Use consistent variants:
+
+- Primary.
+- Secondary.
+- Outline.
+- Ghost.
+- Destructive.
+
+Never leave decorative buttons pretending to be functional.
+
+### Text
+
+Review all visible English, Telugu and Hindi text.
+
+Correct:
+
+- Grammar.
+- Spelling.
+- Inconsistent terminology.
+- Misleading messages.
+- Placeholder content.
+- Unclear instructions.
+
+Use concise professional language.
+
+==================================================
+24. ANIMATIONS AND MICRO-INTERACTIONS
+==================================================
+
+Add subtle professional animations.
+
+Examples:
+
+- Page entry.
+- Navigation transitions.
+- Dialog transitions.
+- Form step transitions where existing forms use steps.
+- Card hover.
+- Button interaction.
+- Loading skeleton.
+- Toast notifications.
+- Accordion transitions.
+- Status update feedback.
+
+Requirements:
+
+- Approximately 150–250ms for common interactions.
+- Smooth professional easing.
+- No excessive bounce.
+- No unnecessary continuous animations.
+- No layout shifts.
+- Respect prefers-reduced-motion.
+- Maintain mobile performance.
+
+Do not change business behavior to support animations.
+
+==================================================
+25. RESPONSIVE DESIGN AND ACCESSIBILITY
+==================================================
+
+Test:
+
+- 360px mobile.
+- 390px mobile.
+- 768px tablet.
+- 1024px laptop.
+- 1440px desktop.
+
+Ensure:
+
+- No horizontal overflow.
+- Proper form sizing.
+- Responsive tables.
+- Mobile-friendly job cards.
+- Accessible dialogs.
+- Keyboard navigation.
+- Visible focus states.
+- Semantic HTML.
+- Accessible status labels.
+- Good contrast.
+
+==================================================
+26. EMAIL, WHATSAPP AND FIREBASE CONFIGURATION
+==================================================
+
+Inspect the actual existing configuration.
+
+Do not invent credentials or integration success.
+
+Preserve existing Firebase project and authentication.
+
+Preserve the WhatsApp Cloud API.
+
+Inspect email provider availability before implementing email delivery.
+
+Do not introduce a paid external service without necessity.
+
+Do not commit secrets.
+
+Do not change production Firebase configuration.
+
+Do not change Meta settings.
+
+If credentials or provider approval are missing, report the exact requirement.
+
+==================================================
+27. TESTING — REAL IMPLEMENTATION VERIFICATION
+==================================================
+
+Run the existing repository scripts.
+
+Inspect package.json before selecting commands.
+
+Run:
+
+- Typecheck.
+- Lint.
+- Unit tests.
+- Integration tests.
+- Firebase Emulator security tests.
+- Production build.
+- Existing E2E tests.
+
+Add regression tests for:
+
+INVITATIONS:
+- Valid invitation.
+- Invalid token.
+- Expired token.
+- Revoked invitation.
+- Reused invitation.
+- Email mismatch.
+- Duplicate registration.
+- Role tampering.
+
+AUTHENTICATION:
+- Staff login.
+- Invalid credentials.
+- Suspended account.
+- Session revocation.
+- Permission denial.
+
+REPAIRS:
+- Assigned job visibility.
+- Unassigned job denial.
+- Diagnosis.
+- Estimate.
+- Repair transitions.
+- Parts requests.
+- Quality testing.
+- Delivery.
+
+ATTENDANCE:
+- Check In.
+- Duplicate Check In.
+- Check Out.
+- Duplicate Check Out.
+- Invalid attendance transitions.
+- Leave submission.
+- Leave approval.
+- Self-approval denial.
+
+WHATSAPP:
+- Template eligibility.
+- Outbox processing.
+- Failed delivery.
+- Retry.
+- Duplicate event prevention.
+- Webhook status updates.
+- Opt-out handling.
+
+SECURITY:
+- Unauthorized staff management.
+- Role escalation.
+- Permission escalation.
+- Dealer data isolation.
+- Customer privacy.
+- Internal notes privacy.
+
+Do not weaken existing tests.
+
+Do not report tests as passed unless they actually ran.
+
+==================================================
+28. GIT AND IMPLEMENTATION SAFETY
+==================================================
+
+Work on:
+
+feature/full-platform
+
+Before editing:
+
+- Inspect current commit.
+- Inspect working changes.
+- Inspect branch state.
+- Preserve existing work.
+
+Do not overwrite unrelated work.
+
+Do not reset the branch.
+
+Do not force-push.
+
+Do not deploy production.
+
+Do not modify production Firebase.
+
+Keep changes incremental and reviewable.
+
+==================================================
+29. IMPLEMENTATION PROCESS
+==================================================
+
+Perform the following internally without requiring separate user approvals:
+
+1. Inspect repository.
+2. Understand existing architecture.
+3. Map existing staff workflows.
+4. Map existing Admin integration.
+5. Map existing Firebase data structures.
+6. Map existing backend commands.
+7. Map existing WhatsApp and email integration.
+8. Identify incomplete functionality.
+9. Identify bugs and inconsistencies.
+10. Implement missing functionality.
+11. Improve UI/UX.
+12. Preserve all existing workflows.
+13. Add regression tests.
+14. Run all relevant tests.
+15. Fix implementation-related errors.
+16. Verify the complete staff journey.
+17. Prepare a detailed report.
+
+Do not stop after creating an audit document.
+
+Proceed with actual implementation.
+
+==================================================
+30. FINAL ACCEPTANCE CRITERIA
+==================================================
+
+The implementation must preserve and correctly support the existing workflow:
+
+ADMIN:
+- Admin opens Staff Management.
+- Admin creates or invites staff.
+- Secure invitation is generated.
+- Invitation link can be copied and delivered through configured channels.
+- Staff completes the existing registration process.
+- Staff account becomes active according to existing logic.
+- Admin can manage staff and permissions.
+
+STAFF:
+- Staff opens the existing login page.
+- Staff logs in.
+- Staff accesses the existing Technician Dashboard.
+- Staff views assigned repairs.
+- Staff opens a repair workspace.
+- Staff performs permitted diagnosis.
+- Staff submits diagnosis.
+- Admin reviews the estimate.
+- Customer approval follows the existing secure flow.
+- Staff performs authorized repair operations.
+- Staff requests parts when needed.
+- Staff updates repair progress.
+- Staff completes quality testing.
+- Authorized delivery operations close the repair.
+
+ATTENDANCE:
+- Staff checks in.
+- Staff checks out.
+- Staff views attendance history.
+- Staff submits leave requests.
+- Admin manages attendance and leave.
+
+INTEGRATION:
+- Existing WhatsApp notifications continue working.
+- Existing customer website continues working.
+- Existing Admin dashboard continues working.
+- Existing Dealer dashboard continues working.
+- Existing Firebase permissions continue working.
+- Existing audit history remains intact.
+
+==================================================
+31. FINAL IMPLEMENTATION REPORT
+==================================================
+
+Provide a detailed report containing:
+
+1. Latest commit inspected.
+2. Existing architecture discovered.
+3. Existing workflows preserved.
+4. Existing features already working.
+5. Missing features identified.
+6. Bugs identified.
+7. Features implemented.
+8. Components created.
+9. Components modified.
+10. Exact files changed.
+11. Existing backend commands reused.
+12. New commands, only if genuinely necessary.
+13. Database changes.
+14. Firestore rules changes.
+15. Authentication changes.
+16. Invitation changes.
+17. Attendance changes.
+18. WhatsApp integration status.
+19. Email integration status.
+20. UI/UX improvements.
+21. Responsive verification.
+22. Accessibility verification.
+23. Unit test results.
+24. Integration test results.
+25. Security test results.
+26. Production build result.
+27. Remaining external configuration.
+28. Remaining blockers.
+
+For each item report:
+
+- Implemented
+- Already Existing
+- Improved
+- Not Implemented
+- Blocked
+- Not Tested
+
+Include actual evidence for important changes.
+
+Do not claim something is implemented merely because a screen or button exists.
+
+FINAL NON-NEGOTIABLE INSTRUCTION:
+
+PRESERVE THE EXISTING WORKFLOW, FEATURES, FUNCTIONS, METHODS, MODULES, COMMANDS, BUSINESS LOGIC, DATABASE STRUCTURE, REPAIR LIFECYCLE, SECURITY AND INTEGRATIONS.
+
+ONLY FIX, COMPLETE AND IMPROVE THE EXISTING SYSTEM.
+
+DO NOT REBUILD THE APPLICATION.
+
+DO NOT CHANGE HOW THE BUSINESS OPERATES.
+
+DELIVER WORKING, TESTED CODE.

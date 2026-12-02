@@ -479,12 +479,25 @@ export const leaveDecisionSchema = z.object({ leaveId: idSchema, decision: z.enu
 
 /* ------------------------------ users & profiles ---------------------------- */
 
+const optionalDateKey = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), V.invalidDate)
+  .transform((v) => (v === "" ? undefined : v))
+  .optional();
+
 export const createManagedUserSchema = z.object({
   role: z.enum(["staff", "admin"]),
   displayName: requiredText(2, 80),
   email: emailSchema,
   phone: indianMobileSchema,
   designation: z.enum(STAFF_DESIGNATIONS).default("technician"),
+  department: optionalText(80),
+  employeeId: optionalText(40),
+  joiningDate: optionalDateKey,
+  invitationMessage: optionalText(300),
+  sendWhatsApp: z.boolean().optional().default(false),
+  sendEmail: z.boolean().optional().default(false),
   permissions: z.array(z.enum(PERMISSIONS)).optional(),
 });
 /** Admin-only direct staff registration. There is deliberately no role field: the server always assigns "staff". */
@@ -506,6 +519,9 @@ export const updateManagedUserSchema = z.object({
   displayName: requiredText(2, 80).optional(),
   phone: indianMobileSchema.optional(),
   designation: z.enum(STAFF_DESIGNATIONS).optional(),
+  department: optionalText(80),
+  employeeId: optionalText(40),
+  joiningDate: optionalDateKey,
 });
 export const userStatusSchema = z.object({ uid: idSchema, status: z.enum(ACCOUNT_STATUSES).exclude(["invited"]), reason: requiredText(3, 300) });
 export const deleteManagedUserSchema = z.object({ uid: idSchema, reason: requiredText(3, 300) });
@@ -517,8 +533,22 @@ export const changeUserRoleSchema = z.object({
 });
 export const resetUserAccessSchema = z.object({ uid: idSchema, reason: optionalText(300) });
 export const uidSchema = z.object({ uid: idSchema });
+export const resendInvitationSchema = z.object({
+  uid: idSchema,
+  sendWhatsApp: z.boolean().optional().default(false),
+  sendEmail: z.boolean().optional().default(false),
+});
+export const revokeInvitationSchema = z.object({
+  uid: idSchema,
+  reason: optionalText(300),
+});
 export const updatePermissionsSchema = z.object({ uid: idSchema, permissions: z.array(z.enum(PERMISSIONS)) });
-export const completeInvitationSchema = z.object({ token: z.string().min(20).max(200), password: passwordSchema });
+export const validateInvitationSchema = z.object({ token: z.string().trim().min(20).max(200) });
+export const completeInvitationSchema = z.object({
+  token: z.string().trim().min(20).max(200),
+  password: passwordSchema,
+  email: optionalEmailSchema,
+});
 export const createDealerAccountSchema = dealerProfileSchema.extend({ createLogin: z.boolean().default(true) });
 export const updateMyProfileSchema = z.object({
   displayName: requiredText(2, 80).optional(),

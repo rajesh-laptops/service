@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   bootstrapAdminSchema,
+  completeInvitationSchema,
   contactRequestSchema,
   createBookingSchema,
   createExpenseSchema,
+  createManagedUserSchema,
   passwordSchema,
+  registerStaffSchema,
   repairIdDecisionSchema,
+  revokeInvitationSchema,
   toFieldErrors,
   trackRepairIdSchema,
   trackServiceSchema,
+  updateEstimatedDeliverySchema,
   upsertMediaItemSchema,
+  validateInvitationSchema,
 } from "@lsc/validation";
 
 const booking = {
@@ -65,12 +71,21 @@ describe("public forms & Repair ID tracking", () => {
     expect(trackServiceSchema.safeParse({ repairId: "VAR-2026-000123" }).success).toBe(false);
     expect(trackRepairIdSchema.safeParse({ repairId: "123" }).success).toBe(false);
   });
-  it("validates Repair ID estimate decisions", () => {
+  it("requires a single-use approvalToken for Repair ID estimate decisions", () => {
+    const missingToken = repairIdDecisionSchema.safeParse({
+      repairId: "RLR-7K4M-9P2X",
+      estimateId: "est_123456",
+      version: 1,
+      decision: "approve",
+    });
+    expect(missingToken.success).toBe(false);
+
     const ok = repairIdDecisionSchema.safeParse({
       repairId: "RLR-7K4M-9P2X",
       estimateId: "est_123456",
       version: 1,
       decision: "approve",
+      approvalToken: "a".repeat(32),
     });
     expect(ok.success).toBe(true);
   });
@@ -137,3 +152,59 @@ describe("admin bootstrap, media gallery & expenses validation", () => {
     ).toBe(true);
   });
 });
+
+describe("staff invitation & ETA validation", () => {
+  it("accepts optional staff metadata and delivery channel flags on createManagedUserSchema", () => {
+    const res = createManagedUserSchema.safeParse({
+      role: "staff",
+      displayName: "Kiran Tech",
+      email: "kiran@example.com",
+      phone: "9876543210",
+      designation: "senior_technician",
+      department: "Board Repair",
+      employeeId: "RLR-EMP-04",
+      joiningDate: "2026-06-01",
+      invitationMessage: "Welcome to the workshop team.",
+      sendWhatsApp: true,
+      sendEmail: true,
+    });
+    expect(res.success).toBe(true);
+    if (res.success) {
+      expect(res.data.phone).toBe("+919876543210");
+      expect(res.data.employeeId).toBe("RLR-EMP-04");
+      expect(res.data.sendWhatsApp).toBe(true);
+      expect(res.data.sendEmail).toBe(true);
+    }
+  });
+
+  it("validates invitation pre-check, revocation, and completion with optional email match", () => {
+    expect(validateInvitationSchema.safeParse({ token: "short" }).success).toBe(false);
+    expect(validateInvitationSchema.safeParse({ token: "x".repeat(32) }).success).toBe(true);
+    expect(revokeInvitationSchema.safeParse({ uid: "staff_uid_123", reason: "Wrong email" }).success).toBe(true);
+    expect(
+      completeInvitationSchema.safeParse({
+        token: "x".repeat(32),
+        password: "StrongPassword12",
+        email: "kiran@example.com",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("blocks role tampering on registerStaffSchema", () => {
+    const tampered = registerStaffSchema.safeParse({
+      displayName: "Suresh",
+      email: "suresh@example.com",
+      password: "StrongPassword12",
+      designation: "technician",
+      role: "admin",
+    });
+    expect(tampered.success).toBe(false);
+  });
+
+  it("validates estimated delivery date updates and clears", () => {
+    expect(updateEstimatedDeliverySchema.safeParse({ serviceId: "srv_123", estimatedDeliveryDate: "2026-07-20" }).success).toBe(true);
+    expect(updateEstimatedDeliverySchema.safeParse({ serviceId: "srv_123", estimatedDeliveryDate: null, reason: "Awaiting part" }).success).toBe(true);
+    expect(updateEstimatedDeliverySchema.safeParse({ serviceId: "srv_123", estimatedDeliveryDate: "20/07/2026" }).success).toBe(false);
+  });
+});
+

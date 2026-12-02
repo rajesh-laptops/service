@@ -211,6 +211,15 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
       hi: "नमस्ते {{1}}, आपके {{3}} (रिपेयर ID {{2}}) की अनुमानित डिलीवरी तारीख {{4}} कर दी गई है। स्टेटस ट्रैक करें: {{5}}",
     },
   },
+  {
+    event: "staff_invitation",
+    variables: ["staff_name", "designation", "invitation_link", "expiry_date"],
+    body: {
+      en: "Hello {{1}}! You have been invited to join Rajesh Laptop Repairs as a {{2}}. Complete your registration using your secure invitation link: {{3}} (Expires: {{4}}).",
+      te: "నమస్తే {{1}}! మిమ్మల్ని రాజేష్ ల్యాప్‌టాప్ రిపేర్స్‌లో {{2}} గా ఆహ్వానించాము. మీ సురక్షిత ఆహ్వాన లింక్ ద్వారా రిజిస్ట్రేషన్ పూర్తి చేయండి: {{3}} (గడువు: {{4}}).",
+      hi: "नमस्ते {{1}}! आपको राजेश लैपटॉप रिपेयर्स में {{2}} के रूप में आमंत्रित किया गया है। अपने सुरक्षित आमंत्रण लिंक से पंजीकरण पूरा करें: {{3}} (समाप्ति: {{4}})।",
+    },
+  },
 ];
 
 export const META_LANGUAGE_CODE: Record<Locale, string> = { en: "en", te: "te", hi: "hi" };

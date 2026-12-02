@@ -166,7 +166,15 @@ export function AdminBookings() {
 
 /* ================================ services ================================= */
 
-export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean }) {
+export function WalkInDialog({
+  defaultOpen = false,
+  basePath = "/admin/services",
+  triggerLabel,
+}: {
+  defaultOpen?: boolean;
+  basePath?: string;
+  triggerLabel?: string;
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const o = useOptions();
@@ -182,7 +190,7 @@ export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean })
       command="createWalkInService"
       title={t("services.registerWalkIn")}
       description={t("services.walkInHint")}
-      triggerLabel={t("services.registerWalkIn")}
+      triggerLabel={triggerLabel ?? t("services.registerWalkIn")}
       triggerTestId="walk-in"
       triggerSize="default"
       wide
@@ -191,7 +199,7 @@ export function WalkInDialog({ defaultOpen = false }: { defaultOpen?: boolean })
       success={(d: { code: string; serviceId: string }) => t("services.toasts.created", { code: d.code })}
       onDone={(d: { code: string; serviceId: string }) => {
         setRequestId(makeRequestId());
-        router.push(`/admin/services/${d.serviceId}`);
+        router.push(`${basePath}/${d.serviceId}`);
       }}
       initial={{ "customer.preferredLocale": "en", "intake.deviceCondition": "good", "intake.screenCondition": "good", "intake.bodyCondition": "good", "intake.keyboardCondition": "good", "intake.powerCondition": "powers_on" }}
       fields={[

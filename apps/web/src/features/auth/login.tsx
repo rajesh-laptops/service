@@ -2,12 +2,13 @@
 
 import { FirebaseError } from "firebase/app";
 import { browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { ArrowLeftIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon, Loader2Icon, MailIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon, Loader2Icon, MailIcon, ShieldAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { ThemeSwitcher } from "@/components/navigation/theme-switcher";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,7 @@ import { getFirebaseClientConfig } from "@/lib/firebase/config";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { PORTAL_HOME } from "@/lib/session/constants";
+import { formatDateTime } from "@/lib/utils/format";
 
 const AUTH_ERRORS: Record<string, TranslationKey> = {
   "auth/invalid-credential": "auth.errors.invalidCredential",
@@ -262,25 +264,89 @@ export function ForgotPasswordScreen() {
   );
 }
 
+interface InviteInfo {
+  valid: true;
+  displayName: string;
+  email: string;
+  role: string;
+  designation: string | null;
+  department: string | null;
+  employeeId: string | null;
+  expiresAt: string;
+}
+
+function passwordStrength(pw: string): "weak" | "fair" | "strong" {
+  let score = 0;
+  if (pw.length >= 10) score += 1;
+  if (pw.length >= 14) score += 1;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score += 1;
+  if (/\d/.test(pw)) score += 1;
+  if (/[^A-Za-z0-9]/.test(pw)) score += 1;
+  if (score >= 4) return "strong";
+  if (score >= 2 && pw.length >= 10 && /[A-Za-z]/.test(pw) && /\d/.test(pw)) return "fair";
+  return "weak";
+}
+
+function mapInviteError(code: string, message: string, t: (k: TranslationKey) => string): string {
+  const lower = message.toLowerCase();
+  if (code === "FORBIDDEN" && lower.includes("revoked")) return t("auth.inviteRevoked");
+  if (code === "FORBIDDEN" && lower.includes("email")) return t("auth.inviteEmailMismatch");
+  if (code === "BUSINESS_RULE") return t("auth.inviteExpired");
+  if (code === "NOT_FOUND" || code === "CONFLICT") return t("auth.inviteInvalid");
+  if (code === "RATE_LIMITED") return t("auth.errors.tooMany");
+  if (code === "VALIDATION_FAILED") return t("validation.passwordWeak");
+  return t("errors.generic");
+}
+
 export function InviteScreen({ token }: { token: string }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
+  const [validatedToken, setValidatedToken] = useState<string | null>(null);
+  const [info, setInfo] = useState<InviteInfo | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
+  const checking = validatedToken !== token;
+
+  useEffect(() => {
+    let active = true;
+    void runCommand<InviteInfo>("validateInvitation", { token }).then((res) => {
+      if (!active) return;
+      setValidatedToken(token);
+      if (res.ok) {
+        setInfo(res.data);
+        setCheckError(null);
+        setEmail(res.data.email);
+      } else {
+        setInfo(null);
+        setCheckError(mapInviteError(res.error.code, res.error.message, t));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [token, t]);
+
+  const strength = password ? passwordStrength(password) : null;
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(trimmedEmail)) return setError(t("validation.invalidEmail"));
+    if (info && trimmedEmail !== info.email.toLowerCase()) return setError(t("auth.inviteEmailMismatch"));
     if (password !== confirm) return setError(t("auth.passwordMismatch"));
     if (password.length < 10 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) return setError(t("validation.passwordWeak"));
     setBusy(true);
-    const res = await runCommand<{ email: string }>("completeInvitation", { token, password });
+    const res = await runCommand<{ email: string }>("completeInvitation", { token, password, email: trimmedEmail });
     setBusy(false);
     if (res.ok) setDone(res.data.email);
-    else setError(res.error.code === "NOT_FOUND" || res.error.code === "CONFLICT" ? t("auth.inviteInvalid") : res.error.code === "BUSINESS_RULE" ? t("auth.inviteExpired") : res.error.code === "VALIDATION_FAILED" ? t("validation.passwordWeak") : t("errors.generic"));
+    else setError(mapInviteError(res.error.code, res.error.message, t));
   };
 
   return (
@@ -289,16 +355,76 @@ export function InviteScreen({ token }: { token: string }) {
       <p className="mt-2 text-sm text-muted-foreground">{t("auth.inviteBody")}</p>
       {done ? (
         <div className="mt-6 space-y-4" data-testid="invite-done">
-          <p className="rounded-md bg-success-soft px-3 py-2 text-sm text-success-soft-foreground">{t("auth.inviteDone", { email: done })}</p>
-          <Button className="w-full" size="lg" variant="accent" onClick={() => router.push("/login")}>{t("auth.signIn")}</Button>
+          <p className="flex gap-2 rounded-md bg-success-soft px-3 py-3 text-sm text-success-soft-foreground">
+            <CheckCircle2Icon className="size-5 shrink-0" />
+            <span>{t("auth.inviteDone", { email: done })}</span>
+          </p>
+          <Button className="w-full" size="lg" variant="accent" onClick={() => router.push(`/login?email=${encodeURIComponent(done)}`)}>
+            {t("auth.signIn")}
+          </Button>
+        </div>
+      ) : checking ? (
+        <div className="mt-6 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-4 py-4 text-sm text-muted-foreground" data-testid="invite-checking">
+          <Loader2Icon className="size-4 animate-spin" />
+          <span>{t("auth.inviteChecking")}</span>
+        </div>
+      ) : checkError || !info ? (
+        <div className="mt-6 space-y-4" data-testid="invite-error">
+          <div role="alert" className="flex gap-2 rounded-md bg-destructive-soft px-3 py-3 text-sm text-destructive-soft-foreground">
+            <ShieldAlertIcon className="size-5 shrink-0" />
+            <span>{checkError ?? t("auth.inviteInvalid")}</span>
+          </div>
+          <Button asChild variant="outline" className="w-full">
+            <Link href="/login"><ArrowLeftIcon /> {t("auth.backToLogin")}</Link>
+          </Button>
         </div>
       ) : (
         <form onSubmit={submit} noValidate className="mt-6 grid gap-4" data-testid="invite-form">
+          <div className="rounded-lg border border-border bg-muted/35 p-3.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium text-foreground">{info.displayName}</p>
+              <Badge tone="outline">
+                {info.designation ? t(`designations.${info.designation}` as TranslationKey) : t(`roles.${info.role}` as TranslationKey)}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {info.email}
+              {info.department ? ` · ${info.department}` : ""}
+              {info.employeeId ? ` · ${info.employeeId}` : ""}
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {t("auth.inviteExpiresOn", { date: formatDateTime(new Date(info.expiresAt), locale) })}
+            </p>
+          </div>
           {error ? <p role="alert" className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive-soft-foreground">{error}</p> : null}
-          <div className="grid gap-1.5"><Label htmlFor="pw">{t("auth.newPassword")}</Label><Input id="pw" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="pw2">{t("auth.confirmPassword")}</Label><Input id="pw2" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="h-11" /></div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="invite-email">{t("auth.confirmEmail")}</Label>
+            <Input id="invite-email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="pw">{t("auth.newPassword")}</Label>
+            <PasswordInput id="pw" value={password} onChange={setPassword} autoComplete="new-password" />
+            {strength ? (
+              <div className="space-y-1 pt-0.5" aria-live="polite">
+                <div className="grid grid-cols-3 gap-1">
+                  <span className={`h-1 rounded-full ${strength === "weak" ? "bg-destructive" : strength === "fair" ? "bg-warning" : "bg-success"}`} />
+                  <span className={`h-1 rounded-full ${strength === "fair" ? "bg-warning" : strength === "strong" ? "bg-success" : "bg-muted"}`} />
+                  <span className={`h-1 rounded-full ${strength === "strong" ? "bg-success" : "bg-muted"}`} />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t("auth.strength.label")}: <span className="font-medium text-foreground">{t(`auth.strength.${strength}`)}</span>
+                </p>
+              </div>
+            ) : null}
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="pw2">{t("auth.confirmPassword")}</Label>
+            <PasswordInput id="pw2" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+          </div>
           <p className="text-xs text-muted-foreground">{t("auth.passwordRules")}</p>
-          <Button type="submit" size="lg" variant="accent" className="h-11" disabled={busy}>{busy ? <Loader2Icon className="animate-spin" /> : null} {t("auth.activate")}</Button>
+          <Button type="submit" size="lg" variant="accent" className="h-11" disabled={busy}>
+            {busy ? <Loader2Icon className="animate-spin" /> : null} {t("auth.activate")}
+          </Button>
         </form>
       )}
     </AuthFrame>

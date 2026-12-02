@@ -14,7 +14,8 @@ export { DEFAULT_TEMPLATES, validateDefaultTemplates } from "./whatsapp/defaults
 export { DEFAULT_SETTINGS, getSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";
 export { listPublicMedia } from "./modules/media";
-export { generateRepairId, trackingPathFor, trackingUrlFor } from "./crypto";
+export { generateRepairId, inviteUrlFor, trackingPathFor, trackingUrlFor } from "./crypto";
+export { buildStaffInvitationEmail, getEmailProviderStatus, sendTransactionalEmail } from "./email/service";
 export { listPublicRefurbished } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";

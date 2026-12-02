@@ -1,6 +1,6 @@
 import { sanitizePermissions } from "@lsc/business-rules";
-import { COLLECTIONS, DEFAULT_CURRENCY, DEFAULT_STAFF_PERMISSIONS, DEFAULT_TIMEZONE, PERMISSIONS, type AccountStatus, type Locale, type Permission, type UserRole } from "@lsc/constants";
-import type { UserDoc } from "@lsc/shared-types";
+import { COLLECTIONS, DEFAULT_CURRENCY, DEFAULT_STAFF_PERMISSIONS, DEFAULT_TIMEZONE, PERMISSIONS, type AccountStatus, type Locale, type Permission, type StaffDesignation, type UserRole } from "@lsc/constants";
+import type { DeliveryChannelStatus, UserDoc } from "@lsc/shared-types";
 import {
   bootstrapAdminSchema,
   changeUserRoleSchema,
@@ -8,26 +8,38 @@ import {
   createManagedUserSchema,
   deleteManagedUserSchema,
   registerStaffSchema,
+  resendInvitationSchema,
   resetUserAccessSchema,
+  revokeInvitationSchema,
   updateManagedUserSchema,
   updateMyProfileSchema,
   updatePermissionsSchema,
   userStatusSchema,
   uidSchema,
+  validateInvitationSchema,
   type z,
 } from "@lsc/validation";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { writeAudit, writeAuditNow, writeSecurityEvent } from "../audit";
 import { actorOf, type Caller, type CommandContext } from "../context";
-import { randomToken, sha256 } from "../crypto";
+import { inviteUrlFor, randomToken, sha256 } from "../crypto";
+import { buildStaffInvitationEmail, sendTransactionalEmail } from "../email/service";
 import { AppError, notFound } from "../errors";
 import { adminAuth, db } from "../firebase";
 import { enforceRateLimit } from "../ratelimit";
-import { settingsRef } from "../settings";
+import { getSettings, settingsRef } from "../settings";
+import { canSend as canSendWhatsApp, findTemplate as findWhatsAppTemplate, sendAndRecord as sendWhatsAppAndRecord } from "../whatsapp/service";
 
 const users = () => db().collection(COLLECTIONS.users);
 const INVITE_TTL_HOURS = 72;
+
+const DESIGNATION_LABELS: Record<StaffDesignation, string> = {
+  technician: "Technician",
+  senior_technician: "Senior Technician",
+  front_desk: "Front Desk",
+  manager: "Manager",
+};
 
 /* --------------------------------- claims ---------------------------------- */
 
@@ -348,25 +360,156 @@ export async function bootstrapInitialAdmin(ctx: CommandContext, input: z.output
 
 /* --------------------------- managed user accounts ------------------------- */
 
-async function createInvitation(uid: string, email: string, role: UserRole, createdBy: string) {
+async function revokeActiveInvitationsForUid(uid: string, reason: string): Promise<number> {
+  const snap = await db().collection(COLLECTIONS.invitations).where("uid", "==", uid).where("used", "==", false).get();
+  if (snap.empty) return 0;
+  const batch = db().batch();
+  let revoked = 0;
+  for (const doc of snap.docs) {
+    if (doc.get("revoked") === true) continue;
+    batch.update(doc.ref, {
+      revoked: true,
+      revokedAt: FieldValue.serverTimestamp(),
+      revokedReason: reason,
+    });
+    revoked += 1;
+  }
+  if (revoked > 0) await batch.commit();
+  return revoked;
+}
+
+interface InvitationDeliveryOptions {
+  displayName: string;
+  phone?: string | null;
+  designation?: StaffDesignation | null;
+  invitationMessage?: string | null;
+  sendWhatsApp?: boolean;
+  sendEmail?: boolean;
+  actor?: ReturnType<typeof actorOf>;
+}
+
+async function createInvitation(
+  uid: string,
+  email: string,
+  role: UserRole,
+  createdBy: string,
+  opts?: InvitationDeliveryOptions,
+) {
+  await revokeActiveInvitationsForUid(uid, "superseded");
   const token = randomToken(32);
+  const expiresAt = Timestamp.fromMillis(Date.now() + INVITE_TTL_HOURS * 3600_000);
+  const invitePath = `/invite/${token}`;
+  const invitationUrl = inviteUrlFor(invitePath);
+  const expiryDateLabel = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(expiresAt.toDate());
+  const designationLabel = opts?.designation ? DESIGNATION_LABELS[opts.designation] : role === "admin" ? "Administrator" : "Staff";
+
+  let whatsappStatus: DeliveryChannelStatus = opts?.sendWhatsApp ? "pending" : "skipped";
+  let emailStatus: DeliveryChannelStatus = opts?.sendEmail ? "pending" : "skipped";
+  const deliveryNotes: string[] = [];
+
+  if (opts?.sendWhatsApp) {
+    if (!opts.phone) {
+      whatsappStatus = "failed";
+      deliveryNotes.push("WhatsApp: no mobile number on profile.");
+    } else if (!canSendWhatsApp()) {
+      whatsappStatus = "not_configured";
+      deliveryNotes.push("WhatsApp Cloud API is not configured.");
+    } else {
+      const tpl = await findWhatsAppTemplate("staff_invitation", "en");
+      if (!tpl || tpl.approvalStatus !== "APPROVED" || !tpl.enabled) {
+        whatsappStatus = "pending";
+        deliveryNotes.push("WhatsApp template lsc_staff_invitation is awaiting Meta approval.");
+      } else {
+        const sent = await sendWhatsAppAndRecord({
+          phone: opts.phone,
+          kind: "template",
+          template: tpl,
+          params: [opts.displayName ?? email, designationLabel, invitationUrl, expiryDateLabel],
+          event: "staff_invitation",
+          sentBy: opts.actor ?? null,
+        });
+        if (sent.result.ok) {
+          whatsappStatus = "sent";
+        } else {
+          whatsappStatus = "failed";
+          deliveryNotes.push(`WhatsApp: ${sent.result.error?.message ?? "delivery failed"}`);
+        }
+      }
+    }
+  }
+
+  if (opts?.sendEmail) {
+    const settings = await getSettings().catch(() => null);
+    const emailContent = buildStaffInvitationEmail({
+      staffName: opts.displayName ?? email,
+      designationLabel,
+      invitationLink: invitationUrl,
+      expiryDate: expiryDateLabel,
+      businessName: settings?.profile?.businessName,
+      supportPhone: settings?.profile?.phone,
+      invitationMessage: opts.invitationMessage,
+    });
+    const mailRes = await sendTransactionalEmail({ to: email, ...emailContent });
+    emailStatus = mailRes.status;
+    if (mailRes.error) deliveryNotes.push(`Email: ${mailRes.error}`);
+  }
+
+  const deliveryNote = deliveryNotes.length ? deliveryNotes.join(" ") : null;
+
   await db().collection(COLLECTIONS.invitations).doc(sha256(token)).set({
     uid,
-    email,
+    email: email.trim().toLowerCase(),
+    displayName: opts?.displayName ?? null,
     role,
+    designation: opts?.designation ?? null,
     createdBy,
     used: false,
-    expiresAt: Timestamp.fromMillis(Date.now() + INVITE_TTL_HOURS * 3600_000),
+    revoked: false,
+    whatsappStatus,
+    emailStatus,
+    deliveryNote,
+    expiresAt,
     createdAt: FieldValue.serverTimestamp(),
   });
+
+  const summary = {
+    status: "pending" as const,
+    createdAt: FieldValue.serverTimestamp(),
+    expiresAt,
+    acceptedAt: null,
+    revokedAt: null,
+    whatsappStatus,
+    emailStatus,
+    deliveryNote,
+  };
+  await users().doc(uid).set({ invitationSummary: summary, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  if (role === "staff") {
+    await db()
+      .collection(COLLECTIONS.staffProfiles)
+      .doc(uid)
+      .set({ invitationSummary: summary, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  }
+
   // Only the hash is stored; the raw token exists only in the link returned once to the Admin.
-  return { invitePath: `/invite/${token}`, expiresInHours: INVITE_TTL_HOURS };
+  return {
+    invitePath,
+    expiresInHours: INVITE_TTL_HOURS,
+    expiresAt: expiresAt.toDate().toISOString(),
+    whatsappStatus,
+    emailStatus,
+    deliveryNote,
+  };
 }
 
 export async function createManagedUser(ctx: CommandContext, input: z.output<typeof createManagedUserSchema>) {
+  const email = input.email.trim().toLowerCase();
   let record;
   try {
-    record = await adminAuth().createUser({ email: input.email, displayName: input.displayName, password: randomToken(24), disabled: false });
+    record = await adminAuth().createUser({ email, displayName: input.displayName, password: randomToken(24), disabled: false });
   } catch (cause) {
     if ((cause as { code?: string }).code === "auth/email-already-exists") throw new AppError("CONFLICT", "An account with this email already exists.");
     throw cause;
@@ -377,36 +520,65 @@ export async function createManagedUser(ctx: CommandContext, input: z.output<typ
     role: input.role,
     status: "invited" as AccountStatus,
     displayName: input.displayName,
-    email: input.email,
+    email,
     phone: input.phone,
     permissions,
     preferredLocale: "en" as Locale,
     designation: input.role === "staff" ? input.designation : null,
+    department: input.department ?? null,
+    employeeId: input.employeeId ?? null,
+    joiningDate: input.joiningDate ?? null,
+    invitationNote: input.invitationMessage ?? null,
     customerId: null,
     dealerId: null,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
     createdBy: ctx.caller!.uid,
   };
-  await db().runTransaction(async (tx) => {
-    tx.create(users().doc(record.uid), user);
-    if (input.role === "staff") {
-      tx.create(db().collection(COLLECTIONS.staffProfiles).doc(record.uid), {
-        id: record.uid,
-        name: input.displayName,
-        email: input.email,
-        phone: input.phone,
-        designation: input.designation,
-        status: "invited",
-        activeJobs: 0,
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
+  try {
+    await db().runTransaction(async (tx) => {
+      tx.create(users().doc(record.uid), user);
+      if (input.role === "staff") {
+        tx.create(db().collection(COLLECTIONS.staffProfiles).doc(record.uid), {
+          id: record.uid,
+          name: input.displayName,
+          email,
+          phone: input.phone,
+          designation: input.designation,
+          department: input.department ?? null,
+          employeeId: input.employeeId ?? null,
+          joiningDate: input.joiningDate ?? null,
+          invitationNote: input.invitationMessage ?? null,
+          status: "invited",
+          activeJobs: 0,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+      writeAudit(tx, {
+        action: "user.create",
+        actor: actorOf(ctx),
+        targetType: "user",
+        targetId: record.uid,
+        summary: `${input.role} ${email} invited`,
+        after: { role: input.role, designation: user.designation, employeeId: user.employeeId, department: user.department, permissions },
+        requestId: ctx.requestId,
       });
-    }
-    writeAudit(tx, { action: "user.create", actor: actorOf(ctx), targetType: "user", targetId: record.uid, summary: `${input.role} ${input.email} invited`, after: { role: input.role, permissions }, requestId: ctx.requestId });
-  });
+    });
+  } catch (err) {
+    await adminAuth().deleteUser(record.uid).catch(() => undefined);
+    throw err;
+  }
   await syncClaims(record.uid, user);
-  const invite = await createInvitation(record.uid, input.email, input.role, ctx.caller!.uid);
+  const invite = await createInvitation(record.uid, email, input.role, ctx.caller!.uid, {
+    displayName: input.displayName,
+    phone: input.phone,
+    designation: input.role === "staff" ? input.designation : null,
+    invitationMessage: input.invitationMessage ?? null,
+    sendWhatsApp: input.sendWhatsApp,
+    sendEmail: input.sendEmail,
+    actor: actorOf(ctx),
+  });
   return { uid: record.uid, ...invite };
 }
 
@@ -468,33 +640,161 @@ export async function registerStaffAccount(ctx: CommandContext, input: z.output<
   return { uid: record.uid, email };
 }
 
-export async function resendInvitation(ctx: CommandContext, input: z.output<typeof uidSchema>) {
+export async function resendInvitation(ctx: CommandContext, input: z.output<typeof resendInvitationSchema>) {
   const snap = await users().doc(input.uid).get();
   if (!snap.exists) throw notFound("User");
   const user = snap.data() as UserDoc;
   if (user.status !== "invited") throw new AppError("BUSINESS_RULE", "This user has already accepted the invitation.");
-  const invite = await createInvitation(user.uid, user.email ?? "", user.role, ctx.caller!.uid);
-  await writeAuditNow({ action: "user.invitation_resent", actor: actorOf(ctx), targetType: "user", targetId: user.uid, summary: `Invitation re-issued to ${user.email}`, requestId: ctx.requestId });
+  const invite = await createInvitation(user.uid, user.email ?? "", user.role, ctx.caller!.uid, {
+    displayName: user.displayName,
+    phone: user.phone,
+    designation: user.designation ?? null,
+    invitationMessage: user.invitationNote ?? null,
+    sendWhatsApp: input.sendWhatsApp,
+    sendEmail: input.sendEmail,
+    actor: actorOf(ctx),
+  });
+  await writeAuditNow({
+    action: "user.invitation_resent",
+    actor: actorOf(ctx),
+    targetType: "user",
+    targetId: user.uid,
+    summary: `Invitation re-issued to ${user.email}`,
+    after: { whatsappStatus: invite.whatsappStatus, emailStatus: invite.emailStatus },
+    requestId: ctx.requestId,
+  });
   return invite;
 }
 
+/** Admin revokes an active pending invitation immediately without deleting the user audit trail. */
+export async function revokeInvitation(ctx: CommandContext, input: z.output<typeof revokeInvitationSchema>) {
+  const snap = await users().doc(input.uid).get();
+  if (!snap.exists) throw notFound("User");
+  const user = snap.data() as UserDoc;
+  if (user.status !== "invited") {
+    throw new AppError("BUSINESS_RULE", "Only pending invitations can be revoked.");
+  }
+  const revokedCount = await revokeActiveInvitationsForUid(user.uid, input.reason ?? "revoked_by_admin");
+  const patch = {
+    "invitationSummary.status": "revoked",
+    "invitationSummary.revokedAt": FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: ctx.caller!.uid,
+  };
+  await users().doc(user.uid).update(patch);
+  if (user.role === "staff") {
+    await db().collection(COLLECTIONS.staffProfiles).doc(user.uid).set(
+      {
+        invitationSummary: {
+          ...(user.invitationSummary ?? {}),
+          status: "revoked",
+          revokedAt: FieldValue.serverTimestamp(),
+        },
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+  }
+  await writeAuditNow({
+    action: "user.invitation_revoked",
+    actor: actorOf(ctx),
+    targetType: "user",
+    targetId: user.uid,
+    summary: `Invitation revoked for ${user.email} (${revokedCount} active token(s))`,
+    reason: input.reason ?? null,
+    requestId: ctx.requestId,
+  });
+  return { uid: user.uid, revokedCount };
+}
+
+/** Public pre-check for `/invite/{token}` so staff see valid metadata or an exact status before setting a password. */
+export async function validateInvitation(ctx: CommandContext, input: z.output<typeof validateInvitationSchema>) {
+  await enforceRateLimit("invite_validate:ip", ctx.ip ?? "unknown", 20, 600);
+  const ref = db().collection(COLLECTIONS.invitations).doc(sha256(input.token));
+  const snap = await ref.get();
+  if (!snap.exists) throw new AppError("NOT_FOUND", "This invitation link is invalid.");
+  const inv = snap.data()!;
+  if (inv.revoked === true) {
+    throw new AppError("FORBIDDEN", "This invitation has been revoked. Please contact the administrator.", { rule: "INVITE_REVOKED" });
+  }
+  if (inv.used) {
+    throw new AppError("CONFLICT", "This invitation has already been used.", { rule: "INVITE_USED" });
+  }
+  const expiresAt = inv.expiresAt as Timestamp;
+  if (expiresAt.toMillis() < Date.now()) {
+    throw new AppError("BUSINESS_RULE", "This invitation has expired. Ask the admin to resend it.", { rule: "INVITE_EXPIRED" });
+  }
+  const userSnap = await users().doc(inv.uid as string).get();
+  if (!userSnap.exists || (userSnap.get("status") as AccountStatus) !== "invited") {
+    throw new AppError("CONFLICT", "This account is not awaiting activation.", { rule: "INVITE_USED" });
+  }
+  const user = userSnap.data() as UserDoc;
+  return {
+    valid: true as const,
+    displayName: user.displayName,
+    email: user.email ?? (inv.email as string),
+    role: user.role,
+    designation: user.designation ?? null,
+    department: user.department ?? null,
+    employeeId: user.employeeId ?? null,
+    expiresAt: expiresAt.toDate().toISOString(),
+  };
+}
+
 export async function completeInvitation(ctx: CommandContext, input: z.output<typeof completeInvitationSchema>) {
+  await enforceRateLimit("invite_complete:ip", ctx.ip ?? "unknown", 10, 600);
   const ref = db().collection(COLLECTIONS.invitations).doc(sha256(input.token));
   const result = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new AppError("NOT_FOUND", "This invitation link is invalid.");
     const inv = snap.data()!;
-    if (inv.used) throw new AppError("CONFLICT", "This invitation has already been used.");
-    if ((inv.expiresAt as Timestamp).toMillis() < Date.now()) throw new AppError("BUSINESS_RULE", "This invitation has expired. Ask the admin to resend it.", { rule: "INVITE_EXPIRED" });
+    if (inv.revoked === true) {
+      throw new AppError("FORBIDDEN", "This invitation has been revoked. Please contact the administrator.", { rule: "INVITE_REVOKED" });
+    }
+    if (inv.used) throw new AppError("CONFLICT", "This invitation has already been used.", { rule: "INVITE_USED" });
+    if ((inv.expiresAt as Timestamp).toMillis() < Date.now()) {
+      throw new AppError("BUSINESS_RULE", "This invitation has expired. Ask the admin to resend it.", { rule: "INVITE_EXPIRED" });
+    }
+    const invitedEmail = String(inv.email ?? "").trim().toLowerCase();
+    if (input.email && input.email.trim().toLowerCase() !== invitedEmail) {
+      throw new AppError("FORBIDDEN", "The email address does not match this invitation.", { rule: "EMAIL_MISMATCH" });
+    }
     const userRef = users().doc(inv.uid as string);
     const userSnap = await tx.get(userRef);
-    if (!userSnap.exists || (userSnap.get("status") as AccountStatus) !== "invited") throw new AppError("CONFLICT", "This account is not awaiting activation.");
+    if (!userSnap.exists || (userSnap.get("status") as AccountStatus) !== "invited") {
+      throw new AppError("CONFLICT", "This account is not awaiting activation.", { rule: "INVITE_USED" });
+    }
+    const userDoc = userSnap.data() as UserDoc;
+    const acceptedSummary = {
+      ...(userDoc.invitationSummary ?? { createdAt: inv.createdAt, expiresAt: inv.expiresAt }),
+      status: "accepted" as const,
+      acceptedAt: FieldValue.serverTimestamp(),
+    };
     tx.update(ref, { used: true, usedAt: FieldValue.serverTimestamp() });
-    tx.update(userRef, { status: "active", updatedAt: FieldValue.serverTimestamp() });
-    if (userSnap.get("role") === "staff") tx.update(db().collection(COLLECTIONS.staffProfiles).doc(inv.uid as string), { status: "active" });
-    if (userSnap.get("dealerId")) tx.update(db().collection(COLLECTIONS.dealerProfiles).doc(userSnap.get("dealerId") as string), { status: "active" });
-    writeAudit(tx, { action: "user.invitation_completed", actor: { uid: inv.uid as string, name: inv.email as string, role: inv.role as UserRole }, targetType: "user", targetId: inv.uid as string, summary: "Invitation accepted", requestId: ctx.requestId });
-    return { uid: inv.uid as string, email: inv.email as string, user: { ...(userSnap.data() as UserDoc), status: "active" as const } };
+    tx.update(userRef, {
+      status: "active",
+      invitationSummary: acceptedSummary,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    if (userDoc.role === "staff") {
+      tx.update(db().collection(COLLECTIONS.staffProfiles).doc(inv.uid as string), {
+        status: "active",
+        invitationSummary: acceptedSummary,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    if (userDoc.dealerId) {
+      tx.update(db().collection(COLLECTIONS.dealerProfiles).doc(userDoc.dealerId), { status: "active", updatedAt: FieldValue.serverTimestamp() });
+    }
+    writeAudit(tx, {
+      action: "user.invitation_completed",
+      actor: { uid: inv.uid as string, name: invitedEmail, role: inv.role as UserRole },
+      targetType: "user",
+      targetId: inv.uid as string,
+      summary: "Invitation accepted",
+      requestId: ctx.requestId,
+    });
+    return { uid: inv.uid as string, email: invitedEmail, user: { ...userDoc, status: "active" as const } };
   });
   await adminAuth().updateUser(result.uid, { password: input.password, emailVerified: true });
   await adminAuth().revokeRefreshTokens(result.uid);
@@ -513,11 +813,35 @@ export async function updateManagedUser(ctx: CommandContext, input: z.output<typ
     if (input.displayName) patch.displayName = input.displayName;
     if (input.phone) patch.phone = input.phone;
     if (input.designation) patch.designation = input.designation;
+    if (input.department !== undefined) patch.department = input.department ?? null;
+    if (input.employeeId !== undefined) patch.employeeId = input.employeeId ?? null;
+    if (input.joiningDate !== undefined) patch.joiningDate = input.joiningDate ?? null;
     tx.update(ref, patch);
     if (before.role === "staff") {
-      tx.set(db().collection(COLLECTIONS.staffProfiles).doc(input.uid), { ...(input.displayName ? { name: input.displayName } : {}), ...(input.phone ? { phone: input.phone } : {}), ...(input.designation ? { designation: input.designation } : {}), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.set(
+        db().collection(COLLECTIONS.staffProfiles).doc(input.uid),
+        {
+          ...(input.displayName ? { name: input.displayName } : {}),
+          ...(input.phone ? { phone: input.phone } : {}),
+          ...(input.designation ? { designation: input.designation } : {}),
+          ...(input.department !== undefined ? { department: input.department ?? null } : {}),
+          ...(input.employeeId !== undefined ? { employeeId: input.employeeId ?? null } : {}),
+          ...(input.joiningDate !== undefined ? { joiningDate: input.joiningDate ?? null } : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
     }
-    writeAudit(tx, { action: "user.update", actor: actorOf(ctx), targetType: "user", targetId: input.uid, summary: "Profile updated", before: { displayName: before.displayName, phone: before.phone }, after: patch, requestId: ctx.requestId });
+    writeAudit(tx, {
+      action: "user.update",
+      actor: actorOf(ctx),
+      targetType: "user",
+      targetId: input.uid,
+      summary: "Profile updated",
+      before: { displayName: before.displayName, phone: before.phone, designation: before.designation ?? null, employeeId: before.employeeId ?? null },
+      after: patch,
+      requestId: ctx.requestId,
+    });
   });
   if (input.displayName) await adminAuth().updateUser(input.uid, { displayName: input.displayName });
   return { uid: input.uid };
@@ -739,6 +1063,13 @@ export async function updateMyProfile(ctx: CommandContext, input: z.output<typeo
     const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
     if (input.displayName) patch.displayName = input.displayName;
     if (input.preferredLocale) patch.preferredLocale = input.preferredLocale;
+    if (caller.role === "staff" && input.displayName) {
+      tx.set(
+        db().collection(COLLECTIONS.staffProfiles).doc(caller.uid),
+        { name: input.displayName, updatedAt: FieldValue.serverTimestamp() },
+        { merge: true },
+      );
+    }
     if (caller.role === "customer" && caller.customerId) {
       const cRef = db().collection(COLLECTIONS.customerProfiles).doc(caller.customerId);
       const cPatch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
@@ -756,5 +1087,8 @@ export async function updateMyProfile(ctx: CommandContext, input: z.output<typeo
     tx.update(users().doc(caller.uid), patch);
     writeAudit(tx, { action: "user.self_update", actor: actorOf(ctx), targetType: "user", targetId: caller.uid, summary: "Own profile updated", after: input, requestId: ctx.requestId });
   });
+  if (input.displayName) {
+    await adminAuth().updateUser(caller.uid, { displayName: input.displayName }).catch(() => undefined);
+  }
   return { uid: caller.uid };
 }

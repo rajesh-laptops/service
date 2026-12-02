@@ -59,6 +59,20 @@ export interface Actor {
 
 /* --------------------------------- users ------------------------------------ */
 
+export type DeliveryChannelStatus = "pending" | "queued" | "sent" | "delivered" | "failed" | "not_configured" | "skipped";
+
+/** Non-secret invitation status stored on user/staff profiles for Admin visibility. Never contains raw tokens. */
+export interface InvitationSummary {
+  status: "pending" | "accepted" | "expired" | "revoked";
+  createdAt: TimestampLike;
+  expiresAt: TimestampLike;
+  acceptedAt?: TimestampLike | null;
+  revokedAt?: TimestampLike | null;
+  whatsappStatus?: DeliveryChannelStatus;
+  emailStatus?: DeliveryChannelStatus;
+  deliveryNote?: string | null;
+}
+
 export interface UserDoc extends Audited {
   uid: string;
   role: UserRole;
@@ -71,6 +85,11 @@ export interface UserDoc extends Audited {
   customerId?: string | null;
   dealerId?: string | null;
   designation?: StaffDesignation | null;
+  department?: string | null;
+  employeeId?: string | null;
+  joiningDate?: string | null;
+  invitationNote?: string | null;
+  invitationSummary?: InvitationSummary | null;
   lastLoginAt?: TimestampLike | null;
   deletedAt?: TimestampLike | null;
   deletedBy?: string | null;
@@ -95,6 +114,11 @@ export interface StaffProfile extends Audited {
   email: string;
   phone: string;
   designation: StaffDesignation;
+  department?: string | null;
+  employeeId?: string | null;
+  joiningDate?: string | null;
+  invitationNote?: string | null;
+  invitationSummary?: InvitationSummary | null;
   status: AccountStatus;
   activeJobs: number;
 }

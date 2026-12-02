@@ -265,6 +265,7 @@ export const NOTIFICATION_EVENTS = [
   "laptop_delivered",
   "warranty_information",
   "estimated_delivery_updated",
+  "staff_invitation",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 

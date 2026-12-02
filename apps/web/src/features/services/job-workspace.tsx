@@ -5,9 +5,10 @@ import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, SERVICE_STATUSES, type EstimateLi
 import type { BusinessSettingsDoc, DiagnosisDoc, EstimateDoc, IntakeDoc, InventoryItemDoc, PaymentDoc, ServiceJobDoc, StaffProfile, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
-import { ArrowLeftIcon, ClipboardIcon, FileDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, CalendarClockIcon, ClipboardIcon, CopyIcon, FileDownIcon, Link2Icon, PlusIcon, ShieldOffIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { Money } from "@/components/app/money";
 import { Timeline } from "@/components/app/timeline";
@@ -17,10 +18,12 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingSkeleton } from "@/components/feedback/loading-skeleton";
 import { EstimateStatusBadge, ServiceStatusBadge } from "@/components/feedback/status-badge";
 import { PageContainer } from "@/components/layouts/page-container";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -28,14 +31,170 @@ import { useCommand } from "@/hooks/use-command";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
-import { formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
+import { formatDate, formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
 
 type Job = ServiceJobDoc & { id: string };
+
+const ETA_LOCKED_STATUSES: ServiceStatus[] = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"];
 
 function usePerms() {
   const { profile } = useAuth();
   const has = (p: string) => profile?.role === "admin" || (profile?.role === "staff" && profile.permissions.includes(p as never));
   return { has, isAdmin: profile?.role === "admin", profile };
+}
+
+/* ----------------------------- approval link modal ------------------------- */
+
+function ApprovalLinkDialog({
+  link,
+  onClose,
+}: {
+  link: { path: string; expiresAt?: string | null } | null;
+  onClose: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const url = link ? `${typeof window !== "undefined" ? window.location.origin : ""}${link.path}` : "";
+  return (
+    <Dialog open={!!link} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent closeLabel={t("common.close")}>
+        <DialogHeader>
+          <DialogTitle>{t("estimate.approvalLinkTitle")}</DialogTitle>
+          <DialogDescription>{t("estimate.approvalLinkBody")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <Input readOnly value={url} data-testid="approval-link-url" aria-label={t("estimate.approvalLinkTitle")} className="font-mono text-xs" />
+            <Button
+              variant="accent"
+              size="sm"
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(url)
+                  .then(() => toast.success(t("estimate.copiedApprovalLink")), () => toast.error(t("common.copyFailed")))
+              }
+              data-testid="copy-approval-link"
+            >
+              <CopyIcon className="size-4" /> {t("estimate.copyApprovalLink")}
+            </Button>
+          </div>
+          {link?.expiresAt ? (
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {t("estimate.approvalLinkExpires", { date: formatDateTime(link.expiresAt, locale) })}
+            </p>
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* --------------------------------- ETA dialog ------------------------------ */
+
+function EtaDialog({ job }: { job: Job }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const currentKey = job.estimatedDeliveryAt ? toBusinessDateKey(job.estimatedDeliveryAt.toDate()) : "";
+  const [date, setDate] = useState(currentKey);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { run, pending } = useCommand("updateEstimatedDelivery");
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      setDate(job.estimatedDeliveryAt ? toBusinessDateKey(job.estimatedDeliveryAt.toDate()) : "");
+      setReason("");
+      setError(null);
+    }
+  };
+
+  const save = async (targetDate: string | null) => {
+    setError(null);
+    const payload = {
+      serviceId: job.id,
+      estimatedDeliveryDate: targetDate,
+      reason: reason.trim() || undefined,
+    };
+    const parsed = S.updateEstimatedDeliverySchema.safeParse(payload);
+    if (!parsed.success) {
+      setError(t((parsed.error.issues[0]?.message ?? "validation.invalidDate") as TranslationKey));
+      return;
+    }
+    const res = await run(payload);
+    if (res.ok) {
+      toast.success(targetDate ? t("job.toasts.etaUpdated") : t("job.eta.cleared"));
+      setOpen(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" data-testid="action-eta">
+          <CalendarClockIcon className="size-4" /> {t("job.actions.setEta")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent closeLabel={t("common.close")}>
+        <DialogHeader>
+          <DialogTitle>{t("job.eta.title")}</DialogTitle>
+          <DialogDescription>{t("job.eta.description")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="eta-date">{t("job.eta.dateLabel")}</Label>
+            <Input
+              id="eta-date"
+              type="date"
+              min={toBusinessDateKey(new Date())}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              data-testid="eta-date-input"
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="eta-reason">{t("job.eta.reasonLabel")}</Label>
+            <Input
+              id="eta-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={300}
+              data-testid="eta-reason-input"
+            />
+          </div>
+          {error ? (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {job.estimatedDeliveryAt ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={pending}
+                onClick={() => void save(null)}
+                data-testid="eta-clear"
+              >
+                {t("job.eta.clear")}
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button
+              type="button"
+              variant="accent"
+              disabled={pending || !date}
+              onClick={() => void save(date)}
+              data-testid="eta-save"
+            >
+              {pending ? t("common.saving") : t("common.saveChanges")}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 /* --------------------------------- intake --------------------------------- */
@@ -83,7 +242,15 @@ interface Line {
   unitPrice: string;
 }
 
-function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
+function EstimateEditor({
+  job,
+  gstBps,
+  onApprovalLink,
+}: {
+  job: Job;
+  gstBps: number;
+  onApprovalLink: (link: { path: string; expiresAt?: string | null }) => void;
+}) {
   const { t, tm } = useI18n();
   const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<Line[]>([{ type: "labour", description: "", quantity: "1", unitPrice: "" }]);
@@ -91,7 +258,9 @@ function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
   const [validUntil, setValidUntil] = useState(() => toBusinessDateKey(new Date(Date.now() + 7 * 86_400_000)));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const { run, pending } = useCommand("publishEstimate", { success: t("job.toasts.estimate") });
+  const { run, pending } = useCommand<{ approvalPath?: string | null; approvalTokenExpiresAt?: string | null }>("publishEstimate", {
+    success: t("job.toasts.estimate"),
+  });
   const input = {
     serviceId: job.id,
     lines: lines.map((l) => ({ type: l.type, description: l.description, quantity: Number(l.quantity), unitPricePaise: Math.round(Number(l.unitPrice || 0) * 100) })),
@@ -111,7 +280,12 @@ function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
     if (!totals) return setError("validation.invalidAmount");
     setError(null);
     const res = await run(input);
-    if (res.ok) setOpen(false);
+    if (res.ok) {
+      setOpen(false);
+      if (res.data.approvalPath) {
+        onApprovalLink({ path: res.data.approvalPath, expiresAt: res.data.approvalTokenExpiresAt ?? null });
+      }
+    }
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -175,18 +349,31 @@ function EstimateEditor({ job, gstBps }: { job: Job; gstBps: number }) {
 
 /* ------------------------------ action bar -------------------------------- */
 
-function JobActions({ job, staff, items, gstBps }: { job: Job; staff: (StaffProfile & { id: string })[]; items: (InventoryItemDoc & { id: string })[]; gstBps: number }) {
+function JobActions({
+  job,
+  staff,
+  items,
+  gstBps,
+  onApprovalLink,
+}: {
+  job: Job;
+  staff: (StaffProfile & { id: string })[];
+  items: (InventoryItemDoc & { id: string })[];
+  gstBps: number;
+  onApprovalLink: (link: { path: string; expiresAt?: string | null }) => void;
+}) {
   const { t } = useI18n();
   const { has, isAdmin } = usePerms();
   const s = job.status;
   const outstanding = Math.max(0, job.finance.chargesTotalPaise - job.finance.netPaidPaise);
-  const next: ServiceStatus[] = s === "ON_HOLD" ? (job.holdFromStatus ? [job.holdFromStatus] : []) : [...SERVICE_TRANSITIONS[s], ...(["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"].includes(s) ? [] : (["ON_HOLD", "CANCELLED"] as ServiceStatus[]))];
+  const next: ServiceStatus[] = s === "ON_HOLD" ? (job.holdFromStatus ? [job.holdFromStatus] : []) : [...SERVICE_TRANSITIONS[s], ...(ETA_LOCKED_STATUSES.includes(s) ? [] : (["ON_HOLD", "CANCELLED"] as ServiceStatus[]))];
   const statusOptions = (isAdmin ? SERVICE_STATUSES.filter((x) => x !== s) : next).map((x) => ({ value: x, label: t(`status.service.${x}`) }));
   const collection = ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"].includes(s);
   return (
     <div className="flex flex-wrap gap-2" data-testid="job-actions">
       {has("services.update") && !job.intakeCompleted ? <IntakeAction job={job} /> : null}
-      {has("services.assign") && !["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"].includes(s) ? (
+      {has("services.update") && !ETA_LOCKED_STATUSES.includes(s) ? <EtaDialog job={job} /> : null}
+      {has("services.assign") && !ETA_LOCKED_STATUSES.includes(s) ? (
         <ActionDialog command="assignTechnician" title={t("job.actions.assign")} triggerLabel={job.assignedTechnicianId ? t("job.actions.reassign") : t("job.actions.assign")} triggerVariant="outline" triggerTestId="action-assign" schema={S.assignTechnicianSchema} extra={{ serviceId: job.id }} success={t("job.toasts.assigned")} fields={[{ name: "technicianId", label: t("fields.technician"), type: "select", required: true, options: staff.filter((x) => x.status === "active").map((x) => ({ value: x.id, label: `${x.name} · ${t(`designations.${x.designation}`)}` })) }, { name: "note", label: t("common.notes"), type: "text" }]} />
       ) : null}
       {has("diagnosis.create") && ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"].includes(s) ? (
@@ -200,7 +387,9 @@ function JobActions({ job, staff, items, gstBps }: { job: Job; staff: (StaffProf
           { name: "attachments", label: t("diagnosis.attachments"), type: "files", folder: `customers/${job.customerId}/services/${job.id}/diagnosis`, wide: true },
         ]} />
       ) : null}
-      {has("estimates.create") && ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"].includes(s) ? <EstimateEditor job={job} gstBps={gstBps} /> : null}
+      {has("estimates.create") && ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"].includes(s) ? (
+        <EstimateEditor job={job} gstBps={gstBps} onApprovalLink={onApprovalLink} />
+      ) : null}
       {has("estimates.approve") && s === "AWAITING_CUSTOMER_APPROVAL" && job.currentEstimateId ? <DecisionOnBehalf job={job} /> : null}
       {has("services.update") && s === "REPAIR_PENDING" ? <CommandButton command="recordRepairUpdate" input={{ serviceId: job.id, message: "Repair started", startRepair: true }} label={t("job.actions.startRepair")} success={t("job.toasts.updated")} variant="default" testId="action-start-repair" /> : null}
       {has("services.update") && ["REPAIR_IN_PROGRESS", "PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED", "TESTING_FAILED"].includes(s) ? (
@@ -305,6 +494,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
   const { t, locale } = useI18n();
   const { has, profile } = usePerms();
   const ready = !!profile;
+  const [approvalLink, setApprovalLink] = useState<{ path: string; expiresAt?: string | null } | null>(null);
   const job = useLiveDoc<ServiceJobDoc>(ready ? `serviceJobs/${serviceId}` : null, [ready, serviceId]);
   const timeline = useLiveCollection<TimelineEvent>(ready ? `serviceJobs/${serviceId}/timeline` : null, [orderBy("at", "asc")], [ready, serviceId]);
   const intake = useLiveDoc<IntakeDoc>(ready ? `serviceIntake/${serviceId}` : null, [ready, serviceId]);
@@ -327,6 +517,8 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
     );
   }
   const j = job.data as Job;
+  const canManageApprovalLinks = !j.dealerId && (has("estimates.create") || has("estimates.approve"));
+
   return (
     <PageContainer>
       <Button asChild variant="ghost" size="sm" className="-ml-2 self-start">
@@ -337,13 +529,26 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-mono text-xl font-semibold tracking-tight" data-testid="job-code">{j.code}</h1>
+              {j.repairId ? (
+                <Badge tone="outline" className="font-mono text-xs" data-testid="job-repair-id">
+                  {j.repairId}
+                </Badge>
+              ) : null}
               <span data-testid="job-status"><ServiceStatusBadge status={j.status} /></span>
             </div>
             <p className="text-sm text-muted-foreground">
               {j.laptop.brand} {j.laptop.model} · {j.customerName} · {j.customerPhone}
               {j.dealerName ? ` · ${t("job.viaDealer", { dealer: j.dealerName })}` : ""}
             </p>
-            <p className="text-xs text-muted-foreground">{t("job.technician")}: {j.assignedTechnicianName ?? t("job.unassigned")} · {t(`sources.${j.source.type}`)} {j.source.refCode ?? ""}</p>
+            <p className="text-xs text-muted-foreground">
+              {t("job.technician")}: {j.assignedTechnicianName ?? t("job.unassigned")} · {t(`sources.${j.source.type}`)} {j.source.refCode ?? ""} ·{" "}
+              <span data-testid="job-eta">
+                {t("job.estimatedDelivery")}:{" "}
+                <span className="font-medium text-foreground">
+                  {j.estimatedDeliveryAt ? formatDate(j.estimatedDeliveryAt.toDate(), locale) : t("job.noEta")}
+                </span>
+              </span>
+            </p>
           </div>
           <dl className="grid grid-cols-3 gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-right text-sm">
             <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.charges")}</dt><dd className="mt-0.5 font-semibold tabular-nums"><Money paise={j.finance.chargesTotalPaise} /></dd></div>
@@ -352,7 +557,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           </dl>
         </div>
         <div className="mt-4 border-t border-border pt-4">
-          <JobActions job={j} staff={staff.data ?? []} items={items.data ?? []} gstBps={gstBps} />
+          <JobActions job={j} staff={staff.data ?? []} items={items.data ?? []} gstBps={gstBps} onApprovalLink={setApprovalLink} />
         </div>
       </Card>
       <Tabs defaultValue="timeline">
@@ -406,7 +611,50 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
         </TabsContent>
         <TabsContent value="estimates" className="mt-4 space-y-3">
           {(estimates.data ?? []).length === 0 ? <Card><EmptyState size="compact" icon={ClipboardIcon} title={t("estimate.none")} /></Card> : null}
-          {(estimates.data ?? []).map((e) => <EstimateCard key={e.id} estimate={e} />)}
+          {(estimates.data ?? []).map((e) => {
+            const isCurrentPending = e.status === "PUBLISHED" && j.currentEstimateId === e.id && j.status === "AWAITING_CUSTOMER_APPROVAL";
+            const actions =
+              canManageApprovalLinks && isCurrentPending ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 px-3 py-2.5">
+                  <div className="text-xs text-muted-foreground">
+                    {e.activeApprovalTokenHash ? (
+                      <span className="font-medium text-foreground">
+                        {t("estimate.approvalLinkActive")}
+                        {e.approvalTokenExpiresAt
+                          ? ` · ${t("estimate.approvalLinkExpires", { date: formatDateTime(e.approvalTokenExpiresAt.toDate(), locale) })}`
+                          : ""}
+                      </span>
+                    ) : (
+                      <span>{t("estimate.approvalLinkRevoked")}</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <CommandButton
+                      command="issueEstimateApprovalToken"
+                      input={{ estimateId: e.id }}
+                      label={<><Link2Icon className="size-3.5" /> {t("estimate.generateApprovalLink")}</>}
+                      variant="outline"
+                      success={t("estimate.approvalLinkActive")}
+                      testId="issue-approval-link"
+                      onDone={(d: { approvalPath: string; expiresAt?: string | null }) =>
+                        setApprovalLink({ path: d.approvalPath, expiresAt: d.expiresAt ?? null })
+                      }
+                    />
+                    {e.activeApprovalTokenHash ? (
+                      <CommandButton
+                        command="revokeEstimateApprovalToken"
+                        input={{ estimateId: e.id }}
+                        label={<><ShieldOffIcon className="size-3.5" /> {t("estimate.revokeApprovalLink")}</>}
+                        variant="ghost"
+                        success={t("estimate.approvalLinkRevoked")}
+                        testId="revoke-approval-link"
+                      />
+                    ) : null}
+                  </div>
+                </div>
+              ) : null;
+            return <EstimateCard key={e.id} estimate={e} actions={actions} />;
+          })}
         </TabsContent>
         {has("payments.view") ? (
           <TabsContent value="payments" className="mt-4">
@@ -442,6 +690,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           </Card>
         </TabsContent>
       </Tabs>
+      <ApprovalLinkDialog link={approvalLink} onClose={() => setApprovalLink(null)} />
     </PageContainer>
   );
 }

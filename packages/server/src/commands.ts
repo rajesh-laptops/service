@@ -58,6 +58,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   getBootstrapStatus: { schema: empty, access: { kind: "public" }, handler: users.getBootstrapStatus as never },
   bootstrapInitialAdmin: { schema: S.bootstrapAdminSchema, access: { kind: "public" }, handler: users.bootstrapInitialAdmin as never },
   submitContactRequest: { schema: S.contactRequestSchema, access: { kind: "public" }, handler: pub.submitContactRequest as never },
+  validateInvitation: { schema: S.validateInvitationSchema, access: { kind: "public" }, handler: users.validateInvitation as never },
   completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
   getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
 
@@ -75,7 +76,8 @@ export const COMMANDS: Record<string, CommandDef> = {
   changeUserRole: { schema: S.changeUserRoleSchema, access: admin, handler: users.changeUserRole as never },
   resetUserAccess: { schema: S.resetUserAccessSchema, access: admin, handler: users.resetUserAccess as never },
   revokeUserSessions: { schema: S.uidSchema, access: admin, handler: users.revokeUserSessions as never },
-  resendInvitation: { schema: S.uidSchema, access: admin, handler: users.resendInvitation as never },
+  resendInvitation: { schema: S.resendInvitationSchema, access: admin, handler: users.resendInvitation as never },
+  revokeInvitation: { schema: S.revokeInvitationSchema, access: admin, handler: users.revokeInvitation as never },
   updateUserPermissions: { schema: S.updatePermissionsSchema, access: admin, handler: users.updateUserPermissions as never },
 
   // ---- bookings ----

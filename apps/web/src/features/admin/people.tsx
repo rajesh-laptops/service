@@ -1,10 +1,10 @@
 "use client";
 
 import { DEALER_TXN_TYPES, DEFAULT_STAFF_PERMISSIONS, PERMISSIONS, STAFF_DESIGNATIONS, SUBMISSION_STATUSES, type Permission } from "@lsc/constants";
-import type { AttendanceDoc, DealerProfile, DealerSubmissionDoc, DealerTransactionDoc, LeaveRequestDoc, StaffProfile, UserDoc } from "@lsc/shared-types";
+import type { AttendanceDoc, DealerProfile, DealerSubmissionDoc, DealerTransactionDoc, DeliveryChannelStatus, LeaveRequestDoc, StaffProfile, UserDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
-import { CopyIcon, KeyRoundIcon, StoreIcon, UserCheckIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { CopyIcon, KeyRoundIcon, MailIcon, StoreIcon, UserCheckIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
@@ -30,10 +30,68 @@ import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
 import { useOptions, useReady } from "./operations";
 
-/** One-time display of an invitation or password reset link. */
-function InviteLinkDialog({ path, title, description, onClose }: { path: string | null; title?: string; description?: string; onClose: () => void }) {
-  const { t } = useI18n();
+interface InviteModalState {
+  url: string;
+  title?: string;
+  description?: string;
+  expiresAt?: string;
+  whatsappStatus?: DeliveryChannelStatus;
+  emailStatus?: DeliveryChannelStatus;
+  deliveryNote?: string | null;
+}
+
+function deliveryTone(status?: DeliveryChannelStatus): "success" | "warning" | "danger" | "outline" {
+  if (status === "sent" || status === "delivered") return "success";
+  if (status === "queued" || status === "pending") return "warning";
+  if (status === "failed") return "danger";
+  return "outline";
+}
+
+function inviteStatusOf(s: StaffProfile): "pending" | "accepted" | "revoked" | "expired" | "direct" {
+  const sum = s.invitationSummary;
+  if (!sum) return s.status === "invited" ? "pending" : "direct";
+  if (sum.status === "revoked") return "revoked";
+  if (sum.status === "accepted" || s.status === "active") return "accepted";
+  const expMs = sum.expiresAt?.toMillis?.() ?? 0;
+  if (expMs > 0 && expMs < Date.now()) return "expired";
+  return "pending";
+}
+
+function inviteStatusTone(st: ReturnType<typeof inviteStatusOf>): "success" | "warning" | "danger" | "outline" {
+  if (st === "accepted") return "success";
+  if (st === "pending") return "warning";
+  if (st === "revoked" || st === "expired") return "danger";
+  return "outline";
+}
+
+/** One-time display of an invitation or password reset link with honest channel delivery status. */
+function InviteLinkDialog({
+  path,
+  title,
+  description,
+  expiresAt,
+  whatsappStatus,
+  emailStatus,
+  deliveryNote,
+  onClose,
+}: {
+  path: string | null;
+  title?: string;
+  description?: string;
+  expiresAt?: string;
+  whatsappStatus?: DeliveryChannelStatus;
+  emailStatus?: DeliveryChannelStatus;
+  deliveryNote?: string | null;
+  onClose: () => void;
+}) {
+  const { t, locale } = useI18n();
   const url = path ? (path.startsWith("http") ? path : `${typeof window !== "undefined" ? window.location.origin : ""}${path}`) : "";
+  const hasChannelStatus = Boolean(whatsappStatus || emailStatus);
+  const copyMessage = () => {
+    const expiryLine = expiresAt ? `\n${t("auth.inviteExpiresOn", { date: formatDateTime(new Date(expiresAt), locale) })}` : "";
+    const text = `${t("app.name")} — ${t("auth.inviteTitle")}\n${url}${expiryLine}`;
+    navigator.clipboard.writeText(text).then(() => toast.success(t("common.copied")), () => toast.error(t("common.copyFailed")));
+  };
   return (
     <Dialog open={!!path} onOpenChange={(o) => !o && onClose()}>
       <DialogContent closeLabel={t("common.close")}>
@@ -41,11 +99,40 @@ function InviteLinkDialog({ path, title, description, onClose }: { path: string 
           <DialogTitle>{title ?? t("users.inviteTitle")}</DialogTitle>
           <DialogDescription>{description ?? t("users.inviteHint")}</DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2">
-          <Input readOnly value={url} data-testid="invite-link" aria-label={title ?? t("users.inviteTitle")} />
-          <Button variant="outline" size="icon" aria-label={t("common.copy")} onClick={() => navigator.clipboard.writeText(url).then(() => toast.success(t("common.copied")), () => toast.error(t("common.copyFailed")))}>
-            <CopyIcon />
-          </Button>
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <Input readOnly value={url} data-testid="invite-link" aria-label={title ?? t("users.inviteTitle")} />
+            <Button variant="outline" size="icon" aria-label={t("common.copy")} onClick={() => navigator.clipboard.writeText(url).then(() => toast.success(t("common.copied")), () => toast.error(t("common.copyFailed")))}>
+              <CopyIcon />
+            </Button>
+          </div>
+          {expiresAt ? (
+            <p className="text-xs text-muted-foreground">{t("auth.inviteExpiresOn", { date: formatDateTime(new Date(expiresAt), locale) })}</p>
+          ) : null}
+          {hasChannelStatus ? (
+            <div className="space-y-2 rounded-lg border border-border bg-muted/35 p-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                {whatsappStatus ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="text-muted-foreground">{t("staff.whatsappDelivery")}:</span>
+                    <Badge tone={deliveryTone(whatsappStatus)}>{t(`staff.delivery.${whatsappStatus}` as TranslationKey)}</Badge>
+                  </span>
+                ) : null}
+                {emailStatus ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="text-muted-foreground">{t("staff.emailDelivery")}:</span>
+                    <Badge tone={deliveryTone(emailStatus)}>{t(`staff.delivery.${emailStatus}` as TranslationKey)}</Badge>
+                  </span>
+                ) : null}
+              </div>
+              {deliveryNote ? <p className="text-muted-foreground">{deliveryNote}</p> : null}
+            </div>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={copyMessage}>
+              <CopyIcon className="size-3.5" /> {t("staff.copyMessage")}
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
@@ -54,7 +141,7 @@ function InviteLinkDialog({ path, title, description, onClose }: { path: string 
 
 function UserStatusActions({ uid, status, role, hasDealerProfile, isSelf, deleted, onDeleted }: { uid: string; status: string; role?: UserDoc["role"]; hasDealerProfile?: boolean; isSelf?: boolean; deleted?: boolean; onDeleted?: () => void }) {
   const { t } = useI18n();
-  const [linkModal, setLinkModal] = useState<{ url: string; title?: string; description?: string } | null>(null);
+  const [linkModal, setLinkModal] = useState<InviteModalState | null>(null);
   const availableRoles: ("admin" | "staff" | "dealer")[] = hasDealerProfile ? ["admin", "staff", "dealer"] : ["admin", "staff"];
   if (deleted) {
     return <p className="text-xs text-muted-foreground">Login access has been permanently removed; business history is preserved.</p>;
@@ -75,7 +162,25 @@ function UserStatusActions({ uid, status, role, hasDealerProfile, isSelf, delete
         ]} />
       ) : null}
       {status === "invited" ? (
-        <CommandButton command="resendInvitation" input={{ uid }} label={t("users.resendInvite")} success={t("users.toasts.invite")} onDone={(d: { invitePath: string }) => setLinkModal({ url: d.invitePath })} />
+        <>
+          <CommandButton
+            command="resendInvitation"
+            input={{ uid, sendWhatsApp: true, sendEmail: true }}
+            label={t("users.resendInvite")}
+            success={t("users.toasts.invite")}
+            onDone={(d: { invitePath: string; expiresAt?: string; whatsappStatus?: DeliveryChannelStatus; emailStatus?: DeliveryChannelStatus; deliveryNote?: string | null }) =>
+              setLinkModal({ url: d.invitePath, expiresAt: d.expiresAt, whatsappStatus: d.whatsappStatus, emailStatus: d.emailStatus, deliveryNote: d.deliveryNote })
+            }
+          />
+          <CommandButton
+            command="revokeInvitation"
+            input={{ uid }}
+            label={t("staff.revokeInvite")}
+            variant="outline"
+            confirm={t("staff.revokeInviteConfirm")}
+            success={t("staff.toasts.inviteRevoked")}
+          />
+        </>
       ) : status !== "deactivated" ? (
         <CommandButton
           command="resetUserAccess"
@@ -107,7 +212,16 @@ function UserStatusActions({ uid, status, role, hasDealerProfile, isSelf, delete
           fields={[{ name: "reason", label: t("common.reason"), type: "text", required: true }]}
         />
       ) : null}
-      <InviteLinkDialog path={linkModal?.url ?? null} title={linkModal?.title} description={linkModal?.description} onClose={() => setLinkModal(null)} />
+      <InviteLinkDialog
+        path={linkModal?.url ?? null}
+        title={linkModal?.title}
+        description={linkModal?.description}
+        expiresAt={linkModal?.expiresAt}
+        whatsappStatus={linkModal?.whatsappStatus}
+        emailStatus={linkModal?.emailStatus}
+        deliveryNote={linkModal?.deliveryNote}
+        onClose={() => setLinkModal(null)}
+      />
     </div>
   );
 }
@@ -120,54 +234,159 @@ export function AdminStaff() {
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
   const state = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [orderBy("createdAt", "desc")], [ready]);
-  const [invite, setInvite] = useState<string | null>(null);
-  const [selected, setSelected] = useState<(StaffProfile & { id: string }) | null>(null);
+  const [inviteModal, setInviteModal] = useState<InviteModalState | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const allStaff = state.data ?? [];
+  const selected = allStaff.find((s) => s.id === selectedId) ?? null;
+  const invitedRows = allStaff.filter((s) => s.status === "invited" || Boolean(s.invitationSummary));
+  const pendingCount = invitedRows.filter((s) => inviteStatusOf(s) === "pending").length;
+  const invitationsState = state.status === "success" ? { ...state, data: invitedRows } : state;
+
   return (
     <PortalPage title={t("nav.items.staff")} description={t("staff.description")} actions={has("users.manage") ? (
       <div className="flex flex-wrap gap-2">
-      {isAdmin ? <Button asChild variant="default" data-testid="register-staff-link"><Link href="/admin/staff/register">{t("staff.register")}</Link></Button> : null}
-      <ActionDialog triggerVariant="outline" command="createManagedUser" title={t("staff.add")} description={t("staff.addHint")} triggerLabel={t("staff.add")} triggerTestId="add-staff" triggerSize="default" schema={S.createManagedUserSchema} extra={{ role: "staff", permissions: [...DEFAULT_STAFF_PERMISSIONS] }} success={t("staff.toasts.created")} onDone={(d: { invitePath: string }) => setInvite(d.invitePath)} initial={{ designation: "technician" }} fields={[
-        { name: "displayName", label: t("common.name"), type: "text", required: true },
-        { name: "email", label: t("common.email"), type: "email", required: true },
-        { name: "phone", label: t("fields.mobile"), type: "phone", required: true },
-        { name: "designation", label: t("staff.designation"), type: "select", required: true, options: STAFF_DESIGNATIONS.map((d) => ({ value: d, label: t(`designations.${d}`) })) },
-      ]} />
+        {isAdmin ? <Button asChild variant="default" data-testid="register-staff-link"><Link href="/admin/staff/register">{t("staff.register")}</Link></Button> : null}
+        <ActionDialog
+          triggerVariant="outline"
+          command="createManagedUser"
+          title={t("staff.add")}
+          description={t("staff.addHint")}
+          triggerLabel={t("staff.add")}
+          triggerTestId="add-staff"
+          triggerSize="default"
+          wide
+          schema={S.createManagedUserSchema}
+          extra={{ role: "staff", permissions: [...DEFAULT_STAFF_PERMISSIONS] }}
+          success={t("staff.toasts.created")}
+          onDone={(d: { invitePath: string; expiresAt?: string; whatsappStatus?: DeliveryChannelStatus; emailStatus?: DeliveryChannelStatus; deliveryNote?: string | null }) =>
+            setInviteModal({ url: d.invitePath, expiresAt: d.expiresAt, whatsappStatus: d.whatsappStatus, emailStatus: d.emailStatus, deliveryNote: d.deliveryNote })
+          }
+          initial={{ designation: "technician", sendWhatsApp: true, sendEmail: true }}
+          fields={[
+            { name: "displayName", label: t("common.name"), type: "text", required: true },
+            { name: "email", label: t("common.email"), type: "email", required: true },
+            { name: "phone", label: t("fields.mobile"), type: "phone", required: true },
+            { name: "designation", label: t("staff.designation"), type: "select", required: true, options: STAFF_DESIGNATIONS.map((d) => ({ value: d, label: t(`designations.${d}`) })) },
+            { name: "department", label: t("staff.department"), type: "text" },
+            { name: "employeeId", label: t("staff.employeeId"), type: "text" },
+            { name: "joiningDate", label: t("staff.joiningDate"), type: "date" },
+            { name: "invitationMessage", label: t("staff.invitationMessage"), type: "textarea", wide: true },
+            { name: "sendWhatsApp", label: t("staff.sendWhatsApp"), type: "switch" },
+            { name: "sendEmail", label: t("staff.sendEmail"), type: "switch" },
+          ]}
+        />
       </div>
     ) : null}>
-      <LiveTable
-        testId="staff-table"
-        state={state}
-        csvName="staff"
-        searchText={(s) => `${s.name} ${s.email} ${s.phone}`}
-        onRowClick={setSelected}
-        empty={{ icon: UserCogIcon, title: t("staff.empty") }}
-        columns={[
-          { id: "name", header: t("common.name"), cell: (s) => <span className="font-medium">{s.name}</span>, value: (s) => s.name, sortable: true },
-          { id: "designation", header: t("staff.designation"), cell: (s) => t(`designations.${s.designation}`), value: (s) => s.designation },
-          { id: "email", header: t("common.email"), cell: (s) => s.email, value: (s) => s.email },
-          { id: "phone", header: t("common.phone"), cell: (s) => formatPhone(s.phone), value: (s) => s.phone },
-          { id: "jobs", header: t("staff.activeJobs"), cell: (s) => Math.max(0, s.activeJobs ?? 0), value: (s) => s.activeJobs ?? 0, sortable: true },
-          { id: "status", header: t("common.status"), cell: (s) => <AccountStatusBadge status={s.status} />, value: (s) => s.status, sortable: true },
-          { id: "created", header: t("fields.created"), cell: (s) => (s.createdAt ? formatDate(s.createdAt.toDate(), locale) : ""), value: (s) => s.createdAt?.toMillis?.() ?? 0 },
-        ]}
-      />
+      <Tabs defaultValue="directory">
+        <TabsList>
+          <TabsTrigger value="directory">{t("staff.directoryTab")}</TabsTrigger>
+          <TabsTrigger value="invitations" data-testid="staff-invitations-tab">
+            {t("staff.invitationsTab")} {pendingCount ? <Badge tone="warning" className="ml-1">{pendingCount}</Badge> : null}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="directory" className="mt-4">
+          <LiveTable
+            testId="staff-table"
+            state={state}
+            csvName="staff"
+            searchText={(s) => `${s.name} ${s.email} ${s.phone} ${s.employeeId ?? ""} ${s.department ?? ""}`}
+            onRowClick={(s) => setSelectedId(s.id)}
+            empty={{ icon: UserCogIcon, title: t("staff.empty") }}
+            columns={[
+              { id: "name", header: t("common.name"), cell: (s) => <div><span className="font-medium">{s.name}</span>{s.employeeId ? <span className="ml-2 font-mono text-xs text-muted-foreground">{s.employeeId}</span> : null}</div>, value: (s) => s.name, sortable: true },
+              { id: "designation", header: t("staff.designation"), cell: (s) => t(`designations.${s.designation}`), value: (s) => s.designation },
+              { id: "email", header: t("common.email"), cell: (s) => s.email, value: (s) => s.email },
+              { id: "phone", header: t("common.phone"), cell: (s) => formatPhone(s.phone), value: (s) => s.phone },
+              { id: "jobs", header: t("staff.activeJobs"), cell: (s) => Math.max(0, s.activeJobs ?? 0), value: (s) => s.activeJobs ?? 0, sortable: true },
+              { id: "status", header: t("common.status"), cell: (s) => <AccountStatusBadge status={s.status} />, value: (s) => s.status, sortable: true },
+              { id: "created", header: t("fields.created"), cell: (s) => (s.createdAt ? formatDate(s.createdAt.toDate(), locale) : ""), value: (s) => s.createdAt?.toMillis?.() ?? 0 },
+            ]}
+          />
+        </TabsContent>
+        <TabsContent value="invitations" className="mt-4">
+          <LiveTable
+            testId="staff-invitations-table"
+            state={invitationsState}
+            csvName="staff-invitations"
+            searchText={(s) => `${s.name} ${s.email} ${s.phone} ${s.designation}`}
+            onRowClick={(s) => setSelectedId(s.id)}
+            empty={{ icon: MailIcon, title: t("staff.noInvitations") }}
+            columns={[
+              { id: "name", header: t("common.name"), cell: (s) => <div><p className="font-medium">{s.name}</p><p className="text-xs text-muted-foreground">{s.email}</p></div>, value: (s) => s.name, sortable: true },
+              { id: "phone", header: t("common.phone"), cell: (s) => formatPhone(s.phone), value: (s) => s.phone },
+              { id: "designation", header: t("staff.designation"), cell: (s) => t(`designations.${s.designation}`), value: (s) => s.designation },
+              { id: "created", header: t("fields.created"), cell: (s) => (s.invitationSummary?.createdAt ? formatDate(s.invitationSummary.createdAt.toDate(), locale) : s.createdAt ? formatDate(s.createdAt.toDate(), locale) : "—"), value: (s) => s.invitationSummary?.createdAt?.toMillis?.() ?? s.createdAt?.toMillis?.() ?? 0, sortable: true },
+              { id: "expires", header: t("staff.expiresAt"), cell: (s) => (s.invitationSummary?.expiresAt ? formatDateTime(s.invitationSummary.expiresAt.toDate(), locale) : "—"), value: (s) => s.invitationSummary?.expiresAt?.toMillis?.() ?? 0, sortable: true },
+              { id: "inviteStatus", header: t("staff.invitationStatus"), cell: (s) => { const st = inviteStatusOf(s); return <Badge tone={inviteStatusTone(st)}>{t(`staff.inviteStatus.${st}` as TranslationKey)}</Badge>; }, value: (s) => inviteStatusOf(s), sortable: true },
+              { id: "registration", header: t("staff.registrationStatus"), cell: (s) => <AccountStatusBadge status={s.status} />, value: (s) => s.status, sortable: true },
+              { id: "whatsapp", header: t("staff.whatsappDelivery"), cell: (s) => { const ws: DeliveryChannelStatus = s.invitationSummary?.whatsappStatus ?? "skipped"; return <Badge tone={deliveryTone(ws)}>{t(`staff.delivery.${ws}` as TranslationKey)}</Badge>; }, value: (s) => s.invitationSummary?.whatsappStatus ?? "skipped" },
+              { id: "email", header: t("staff.emailDelivery"), cell: (s) => { const es: DeliveryChannelStatus = s.invitationSummary?.emailStatus ?? "skipped"; return <Badge tone={deliveryTone(es)}>{t(`staff.delivery.${es}` as TranslationKey)}</Badge>; }, value: (s) => s.invitationSummary?.emailStatus ?? "skipped" },
+            ]}
+          />
+        </TabsContent>
+      </Tabs>
       {selected ? (
-        <DetailDrawer open onOpenChange={(o) => !o && setSelected(null)} title={selected.name} description={t(`designations.${selected.designation}`)}>
+        <DetailDrawer open onOpenChange={(o) => !o && setSelectedId(null)} title={selected.name} description={t(`designations.${selected.designation}`)}>
           <AccountStatusBadge status={selected.status} />
-          <DetailList items={[{ label: t("common.email"), value: selected.email }, { label: t("common.phone"), value: formatPhone(selected.phone) }, { label: t("staff.activeJobs"), value: Math.max(0, selected.activeJobs ?? 0) }]} />
+          <DetailList items={[
+            { label: t("common.email"), value: selected.email },
+            { label: t("common.phone"), value: formatPhone(selected.phone) },
+            ...(selected.employeeId ? [{ label: t("staff.employeeId"), value: selected.employeeId }] : []),
+            ...(selected.department ? [{ label: t("staff.department"), value: selected.department }] : []),
+            ...(selected.joiningDate ? [{ label: t("staff.joiningDate"), value: selected.joiningDate }] : []),
+            { label: t("staff.activeJobs"), value: Math.max(0, selected.activeJobs ?? 0) },
+          ]} />
+          {selected.invitationSummary ? (
+            <DetailSection title={t("staff.invitationsTab")}>
+              <DetailList items={[
+                { label: t("staff.invitationStatus"), value: <Badge tone={inviteStatusTone(inviteStatusOf(selected))}>{t(`staff.inviteStatus.${inviteStatusOf(selected)}` as TranslationKey)}</Badge> },
+                { label: t("staff.expiresAt"), value: selected.invitationSummary.expiresAt ? formatDateTime(selected.invitationSummary.expiresAt.toDate(), locale) : "—" },
+                { label: t("staff.whatsappDelivery"), value: <Badge tone={deliveryTone(selected.invitationSummary.whatsappStatus)}>{t(`staff.delivery.${selected.invitationSummary.whatsappStatus ?? "skipped"}` as TranslationKey)}</Badge> },
+                { label: t("staff.emailDelivery"), value: <Badge tone={deliveryTone(selected.invitationSummary.emailStatus)}>{t(`staff.delivery.${selected.invitationSummary.emailStatus ?? "skipped"}` as TranslationKey)}</Badge> },
+              ]} />
+              {selected.invitationSummary.deliveryNote ? <p className="mt-2 text-xs text-muted-foreground">{selected.invitationSummary.deliveryNote}</p> : null}
+            </DetailSection>
+          ) : null}
           {has("users.manage") ? (
             <>
-              <UserStatusActions uid={selected.id} status={selected.status} role="staff" isSelf={selected.id === profile?.uid} deleted={Boolean((selected as StaffProfile & { deletedAt?: unknown }).deletedAt)} onDeleted={() => setSelected(null)} />
-              <ActionDialog command="updateManagedUser" title={t("common.edit")} triggerLabel={t("common.edit")} triggerVariant="ghost" schema={S.updateManagedUserSchema} extra={{ uid: selected.id }} success={t("common.saved")} initial={{ displayName: selected.name, phone: selected.phone.replace(/^\+91/, ""), designation: selected.designation }} fields={[
-                { name: "displayName", label: t("common.name"), type: "text" },
-                { name: "phone", label: t("fields.mobile"), type: "phone" },
-                { name: "designation", label: t("staff.designation"), type: "select", options: STAFF_DESIGNATIONS.map((d) => ({ value: d, label: t(`designations.${d}`) })) },
-              ]} />
+              <UserStatusActions uid={selected.id} status={selected.status} role="staff" isSelf={selected.id === profile?.uid} deleted={Boolean((selected as StaffProfile & { deletedAt?: unknown }).deletedAt)} onDeleted={() => setSelectedId(null)} />
+              <ActionDialog
+                command="updateManagedUser"
+                title={t("common.edit")}
+                triggerLabel={t("common.edit")}
+                triggerVariant="ghost"
+                schema={S.updateManagedUserSchema}
+                extra={{ uid: selected.id }}
+                success={t("common.saved")}
+                initial={{
+                  displayName: selected.name,
+                  phone: selected.phone.replace(/^\+91/, ""),
+                  designation: selected.designation,
+                  department: selected.department ?? "",
+                  employeeId: selected.employeeId ?? "",
+                  joiningDate: selected.joiningDate ?? "",
+                }}
+                fields={[
+                  { name: "displayName", label: t("common.name"), type: "text" },
+                  { name: "phone", label: t("fields.mobile"), type: "phone" },
+                  { name: "designation", label: t("staff.designation"), type: "select", options: STAFF_DESIGNATIONS.map((d) => ({ value: d, label: t(`designations.${d}`) })) },
+                  { name: "department", label: t("staff.department"), type: "text" },
+                  { name: "employeeId", label: t("staff.employeeId"), type: "text" },
+                  { name: "joiningDate", label: t("staff.joiningDate"), type: "date" },
+                ]}
+              />
             </>
           ) : null}
         </DetailDrawer>
       ) : null}
-      <InviteLinkDialog path={invite} onClose={() => setInvite(null)} />
+      <InviteLinkDialog
+        path={inviteModal?.url ?? null}
+        expiresAt={inviteModal?.expiresAt}
+        whatsappStatus={inviteModal?.whatsappStatus}
+        emailStatus={inviteModal?.emailStatus}
+        deliveryNote={inviteModal?.deliveryNote}
+        onClose={() => setInviteModal(null)}
+      />
     </PortalPage>
   );
 }

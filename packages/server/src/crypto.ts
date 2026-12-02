@@ -27,3 +27,42 @@ export function generateRepairId(): string {
   }
   return `RLR-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
 }
+
+const DEFAULT_PUBLIC_SITE_URL = "https://rajeshlaptoprepairs.co.in";
+
+export function publicSiteBaseUrl(): string {
+  const rawBase =
+    process.env.PUBLIC_SITE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    DEFAULT_PUBLIC_SITE_URL;
+  return rawBase.replace(/\/+$/, "");
+}
+
+/**
+ * Relative tracking path for a Repair ID, optionally carrying a single-use estimate approval token.
+ */
+export function trackingPathFor(repairId: string, approvalToken?: string | null): string {
+  const params = new URLSearchParams({ id: repairId.trim().toUpperCase() });
+  if (approvalToken && approvalToken.trim()) {
+    params.set("approvalToken", approvalToken.trim());
+  }
+  return `/track?${params.toString()}`;
+}
+
+/**
+ * Absolute customer-facing tracking URL derived from configured site URL with safe fallback.
+ */
+export function trackingUrlFor(repairId: string, approvalToken?: string | null): string {
+  return `${publicSiteBaseUrl()}${trackingPathFor(repairId, approvalToken)}`;
+}
+
+/**
+ * Absolute staff/dealer invitation URL for `/invite/{token}`.
+ */
+export function inviteUrlFor(invitePath: string): string {
+  if (/^https?:\/\//i.test(invitePath)) return invitePath;
+  const normalized = invitePath.startsWith("/") ? invitePath : `/${invitePath}`;
+  return `${publicSiteBaseUrl()}${normalized}`;
+}
+
