@@ -1,8 +1,9 @@
 import { isValidIndianMobile } from "@lsc/validation";
-import { whatsappNotificationEligibility } from "@lsc/business-rules";
+import { extractCustomerFirstName, whatsappNotificationEligibility } from "@lsc/business-rules";
 import { COLLECTIONS } from "@lsc/constants";
 import type { CustomerProfile, NotificationJobDoc } from "@lsc/shared-types";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { trackingUrlFor } from "../crypto";
 import { db } from "../firebase";
 import { getSettings } from "../settings";
 import { canSend, findTemplate, sendAndRecord } from "../whatsapp/service";
@@ -108,6 +109,8 @@ export async function enqueueApprovalReminders(): Promise<number> {
     const jobSnap = await db().collection(COLLECTIONS.serviceJobs).doc(e.get("serviceId") as string).get();
     if (!jobSnap.exists || jobSnap.get("status") !== "AWAITING_CUSTOMER_APPROVAL") continue;
     try {
+      const customerName = String(jobSnap.get("customerName") ?? "");
+      const repairId = String(jobSnap.get("repairId") ?? jobSnap.get("code") ?? "");
       await jobs().doc(`estimate_approval_required_${e.id}`).create({
         id: `estimate_approval_required_${e.id}`,
         event: "estimate_approval_required",
@@ -116,7 +119,14 @@ export async function enqueueApprovalReminders(): Promise<number> {
         customerId: jobSnap.get("customerId"),
         serviceId: jobSnap.id,
         bookingId: null,
-        variables: { customer_name: jobSnap.get("customerName"), service_code: jobSnap.get("code"), business_name: (await getSettings()).profile?.businessName ?? "Rajesh Laptop Repairs" },
+        variables: {
+          customer_first_name: extractCustomerFirstName(customerName),
+          customer_name: customerName,
+          service_code: String(jobSnap.get("code") ?? ""),
+          repair_id: repairId,
+          tracking_url: trackingUrlFor(repairId),
+          business_name: (await getSettings()).profile?.businessName ?? "Rajesh Laptop Repairs",
+        },
         locale: jobSnap.get("preferredLocale") ?? "en",
         status: "PENDING",
         attempts: 0,

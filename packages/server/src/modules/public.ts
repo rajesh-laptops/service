@@ -1,25 +1,33 @@
 import { COLLECTIONS } from "@lsc/constants";
-import { COLLECTION_STATUSES } from "@lsc/business-rules";
-import type { BookingDoc, EstimateDoc, PublicRepairTrackingResult, ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
+import { COLLECTION_STATUSES, extractCustomerFirstName, maskIdentifier } from "@lsc/business-rules";
+import type { BookingDoc, EstimateApprovalTokenDoc, EstimateDoc, PublicRepairTrackingResult, ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
 import { contactRequestSchema, repairIdDecisionSchema, trackRepairIdSchema, z } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId } from "../crypto";
-import { AppError } from "../errors";
+import { deterministicId, sha256 } from "../crypto";
+import { AppError, isAppError } from "../errors";
 import { db } from "../firebase";
 import { notifyInApp } from "../notifications/outbox";
 import { enforceRateLimit } from "../ratelimit";
+import { getSettings } from "../settings";
+import { serviceRef } from "../timeline";
 import { writeAudit, writeSecurityEvent } from "../audit";
-import { recordCustomerApproval } from "./services";
+import { applyEstimateDecisionInTx } from "./services";
 
 const iso = (t: { toDate(): Date } | null | undefined) => (t ? t.toDate().toISOString() : null);
+const safeMaskedSerial = (sn: string | null | undefined) => {
+  const trimmed = (sn ?? "").trim();
+  if (!trimmed) return null;
+  const masked = maskIdentifier(trimmed, 4);
+  return masked || null;
+};
 
 /**
  * Customer repair tracking using only an unpredictable Repair ID (e.g. RLR-7K4M-9P2X).
  * - No OTP, no Gmail, no customer account required.
  * - Strictly rate-limited per IP and per Repair ID.
- * - Returns ONLY customer-safe fields: never exposes phone, email, address, internal notes,
- *   staff details, dealer jobs, or internal financial breakdowns.
+ * - Returns ONLY customer-safe fields: never exposes phone, email, address, full name, raw serial,
+ *   internal notes, staff details, dealer jobs, approval tokens/hashes, or internal financial records.
  */
 export async function trackByRepairId(ctx: CommandContext, input: z.output<typeof trackRepairIdSchema>): Promise<PublicRepairTrackingResult> {
   const ip = ctx.ip ?? "unknown";
@@ -35,7 +43,7 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
       await writeSecurityEvent("tracking_dealer_blocked", { ip, repairId: input.repairId });
       throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
     }
-    const [timeline, estimates] = await Promise.all([
+    const [timeline, estimates, bookingSnap] = await Promise.all([
       c
         .collection(COLLECTIONS.serviceJobs)
         .doc(job.id)
@@ -44,7 +52,11 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
         .limit(100)
         .get(),
       c.collection(COLLECTIONS.estimates).where("serviceId", "==", job.id).limit(25).get(),
+      job.source.type === "booking" && job.source.refId
+        ? c.collection(COLLECTIONS.bookings).doc(job.source.refId).get()
+        : Promise.resolve(null),
     ]);
+    const bookingData = bookingSnap?.exists ? (bookingSnap.data() as BookingDoc) : null;
     const sortedTimeline = [...timeline.docs].sort((a, b) => {
       const at = (a.get("at") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
       const bt = (b.get("at") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
@@ -57,18 +69,27 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
       kind: "service",
       repairId: job.repairId ?? input.repairId,
       referenceCode: job.code,
+      customerFirstName: extractCustomerFirstName(job.customerName),
       status: job.status,
       laptop: `${job.laptop.brand} ${job.laptop.model}`,
+      laptopBrand: job.laptop.brand,
+      laptopModel: job.laptop.model,
+      serialNumberMasked: safeMaskedSerial(job.laptop.serialNumber),
       problemCategory: job.problemCategory,
-      preferredDate: null,
-      preferredSlot: null,
+      problemDescription: job.problemDescription,
+      bookingDate: bookingData ? (iso(bookingData.createdAt) ?? bookingData.preferredDate) : iso(job.createdAt),
+      preferredDate: bookingData?.preferredDate ?? null,
+      preferredSlot: bookingData?.preferredSlot ?? null,
       receivedAt: iso(job.receivedAt),
+      estimatedDeliveryAt: iso(job.estimatedDeliveryAt ?? null),
       lastUpdatedAt: iso(job.lastStatusAt) ?? iso(job.updatedAt) ?? new Date().toISOString(),
       readyForCollection: COLLECTION_STATUSES.includes(job.status),
-      timeline: sortedTimeline.map((d) => {
-        const e = d.data() as TimelineEvent;
-        return { type: e.type, message: e.message, toStatus: e.toStatus ?? null, at: iso(e.at) };
-      }),
+      timeline: sortedTimeline
+        .filter((d) => (d.data() as TimelineEvent).visibility === "customer")
+        .map((d) => {
+          const e = d.data() as TimelineEvent;
+          return { type: e.type, message: e.message, toStatus: e.toStatus ?? null, at: iso(e.at) };
+        }),
       estimates: sortedEstimates.map((d) => {
         const e = d.data() as EstimateDoc;
         return {
@@ -76,7 +97,12 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
           code: e.code,
           version: e.version,
           status: e.status,
-          lines: e.lines,
+          lines: e.lines.map((l) => ({
+            type: l.type,
+            description: l.description,
+            quantity: l.quantity,
+            unitPricePaise: l.unitPricePaise,
+          })),
           subtotalPaise: e.subtotalPaise,
           discountPaise: e.discountPaise,
           taxPaise: e.taxPaise,
@@ -84,9 +110,11 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
           totalPaise: e.totalPaise,
           validUntil: e.validUntil,
           awaitingDecision: e.status === "PUBLISHED" && job.currentEstimateId === d.id && job.status === "AWAITING_CUSTOMER_APPROVAL",
+          requiresApprovalToken: true,
         };
       }),
       warrantyUntil: iso(job.warranty?.until ?? null),
+      warrantyDays: job.warranty?.days ?? null,
     };
   }
 
@@ -111,22 +139,32 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
       kind: "booking",
       repairId: b.repairId ?? input.repairId,
       referenceCode: b.code,
+      customerFirstName: extractCustomerFirstName(b.customerName),
       status: b.status,
       laptop: `${b.laptop.brand} ${b.laptop.model}`,
+      laptopBrand: b.laptop.brand,
+      laptopModel: b.laptop.model,
+      serialNumberMasked: safeMaskedSerial(b.laptop.serialNumber),
       problemCategory: b.problemCategory,
+      problemDescription: b.description,
+      bookingDate: iso(b.createdAt) ?? b.preferredDate,
       preferredDate: b.preferredDate,
       preferredSlot: b.preferredSlot,
       receivedAt: null,
+      estimatedDeliveryAt: null,
       lastUpdatedAt: iso(b.updatedAt) ?? iso(b.createdAt) ?? new Date().toISOString(),
       readyForCollection: false,
-      timeline: sortedEvents.map((d) => ({
-        type: "status",
-        message: (d.get("message") as string) ?? "",
-        toStatus: (d.get("toStatus") as BookingDoc["status"] | null) ?? null,
-        at: iso(d.get("at")),
-      })),
+      timeline: sortedEvents
+        .filter((d) => d.get("internal") !== true)
+        .map((d) => ({
+          type: "status",
+          message: (d.get("message") as string) ?? "",
+          toStatus: (d.get("toStatus") as BookingDoc["status"] | null) ?? null,
+          at: iso(d.get("at")),
+        })),
       estimates: [],
       warrantyUntil: null,
+      warrantyDays: null,
     };
   }
 
@@ -134,26 +172,98 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
   throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
 }
 
-/** Customer approves or rejects a published estimate using their unpredictable Repair ID. */
+/**
+ * Customer approves or rejects a published estimate using a separate cryptographically secure,
+ * hashed, expiring, revocable, single-use approval token. Repair ID alone NEVER authorizes a decision.
+ */
 export async function decideEstimateByRepairId(ctx: CommandContext, input: z.output<typeof repairIdDecisionSchema>) {
   const ip = ctx.ip ?? "unknown";
   await enforceRateLimit("decide:ip", ip, 10, 600);
   await enforceRateLimit("decide:id", input.repairId, 6, 600);
 
-  const jobSnap = await db().collection(COLLECTIONS.serviceJobs).where("repairId", "==", input.repairId).limit(1).get();
-  const jobDoc = jobSnap.docs[0];
-  if (!jobDoc) throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
-  const job = jobDoc.data() as ServiceJobDoc;
-  if (job.dealerId) throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
+  const tokenHash = sha256(input.approvalToken);
+  const tokenRef = db().collection(COLLECTIONS.estimateApprovalTokens).doc(tokenHash);
 
-  const est = await db().collection(COLLECTIONS.estimates).doc(input.estimateId).get();
-  if (!est.exists || est.get("serviceId") !== jobDoc.id) throw new AppError("NOT_FOUND", "Estimate not found.");
+  try {
+    return await db().runTransaction(async (tx) => {
+      const tokenSnap = await tx.get(tokenRef);
+      if (!tokenSnap.exists) {
+        throw new AppError("FORBIDDEN", "This estimate approval link is invalid. Please use the secure approval link sent to you.", {
+          rule: "INVALID_APPROVAL_TOKEN",
+        });
+      }
+      const tokenDoc = tokenSnap.data() as EstimateApprovalTokenDoc;
+      if (tokenDoc.repairId !== input.repairId || tokenDoc.estimateId !== input.estimateId) {
+        throw new AppError("FORBIDDEN", "This estimate approval link does not match this repair or estimate.", {
+          rule: "INVALID_APPROVAL_TOKEN",
+        });
+      }
+      if (tokenDoc.status === "USED") {
+        throw new AppError("CONFLICT", "This approval link has already been used.", { rule: "TOKEN_ALREADY_USED" });
+      }
+      if (tokenDoc.status === "REVOKED") {
+        throw new AppError("FORBIDDEN", "This approval link has been revoked. Please contact the service center for a new link.", {
+          rule: "TOKEN_REVOKED",
+        });
+      }
+      if (tokenDoc.status !== "ACTIVE") {
+        throw new AppError("FORBIDDEN", "This estimate approval link is not active.", { rule: "INVALID_APPROVAL_TOKEN" });
+      }
+      if (tokenDoc.expiresAt.toMillis() <= Date.now()) {
+        throw new AppError("BUSINESS_RULE", "This approval link has expired. Please contact the service center for a new link.", {
+          rule: "TOKEN_EXPIRED",
+        });
+      }
+      if (tokenDoc.estimateVersion !== input.version) {
+        throw new AppError("CONFLICT", "The estimate was revised. Please use the latest approval link.", { rule: "VERSION_MISMATCH" });
+      }
 
-  return recordCustomerApproval(
-    ctx,
-    { estimateId: input.estimateId, version: input.version, decision: input.decision, note: input.note, channel: "portal" },
-    { uid: `repair:${input.repairId}`, email: null },
-  );
+      const eRef = db().collection(COLLECTIONS.estimates).doc(tokenDoc.estimateId);
+      const jobRef = serviceRef(tokenDoc.serviceId);
+      const [eSnap, jSnap, settings] = await Promise.all([tx.get(eRef), tx.get(jobRef), getSettings(tx)]);
+      if (!eSnap.exists || !jSnap.exists) throw new AppError("NOT_FOUND", "Estimate not found.");
+      const est = { ...(eSnap.data() as EstimateDoc), id: eSnap.id };
+      const job = { ...(jSnap.data() as ServiceJobDoc), id: jSnap.id };
+      if (job.dealerId || est.dealerId || (job.repairId ?? job.code) !== input.repairId) {
+        throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
+      }
+      if (est.activeApprovalTokenHash !== tokenHash) {
+        throw new AppError("FORBIDDEN", "This approval link is no longer active. Please request a fresh link.", {
+          rule: "TOKEN_REVOKED",
+        });
+      }
+
+      tx.update(tokenRef, {
+        status: "USED",
+        usedAt: FieldValue.serverTimestamp(),
+        usedDecision: input.decision,
+      });
+
+      return applyEstimateDecisionInTx(tx, {
+        eRef,
+        est,
+        jobRef,
+        job,
+        decision: input.decision,
+        version: input.version,
+        note: input.note,
+        channel: "portal",
+        actor: { uid: `approval_token:${tokenHash.slice(0, 12)}`, name: "Customer (Secure Approval Link)", role: "customer" },
+        businessName: settings.profile?.businessName,
+        requestId: ctx.requestId,
+      });
+    });
+  } catch (err) {
+    if (isAppError(err) && ["INVALID_APPROVAL_TOKEN", "TOKEN_ALREADY_USED", "TOKEN_REVOKED", "TOKEN_EXPIRED"].includes(err.rule ?? "")) {
+      await writeSecurityEvent("estimate_approval_denied", {
+        ip,
+        repairId: input.repairId,
+        estimateId: input.estimateId,
+        rule: err.rule,
+      });
+    }
+    throw err;
+  }
 }
 
 export async function submitContactRequest(ctx: CommandContext, input: z.output<typeof contactRequestSchema>) {

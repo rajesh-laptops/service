@@ -125,34 +125,43 @@ export function BookingForm({
 
   if (done) {
     return (
-      <div className="animate-tab-enter flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-8 text-center shadow-sm sm:p-10" data-testid="booking-success">
+      <div className="animate-tab-enter flex flex-col items-center gap-5 rounded-2xl border border-border bg-card p-7 text-center shadow-sm sm:p-10" data-testid="booking-success">
         <span className="flex size-14 items-center justify-center rounded-full bg-success-soft text-success"><CheckCircle2Icon className="size-7" /></span>
-        <h2 className="text-xl font-semibold">{t("booking.successTitle")}</h2>
-        <div className="w-full max-w-md rounded-xl border border-brand-accent/30 bg-brand-accent-soft/60 p-4">
+        <div className="space-y-1">
+          <h2 className="text-xl font-semibold tracking-tight">{t("booking.successTitle")}</h2>
+          <p className="max-w-md text-sm text-muted-foreground">{t("booking.successBody", { date: formatLongDate(`${done.date}T12:00:00+05:30`, locale), slot: done.slot })}</p>
+        </div>
+        <div className="w-full max-w-md rounded-xl border border-brand-accent/35 bg-brand-accent-soft/50 p-5">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("booking.yourRepairId")}</p>
-          <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-foreground" data-testid="booking-repair-id">{done.repairId}</p>
+          <p className="mt-1.5 font-mono text-2xl font-bold tracking-wider text-foreground select-all" data-testid="booking-repair-id">{done.repairId}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t("booking.bookingRef")}: <span className="font-mono">{done.code}</span></p>
-          <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void copyRepairId()}>
+          <Button type="button" size="sm" variant="outline" className="mt-3.5" onClick={() => void copyRepairId()} data-testid="copy-repair-id">
             {copied ? <CheckIcon className="size-3.5 text-success" /> : <CopyIcon className="size-3.5" />}
             {copied ? t("booking.copiedRepairId") : t("booking.copyRepairId")}
           </Button>
         </div>
-        <p className="max-w-md text-sm text-muted-foreground">{t("booking.successBody", { date: formatLongDate(`${done.date}T12:00:00+05:30`, locale), slot: done.slot })}</p>
-        <p className="max-w-md text-xs text-muted-foreground">{t("booking.saveRepairIdNote")}</p>
-        <div className="flex flex-wrap justify-center gap-2 pt-1">
+        <p className="max-w-md text-xs leading-relaxed text-muted-foreground">{t("booking.saveRepairIdNote")}</p>
+        <div className="flex flex-wrap justify-center gap-2.5 pt-1">
           <Button asChild variant="outline"><Link href="/">{t("common.backHome")}</Link></Button>
-          <Button asChild variant="accent"><Link href={`/track?id=${encodeURIComponent(done.repairId)}`}>{t("site.nav.track")}</Link></Button>
+          <Button asChild variant="accent" data-testid="track-your-repair">
+            <Link href={`/track?id=${encodeURIComponent(done.repairId)}`}>{t("booking.trackYourRepair")}</Link>
+          </Button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <section className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-        <h2 className="flex items-center gap-2 font-semibold"><CalendarCheck2Icon className="size-5 text-brand-accent" /> {t("booking.pickSlot")}</h2>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <section className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-foreground"><CalendarCheck2Icon className="size-5 text-brand-accent" /> {t("booking.pickSlot")}</h2>
         <SlotPicker maxDaysAhead={maxDaysAhead} date={date} slot={slot} onChange={(d, s) => { setDate(d); setSlot(s); setSlotError(false); }} />
-        {slotError ? <p role="alert" className="animate-tab-enter text-sm text-destructive">{t("booking.selectSlot")}</p> : null}
+        {date && slot ? (
+          <p className="rounded-lg border border-primary/20 bg-primary/5 px-3.5 py-2 text-xs font-medium text-foreground tabular-nums" data-testid="selected-slot-summary">
+            {t("booking.selectedSlotSummary", { date: formatLongDate(`${date}T12:00:00+05:30`, locale), slot })}
+          </p>
+        ) : null}
+        {slotError ? <p role="alert" className="animate-tab-enter text-sm font-medium text-destructive">{t("booking.selectSlot")}</p> : null}
       </section>
       <section className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
         <SchemaForm
@@ -170,9 +179,13 @@ export function BookingForm({
           }}
           beforeSubmit={() => { if (!slot) setSlotError(true); return !!slot; }}
           onSubmit={async (input) => {
-            const res = await runCommand<{ code: string; repairId: string }>("createBooking", input);
-            if (res.ok) setDone({ code: res.data.code, repairId: res.data.repairId, date, slot });
-            else notifyApiError(t, res.error);
+            const res = await runCommand<{ code: string; repairId: string | null }>("createBooking", input);
+            if (res.ok && res.data.repairId) {
+              setDone({ code: res.data.code, repairId: res.data.repairId, date, slot });
+              return undefined;
+            }
+            if (!res.ok) notifyApiError(t, res.error);
+            else notifyApiError(t, { code: "INTERNAL", message: "Booking could not be confirmed." });
             return res.ok ? undefined : res.error.fieldErrors;
           }}
           fields={[
@@ -183,6 +196,7 @@ export function BookingForm({
             { name: "preferredLocale", label: t("fields.language"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })) },
             { name: "brand", label: t("fields.brand"), type: "select", required: true, options: LAPTOP_BRANDS.map((b) => ({ value: b, label: b })) },
             { name: "model", label: t("fields.model"), type: "text", required: true },
+            { name: "serialNumber", label: t("booking.serialNumberOptional"), type: "text" },
             { name: "problemCategory", label: t("fields.problem"), type: "select", required: true, wide: true, options: PROBLEM_CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })) },
             { name: "description", label: t("fields.description"), type: "textarea", required: true, wide: true },
             { name: "whatsappConsent", label: t("booking.whatsappConsent"), type: "checkbox", wide: true },

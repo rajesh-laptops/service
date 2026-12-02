@@ -449,7 +449,8 @@
       "intake": "इनटेक",
       "assignment": "असाइनमेंट",
       "invoice": "इनवॉइस",
-      "delivery": "डिलीवरी"
+      "delivery": "डिलीवरी",
+      "eta": "अनुमानित डिलीवरी"
     }
   },
   "fields": {
@@ -639,6 +640,7 @@
     "maxPerSlot": "प्रति स्लॉट बुकिंग",
     "emailRequired": "Gmail / ईमेल (रिपेयर ट्रैक करने के लिए)",
     "emailOptional": "ईमेल (वैकल्पिक)",
+    "serialNumberOptional": "लैपटॉप सीरियल नंबर (वैकल्पिक)",
     "serviceType": "सेवा का प्रकार",
     "serviceTypes": {
       "drop_off": "शॉप पर ड्रॉप-ऑफ",
@@ -649,6 +651,8 @@
     "bookingRef": "बुकिंग संदर्भ",
     "copyRepairId": "रिपेयर आईडी कॉपी करें",
     "copiedRepairId": "कॉपी किया गया",
+    "trackYourRepair": "अपना रिपेयर ट्रैक करें",
+    "selectedSlotSummary": "चुना गया स्लॉट: {date}, {slot}",
     "saveRepairIdNote": "इस रिपेयर आईडी को सुरक्षित रखें। बिना किसी खाते या OTP के आप कभी भी रिपेयर स्थिति ट्रैक कर सकते हैं।"
   },
   "track": {
@@ -690,7 +694,25 @@
     "referenceLabel": "संदर्भ:",
     "scheduledSlot": "निर्धारित स्लॉट: {date}, {slot}",
     "lostIdTitle": "अपना रिपेयर आईडी खो दिया है?",
-    "lostIdBody": "अपने नाम और पंजीकृत मोबाइल नंबर के साथ हमारे करीमनगर सर्विस डेस्क से संपर्क करें। हमारी टीम सत्यापन के बाद आपका रिपेयर आईडी साझा करेगी।"
+    "lostIdBody": "अपने नाम और पंजीकृत मोबाइल नंबर के साथ हमारे करीमनगर सर्विस डेस्क से संपर्क करें। हमारी टीम सत्यापन के बाद आपका रिपेयर आईडी साझा करेगी।",
+    "greeting": "नमस्ते {name}",
+    "brandModel": "लैपटॉप",
+    "serialMasked": "सीरियल",
+    "reportedProblem": "रिपोर्ट की गई समस्या",
+    "bookingDate": "बुकिंग तारीख़",
+    "estimatedDelivery": "अनुमानित डिलीवरी",
+    "estimatedDeliveryPending": "जाँच के बाद पुष्टि होगी",
+    "warrantyCoverage": "{days} दिन की वारंटी · {date} तक मान्य",
+    "progressLabel": "रिपेयर प्रगति",
+    "approvalLinkRequiredTitle": "सुरक्षित स्वीकृति लिंक आवश्यक है",
+    "approvalLinkRequiredBody": "आपकी सुरक्षा के लिए, अनुमान को स्वीकृत या अस्वीकार करने के लिए WhatsApp या हमारे सर्विस डेस्क द्वारा भेजे गए सिंगल-यूज़ सुरक्षित लिंक की आवश्यकता है। आप ऊपर पूरा अनुमान देख सकते हैं।",
+    "approvalTokenReady": "सुरक्षित स्वीकृति लिंक सत्यापित — आप नीचे अनुमान को स्वीकृत या अस्वीकार कर सकते हैं।",
+    "approvalTokenInvalid": "यह स्वीकृति लिंक अमान्य, समाप्त हो चुका है या पहले ही उपयोग किया जा चुका है। नए लिंक के लिए हमारे सर्विस डेस्क से संपर्क करें।",
+    "approvalTokenPasteLabel": "क्या हमारी टीम से स्वीकृति कोड मिला है?",
+    "approvalTokenPlaceholder": "स्वीकृति टोकन पेस्ट करें",
+    "approvalTokenApply": "कार्रवाई अनलॉक करें",
+    "decisionSuccessApproved": "धन्यवाद! आपकी अनुमान स्वीकृति दर्ज हो गई है और रिपेयर कतार में है।",
+    "decisionSuccessRejected": "आपका निर्णय दर्ज हो गया है। हमारी टीम आपका लैपटॉप ले जाने के लिए तैयार रखेगी।"
   },
   "legal": {
     "privacy": {
@@ -1243,7 +1265,16 @@
       "in_person": "व्यक्तिगत रूप से",
       "phone": "फ़ोन कॉल",
       "whatsapp": "WhatsApp"
-    }
+    },
+    "approvalLinkTitle": "सुरक्षित ग्राहक स्वीकृति लिंक",
+    "approvalLinkBody": "ग्राहक को बिना खाते या OTP के स्वीकृत करने के लिए यह सिंगल-यूज़ लिंक साझा करें। यह स्वतः समाप्त हो जाता है और केवल एक बार दिखाया जाता है।",
+    "copyApprovalLink": "स्वीकृति लिंक कॉपी करें",
+    "copiedApprovalLink": "स्वीकृति लिंक कॉपी किया गया",
+    "generateApprovalLink": "नया स्वीकृति लिंक",
+    "revokeApprovalLink": "लिंक रद्द करें",
+    "approvalLinkRevoked": "स्वीकृति लिंक रद्द किया गया",
+    "approvalLinkActive": "सक्रिय स्वीकृति लिंक",
+    "approvalLinkExpires": "समाप्ति {date}"
   },
   "estimates": {
     "description": "सभी अनुमान और उनकी स्वीकृति स्थिति।"
@@ -1297,6 +1328,16 @@
     "technician": "टेक्नीशियन",
     "unassigned": "सौंपा नहीं गया",
     "viaDealer": "डीलर {dealer} के माध्यम से",
+    "estimatedDelivery": "अनुमानित डिलीवरी",
+    "noEta": "तय नहीं",
+    "eta": {
+      "title": "अनुमानित डिलीवरी तारीख़",
+      "description": "व्यावहारिक अनुमानित डिलीवरी तारीख़ सेट या अपडेट करें। बदलाव होने पर ग्राहक को स्वतः सूचना भेजी जाएगी।",
+      "dateLabel": "अनुमानित डिलीवरी तारीख़",
+      "reasonLabel": "आंतरिक कारण (वैकल्पिक, केवल ऑडिट)",
+      "clear": "ETA हटाएँ",
+      "cleared": "अनुमानित डिलीवरी तारीख़ हटाई गई"
+    },
     "tabs": {
       "timeline": "टाइमलाइन",
       "intake": "इनटेक",
@@ -1321,6 +1362,7 @@
       "refund": "रिफ़ंड",
       "repairUpdate": "रिपेयर अपडेट",
       "requestParts": "पार्ट्स माँगें",
+      "setEta": "ETA सेट / अपडेट",
       "startRepair": "रिपेयर शुरू करें",
       "status": "स्थिति बदलें",
       "testing": "गुणवत्ता जाँच",
@@ -1332,6 +1374,7 @@
       "delivered": "लैपटॉप डिलीवर हुआ",
       "diagnosis": "जाँच सेव हुई",
       "estimate": "अनुमान प्रकाशित हुआ",
+      "etaUpdated": "अनुमानित डिलीवरी तारीख़ अपडेट हुई",
       "intake": "इनटेक पूरा हुआ",
       "invoice": "इनवॉइस बना",
       "partsRequested": "पार्ट्स माँगे गए",
@@ -1543,6 +1586,7 @@
     "invoice_generated": "इनवॉइस बना",
     "laptop_delivered": "लैपटॉप डिलीवर हुआ",
     "warranty_information": "वारंटी जानकारी",
+    "estimated_delivery_updated": "अनुमानित डिलीवरी अपडेट",
     "hints": {
       "booking_received": "जब ग्राहक स्लॉट बुक करता है।",
       "booking_confirmed": "जब स्टाफ़ बुकिंग की पुष्टि करता है।",
@@ -1564,7 +1608,8 @@
       "payment_received": "जब भुगतान दर्ज हो।",
       "invoice_generated": "जब इनवॉइस जारी हो।",
       "laptop_delivered": "जब लैपटॉप सौंपा जाए।",
-      "warranty_information": "डिलीवरी के बाद वारंटी विवरण।"
+      "warranty_information": "डिलीवरी के बाद वारंटी विवरण।",
+      "estimated_delivery_updated": "जब स्टाफ़ अनुमानित डिलीवरी तारीख़ सेट या अपडेट करता है।"
     }
   },
   "whatsapp": {

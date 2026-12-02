@@ -1,4 +1,4 @@
-import { canTransitionBooking } from "@lsc/business-rules";
+import { canTransitionBooking, extractCustomerFirstName, formatProblemSummary, parseClock } from "@lsc/business-rules";
 import { APP_NAME, COLLECTIONS, type BookingStatus } from "@lsc/constants";
 import type { BookingDoc } from "@lsc/shared-types";
 import {
@@ -14,14 +14,14 @@ import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { bookingStatusDelta, bumpDaily, bumpSummary, inc } from "../aggregates";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId, generateRepairId } from "../crypto";
+import { deterministicId, trackingUrlFor } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
-import { reserveNumber } from "../ids";
+import { reserveNumber, reserveUniqueRepairId } from "../ids";
 import { enqueueNotification, notifyInApp } from "../notifications/outbox";
 import { enforceRateLimit } from "../ratelimit";
 import { getSettings } from "../settings";
-import { addDaysKey, businessDateKey } from "../time";
+import { addDaysKey, businessDateKey, businessMinuteOfDay } from "../time";
 import { resolveCustomer, upsertCustomer } from "./customers";
 import { createServiceFromSource } from "./services";
 
@@ -44,6 +44,12 @@ async function validateSlot(tx: Transaction, date: string, slot: string, exclude
   const hours = settings.workingHours.find((h) => h.day === weekday);
   if (hours && !hours.open) throw new AppError("BUSINESS_RULE", "The service center is closed on this day.", { rule: "CLOSED_DAY" });
   if (!settings.booking.slots.includes(slot)) throw new AppError("BUSINESS_RULE", "This time slot is not available.", { rule: "INVALID_SLOT" });
+  if (date === today && parseClock(slot) <= businessMinuteOfDay()) {
+    throw new AppError("BUSINESS_RULE", "This time slot has already passed for today. Please choose a later slot or another date.", {
+      rule: "SLOT_IN_PAST",
+      fieldErrors: { preferredSlot: ["validation.invalidTime"] },
+    });
+  }
   const taken = await tx.get(bookings().where("preferredDate", "==", date).where("preferredSlot", "==", slot).where("status", "in", ACTIVE_BOOKING).limit(settings.booking.maxPerSlot + 1));
   const count = taken.docs.filter((d) => d.id !== excludeBookingId).length;
   if (count >= settings.booking.maxPerSlot) throw new AppError("BUSINESS_RULE", "This time slot is fully booked. Please choose another.", { rule: "SLOT_FULL" });
@@ -52,14 +58,23 @@ async function validateSlot(tx: Transaction, date: string, slot: string, exclude
 
 /** Public slot availability for the booking form (counts only — no personal data). */
 export async function getSlotAvailability(_ctx: CommandContext, input: { date?: string }) {
-  const date = input?.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : businessDateKey();
+  const today = businessDateKey();
+  const date = input?.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : today;
   const settings = await getSettings();
   const snap = await bookings().where("preferredDate", "==", date).where("status", "in", ACTIVE_BOOKING).select("preferredSlot").limit(500).get();
   const counts: Record<string, number> = {};
   snap.docs.forEach((d) => (counts[d.get("preferredSlot") as string] = (counts[d.get("preferredSlot") as string] ?? 0) + 1));
   const weekday = new Date(`${date}T12:00:00+05:30`).getUTCDay();
-  const closed = settings.holidays.includes(date) || settings.workingHours.find((h) => h.day === weekday)?.open === false;
-  return { date, closed, slots: settings.booking.slots.map((slot) => ({ slot, available: closed ? 0 : Math.max(0, settings.booking.maxPerSlot - (counts[slot] ?? 0)) })) };
+  const closed = date < today || settings.holidays.includes(date) || settings.workingHours.find((h) => h.day === weekday)?.open === false;
+  const nowMinutes = date === today ? businessMinuteOfDay() : -1;
+  return {
+    date,
+    closed,
+    slots: settings.booking.slots.map((slot) => {
+      const pastToday = date === today && parseClock(slot) <= nowMinutes;
+      return { slot, available: closed || pastToday ? 0 : Math.max(0, settings.booking.maxPerSlot - (counts[slot] ?? 0)) };
+    }),
+  };
 }
 
 export async function createBooking(ctx: CommandContext, input: z.output<typeof createBookingSchema>) {
@@ -88,9 +103,11 @@ export async function createBooking(ctx: CommandContext, input: z.output<typeof 
     if (!dup.empty) throw new AppError("CONFLICT", "You already have a booking on this date.", { rule: "DUPLICATE_BOOKING" });
     const customer = await resolveCustomer(tx, input.phone);
     const number = await reserveNumber(tx, "booking", settings.numbering.booking);
-    const repairId = generateRepairId();
+    const repairIdReservation = await reserveUniqueRepairId(tx, "booking");
+    const repairId = repairIdReservation.repairId;
 
     number.commit();
+    repairIdReservation.commit(id);
     const c = upsertCustomer(tx, customer, { name: input.name, phone: input.phone, email: input.email ?? null, locale: input.preferredLocale, consent: input.whatsappConsent, consentSource: "booking_form" }, { bookings: 1 });
     const doc = {
       id,
@@ -127,6 +144,11 @@ export async function createBooking(ctx: CommandContext, input: z.output<typeof 
     writeAudit(tx, { action: "booking.create", actor, targetType: "booking", targetId: id, summary: `Booking ${number.code} (${repairId}) created`, requestId: ctx.requestId });
     notifyInApp(tx, { recipientRole: "admin", title: `New booking ${number.code}`, body: `${input.name} · ${input.brand} ${input.model} · ${input.preferredDate} ${input.preferredSlot} · Repair ID ${repairId}`, link: `/admin/bookings?id=${id}` });
     {
+      const customerFirstName = extractCustomerFirstName(input.name);
+      const laptopLabel = `${input.brand} ${input.model}`;
+      const problemSummary = formatProblemSummary(input.description, 80);
+      const bookingDateSlot = `${input.preferredDate} at ${input.preferredSlot}`;
+      const trackingUrl = trackingUrlFor(repairId);
       enqueueNotification(tx, {
         dedupeKey: `booking_received:${id}`,
         event: "booking_received",
@@ -134,7 +156,20 @@ export async function createBooking(ctx: CommandContext, input: z.output<typeof 
         customerId: c.id,
         bookingId: id,
         locale: input.preferredLocale,
-        variables: { customer_name: input.name, booking_code: number.code, repair_id: repairId, date: input.preferredDate, slot: input.preferredSlot, business_name: settings.profile?.businessName ?? APP_NAME },
+        variables: {
+          customer_first_name: customerFirstName,
+          repair_id: repairId,
+          laptop: laptopLabel,
+          problem_summary: problemSummary,
+          booking_date_slot: bookingDateSlot,
+          tracking_url: trackingUrl,
+          // Backward-compatible keys for any previously approved custom Meta template
+          customer_name: input.name,
+          booking_code: number.code,
+          date: input.preferredDate,
+          slot: input.preferredSlot,
+          business_name: settings.profile?.businessName ?? APP_NAME,
+        },
       });
     }
     return { bookingId: id, code: number.code, repairId, duplicate: false };

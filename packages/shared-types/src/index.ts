@@ -189,6 +189,7 @@ export interface ServiceJobDoc extends Audited {
   warranty: { days: number; until: TimestampLike | null } | null;
   deliveredAt: TimestampLike | null;
   readyAt: TimestampLike | null;
+  estimatedDeliveryAt?: TimestampLike | null;
   lastStatusAt: TimestampLike;
 }
 
@@ -197,7 +198,7 @@ export interface TimelineEvent {
   serviceId: string;
   customerId: string;
   dealerId: string | null;
-  type: "status" | "note" | "repair_update" | "diagnosis" | "estimate" | "approval" | "payment" | "parts" | "testing" | "intake" | "assignment" | "invoice" | "delivery";
+  type: "status" | "note" | "repair_update" | "diagnosis" | "estimate" | "approval" | "payment" | "parts" | "testing" | "intake" | "assignment" | "invoice" | "delivery" | "eta";
   fromStatus: ServiceStatus | null;
   toStatus: ServiceStatus | null;
   message: string;
@@ -271,6 +272,27 @@ export interface EstimateDoc extends Audited {
   notes: string | null;
   status: EstimateStatus;
   decision: { decision: "approve" | "reject"; by: Actor; at: TimestampLike; channel: string; note: string | null } | null;
+  activeApprovalTokenHash?: string | null;
+  approvalTokenExpiresAt?: TimestampLike | null;
+}
+
+/** Server-only hashed, expiring, revocable, single-use token authorizing a customer estimate decision. */
+export interface EstimateApprovalTokenDoc {
+  tokenHash: string;
+  serviceId: string;
+  repairId: string;
+  estimateId: string;
+  estimateCode: string;
+  estimateVersion: number;
+  customerId: string;
+  status: "ACTIVE" | "USED" | "REVOKED";
+  expiresAt: TimestampLike;
+  usedAt: TimestampLike | null;
+  usedDecision: "approve" | "reject" | null;
+  revokedAt: TimestampLike | null;
+  revokedReason: string | null;
+  createdAt: TimestampLike;
+  createdBy: string;
 }
 
 /* -------------------------------- dealers ----------------------------------- */
@@ -733,12 +755,20 @@ export interface PublicRepairTrackingResult {
   kind: "booking" | "service";
   repairId: string;
   referenceCode: string;
+  customerFirstName: string;
   status: ServiceStatus | BookingStatus;
   laptop: string;
+  laptopBrand: string;
+  laptopModel: string;
+  /** Masked serial number (last 4 chars only) when recorded, or null. Never returns raw serial. */
+  serialNumberMasked: string | null;
   problemCategory: ProblemCategory;
+  problemDescription: string;
+  bookingDate: string | null;
   preferredDate: string | null;
   preferredSlot: string | null;
   receivedAt: string | null;
+  estimatedDeliveryAt: string | null;
   lastUpdatedAt: string;
   readyForCollection: boolean;
   timeline: { type: string; message: string; toStatus: ServiceStatus | BookingStatus | null; at: string | null }[];
@@ -755,8 +785,10 @@ export interface PublicRepairTrackingResult {
     totalPaise: Paise;
     validUntil: string;
     awaitingDecision: boolean;
+    requiresApprovalToken: boolean;
   }[];
   warrantyUntil: string | null;
+  warrantyDays: number | null;
 }
 
 /* ----------------------------- media & gallery ------------------------------ */

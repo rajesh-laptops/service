@@ -10,11 +10,11 @@ export { processWhatsAppWebhook, markWebhookVerified, getVerifyToken, getAppSecr
 export { verifyMetaSignature, verifySubscription } from "./whatsapp/signature";
 export { setWhatsAppProvider, MetaCloudProvider, type WhatsAppProvider, type SendResult } from "./whatsapp/provider";
 export { readWhatsAppConfig, whatsappPublicStatus, isSendConfigured } from "./whatsapp/config";
-export { DEFAULT_TEMPLATES } from "./whatsapp/defaults";
+export { DEFAULT_TEMPLATES, validateDefaultTemplates } from "./whatsapp/defaults";
 export { DEFAULT_SETTINGS, getSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";
 export { listPublicMedia } from "./modules/media";
-export { generateRepairId } from "./crypto";
+export { generateRepairId, trackingPathFor, trackingUrlFor } from "./crypto";
 export { listPublicRefurbished } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";

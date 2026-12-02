@@ -93,10 +93,13 @@ export const COMMANDS: Record<string, CommandDef> = {
   completeServiceIntake: { schema: S.completeIntakeSchema, access: staff("services.update"), handler: services.completeServiceIntake as never },
   assignTechnician: { schema: S.assignTechnicianSchema, access: staff("services.assign"), handler: services.assignTechnician as never },
   updateServiceStatus: { schema: S.updateServiceStatusSchema, access: staff("services.update"), handler: services.updateServiceStatus as never },
+  updateEstimatedDelivery: { schema: S.updateEstimatedDeliverySchema, access: staff("services.update"), handler: services.updateEstimatedDelivery as never },
   addServiceTimelineEvent: { schema: S.timelineNoteSchema, access: staff("services.update"), handler: services.addServiceTimelineEvent as never },
   addInternalNote: { schema: S.internalNoteSchema, access: staff("services.view"), handler: services.addInternalNote as never },
   createDiagnosis: { schema: S.diagnosisSchema, access: staff("diagnosis.create"), handler: services.createDiagnosis as never },
   publishEstimate: { schema: S.publishEstimateSchema, access: staff("estimates.create"), handler: services.publishEstimate as never },
+  issueEstimateApprovalToken: { schema: S.issueEstimateApprovalTokenSchema, access: { kind: "user", roles: STAFF }, handler: issueEstimateApprovalTokenGuarded as never },
+  revokeEstimateApprovalToken: { schema: S.revokeEstimateApprovalTokenSchema, access: { kind: "user", roles: STAFF }, handler: revokeEstimateApprovalTokenGuarded as never },
   recordCustomerApproval: { schema: S.estimateDecisionSchema, access: { kind: "user", roles: ANY }, handler: services.recordCustomerApproval as never },
   recordRepairUpdate: { schema: S.repairUpdateSchema, access: staff("services.update"), handler: services.recordRepairUpdate as never },
   requestParts: { schema: S.requestPartsSchema, access: staff("services.update"), handler: services.requestParts as never },
@@ -178,6 +181,18 @@ async function reviewSubmissionGuarded(ctx: CommandContext, input: z.output<type
   const c = ctx.caller!;
   if (c.role === "staff" && !c.permissions.includes("dealers.manage")) throw forbidden();
   return dealers.reviewDealerSubmission(ctx, input);
+}
+
+async function issueEstimateApprovalTokenGuarded(ctx: CommandContext, input: z.output<typeof S.issueEstimateApprovalTokenSchema>) {
+  const c = ctx.caller!;
+  if (c.role === "staff" && !c.permissions.includes("estimates.create") && !c.permissions.includes("estimates.approve")) throw forbidden();
+  return services.issueEstimateApprovalToken(ctx, input);
+}
+
+async function revokeEstimateApprovalTokenGuarded(ctx: CommandContext, input: z.output<typeof S.revokeEstimateApprovalTokenSchema>) {
+  const c = ctx.caller!;
+  if (c.role === "staff" && !c.permissions.includes("estimates.create") && !c.permissions.includes("estimates.approve")) throw forbidden();
+  return services.revokeEstimateApprovalToken(ctx, input);
 }
 
 async function markNotificationRead(ctx: CommandContext, input: z.output<typeof S.notificationReadSchema>) {

@@ -449,7 +449,8 @@
       "intake": "Intake",
       "assignment": "Assignment",
       "invoice": "Invoice",
-      "delivery": "Delivery"
+      "delivery": "Delivery",
+      "eta": "Estimated delivery"
     }
   },
   "fields": {
@@ -639,6 +640,7 @@
     "maxPerSlot": "Bookings per slot",
     "emailRequired": "Gmail / email (used to track your repair)",
     "emailOptional": "Email (optional)",
+    "serialNumberOptional": "Laptop serial number (optional)",
     "serviceType": "Service type",
     "serviceTypes": {
       "drop_off": "In-shop drop-off",
@@ -649,6 +651,8 @@
     "bookingRef": "Booking reference",
     "copyRepairId": "Copy Repair ID",
     "copiedRepairId": "Copied",
+    "trackYourRepair": "Track Your Repair",
+    "selectedSlotSummary": "Selected slot: {date} at {slot}",
     "saveRepairIdNote": "Keep this Repair ID safe. You can enter it anytime on our Track Repair page without creating an account or entering an OTP."
   },
   "track": {
@@ -690,7 +694,25 @@
     "referenceLabel": "Ref:",
     "scheduledSlot": "Scheduled slot: {date} at {slot}",
     "lostIdTitle": "Lost or misplaced your Repair ID?",
-    "lostIdBody": "Contact our Karimnagar service desk with your name and registered phone number. Our team will verify your repair and share your Repair ID."
+    "lostIdBody": "Contact our Karimnagar service desk with your name and registered phone number. Our team will verify your repair and share your Repair ID.",
+    "greeting": "Hi {name}",
+    "brandModel": "Laptop",
+    "serialMasked": "Serial",
+    "reportedProblem": "Reported issue",
+    "bookingDate": "Booked on",
+    "estimatedDelivery": "Estimated delivery",
+    "estimatedDeliveryPending": "Will be confirmed after inspection",
+    "warrantyCoverage": "{days}-day warranty · valid until {date}",
+    "progressLabel": "Repair progress",
+    "approvalLinkRequiredTitle": "Secure approval link required",
+    "approvalLinkRequiredBody": "For your protection, approving or declining an estimate requires the secure single-use link sent to you on WhatsApp or by our service desk. You can still view the full estimate above.",
+    "approvalTokenReady": "Secure approval link verified — you can approve or decline this estimate below.",
+    "approvalTokenInvalid": "This approval link is invalid, expired, or has already been used. Please contact our service desk for a new link.",
+    "approvalTokenPasteLabel": "Have an approval code from our team?",
+    "approvalTokenPlaceholder": "Paste approval token",
+    "approvalTokenApply": "Unlock actions",
+    "decisionSuccessApproved": "Thank you! Your estimate approval has been recorded and your repair is queued.",
+    "decisionSuccessRejected": "Your decision has been recorded. Our team will keep your laptop ready for collection."
   },
   "legal": {
     "privacy": {
@@ -1243,7 +1265,16 @@
       "in_person": "In person",
       "phone": "Phone call",
       "whatsapp": "WhatsApp"
-    }
+    },
+    "approvalLinkTitle": "Secure Customer Approval Link",
+    "approvalLinkBody": "Share this single-use link with the customer so they can approve or decline without an account or OTP. It expires automatically and is shown only once.",
+    "copyApprovalLink": "Copy approval link",
+    "copiedApprovalLink": "Approval link copied",
+    "generateApprovalLink": "New approval link",
+    "revokeApprovalLink": "Revoke link",
+    "approvalLinkRevoked": "Approval link revoked",
+    "approvalLinkActive": "Active approval link",
+    "approvalLinkExpires": "Expires {date}"
   },
   "estimates": {
     "description": "All estimates and their approval status."
@@ -1297,6 +1328,16 @@
     "technician": "Technician",
     "unassigned": "Unassigned",
     "viaDealer": "Via dealer {dealer}",
+    "estimatedDelivery": "Estimated delivery",
+    "noEta": "Not set",
+    "eta": {
+      "title": "Estimated delivery date",
+      "description": "Set or update a realistic estimated delivery date. The customer will be notified automatically when changed.",
+      "dateLabel": "Estimated delivery date",
+      "reasonLabel": "Internal reason (optional, audit only)",
+      "clear": "Clear ETA",
+      "cleared": "Estimated delivery date cleared"
+    },
     "tabs": {
       "timeline": "Timeline",
       "intake": "Intake",
@@ -1321,6 +1362,7 @@
       "refund": "Refund",
       "repairUpdate": "Repair update",
       "requestParts": "Request parts",
+      "setEta": "Set / update ETA",
       "startRepair": "Start repair",
       "status": "Change status",
       "testing": "Quality testing",
@@ -1332,6 +1374,7 @@
       "delivered": "Laptop delivered",
       "diagnosis": "Diagnosis saved",
       "estimate": "Estimate published",
+      "etaUpdated": "Estimated delivery date updated",
       "intake": "Intake completed",
       "invoice": "Invoice generated",
       "partsRequested": "Parts requested",
@@ -1543,6 +1586,7 @@
     "invoice_generated": "Invoice generated",
     "laptop_delivered": "Laptop delivered",
     "warranty_information": "Warranty information",
+    "estimated_delivery_updated": "Estimated delivery updated",
     "hints": {
       "booking_received": "When a customer books a slot.",
       "booking_confirmed": "When staff confirm a booking.",
@@ -1564,7 +1608,8 @@
       "payment_received": "When a payment is recorded.",
       "invoice_generated": "When the invoice is issued.",
       "laptop_delivered": "When the laptop is handed over.",
-      "warranty_information": "Warranty details after delivery."
+      "warranty_information": "Warranty details after delivery.",
+      "estimated_delivery_updated": "When staff set or change the estimated delivery date."
     }
   },
   "whatsapp": {

@@ -1,4 +1,4 @@
-import type { Locale, NotificationEvent } from "@lsc/constants";
+import { NOTIFICATION_EVENTS, SUPPORTED_LOCALES, type Locale, type NotificationEvent } from "@lsc/constants";
 
 /**
  * Default UTILITY templates for every automated event in English, Telugu and Hindi.
@@ -15,11 +15,11 @@ export interface DefaultTemplate {
 export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   {
     event: "booking_received",
-    variables: ["customer_name", "booking_code", "date", "slot", "business_name"],
+    variables: ["customer_first_name", "repair_id", "laptop", "problem_summary", "booking_date_slot", "tracking_url"],
     body: {
-      en: "Hi {{1}}, we have received your laptop repair booking {{2}} for {{3}} at {{4}}. We will confirm shortly. – {{5}}",
-      te: "నమస్తే {{1}}, మీ ల్యాప్‌టాప్ రిపేర్ బుకింగ్ {{2}} ({{3}}, {{4}}) మాకు అందింది. త్వరలో నిర్ధారిస్తాము. – {{5}}",
-      hi: "नमस्ते {{1}}, आपकी लैपटॉप रिपेयर बुकिंग {{2}} ({{3}}, {{4}}) हमें मिल गई है। हम जल्द ही पुष्टि करेंगे। – {{5}}",
+      en: "Hi {{1}}, your laptop repair booking is received. Repair ID: {{2}} | Laptop: {{3}} | Issue: {{4}} | Slot: {{5}}. Track your repair anytime: {{6}}",
+      te: "నమస్తే {{1}}, మీ ల్యాప్‌టాప్ రిపేర్ బుకింగ్ అందింది. రిపేర్ ID: {{2}} | ల్యాప్‌టాప్: {{3}} | సమస్య: {{4}} | స్లాట్: {{5}}. మీ రిపేర్‌ను ఇక్కడ ట్రాక్ చేయండి: {{6}}",
+      hi: "नमस्ते {{1}}, आपकी लैपटॉप रिपेयर बुकिंग मिल गई है। रिपेयर ID: {{2}} | लैपटॉप: {{3}} | समस्या: {{4}} | स्लॉट: {{5}}। अपनी रिपेयर यहाँ ट्रैक करें: {{6}}",
     },
   },
   {
@@ -69,11 +69,11 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   },
   {
     event: "estimate_sent",
-    variables: ["customer_name", "service_code", "amount", "valid_until", "business_name"],
+    variables: ["customer_first_name", "repair_id", "amount", "valid_until", "approval_url", "business_name"],
     body: {
-      en: "Hi {{1}}, the repair estimate for {{2}} is Rs. {{3}} (valid until {{4}}). Please approve or reject it in your customer portal. – {{5}}",
-      te: "నమస్తే {{1}}, {{2}} రిపేర్ అంచనా రూ. {{3}} ({{4}} వరకు చెల్లుతుంది). దయచేసి మీ కస్టమర్ పోర్టల్‌లో ఆమోదించండి లేదా తిరస్కరించండి. – {{5}}",
-      hi: "नमस्ते {{1}}, {{2}} के रिपेयर का अनुमान रु. {{3}} है ({{4}} तक मान्य)। कृपया अपने ग्राहक पोर्टल में स्वीकृत या अस्वीकृत करें। – {{5}}",
+      en: "Hi {{1}}, the repair estimate for {{2}} is Rs. {{3}} (valid until {{4}}). Review and approve or decline securely: {{5}} – {{6}}",
+      te: "నమస్తే {{1}}, {{2}} రిపేర్ అంచనా రూ. {{3}} ({{4}} వరకు చెల్లుతుంది). సురక్షితంగా ఆమోదించండి లేదా తిరస్కరించండి: {{5}} – {{6}}",
+      hi: "नमस्ते {{1}}, {{2}} के रिपेयर का अनुमान रु. {{3}} है ({{4}} तक मान्य)। सुरक्षित रूप से स्वीकृत या अस्वीकृत करें: {{5}} – {{6}}",
     },
   },
   {
@@ -202,10 +202,46 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
       hi: "नमस्ते {{1}}, {{2}} की रिपेयर पर {{3}} दिन की वारंटी है। वारंटी के लिए अपना इनवॉइस संभालकर रखें। – {{4}}",
     },
   },
+  {
+    event: "estimated_delivery_updated",
+    variables: ["customer_first_name", "repair_id", "laptop", "estimated_delivery", "tracking_url"],
+    body: {
+      en: "Hi {{1}}, the estimated delivery date for your {{3}} (Repair ID {{2}}) has been updated to {{4}}. Track status: {{5}}",
+      te: "నమస్తే {{1}}, మీ {{3}} (రిపేర్ ID {{2}}) అంచనా డెలివరీ తేదీ {{4}} కు అప్‌డేట్ చేయబడింది. స్టేటస్ ట్రాక్ చేయండి: {{5}}",
+      hi: "नमस्ते {{1}}, आपके {{3}} (रिपेयर ID {{2}}) की अनुमानित डिलीवरी तारीख {{4}} कर दी गई है। स्टेटस ट्रैक करें: {{5}}",
+    },
+  },
 ];
 
 export const META_LANGUAGE_CODE: Record<Locale, string> = { en: "en", te: "te", hi: "hi" };
 
 export function defaultMetaName(event: NotificationEvent): string {
   return `lsc_${event}`;
+}
+
+/** Verifies every default template covers all locales and matches {{1}}..{{N}} placeholders to `variables`. */
+export function validateDefaultTemplates(): { valid: boolean; issues: string[] } {
+  const issues: string[] = [];
+  const seen = new Set<NotificationEvent>();
+  for (const t of DEFAULT_TEMPLATES) {
+    seen.add(t.event);
+    for (const locale of SUPPORTED_LOCALES) {
+      const body = t.body[locale];
+      if (!body || !body.trim()) {
+        issues.push(`${t.event}.${locale}: empty body`);
+        continue;
+      }
+      const indices = new Set([...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])));
+      for (let i = 1; i <= t.variables.length; i++) {
+        if (!indices.has(i)) issues.push(`${t.event}.${locale}: missing placeholder {{${i}}} (${t.variables[i - 1]})`);
+      }
+      for (const idx of indices) {
+        if (idx < 1 || idx > t.variables.length) issues.push(`${t.event}.${locale}: out-of-range placeholder {{${idx}}}`);
+      }
+    }
+  }
+  for (const event of NOTIFICATION_EVENTS) {
+    if (!seen.has(event)) issues.push(`Missing default template for event ${event}`);
+  }
+  return { valid: issues.length === 0, issues };
 }

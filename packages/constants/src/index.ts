@@ -264,6 +264,7 @@ export const NOTIFICATION_EVENTS = [
   "invoice_generated",
   "laptop_delivered",
   "warranty_information",
+  "estimated_delivery_updated",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -305,6 +306,8 @@ export const COLLECTIONS = {
   diagnoses: "diagnoses",
   estimates: "estimates",
   estimateApprovals: "estimateApprovals",
+  estimateApprovalTokens: "estimateApprovalTokens",
+  repairIds: "repairIds",
   dealerSubmissions: "dealerSubmissions",
   dealerTransactions: "dealerTransactions",
   dealerOrders: "dealerOrders",

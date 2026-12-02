@@ -152,7 +152,7 @@ service cloud.firestore {
     match /securityEvents/{id} { allow read: if isAdmin(); }
     match /contactRequests/{id} { allow read: if staffCan('customers.view'); }
 
-    // Invitations, counters, idempotency keys and rate limits are server-only.
+    // Invitations, counters, idempotency keys, rate limits, repairIds and estimateApprovalTokens are server-only.
     match /{document=**} {
       allow read, write: if false;
     }

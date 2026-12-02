@@ -268,15 +268,40 @@ export const repairIdSchema = z
   .toUpperCase()
   .regex(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/, "validation.invalidServiceId");
 
+/** Cryptographically secure single-use estimate approval token (separate from public Repair ID). */
+export const approvalTokenSchema = z
+  .string({ error: V.required })
+  .trim()
+  .min(20, V.invalidOption)
+  .max(200, V.tooLong)
+  .regex(/^[A-Za-z0-9_-]+$/, V.invalidOption);
+
 export const trackRepairIdSchema = z.object({
   repairId: repairIdSchema,
 });
 
 export const repairIdDecisionSchema = trackRepairIdSchema.extend({
+  approvalToken: approvalTokenSchema,
   estimateId: idSchema,
   version: z.number().int().min(1),
   decision: z.enum(["approve", "reject"]),
   note: optionalText(500),
+});
+
+export const updateEstimatedDeliverySchema = z.object({
+  serviceId: idSchema,
+  estimatedDeliveryDate: dateKeySchema.nullable(),
+  reason: optionalText(300),
+});
+
+export const issueEstimateApprovalTokenSchema = z.object({
+  estimateId: idSchema,
+  ttlHours: z.number().int().min(1).max(168).default(72),
+});
+
+export const revokeEstimateApprovalTokenSchema = z.object({
+  estimateId: idSchema,
+  reason: optionalText(300),
 });
 
 export const verifiedTrackSchema = trackRepairIdSchema;

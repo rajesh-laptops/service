@@ -442,8 +442,30 @@ export function maskPhone(phone: string): string {
 }
 
 export function maskIdentifier(value: string, visible = 4): string {
-  if (value.length <= visible) return "•".repeat(value.length);
-  return `${"•".repeat(Math.min(6, value.length - visible))}${value.slice(-visible)}`;
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (trimmed.length <= visible) return "•".repeat(trimmed.length);
+  return `${"•".repeat(Math.min(6, trimmed.length - visible))}${trimmed.slice(-visible)}`;
+}
+
+/**
+ * Privacy-safe customer first name for public tracking and WhatsApp greetings.
+ * Never returns a full name, phone number, or email address.
+ */
+export function extractCustomerFirstName(fullName: string | null | undefined): string {
+  const cleaned = (fullName ?? "").trim().replace(/\s+/g, " ");
+  if (!cleaned) return "Customer";
+  const firstToken = cleaned.split(" ")[0]?.replace(/^[^A-Za-z\u0900-\u097F\u0C00-\u0C7F]+|[^A-Za-z\u0900-\u097F\u0C00-\u0C7F'.-]+$/g, "") ?? "";
+  if (!firstToken || firstToken.includes("@") || /^\+?\d+$/.test(firstToken)) return "Customer";
+  return firstToken.slice(0, 40);
+}
+
+/** Single-line sanitized problem summary safe for Meta WhatsApp template parameters (no newlines/tabs). */
+export function formatProblemSummary(description: string | null | undefined, maxLen = 80): string {
+  const singleLine = (description ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  if (!singleLine) return "Laptop repair request";
+  if (singleLine.length <= maxLen) return singleLine;
+  return `${singleLine.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
 }
 
 export function formatBusinessId(prefix: string, year: number, sequence: number): string {

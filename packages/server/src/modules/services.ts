@@ -1,6 +1,6 @@
-import { calculateEstimate, canStaffActOnJob, canTransitionService, isServiceActive, type ServiceGuardContext } from "@lsc/business-rules";
+import { calculateEstimate, canStaffActOnJob, canTransitionService, extractCustomerFirstName, isServiceActive, type ServiceGuardContext } from "@lsc/business-rules";
 import { APP_NAME, COLLECTIONS, type NotificationEvent, type Permission, type ServiceStatus, type TimelineVisibility } from "@lsc/constants";
-import type { Actor, BookingDoc, DealerSubmissionDoc, EstimateDoc, ServiceJobDoc } from "@lsc/shared-types";
+import type { Actor, BookingDoc, DealerSubmissionDoc, EstimateApprovalTokenDoc, EstimateDoc, ServiceJobDoc } from "@lsc/shared-types";
 import {
   assignTechnicianSchema,
   completeIntakeSchema,
@@ -9,27 +9,30 @@ import {
   diagnosisSchema,
   estimateDecisionSchema,
   internalNoteSchema,
+  issueEstimateApprovalTokenSchema,
   partsReceivedSchema,
   publishEstimateSchema,
   qualityTestingSchema,
   repairUpdateSchema,
   requestPartsSchema,
+  revokeEstimateApprovalTokenSchema,
   serviceIdSchema,
   timelineNoteSchema,
+  updateEstimatedDeliverySchema,
   updateServiceStatusSchema,
-  type IntakeChecklistInput,
   type z,
 } from "@lsc/validation";
 import { FieldValue, Timestamp, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { bumpDaily, bumpSummary, inc, serviceStatusDelta } from "../aggregates";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId, generateRepairId } from "../crypto";
+import { deterministicId, randomToken, sha256, trackingPathFor, trackingUrlFor } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
-import { reserveNumber } from "../ids";
+import { reserveNumber, reserveUniqueRepairId } from "../ids";
 import { enqueueNotification, notifyInApp } from "../notifications/outbox";
 import { getSettings } from "../settings";
+import { addDaysKey, businessDateKey, istInstant } from "../time";
 import { addTimeline, serviceRef } from "../timeline";
 import { postDealerTxnInTx, readDealerForLedger } from "./dealers";
 import { resolveCustomer, upsertCustomer } from "./customers";
@@ -85,11 +88,14 @@ function guardContext(job: ServiceJobDoc, patch: Partial<ServiceGuardContext> = 
 }
 
 export function notificationVars(job: ServiceJobDoc, extra: Record<string, string> = {}, businessName = APP_NAME): Record<string, string> {
+  const repairId = job.repairId ?? job.code;
   return {
+    customer_first_name: extractCustomerFirstName(job.customerName),
     customer_name: job.customerName,
     service_code: job.code,
-    repair_id: job.repairId ?? job.code,
+    repair_id: repairId,
     laptop: `${job.laptop.brand} ${job.laptop.model}`,
+    tracking_url: trackingUrlFor(repairId),
     business_name: businessName,
     ...extra,
   };
@@ -188,6 +194,7 @@ function writeNewJob(tx: Transaction, ref: DocumentReference, code: string, d: N
     warranty: null,
     deliveredAt: null,
     readyAt: null,
+    estimatedDeliveryAt: null,
     lastStatusAt: FieldValue.serverTimestamp(),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -232,16 +239,18 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
     let prevBookingStatus: string | null = null;
     let dealerSub: DealerSubmissionDoc | null = null;
 
+    let repairIdReservation: Awaited<ReturnType<typeof reserveUniqueRepairId>> | null = null;
     if (spec.kind === "booking") {
       sourceRef = db().collection(COLLECTIONS.bookings).doc(spec.bookingId);
       const snap = await tx.get(sourceRef);
       if (!snap.exists) throw notFound("Booking");
       const b = snap.data() as BookingDoc;
-      if (b.serviceId) return { serviceId: b.serviceId, code: b.serviceCode, duplicate: true };
+      if (b.serviceId) return { serviceId: b.serviceId, code: b.serviceCode, repairId: b.repairId ?? null, duplicate: true };
       if (!["NEW", "CONFIRMED", "RESCHEDULED"].includes(b.status)) throw new AppError("INVALID_TRANSITION", `A ${b.status} booking cannot be converted.`, { rule: "INVALID_TRANSITION" });
       prevBookingStatus = b.status;
+      if (!b.repairId) repairIdReservation = await reserveUniqueRepairId(tx, "service");
       data = {
-        repairId: b.repairId || generateRepairId(),
+        repairId: b.repairId || repairIdReservation!.repairId,
         source: { type: "booking", refId: b.id, refCode: b.code },
         customerId: b.customerId,
         customerName: b.customerName,
@@ -262,8 +271,9 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
       if (dealerSub.serviceId) return { serviceId: dealerSub.serviceId, code: dealerSub.serviceCode, duplicate: true };
       if (dealerSub.status !== "ACCEPTED") throw new AppError("INVALID_TRANSITION", "Only accepted submissions can be converted.", { rule: "INVALID_TRANSITION" });
       customerRes = await resolveCustomer(tx, dealerSub.endCustomerPhone);
+      repairIdReservation = await reserveUniqueRepairId(tx, "service");
       data = {
-        repairId: generateRepairId(),
+        repairId: repairIdReservation.repairId,
         source: { type: "dealer", refId: dealerSub.id, refCode: dealerSub.code },
         customerId: "",
         customerName: dealerSub.endCustomerName,
@@ -279,9 +289,11 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
       };
     }
     const number = await reserveNumber(tx, "service", settings.numbering.service);
+    const ref = db().collection(COLLECTIONS.serviceJobs).doc();
 
     // ---- writes ----
     number.commit();
+    repairIdReservation?.commit(ref.id);
     if (customerRes) {
       // End customers of dealers never receive WhatsApp from us unless they opt in themselves.
       const c = upsertCustomer(tx, customerRes, { name: data.customerName, phone: data.customerPhone, locale: data.preferredLocale, consent: false, consentSource: "dealer_submission" }, { services: 1 });
@@ -289,7 +301,6 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
     } else {
       tx.update(db().collection(COLLECTIONS.customerProfiles).doc(data.customerId), { "stats.services": inc(1), updatedAt: FieldValue.serverTimestamp() });
     }
-    const ref = db().collection(COLLECTIONS.serviceJobs).doc();
     let job = writeNewJob(tx, ref, number.code, data, actor);
     if (spec.kind === "booking") {
       tx.update(sourceRef, { status: "CONVERTED_TO_SERVICE", serviceId: ref.id, serviceCode: number.code, updatedAt: FieldValue.serverTimestamp() });
@@ -340,18 +351,27 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
   const ref = db().collection(COLLECTIONS.serviceJobs).doc(deterministicId("walkin", ctx.caller!.uid, input.clientRequestId));
   return db().runTransaction(async (tx) => {
     const existing = await tx.get(ref);
-    if (existing.exists) return { serviceId: ref.id, code: existing.get("code") as string, duplicate: true };
+    if (existing.exists) {
+      return {
+        serviceId: ref.id,
+        code: existing.get("code") as string,
+        repairId: (existing.get("repairId") as string | undefined) ?? null,
+        duplicate: true,
+      };
+    }
     const settings = await getSettings(tx);
     const tech = await readTechnician(tx, input.assignedTechnicianId);
     const customerRes = await resolveCustomer(tx, input.customer.phone);
     const number = await reserveNumber(tx, "service", settings.numbering.service);
+    const repairIdReservation = await reserveUniqueRepairId(tx, "service");
+    const walkInRepairId = repairIdReservation.repairId;
     // Photos are uploaded before the job id exists, so walk-ins use a pending folder keyed by request id.
     const pendingPrefix = `customers/pending/${input.clientRequestId}/intake/`;
     if (input.intake.photos.some((p) => !p.startsWith(pendingPrefix))) throw new AppError("VALIDATION_FAILED", "Invalid photo path.");
 
     number.commit();
+    repairIdReservation.commit(ref.id);
     const c = upsertCustomer(tx, customerRes, { name: input.customer.name, phone: input.customer.phone, email: input.customer.email ?? null, locale: input.customer.preferredLocale, consent: input.customer.whatsappConsent, consentSource: "walk_in" }, { services: 1 });
-    const walkInRepairId = generateRepairId();
     let job = writeNewJob(tx, ref, number.code, {
       repairId: walkInRepairId,
       source: { type: "walk_in", refId: null, refCode: null },
@@ -383,8 +403,8 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
       locale: input.customer.preferredLocale,
       variables: notificationVars(job, {}, settings.profile?.businessName ?? APP_NAME),
     });
-    writeAudit(tx, { action: "service.walk_in", actor, targetType: "serviceJob", targetId: ref.id, summary: `${number.code} walk-in registered`, requestId: ctx.requestId });
-    return { serviceId: ref.id, code: number.code, duplicate: false };
+    writeAudit(tx, { action: "service.walk_in", actor, targetType: "serviceJob", targetId: ref.id, summary: `${number.code} (${walkInRepairId}) walk-in registered`, requestId: ctx.requestId });
+    return { serviceId: ref.id, code: number.code, repairId: walkInRepairId, duplicate: false };
   });
 }
 
@@ -461,6 +481,90 @@ export async function addInternalNote(ctx: CommandContext, input: z.output<typeo
   });
 }
 
+const ETA_LOCKED_STATUSES: readonly ServiceStatus[] = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"];
+
+/** Set, update or clear the optional Estimated Delivery Date (ETA) on an active service job. */
+export async function updateEstimatedDelivery(ctx: CommandContext, input: z.output<typeof updateEstimatedDeliverySchema>) {
+  requirePermission(ctx, "services.update");
+  const actor = actorOf(ctx);
+  return db().runTransaction(async (tx) => {
+    const settings = await getSettings(tx);
+    const { ref, job } = await loadJob(tx, ctx, input.serviceId);
+    if (ETA_LOCKED_STATUSES.includes(job.status)) {
+      throw new AppError("INVALID_TRANSITION", "Estimated delivery date cannot be updated for a completed or cancelled repair.", { rule: "INVALID_TRANSITION" });
+    }
+    const today = businessDateKey();
+    if (input.estimatedDeliveryDate !== null) {
+      if (input.estimatedDeliveryDate < today) {
+        throw new AppError("BUSINESS_RULE", "Estimated delivery date cannot be in the past.", {
+          rule: "DATE_IN_PAST",
+          fieldErrors: { estimatedDeliveryDate: ["validation.dateInPast"] },
+        });
+      }
+      if (input.estimatedDeliveryDate > addDaysKey(today, 180)) {
+        throw new AppError("BUSINESS_RULE", "Estimated delivery date must be within 180 days.", {
+          rule: "DATE_TOO_FAR",
+          fieldErrors: { estimatedDeliveryDate: ["validation.invalidDate"] },
+        });
+      }
+    }
+
+    const prevDateKey = job.estimatedDeliveryAt ? businessDateKey(job.estimatedDeliveryAt.toDate()) : null;
+    const nextTimestamp = input.estimatedDeliveryDate ? Timestamp.fromDate(istInstant(input.estimatedDeliveryDate, "18:00")) : null;
+    if (prevDateKey === input.estimatedDeliveryDate) {
+      return {
+        serviceId: job.id,
+        estimatedDeliveryAt: nextTimestamp ? nextTimestamp.toDate().toISOString() : null,
+        changed: false,
+      };
+    }
+
+    tx.update(ref, {
+      estimatedDeliveryAt: nextTimestamp,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: actor.uid,
+    });
+    const timelineMsg = input.estimatedDeliveryDate
+      ? `Estimated delivery date updated to ${input.estimatedDeliveryDate}`
+      : "Estimated delivery date cleared pending further update";
+    const eventId = addTimeline(tx, job, {
+      type: "eta",
+      message: timelineMsg,
+      visibility: "customer",
+      actor,
+    });
+    writeAudit(tx, {
+      action: "service.eta_update",
+      actor,
+      targetType: "serviceJob",
+      targetId: job.id,
+      summary: input.estimatedDeliveryDate
+        ? `${job.code} ETA: ${prevDateKey ?? "none"} → ${input.estimatedDeliveryDate}`
+        : `${job.code} ETA cleared (was ${prevDateKey ?? "none"})`,
+      before: { estimatedDeliveryDate: prevDateKey },
+      after: { estimatedDeliveryDate: input.estimatedDeliveryDate },
+      reason: input.reason ?? null,
+      requestId: ctx.requestId,
+    });
+    if (!job.dealerId && input.estimatedDeliveryDate) {
+      enqueueNotification(tx, {
+        dedupeKey: `estimated_delivery_updated:${job.id}:${eventId}`,
+        event: "estimated_delivery_updated",
+        recipientPhone: job.customerPhone,
+        customerId: job.customerId,
+        serviceId: job.id,
+        locale: job.preferredLocale ?? "en",
+        variables: notificationVars(job, { estimated_delivery: input.estimatedDeliveryDate }, settings.profile?.businessName ?? APP_NAME),
+      });
+    }
+    return {
+      serviceId: job.id,
+      estimatedDeliveryAt: nextTimestamp ? nextTimestamp.toDate().toISOString() : null,
+      changed: true,
+    };
+  });
+}
+
 /* ================================ diagnosis ================================= */
 
 export async function createDiagnosis(ctx: CommandContext, input: z.output<typeof diagnosisSchema>) {
@@ -500,6 +604,17 @@ export async function createDiagnosis(ctx: CommandContext, input: z.output<typeo
 /* ================================ estimates ================================= */
 
 const ESTIMATE_FROM: ServiceStatus[] = ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"];
+const DEFAULT_APPROVAL_TOKEN_TTL_HOURS = 72;
+
+function computeApprovalTokenExpiry(validUntil: string, ttlHours = DEFAULT_APPROVAL_TOKEN_TTL_HOURS, now = new Date()): Timestamp {
+  const ttlMs = now.getTime() + ttlHours * 3600_000;
+  const validEndMs = istInstant(validUntil, "23:59").getTime() + 59_000;
+  const expMs = Math.min(ttlMs, validEndMs);
+  if (expMs <= now.getTime()) {
+    throw new AppError("BUSINESS_RULE", "This estimate validity date has already expired.", { rule: "ESTIMATE_EXPIRED" });
+  }
+  return Timestamp.fromMillis(expMs);
+}
 
 export async function publishEstimate(ctx: CommandContext, input: z.output<typeof publishEstimateSchema>) {
   requirePermission(ctx, "estimates.create");
@@ -509,7 +624,18 @@ export async function publishEstimate(ctx: CommandContext, input: z.output<typeo
     const { ref, job: loaded } = await loadJob(tx, ctx, input.serviceId);
     let job = loaded;
     if (!ESTIMATE_FROM.includes(job.status)) throw new AppError("INVALID_TRANSITION", "An estimate cannot be published at this stage.", { rule: "INVALID_TRANSITION" });
+    if (input.validUntil < businessDateKey()) {
+      throw new AppError("BUSINESS_RULE", "Estimate validity date cannot be in the past.", {
+        rule: "DATE_IN_PAST",
+        fieldErrors: { validUntil: ["validation.dateInPast"] },
+      });
+    }
     const prevSnap = job.currentEstimateId ? await tx.get(db().collection(COLLECTIONS.estimates).doc(job.currentEstimateId)) : null;
+    const prev = prevSnap?.exists ? (prevSnap.data() as EstimateDoc) : null;
+    const prevTokenRef = prev?.activeApprovalTokenHash
+      ? db().collection(COLLECTIONS.estimateApprovalTokens).doc(prev.activeApprovalTokenHash)
+      : null;
+    const prevTokenSnap = prevTokenRef ? await tx.get(prevTokenRef) : null;
     const number = await reserveNumber(tx, "estimate", settings.numbering.estimate);
     let totals;
     try {
@@ -517,9 +643,22 @@ export async function publishEstimate(ctx: CommandContext, input: z.output<typeo
     } catch (e) {
       throw new AppError("VALIDATION_FAILED", (e as Error).message);
     }
-    const prev = prevSnap?.exists ? (prevSnap.data() as EstimateDoc) : null;
     const version = (prev?.version ?? 0) + 1;
 
+    // Issue a separate cryptographically secure, hashed, expiring, single-use approval token for customer jobs.
+    let approvalToken: string | null = null;
+    let approvalPath: string | null = null;
+    let tokenHash: string | null = null;
+    let tokenExpiresAt: Timestamp | null = null;
+    const repairId = job.repairId ?? job.code;
+    if (!job.dealerId) {
+      approvalToken = randomToken(32);
+      tokenHash = sha256(approvalToken);
+      tokenExpiresAt = computeApprovalTokenExpiry(input.validUntil, DEFAULT_APPROVAL_TOKEN_TTL_HOURS);
+      approvalPath = trackingPathFor(repairId, approvalToken);
+    }
+
+    // ---- writes ----
     number.commit();
     const eRef = db().collection(COLLECTIONS.estimates).doc();
     tx.create(eRef, {
@@ -542,13 +681,48 @@ export async function publishEstimate(ctx: CommandContext, input: z.output<typeo
       notes: input.notes ?? null,
       status: "PUBLISHED",
       decision: null,
+      activeApprovalTokenHash: tokenHash,
+      approvalTokenExpiresAt: tokenExpiresAt,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
       createdBy: actor.uid,
     });
+    if (tokenHash && tokenExpiresAt) {
+      const tokenDoc: Omit<EstimateApprovalTokenDoc, "createdAt" | "expiresAt"> & { createdAt: FieldValue; expiresAt: Timestamp } = {
+        tokenHash,
+        serviceId: job.id,
+        repairId,
+        estimateId: eRef.id,
+        estimateCode: number.code,
+        estimateVersion: version,
+        customerId: job.customerId,
+        status: "ACTIVE",
+        expiresAt: tokenExpiresAt,
+        usedAt: null,
+        usedDecision: null,
+        revokedAt: null,
+        revokedReason: null,
+        createdAt: FieldValue.serverTimestamp(),
+        createdBy: actor.uid,
+      };
+      tx.create(db().collection(COLLECTIONS.estimateApprovalTokens).doc(tokenHash), tokenDoc);
+    }
+    if (prevTokenRef && prevTokenSnap?.exists && prevTokenSnap.get("status") === "ACTIVE") {
+      tx.update(prevTokenRef, {
+        status: "REVOKED",
+        revokedAt: FieldValue.serverTimestamp(),
+        revokedReason: "estimate_superseded",
+      });
+    }
     // History is preserved: the previous version is only marked SUPERSEDED, never overwritten.
     if (prev && (prev.status === "PUBLISHED" || prev.status === "APPROVED" || prev.status === "REJECTED")) {
-      tx.update(db().collection(COLLECTIONS.estimates).doc(prev.id), { status: "SUPERSEDED", supersededBy: eRef.id, updatedAt: FieldValue.serverTimestamp() });
+      tx.update(db().collection(COLLECTIONS.estimates).doc(prev.id), {
+        status: "SUPERSEDED",
+        supersededBy: eRef.id,
+        activeApprovalTokenHash: null,
+        approvalTokenExpiresAt: null,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
     }
     tx.update(ref, { currentEstimateId: eRef.id, approvedEstimateId: null, approvedEstimateVersion: null, repairDeclined: false });
     job = { ...job, approvedEstimateId: null, repairDeclined: false };
@@ -561,79 +735,279 @@ export async function publishEstimate(ctx: CommandContext, input: z.output<typeo
       customerId: job.customerId,
       serviceId: job.id,
       locale: job.preferredLocale ?? "en",
-      variables: notificationVars(job, { amount: (totals.totalPaise / 100).toFixed(2), estimate_code: number.code, valid_until: input.validUntil }, settings.profile?.businessName ?? APP_NAME),
+      variables: notificationVars(
+        job,
+        {
+          amount: (totals.totalPaise / 100).toFixed(2),
+          estimate_code: number.code,
+          valid_until: input.validUntil,
+          approval_url: approvalToken ? trackingUrlFor(repairId, approvalToken) : trackingUrlFor(repairId),
+        },
+        settings.profile?.businessName ?? APP_NAME,
+      ),
     });
     addTimeline(tx, job, { type: "estimate", message: `Estimate ${number.code} (v${version}) total ₹${(totals.totalPaise / 100).toFixed(2)}`, visibility: "customer", actor });
     writeAudit(tx, { action: "estimate.publish", actor, targetType: "estimate", targetId: eRef.id, summary: `${number.code} v${version} for ${job.code}`, after: totals, requestId: ctx.requestId });
-    return { estimateId: eRef.id, code: number.code, version, totalPaise: totals.totalPaise };
+    return {
+      estimateId: eRef.id,
+      code: number.code,
+      version,
+      totalPaise: totals.totalPaise,
+      approvalToken,
+      approvalPath,
+      approvalTokenExpiresAt: tokenExpiresAt ? tokenExpiresAt.toDate().toISOString() : null,
+    };
   });
 }
 
-/** Approval/rejection bound to the exact estimate version the customer saw. */
-/**
- * Record a customer's estimate decision. `otp` is set when the customer proved ownership of the
- * registered mobile number with a Firebase phone OTP on the tracking page (no account needed).
- */
-export async function recordCustomerApproval(ctx: CommandContext, input: z.output<typeof estimateDecisionSchema>, otp?: { uid: string; email?: string | null; phone?: string | null }) {
-  const caller = ctx.caller;
-  const actor: Actor = otp ? { uid: otp.uid, name: otp.phone ? "Customer (OTP verified)" : "Customer (Google verified)", role: "customer" } : actorOf(ctx);
-  if (!otp && !caller) throw new AppError("UNAUTHENTICATED", "Please sign in.");
-  const settings = await getSettings();
+/** Staff/admin issues (or re-issues) a single-use approval token for a published customer estimate. */
+export async function issueEstimateApprovalToken(ctx: CommandContext, input: z.output<typeof issueEstimateApprovalTokenSchema>) {
+  const actor = actorOf(ctx);
   return db().runTransaction(async (tx) => {
     const eRef = db().collection(COLLECTIONS.estimates).doc(input.estimateId);
     const eSnap = await tx.get(eRef);
     if (!eSnap.exists) throw notFound("Estimate");
-    const est = eSnap.data() as EstimateDoc;
+    const est = { ...(eSnap.data() as EstimateDoc), id: eSnap.id };
+    const { job } = await loadJob(tx, ctx, est.serviceId);
+    if (job.dealerId || est.dealerId) {
+      throw new AppError("BUSINESS_RULE", "Dealer estimates are approved inside the dealer portal.", { rule: "DEALER_JOB" });
+    }
+    if (est.status !== "PUBLISHED" || job.currentEstimateId !== est.id || job.status !== "AWAITING_CUSTOMER_APPROVAL") {
+      throw new AppError("CONFLICT", "Only the active published estimate awaiting approval can receive a new link.", { rule: "ESTIMATE_NOT_PENDING" });
+    }
+    if (est.validUntil < businessDateKey()) {
+      throw new AppError("BUSINESS_RULE", "This estimate has expired. Publish a revised estimate instead.", { rule: "ESTIMATE_EXPIRED" });
+    }
+    const prevTokenRef = est.activeApprovalTokenHash
+      ? db().collection(COLLECTIONS.estimateApprovalTokens).doc(est.activeApprovalTokenHash)
+      : null;
+    const prevTokenSnap = prevTokenRef ? await tx.get(prevTokenRef) : null;
+
+    const approvalToken = randomToken(32);
+    const tokenHash = sha256(approvalToken);
+    const expiresAt = computeApprovalTokenExpiry(est.validUntil, input.ttlHours);
+    const repairId = job.repairId ?? job.code;
+    const approvalPath = trackingPathFor(repairId, approvalToken);
+
+    if (prevTokenRef && prevTokenSnap?.exists && prevTokenSnap.get("status") === "ACTIVE") {
+      tx.update(prevTokenRef, {
+        status: "REVOKED",
+        revokedAt: FieldValue.serverTimestamp(),
+        revokedReason: "reissued",
+      });
+    }
+    tx.create(db().collection(COLLECTIONS.estimateApprovalTokens).doc(tokenHash), {
+      tokenHash,
+      serviceId: job.id,
+      repairId,
+      estimateId: est.id,
+      estimateCode: est.code,
+      estimateVersion: est.version,
+      customerId: job.customerId,
+      status: "ACTIVE",
+      expiresAt,
+      usedAt: null,
+      usedDecision: null,
+      revokedAt: null,
+      revokedReason: null,
+      createdAt: FieldValue.serverTimestamp(),
+      createdBy: actor.uid,
+    });
+    tx.update(eRef, {
+      activeApprovalTokenHash: tokenHash,
+      approvalTokenExpiresAt: expiresAt,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: actor.uid,
+    });
+    writeAudit(tx, {
+      action: "estimate.approval_token_issued",
+      actor,
+      targetType: "estimate",
+      targetId: est.id,
+      summary: `Issued secure approval link for ${est.code} v${est.version}`,
+      requestId: ctx.requestId,
+    });
+    return {
+      estimateId: est.id,
+      approvalToken,
+      approvalPath,
+      expiresAt: expiresAt.toDate().toISOString(),
+    };
+  });
+}
+
+/** Staff/admin revokes the active estimate approval link immediately. */
+export async function revokeEstimateApprovalToken(ctx: CommandContext, input: z.output<typeof revokeEstimateApprovalTokenSchema>) {
+  const actor = actorOf(ctx);
+  return db().runTransaction(async (tx) => {
+    const eRef = db().collection(COLLECTIONS.estimates).doc(input.estimateId);
+    const eSnap = await tx.get(eRef);
+    if (!eSnap.exists) throw notFound("Estimate");
+    const est = { ...(eSnap.data() as EstimateDoc), id: eSnap.id };
+    await loadJob(tx, ctx, est.serviceId);
+    const prevTokenRef = est.activeApprovalTokenHash
+      ? db().collection(COLLECTIONS.estimateApprovalTokens).doc(est.activeApprovalTokenHash)
+      : null;
+    const prevTokenSnap = prevTokenRef ? await tx.get(prevTokenRef) : null;
+    const hadActive = !!(prevTokenRef && prevTokenSnap?.exists && prevTokenSnap.get("status") === "ACTIVE");
+    if (hadActive && prevTokenRef) {
+      tx.update(prevTokenRef, {
+        status: "REVOKED",
+        revokedAt: FieldValue.serverTimestamp(),
+        revokedReason: input.reason ?? "revoked_by_staff",
+      });
+    }
+    tx.update(eRef, {
+      activeApprovalTokenHash: null,
+      approvalTokenExpiresAt: null,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: actor.uid,
+    });
+    writeAudit(tx, {
+      action: "estimate.approval_token_revoked",
+      actor,
+      targetType: "estimate",
+      targetId: est.id,
+      summary: `Revoked approval link for ${est.code} v${est.version}`,
+      reason: input.reason ?? null,
+      requestId: ctx.requestId,
+    });
+    return { estimateId: est.id, revoked: hadActive };
+  });
+}
+
+/** Shared transactional write path for estimate approval/rejection (used by authenticated & token-verified flows). */
+export function applyEstimateDecisionInTx(
+  tx: Transaction,
+  params: {
+    eRef: DocumentReference;
+    est: EstimateDoc;
+    jobRef: DocumentReference;
+    job: ServiceJobDoc;
+    decision: "approve" | "reject";
+    version: number;
+    note?: string;
+    channel: "portal" | "in_person" | "phone" | "whatsapp";
+    actor: Actor;
+    businessName?: string;
+    requestId?: string;
+  },
+) {
+  const { eRef, est, jobRef, decision: decisionKind, version, note, channel, actor, businessName, requestId } = params;
+  let { job } = params;
+  if (est.status !== "PUBLISHED" || job.currentEstimateId !== est.id) {
+    throw new AppError("CONFLICT", "This estimate is no longer awaiting a decision.", { rule: "ESTIMATE_NOT_PENDING" });
+  }
+  if (est.version !== version) {
+    throw new AppError("CONFLICT", "The estimate was revised. Please review the latest version.", { rule: "VERSION_MISMATCH" });
+  }
+  if (est.validUntil < businessDateKey()) {
+    throw new AppError("BUSINESS_RULE", "This estimate has expired. Ask the service center for a new one.", { rule: "ESTIMATE_EXPIRED" });
+  }
+  if (job.status !== "AWAITING_CUSTOMER_APPROVAL") {
+    throw new AppError("INVALID_TRANSITION", "The service is not awaiting approval.", { rule: "INVALID_TRANSITION" });
+  }
+
+  const decision = { decision: decisionKind, by: actor, at: FieldValue.serverTimestamp(), channel, note: note ?? null };
+  const approve = decisionKind === "approve";
+  tx.update(eRef, {
+    status: approve ? "APPROVED" : "REJECTED",
+    decision,
+    activeApprovalTokenHash: null,
+    approvalTokenExpiresAt: null,
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  const aRef = db().collection(COLLECTIONS.estimateApprovals).doc();
+  tx.create(aRef, {
+    id: aRef.id,
+    estimateId: est.id,
+    estimateCode: est.code,
+    version: est.version,
+    totalPaise: est.totalPaise,
+    serviceId: est.serviceId,
+    customerId: est.customerId,
+    dealerId: est.dealerId,
+    decision: decisionKind,
+    channel,
+    note: note ?? null,
+    actor,
+    at: FieldValue.serverTimestamp(),
+  });
+  if (approve) {
+    const isDealerJob = !!job.dealerId;
+    const charges = isDealerJob && typeof job.dealerPricePaise === "number" ? job.dealerPricePaise : est.totalPaise;
+    const delta = charges - job.finance.chargesTotalPaise;
+    tx.update(jobRef, { approvedEstimateId: est.id, approvedEstimateVersion: est.version, "finance.chargesTotalPaise": charges });
+    if (!isDealerJob && delta !== 0) bumpSummary(tx, { outstandingPaise: inc(delta) });
+    job = { ...job, approvedEstimateId: est.id, finance: { ...job.finance, chargesTotalPaise: charges } };
+    job = applyTransition(tx, jobRef, job, "APPROVED", { actor, message: `Estimate v${est.version} approved (${channel})`, businessName });
+    job = applyTransition(tx, jobRef, job, "REPAIR_PENDING", { actor, message: "Repair queued", notify: false });
+  } else {
+    tx.update(jobRef, { repairDeclined: true });
+    job = applyTransition(tx, jobRef, { ...job, repairDeclined: true }, "REJECTED", {
+      actor,
+      message: `Estimate v${est.version} rejected${note ? `: ${note}` : ""}`,
+      businessName,
+    });
+  }
+  addTimeline(tx, job, { type: "approval", message: `${approve ? "Approved" : "Rejected"} ${est.code} v${est.version}`, visibility: "customer", actor });
+  notifyInApp(tx, { recipientRole: "admin", title: `Estimate ${approve ? "approved" : "rejected"} · ${job.code}`, body: `${est.code} v${est.version}`, link: `/admin/services?id=${job.id}` });
+  if (job.assignedTechnicianId) {
+    notifyInApp(tx, { recipientUid: job.assignedTechnicianId, title: `Estimate ${approve ? "approved" : "rejected"} · ${job.code}`, body: `${est.code} v${est.version}`, link: `/staff/job-details/${job.id}` });
+  }
+  writeAudit(tx, { action: `estimate.${decisionKind}`, actor, targetType: "estimate", targetId: est.id, summary: `${est.code} v${est.version} ${decisionKind} via ${channel}`, requestId });
+  return { estimateId: est.id, decision: decisionKind, status: job.status };
+}
+
+/** Authenticated approval/rejection bound to the exact estimate version (dealer, staff/admin on customer's behalf, or signed-in customer). */
+export async function recordCustomerApproval(ctx: CommandContext, input: z.output<typeof estimateDecisionSchema>) {
+  const caller = ctx.caller;
+  if (!caller) throw new AppError("UNAUTHENTICATED", "Please sign in.");
+  const actor = actorOf(ctx);
+  return db().runTransaction(async (tx) => {
+    const settings = await getSettings(tx);
+    const eRef = db().collection(COLLECTIONS.estimates).doc(input.estimateId);
+    const eSnap = await tx.get(eRef);
+    if (!eSnap.exists) throw notFound("Estimate");
+    const est = { ...(eSnap.data() as EstimateDoc), id: eSnap.id };
     // Ownership: the customer, the owning dealer, or staff/admin with estimates.approve on their behalf.
-    if (otp) {
-      if (est.dealerId) throw notFound("Estimate");
-    } else if (caller!.role === "customer") {
-      if (est.customerId !== caller!.customerId || input.channel !== "portal") throw notFound("Estimate");
-    } else if (caller!.role === "dealer") {
-      if (!est.dealerId || est.dealerId !== caller!.dealerId || input.channel !== "portal") throw notFound("Estimate");
+    if (caller.role === "customer") {
+      if (est.customerId !== caller.customerId || input.channel !== "portal") throw notFound("Estimate");
+    } else if (caller.role === "dealer") {
+      if (!est.dealerId || est.dealerId !== caller.dealerId || input.channel !== "portal") throw notFound("Estimate");
     } else {
       requirePermission(ctx, "estimates.approve");
       if (input.channel === "portal") throw new AppError("VALIDATION_FAILED", "Record how the customer gave their decision (in person, phone or WhatsApp).");
     }
-    const ref = serviceRef(est.serviceId);
-    const jSnap = await tx.get(ref);
+    const jobRef = serviceRef(est.serviceId);
+    const jSnap = await tx.get(jobRef);
     if (!jSnap.exists) throw notFound("Service job");
-    let job = { ...(jSnap.data() as ServiceJobDoc), id: jSnap.id };
-    // OTP/Google-verified customers may only decide on their own (non-dealer) jobs.
-    if (otp) {
-      const phoneMatches = !!otp.phone && job.customerPhone === otp.phone;
-      const emailMatches = !!otp.email && (job.customerEmail ?? "").toLowerCase() === otp.email.toLowerCase();
-      if ((!phoneMatches && !emailMatches) || job.dealerId) throw notFound("Estimate");
-    }
-    if (est.status !== "PUBLISHED" || job.currentEstimateId !== est.id) throw new AppError("CONFLICT", "This estimate is no longer awaiting a decision.", { rule: "ESTIMATE_NOT_PENDING" });
-    if (est.version !== input.version) throw new AppError("CONFLICT", "The estimate was revised. Please review the latest version.", { rule: "VERSION_MISMATCH" });
-    if (est.validUntil < new Date().toISOString().slice(0, 10)) throw new AppError("BUSINESS_RULE", "This estimate has expired. Ask the service center for a new one.", { rule: "ESTIMATE_EXPIRED" });
-    if (job.status !== "AWAITING_CUSTOMER_APPROVAL") throw new AppError("INVALID_TRANSITION", "The service is not awaiting approval.", { rule: "INVALID_TRANSITION" });
+    const job = { ...(jSnap.data() as ServiceJobDoc), id: jSnap.id };
+    const activeTokenRef = est.activeApprovalTokenHash
+      ? db().collection(COLLECTIONS.estimateApprovalTokens).doc(est.activeApprovalTokenHash)
+      : null;
+    const activeTokenSnap = activeTokenRef ? await tx.get(activeTokenRef) : null;
 
-    const decision = { decision: input.decision, by: actor, at: FieldValue.serverTimestamp(), channel: input.channel, note: input.note ?? null };
-    const approve = input.decision === "approve";
-    tx.update(eRef, { status: approve ? "APPROVED" : "REJECTED", decision, updatedAt: FieldValue.serverTimestamp() });
-    const aRef = db().collection(COLLECTIONS.estimateApprovals).doc();
-    tx.create(aRef, { id: aRef.id, estimateId: est.id, estimateCode: est.code, version: est.version, totalPaise: est.totalPaise, serviceId: est.serviceId, customerId: est.customerId, dealerId: est.dealerId, decision: input.decision, channel: input.channel, note: input.note ?? null, actor, at: FieldValue.serverTimestamp() });
-    const businessName = settings.profile?.businessName;
-    if (approve) {
-      const isDealerJob = !!job.dealerId;
-      const charges = isDealerJob && typeof job.dealerPricePaise === "number" ? job.dealerPricePaise : est.totalPaise;
-      const delta = charges - job.finance.chargesTotalPaise;
-      tx.update(ref, { approvedEstimateId: est.id, approvedEstimateVersion: est.version, "finance.chargesTotalPaise": charges });
-      if (!isDealerJob && delta !== 0) bumpSummary(tx, { outstandingPaise: inc(delta) });
-      job = { ...job, approvedEstimateId: est.id, finance: { ...job.finance, chargesTotalPaise: charges } };
-      job = applyTransition(tx, ref, job, "APPROVED", { actor, message: `Estimate v${est.version} approved (${input.channel})`, businessName });
-      job = applyTransition(tx, ref, job, "REPAIR_PENDING", { actor, message: "Repair queued", notify: false });
-    } else {
-      tx.update(ref, { repairDeclined: true });
-      job = applyTransition(tx, ref, { ...job, repairDeclined: true }, "REJECTED", { actor, message: `Estimate v${est.version} rejected${input.note ? `: ${input.note}` : ""}`, businessName });
+    if (activeTokenRef && activeTokenSnap?.exists && activeTokenSnap.get("status") === "ACTIVE") {
+      tx.update(activeTokenRef, {
+        status: "REVOKED",
+        revokedAt: FieldValue.serverTimestamp(),
+        revokedReason: `decided_via_${input.channel}`,
+      });
     }
-    addTimeline(tx, job, { type: "approval", message: `${approve ? "Approved" : "Rejected"} ${est.code} v${est.version}`, visibility: "customer", actor });
-    notifyInApp(tx, { recipientRole: "admin", title: `Estimate ${approve ? "approved" : "rejected"} · ${job.code}`, body: `${est.code} v${est.version}`, link: `/admin/services?id=${job.id}` });
-    if (job.assignedTechnicianId) notifyInApp(tx, { recipientUid: job.assignedTechnicianId, title: `Estimate ${approve ? "approved" : "rejected"} · ${job.code}`, body: `${est.code} v${est.version}`, link: `/staff/job-details/${job.id}` });
-    writeAudit(tx, { action: `estimate.${input.decision}`, actor, targetType: "estimate", targetId: est.id, summary: `${est.code} v${est.version} ${input.decision} via ${input.channel}`, requestId: ctx.requestId });
-    return { estimateId: est.id, decision: input.decision, status: job.status };
+    return applyEstimateDecisionInTx(tx, {
+      eRef,
+      est,
+      jobRef,
+      job,
+      decision: input.decision,
+      version: input.version,
+      note: input.note,
+      channel: input.channel,
+      actor,
+      businessName: settings.profile?.businessName,
+      requestId: ctx.requestId,
+    });
   });
 }
 
