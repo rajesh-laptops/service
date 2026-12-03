@@ -1,0 +1,17 @@
+# pnpm workspace (used by Vercel and the Firebase predeploy). Internal @lsc/* packages are
+# declared as "*" so npm workspaces keep working too; linkWorkspacePackages makes pnpm
+# resolve them to the local folders instead of the public npm registry.
+packages:
+  - apps/*
+  - packages/*
+  - functions
+
+linkWorkspacePackages: true
+
+overrides:
+  '@grpc/grpc-js': ^1.13.6
+  uuid@<11.1.1: ^11.1.1
+
+# Packages allowed to run install scripts (pnpm 10 blocks them by default).
+onlyBuiltDependencies:
+  - esbuild
