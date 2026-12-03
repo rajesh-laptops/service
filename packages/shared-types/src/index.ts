@@ -36,6 +36,15 @@ import type {
   UserRole,
   WhatsAppMessageStatus,
   WhatsAppTemplateCategory,
+  ContactMethod,
+  ProductApprovalStatus,
+  ProductAvailability,
+  ProductBrand,
+  ProductCategory,
+  ProductCondition,
+  ProductEnquiryStatus,
+  ProductPublicationStatus,
+  ProductStorageType,
 } from "@lsc/constants";
 
 export interface TimestampLike {
@@ -744,6 +753,134 @@ export interface RefurbishedListingDoc extends Audited {
   warrantyMonths: number;
   images: string[];
   status: RefurbishedStatus;
+}
+
+/* --------------------------- dealer laptop sales ---------------------------- */
+
+/** Technical specifications. Every field is optional: dealers must never be forced to invent specs. */
+export interface ProductSpecifications {
+  processorBrand: string | null;
+  processorModel: string | null;
+  processorGeneration: string | null;
+  ramGb: number | null;
+  ramType: string | null;
+  storageType: ProductStorageType | null;
+  storageGb: number | null;
+  graphics: string | null;
+  graphicsMemoryGb: number | null;
+  displaySizeInches: number | null;
+  displayResolution: string | null;
+  operatingSystem: string | null;
+  batteryCondition: string | null;
+  keyboardLayout: string | null;
+  colour: string | null;
+  weightKg: number | null;
+}
+
+export interface ProductWarranty {
+  available: boolean;
+  durationMonths: number | null;
+  description: string | null;
+}
+
+/**
+ * A dealer's laptop advertisement (Module A). No order, reservation or payment is ever created
+ * from it. `isPublic` is derived server-side: APPROVED && published && available.
+ */
+export interface DealerProductDoc extends Audited {
+  id: string;
+  dealerId: string;
+  /** Denormalised for admin lists and the public card; refreshed from the dealer profile on every save. */
+  dealerName: string;
+  slug: string;
+  title: string;
+  brand: ProductBrand;
+  model: string;
+  category: ProductCategory;
+  condition: ProductCondition;
+  shortDescription: string;
+  description: string;
+  specifications: ProductSpecifications;
+  pricePaise: Paise;
+  /** Only stored when strictly greater than the selling price (never a fabricated discount). */
+  originalPricePaise: Paise | null;
+  /** Derived from the two prices; null when there is no genuine discount. */
+  discountPercent: number | null;
+  priceNegotiable: boolean;
+  offerDescription: string | null;
+  /** Storage object paths, in display order. images[0] is the primary image. */
+  images: string[];
+  primaryImage: string | null;
+  availability: ProductAvailability;
+  quantity: number;
+  warranty: ProductWarranty;
+  returnPolicy: string | null;
+  approvalStatus: ProductApprovalStatus;
+  publicationStatus: ProductPublicationStatus;
+  isPublic: boolean;
+  submittedAt: TimestampLike | null;
+  approvedAt: TimestampLike | null;
+  approvedBy: string | null;
+  publishedAt: TimestampLike | null;
+  soldAt: TimestampLike | null;
+  /** Latest reviewer message (rejection reason or requested changes). */
+  reviewNote: string | null;
+  /** True when an approved listing was edited and awaits re-approval. */
+  reapproval: boolean;
+  /** Deduplicated counters (unique visitor per product per day). */
+  viewCount: number;
+  whatsappClickCount: number;
+  callClickCount: number;
+  enquiryCount: number;
+}
+
+export interface ProductHistoryEntry {
+  id: string;
+  action: string;
+  actor: Actor;
+  fromStatus: string | null;
+  toStatus: string | null;
+  note: string | null;
+  at: TimestampLike;
+}
+
+/** Public, sanitised listing returned by the catalogue commands. */
+export interface PublicProduct {
+  id: string;
+  slug: string;
+  title: string;
+  brand: ProductBrand;
+  model: string;
+  category: ProductCategory;
+  condition: ProductCondition;
+  shortDescription: string;
+  description: string;
+  specifications: ProductSpecifications;
+  pricePaise: Paise;
+  originalPricePaise: Paise | null;
+  discountPercent: number | null;
+  priceNegotiable: boolean;
+  offerDescription: string | null;
+  images: string[];
+  availability: ProductAvailability;
+  warranty: ProductWarranty;
+  returnPolicy: string | null;
+  publishedAtMs: number | null;
+  dealer: { id: string; businessName: string; city: string; phone: string };
+}
+
+export interface ProductEnquiryDoc extends Audited {
+  id: string;
+  productId: string;
+  productTitle: string;
+  dealerId: string;
+  customerName: string;
+  customerPhone: string;
+  message: string;
+  preferredContactMethod: ContactMethod;
+  status: ProductEnquiryStatus;
+  followUpAt: TimestampLike | null;
+  lastNote: string | null;
 }
 
 /* --------------------------------- reviews ---------------------------------- */

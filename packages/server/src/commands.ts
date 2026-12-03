@@ -10,6 +10,7 @@ import * as attendance from "./modules/attendance";
 import * as bookings from "./modules/bookings";
 import * as dealerOrders from "./modules/dealer-orders";
 import * as dealers from "./modules/dealers";
+import * as sales from "./modules/dealer-products";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
@@ -61,6 +62,10 @@ export const COMMANDS: Record<string, CommandDef> = {
   validateInvitation: { schema: S.validateInvitationSchema, access: { kind: "public" }, handler: users.validateInvitation as never },
   completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
   getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
+  listPublicProducts: { schema: S.listPublicProductsSchema, access: { kind: "public" }, handler: sales.listPublicProducts as never },
+  getPublicProduct: { schema: S.productSlugSchema, access: { kind: "public" }, handler: sales.getPublicProduct as never },
+  recordProductEvent: { schema: S.recordProductEventSchema, access: { kind: "public" }, handler: sales.recordProductEvent as never },
+  submitProductEnquiry: { schema: S.submitProductEnquirySchema, access: { kind: "public" }, handler: sales.submitProductEnquiry as never },
 
   // ---- session ----
   getCurrentUserProfile: { schema: empty, access: { kind: "token" }, handler: (async (_ctx: CommandContext, _i: unknown, token: unknown) => users.getCurrentUserProfile(token as never)) as never },
@@ -124,6 +129,16 @@ export const COMMANDS: Record<string, CommandDef> = {
   quoteDealerOrder: { schema: S.quoteDealerOrderSchema, access: staff("dealers.manage"), handler: dealerOrders.quoteDealerOrder as never },
   respondDealerOrder: { schema: S.respondDealerOrderSchema, access: { kind: "user", roles: ["dealer"] }, handler: dealerOrders.respondDealerOrder as never },
   updateDealerOrderStatus: { schema: S.updateDealerOrderStatusSchema, access: staff("dealers.manage"), handler: dealerOrders.updateDealerOrderStatus as never },
+
+  // ---- dealer laptop sales (catalogue + enquiries only; never orders or payments) ----
+  saveDealerProduct: { schema: S.saveDealerProductSchema, access: { kind: "user", roles: ["dealer"] }, handler: sales.saveDealerProduct as never },
+  submitDealerProduct: { schema: S.dealerProductRefSchema, access: { kind: "user", roles: ["dealer"] }, handler: sales.submitDealerProduct as never },
+  duplicateDealerProduct: { schema: S.duplicateDealerProductSchema, access: { kind: "user", roles: ["dealer"] }, handler: sales.duplicateDealerProduct as never },
+  setDealerProductAvailability: { schema: S.dealerProductAvailabilitySchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.setDealerProductAvailability as never },
+  archiveDealerProduct: { schema: S.archiveDealerProductSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.archiveDealerProduct as never },
+  reviewDealerProduct: { schema: S.reviewDealerProductSchema, access: staff("dealers.manage"), handler: sales.reviewDealerProduct as never },
+  setDealerProductPublication: { schema: S.dealerProductPublicationSchema, access: staff("dealers.manage"), handler: sales.setDealerProductPublication as never },
+  updateProductEnquiry: { schema: S.updateProductEnquirySchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.updateProductEnquiry as never },
 
   // ---- finance ----
   createPayment: { schema: S.createPaymentSchema, access: staff("payments.create"), handler: finance.createPayment as never },
@@ -247,7 +262,7 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 
   const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
   const result = await def.handler(ctx, parsed.data as never, token);
-  if (opts.processNotifications !== false && name !== "trackByRepairId" && name !== "getSlotAvailability" && name !== "getBootstrapStatus" && name !== "listPublicMedia") {
+  if (opts.processNotifications !== false && name !== "trackByRepairId" && name !== "getSlotAvailability" && name !== "getBootstrapStatus" && name !== "listPublicMedia" && name !== "listPublicProducts" && name !== "getPublicProduct" && name !== "recordProductEvent") {
     await processRecentJobs(started).catch(() => undefined);
   }
   return result;

@@ -51,6 +51,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { useOptions } from "@/features/admin/operations";
 import { EstimateCard } from "@/features/services/job-workspace";
 import { SelfProfile } from "@/features/staff/portal";
+import { DealerSalesOverview } from "@/features/sales/dealer";
 import { useCommand } from "@/hooks/use-command";
 import { newRequestId } from "@/lib/api/client";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
@@ -125,6 +126,9 @@ export function DealerDashboard() {
         </div>
       }
     >
+      <DealerSalesOverview />
+
+      <h2 className="pt-2 text-base font-semibold text-foreground">{t("sales.overview.repairSection")}</h2>
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard label={t("dealerPortal.total")} value={list.length} icon={LaptopIcon} tone="blue" />
         <StatCard label={t("dealerPortal.inService")} value={n(["CONVERTED_TO_SERVICE", "ACCEPTED"])} icon={StoreIcon} tone="navy" />

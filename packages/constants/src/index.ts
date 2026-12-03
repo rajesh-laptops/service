@@ -202,6 +202,48 @@ export type DealerOrderStatus = (typeof DEALER_ORDER_STATUSES)[number];
 export const DEALER_ORDER_KINDS = ["refurbished", "inventory_part", "custom_request"] as const;
 export type DealerOrderKind = (typeof DEALER_ORDER_KINDS)[number];
 
+/* --------------------------- dealer laptop sales ----------------------------- */
+// Module A (sales & promotion) is a catalogue + enquiry platform ONLY: no carts, orders,
+// reservations or payments. It is completely separate from repair records.
+
+export const PRODUCT_CATEGORIES = ["new", "second_hand", "refurbished"] as const;
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+/** URL segment for each category on the public catalogue (/laptops/<segment>). */
+export const PRODUCT_CATEGORY_SLUGS: Record<ProductCategory, string> = { new: "new", second_hand: "second-hand", refurbished: "refurbished" };
+
+export const PRODUCT_BRANDS = ["dell", "hp", "lenovo", "asus", "acer", "apple", "msi", "other"] as const;
+export type ProductBrand = (typeof PRODUCT_BRANDS)[number];
+
+export const PRODUCT_CONDITIONS = ["brand_new", "like_new", "excellent", "good", "fair", "refurbished"] as const;
+export type ProductCondition = (typeof PRODUCT_CONDITIONS)[number];
+
+/** Review state. A listing is public only when APPROVED + published + available. */
+export const PRODUCT_APPROVAL_STATUSES = ["DRAFT", "PENDING_APPROVAL", "CHANGES_REQUESTED", "APPROVED", "REJECTED", "ARCHIVED"] as const;
+export type ProductApprovalStatus = (typeof PRODUCT_APPROVAL_STATUSES)[number];
+
+export const PRODUCT_PUBLICATION_STATUSES = ["unpublished", "published"] as const;
+export type ProductPublicationStatus = (typeof PRODUCT_PUBLICATION_STATUSES)[number];
+
+export const PRODUCT_AVAILABILITY = ["available", "sold", "unavailable"] as const;
+export type ProductAvailability = (typeof PRODUCT_AVAILABILITY)[number];
+
+export const PRODUCT_STORAGE_TYPES = ["ssd", "hdd", "ssd_hdd", "emmc"] as const;
+export type ProductStorageType = (typeof PRODUCT_STORAGE_TYPES)[number];
+
+export const PRODUCT_ENQUIRY_STATUSES = ["NEW", "CONTACTED", "INTERESTED", "CONVERTED", "NOT_INTERESTED", "CLOSED"] as const;
+export type ProductEnquiryStatus = (typeof PRODUCT_ENQUIRY_STATUSES)[number];
+
+export const CONTACT_METHODS = ["call", "whatsapp"] as const;
+export type ContactMethod = (typeof CONTACT_METHODS)[number];
+
+/** Public interaction events (deduplicated per visitor per product per day). */
+export const PRODUCT_EVENT_TYPES = ["view", "whatsapp_click", "call_click"] as const;
+export type ProductEventType = (typeof PRODUCT_EVENT_TYPES)[number];
+
+export const MAX_PRODUCT_IMAGES = 10;
+export const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
+export const PRODUCT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
 /* ------------------------------ estimates/payments --------------------------- */
 
 export const ESTIMATE_STATUSES = ["PUBLISHED", "APPROVED", "REJECTED", "SUPERSEDED", "EXPIRED"] as const;
@@ -339,6 +381,13 @@ export const COLLECTIONS = {
   mediaItems: "mediaItems",
   expenses: "expenses",
   rateLimits: "rateLimits",
+  dealerProducts: "dealerProducts",
+  /** Sub-collection of dealerProducts/{id}: dealer-visible status history. */
+  productHistory: "history",
+  productEnquiries: "productEnquiries",
+  /** Sub-collection of productEnquiries/{id}: status changes and internal notes. */
+  enquiryHistory: "history",
+  productEvents: "productEvents",
 } as const;
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];
 

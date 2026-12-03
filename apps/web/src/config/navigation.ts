@@ -13,6 +13,10 @@ import {
   IndianRupeeIcon,
   KeyRoundIcon,
   LaptopIcon,
+  BadgeCheckIcon,
+  FolderTreeIcon,
+  InboxIcon,
+  PlusCircleIcon,
   LayersIcon,
   LayoutDashboardIcon,
   MailQuestionIcon,
@@ -95,6 +99,11 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("dealers", "/admin/dealers", StoreIcon, "dealers.view"),
       i("dealerOrders", "/admin/dealer-orders", ShoppingCartIcon, "dealers.view"),
     ]),
+    g("sales", [
+      i("laptopListings", "/admin/laptops", LaptopIcon, "dealers.view"),
+      i("laptopApprovals", "/admin/laptops/pending", BadgeCheckIcon, "dealers.manage"),
+      i("laptopEnquiries", "/admin/laptop-enquiries", InboxIcon, "dealers.view"),
+    ]),
     g("finance", [
       i("payments", "/admin/payments", IndianRupeeIcon, "payments.view"),
       i("invoices", "/admin/invoices", ReceiptIcon, "invoices.view"),
@@ -142,13 +151,21 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
   dealer: [
     g("main", [
       i("dashboard", "/dealer/dashboard", LayoutDashboardIcon),
-      i("catalogue", "/dealer/catalogue", ShoppingBagIcon),
-      i("dealerInventory", "/dealer/inventory", PackageIcon),
-      i("orders", "/dealer/orders", ShoppingCartIcon),
+    ]),
+    g("sales", [
+      i("myLaptops", "/dealer/laptops", LaptopIcon),
+      i("addLaptop", "/dealer/laptops/new", PlusCircleIcon),
+      i("salesEnquiries", "/dealer/enquiries", InboxIcon),
+      i("laptopCategories", "/dealer/laptops/categories", FolderTreeIcon),
     ]),
     g("operations", [
       i("submitLaptop", "/dealer/submit-laptop", SendIcon),
-      i("submissions", "/dealer/submissions", LaptopIcon),
+      i("submissions", "/dealer/submissions", WrenchIcon),
+    ]),
+    g("business", [
+      i("catalogue", "/dealer/catalogue", ShoppingBagIcon),
+      i("dealerInventory", "/dealer/inventory", PackageIcon),
+      i("orders", "/dealer/orders", ShoppingCartIcon),
     ]),
     g("finance", [
       i("invoices", "/dealer/invoices", FileTextIcon),

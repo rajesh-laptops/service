@@ -16,6 +16,13 @@ const CACHE_INVALIDATION: Record<string, string[]> = {
   setReviewHidden: ["public:reviews"],
   syncGoogleReviews: ["public:reviews"],
   importHistoricalReviews: ["public:reviews"],
+  // Dealer laptop catalogue: anything that can change what is publicly listed.
+  saveDealerProduct: ["public:laptops"],
+  reviewDealerProduct: ["public:laptops"],
+  setDealerProductPublication: ["public:laptops"],
+  setDealerProductAvailability: ["public:laptops"],
+  archiveDealerProduct: ["public:laptops"],
+  updateDealer: ["public:laptops"],
 };
 
 /**
