@@ -43,19 +43,19 @@ importers:
         specifier: ^5.2.2
         version: 5.9.2(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
       '@lsc/business-rules':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../../packages/business-rules
       '@lsc/constants':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../../packages/constants
       '@lsc/server':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../../packages/server
       '@lsc/shared-types':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../../packages/shared-types
       '@lsc/validation':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../../packages/validation
       '@tanstack/react-table':
         specifier: ^8.21.3
@@ -168,7 +168,7 @@ importers:
         version: 7.4.0(firebase-admin@13.10.0(@firebase/app-compat@0.5.18)(@firebase/app@0.16.2))
     devDependencies:
       '@lsc/server':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../packages/server
       '@types/node':
         specifier: ^22.19.0
@@ -183,10 +183,10 @@ importers:
   packages/business-rules:
     dependencies:
       '@lsc/constants':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../constants
       '@lsc/shared-types':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../shared-types
 
   packages/constants: {}
@@ -194,16 +194,16 @@ importers:
   packages/server:
     dependencies:
       '@lsc/business-rules':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../business-rules
       '@lsc/constants':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../constants
       '@lsc/shared-types':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../shared-types
       '@lsc/validation':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../validation
       firebase-admin:
         specifier: ^13.6.0
@@ -234,13 +234,13 @@ importers:
   packages/shared-types:
     dependencies:
       '@lsc/constants':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../constants
 
   packages/validation:
     dependencies:
       '@lsc/constants':
-        specifier: '*'
+        specifier: workspace:*
         version: link:../constants
       zod:
         specifier: ^4.1.12

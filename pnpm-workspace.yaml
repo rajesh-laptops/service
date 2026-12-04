@@ -1,12 +1,13 @@
-# pnpm workspace (used by Vercel and the Firebase predeploy). Internal @lsc/* packages are
-# declared as "*" so npm workspaces keep working too; linkWorkspacePackages makes pnpm
-# resolve them to the local folders instead of the public npm registry.
+# pnpm workspace: the single source of truth for which folders are local packages.
+# Internal @lsc/* packages are declared as "workspace:*", so pnpm always links the local
+# folder and never looks them up on the npm registry (they are private and never published).
 packages:
   - apps/*
   - packages/*
   - functions
 
 linkWorkspacePackages: true
+saveWorkspaceProtocol: rolling
 
 overrides:
   '@grpc/grpc-js': ^1.13.6
