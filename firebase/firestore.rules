@@ -308,17 +308,27 @@ service cloud.firestore {
     // staff need dealers.view. The public catalogue is served by the server (sanitised fields),
     // so no public read is granted here. productEvents (analytics de-dup keys) are server-only.
     match /dealerProducts/{id} {
-      allow read: if staffCan('dealers.view') || resource.data.dealerId == dealerId();
+      allow read: if staffCan('dealers.view') || dealerOwns(resource.data.dealerId);
+      allow create, update, delete: if false;
+
       match /history/{entryId} {
-        allow read: if staffCan('dealers.view') || get(/databases/$(database)/documents/dealerProducts/$(id)).data.dealerId == dealerId();
+        allow read: if staffCan('dealers.view')
+          || dealerOwns(get(/databases/$(database)/documents/dealerProducts/$(id)).data.dealerId);
+        allow create, update, delete: if false;
       }
     }
+
     match /productEnquiries/{id} {
-      allow read: if staffCan('dealers.view') || resource.data.dealerId == dealerId();
+      allow read: if staffCan('dealers.view') || dealerOwns(resource.data.dealerId);
+      allow create, update, delete: if false;
+
       match /history/{entryId} {
-        allow read: if staffCan('dealers.view') || get(/databases/$(database)/documents/productEnquiries/$(id)).data.dealerId == dealerId();
+        allow read: if staffCan('dealers.view')
+          || dealerOwns(get(/databases/$(database)/documents/productEnquiries/$(id)).data.dealerId);
+        allow create, update, delete: if false;
       }
     }
+
     // Analytics de-duplication keys: server-only (dealers see aggregated counters on their listings).
     match /productEvents/{id} {
       allow read, write: if false;
@@ -327,16 +337,21 @@ service cloud.firestore {
     // ---------------- staff money entries ----------------
     // Staff read only their own entries; admins and payments.view staff read all. Server writes only.
     match /staffTransactions/{id} {
-      allow read: if (active() && resource.data.staffUid == uid()) || staffCan('payments.view');
+      allow read: if (isActiveUser() && resource.data.staffUid == uid()) || staffCan('payments.view');
+      allow create, update, delete: if false;
     }
 
     // ---------------- website content ----------------
     // Customer reviews are moderated by settings.manage staff; the public sees approved ones via the server.
     match /customerReviews/{id} {
       allow read: if staffCan('settings.manage');
+      allow create, update, delete: if false;
     }
+
+    // Published blog posts are public website content; drafts are visible to settings.manage staff only.
     match /blogPosts/{id} {
       allow read: if resource.data.status == 'PUBLISHED' || staffCan('settings.manage');
+      allow create, update, delete: if false;
     }
 
     // ---------------- finance ----------------
