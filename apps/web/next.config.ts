@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
   compress: true,
   images: {
     formats: ["image/avif", "image/webp"],
+    // Public photos of approved dealer laptop listings (Firebase Storage, read allowed by storage.rules).
+    remotePatterns: [{ protocol: "https", hostname: "firebasestorage.googleapis.com", pathname: "/v0/b/**" }],
   },
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],

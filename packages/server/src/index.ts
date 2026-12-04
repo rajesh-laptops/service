@@ -20,3 +20,4 @@ export { listPublicRefurbished } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";
 export { parseReviewsText, reviewFingerprint, type ParsedReview } from "./reviews/parse";
+export { filterPublicProducts, getPublicProduct, loadPublicProductSnapshot, PUBLIC_SNAPSHOT_LIMIT, type PublicProductPage } from "./modules/dealer-products";

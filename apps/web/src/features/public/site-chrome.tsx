@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
   { href: "/services", key: "site.nav.services" },
+  { href: "/laptops", key: "site.nav.laptops" },
   { href: "/refurbished", key: "site.nav.refurbished" },
   { href: "/gallery", key: "site.nav.gallery" },
   { href: "/reviews", key: "site.nav.reviews" },
@@ -252,6 +253,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
             <li><Link href="/services" className="transition-colors hover:text-white">{t("site.nav.services")}</Link></li>
             <li><Link href="/book-repair" className="transition-colors hover:text-white">{t("site.bookSlot")}</Link></li>
             <li><Link href="/track" className="transition-colors hover:text-white">{t("site.nav.track")}</Link></li>
+            <li><Link href="/laptops" className="transition-colors hover:text-white">{t("site.nav.laptops")}</Link></li>
             <li><Link href="/refurbished" className="transition-colors hover:text-white">{t("site.nav.refurbished")}</Link></li>
             <li><Link href="/gallery" className="transition-colors hover:text-white">{t("site.nav.gallery")}</Link></li>
             <li><Link href="/reviews" className="transition-colors hover:text-white">{t("site.nav.reviews")}</Link></li>

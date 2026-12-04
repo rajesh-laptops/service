@@ -11,7 +11,7 @@ A complete laptop-repair platform: a public website with slot booking and repair
 - **Customers (no accounts):** booking, enquiries, and Google (Gmail)-verified tracking with estimate approval and invoice download on `/track`. Google reviews appear on the home page and on `/reviews`.
 - **Backend:** 71 audited server commands, the 30-status service lifecycle with guards, money in integer paise, concurrency-safe IDs, a transactional notification outbox, deny-by-default Firestore and Storage rules, and Cloud Functions for the webhook, delivery and schedules.
 
-See [docs/architecture.md](docs/architecture.md).
+See [docs/architecture.md](docs/architecture.md) and, for dealer laptop sales, [docs/laptop-sales.md](docs/laptop-sales.md).
 
 ## Requirements
 Node.js 22+, pnpm 10+ (`corepack enable`), Java 21 for the Firebase emulators.
