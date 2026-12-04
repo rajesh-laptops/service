@@ -70,7 +70,7 @@ export default async function LaptopDetailPage({ params }: Props) {
       {available ? <ViewTracker productId={p.id} /> : null}
       <BreadcrumbJsonLd items={[{ name: "Home", path: "/" }, { name: "Laptops for sale", path: "/laptops" }, { name: p.title, path: `/laptops/${p.slug}` }]} />
       <section className="border-b border-border bg-muted/35">
-        <div className="animate-page-enter mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+        <div className="animate-page-enter mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             <Link href="/laptops" className="inline-flex items-center gap-1 hover:text-foreground">
               <ArrowLeftIcon className="size-4" aria-hidden /> {t("sales.public.back")}

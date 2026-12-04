@@ -44,6 +44,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // The customer booking page is now "Slot" at /slot. Keep old links and search results working
+  // (query strings such as ?category= and ?brand= are forwarded automatically).
+  async redirects() {
+    return [{ source: "/book-repair", destination: "/slot", permanent: true }];
+  },
 };
 
 export default nextConfig;

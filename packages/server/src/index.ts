@@ -12,7 +12,7 @@ export { verifyMetaSignature, verifySubscription } from "./whatsapp/signature";
 export { setWhatsAppProvider, MetaCloudProvider, type WhatsAppProvider, type SendResult } from "./whatsapp/provider";
 export { readWhatsAppConfig, whatsappPublicStatus, isSendConfigured } from "./whatsapp/config";
 export { DEFAULT_TEMPLATES, validateDefaultTemplates } from "./whatsapp/defaults";
-export { DEFAULT_SETTINGS, getSettings } from "./settings";
+export { DEFAULT_SETTINGS, getSettings, mergeSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";
 export { approvalLinkPath } from "./modules/public";
 export { listPublicMedia } from "./modules/media";

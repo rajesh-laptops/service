@@ -83,6 +83,25 @@ describe("complete customer journey: booking → delivery", () => {
     expect(wa.sent.some((m) => m.name === "lsc_booking_received")).toBe(true);
   });
 
+  it("concurrent customers can never overbook a slot, and availability reflects real bookings", async () => {
+    const day = nextWorkingDay(3);
+    const before = await call<{ slots: { slot: string; available: number }[]; fullyBooked: boolean }>(null, "getSlotAvailability", { date: day });
+    const capacity = before.slots.find((s) => s.slot === "16:00")!.available;
+    expect(capacity).toBeGreaterThan(0);
+    const attempts = capacity + 2;
+    const results = await Promise.allSettled(
+      Array.from({ length: attempts }, (_, i) =>
+        call(null, "createBooking", { name: `Racer ${i}`, phone: `90000${String(20000 + i)}`, brand: "HP", model: "15s", problemCategory: "battery", description: "Battery drains very quickly after a full charge.", preferredDate: day, preferredSlot: "16:00", preferredLocale: "en", whatsappConsent: false, termsAccepted: true, clientRequestId: rid() }),
+      ),
+    );
+    const won = results.filter((r) => r.status === "fulfilled").length;
+    expect(won).toBe(capacity);
+    for (const r of results) if (r.status === "rejected") expect(String((r.reason as { rule?: string }).rule ?? r.reason)).toMatch(/SLOT_FULL/);
+    const after = await call<{ slots: { slot: string; available: number }[] }>(null, "getSlotAvailability", { date: day });
+    expect(after.slots.find((s) => s.slot === "16:00")!.available).toBe(0);
+    await expectError(call(null, "getSlotAvailability", { date: "2026-02-31" }), "VALIDATION_FAILED", "INVALID_DATE");
+  });
+
   it("admin confirms and converts the booking into a service job", async () => {
     await call(adminToken, "confirmBooking", { bookingId });
     const conv = await call<{ serviceId: string; code: string }>(adminToken, "convertBookingToService", { bookingId });

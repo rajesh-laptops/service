@@ -517,7 +517,7 @@
     "paid": "Paid"
   },
   "site": {
-    "bookSlot": "Book a slot",
+    "bookSlot": "Slot",
     "myAccount": "My account",
     "signIn": "Sign in",
     "nav": {
@@ -646,7 +646,7 @@
     "closed": "Closed"
   },
   "booking": {
-    "title": "Book a repair slot",
+    "title": "Slot",
     "description": "Pick a time to drop off your laptop. Diagnosis comes first, and no repair starts without your approval.",
     "pickSlot": "Choose date & time",
     "checkingSlots": "Checking availability…",
@@ -679,7 +679,23 @@
     "copiedRepairId": "Copied",
     "trackYourRepair": "Track Your Repair",
     "selectedSlotSummary": "Selected slot: {date} at {slot}",
-    "saveRepairIdNote": "Keep this Repair ID safe. You can enter it anytime on our Track Repair page without creating an account or entering an OTP."
+    "saveRepairIdNote": "Keep this Repair ID safe. You can enter it anytime on our Track Repair page without creating an account or entering an OTP.",
+    "eyebrow": "Repair appointment",
+    "retry": "Try again",
+    "pastDay": "This date has already passed. Please choose today or a later date.",
+    "tooFar": "Bookings open only a few days ahead. Please choose an earlier date.",
+    "holiday": "We are closed for a holiday on this date. Please choose another date.",
+    "fullyBooked": "All slots on this date are fully booked. Please choose another date.",
+    "noSlotsLeft": "No more slots are left today. Please choose tomorrow or a later date.",
+    "slotErrors": {
+      "network": "You appear to be offline. Check your internet connection and try again.",
+      "timeout": "The server took too long to respond. Please try again.",
+      "database": "Our booking system is temporarily unavailable. Please try again in a few minutes or call us.",
+      "notConfigured": "Online booking is not available right now. Please call us to book a slot.",
+      "invalidDate": "That date is not valid. Please pick a date from the list.",
+      "rateLimited": "Too many requests. Please wait a minute and try again.",
+      "invalidResponse": "We received an unexpected response from the server. Please try again."
+    }
   },
   "track": {
     "title": "Track your repair",
@@ -1967,7 +1983,7 @@
     "locationLine": "Mukarampura, Karimnagar · Open Mon–Sun, 9 AM – 9 PM",
     "headline": "Expert Laptop Repair & Chip-Level Service in Karimnagar",
     "intro": "Rajesh Laptop Repairs delivers component-level motherboard diagnostics, screen and battery replacements, SSD & RAM upgrades, and MacBook servicing for Dell, HP, Lenovo, ASUS, Acer, MSI, and Apple laptops—with transparent estimates before work begins.",
-    "bookRepair": "Book Repair",
+    "bookRepair": "Book a Slot",
     "callPrefix": "Call",
     "whatsapp": "WhatsApp",
     "trackRepair": "Track Repair",
@@ -2182,7 +2198,7 @@
     "locationDesc": "Ground Floor, Sai Shikara Plaza, Vemulawada Road, beside Jafri Masjid Lane, near Geetha Bhavan, Mukarampura, Karimnagar – 505001.",
     "ctaHeading": "Need Fast, Honest Laptop Diagnosis Today?",
     "ctaBody": "Book a repair drop-off slot online, send us your laptop model on WhatsApp, or call any of our three Karimnagar support numbers between 9:00 AM and 9:00 PM.",
-    "bookRepairSlot": "Book Repair Slot",
+    "bookRepairSlot": "Book a Slot",
     "sendEnquiry": "Send Online Enquiry"
   },
   "servicesPage": {

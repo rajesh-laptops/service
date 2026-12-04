@@ -45,7 +45,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <FaqJsonLd faqs={service.faqs} />
 
       <section className="border-b border-border bg-muted/35">
-        <div className="animate-page-enter mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+        <div className="animate-page-enter mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">
           <Link href="/services" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeftIcon className="size-4" /> All Repair Services
           </Link>
@@ -58,7 +58,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
 
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button asChild size="lg" variant="accent">
-                  <Link href={`/book-repair?category=${service.bookingCategory}`}>
+                  <Link href={`/slot?category=${service.bookingCategory}`}>
                     Book This Service <ArrowRightIcon className="size-4" />
                   </Link>
                 </Button>

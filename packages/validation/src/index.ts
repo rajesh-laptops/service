@@ -139,7 +139,14 @@ export const gstinSchema = z
 
 export const localeSchema = z.enum(SUPPORTED_LOCALES, { error: V.invalidOption });
 export const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, V.invalidTime);
-export const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, V.invalidDate);
+/** A real calendar date as YYYY-MM-DD (rejects impossible dates such as 2026-02-31). */
+export function isRealDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+export const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, V.invalidDate).refine(isRealDateKey, V.invalidDate);
 export const idSchema = z.string().trim().min(1, V.required).max(128).regex(/^[A-Za-z0-9_-]+$/, V.invalidOption);
 export const paiseSchema = z.number({ error: V.invalidAmount }).int(V.invalidAmount).min(0, V.invalidAmount).max(100_000_000_00, V.invalidAmount);
 export const positivePaiseSchema = paiseSchema.refine((v) => v > 0, V.invalidAmount);

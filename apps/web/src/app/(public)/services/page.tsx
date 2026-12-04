@@ -30,7 +30,7 @@ export default async function ServicesPage() {
       >
         <div className="mt-6 flex flex-wrap gap-3">
           <Button asChild size="lg" variant="accent">
-            <Link href="/book-repair">
+            <Link href="/slot">
               {t("servicesPage.bookSlot")} <ArrowRightIcon className="size-4" />
             </Link>
           </Button>
@@ -88,7 +88,7 @@ export default async function ServicesPage() {
                         {t("servicesPage.viewDetails")} <ArrowRightIcon className="size-4" />
                       </Link>
                       <Button asChild size="sm" variant="outline">
-                        <Link href={`/book-repair?category=${svc.bookingCategory}`}>{t("servicesPage.bookNow")}</Link>
+                        <Link href={`/slot?category=${svc.bookingCategory}`}>{t("servicesPage.bookNow")}</Link>
                       </Button>
                     </div>
                   </div>

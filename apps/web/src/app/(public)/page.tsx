@@ -67,7 +67,7 @@ export default async function HomePage() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(56rem_26rem_at_75%_-10%,rgba(51,78,104,0.10),transparent_65%)] dark:bg-[radial-gradient(56rem_26rem_at_75%_-10%,rgba(82,113,144,0.18),transparent_65%)]"
         />
-        <div className="animate-page-enter relative mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
+        <div className="animate-page-enter relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
           <div className="grid items-center gap-10 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12">
             <div>
               <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-brand-accent uppercase">
@@ -83,7 +83,7 @@ export default async function HomePage() {
               {/* Primary & Direct Contact Actions */}
               <div className="mt-7 flex flex-wrap gap-3">
                 <Button asChild size="lg" variant="accent" className="h-11 px-6" data-testid="hero-book">
-                  <Link href="/book-repair">
+                  <Link href="/slot">
                     {t("homeHero.bookRepair")} <ArrowRightIcon className="size-4" />
                   </Link>
                 </Button>
@@ -446,7 +446,7 @@ export default async function HomePage() {
 
       {/* 11. ONLINE ENQUIRY & BOOKING CTA */}
       <section className="border-t border-sidebar-border bg-navy text-sidebar-foreground">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-6 lg:flex-row lg:items-center">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">{BUSINESS_DEFAULTS.name} · Karimnagar</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
@@ -458,7 +458,7 @@ export default async function HomePage() {
           </div>
           <div className="flex flex-wrap gap-3">
             <Button asChild size="lg" variant="accent">
-              <Link href="/book-repair">
+              <Link href="/slot">
                 <LaptopIcon className="size-4" /> {t("homePage.bookRepairSlot")}
               </Link>
             </Button>

@@ -5,6 +5,7 @@ import {
   confirmBookingSchema,
   convertBookingSchema,
   createBookingSchema,
+  isRealDateKey,
   reasonedBookingSchema,
   rescheduleBookingSchema,
   updateBookingSchema,
@@ -50,30 +51,65 @@ async function validateSlot(tx: Transaction, date: string, slot: string, exclude
       fieldErrors: { preferredSlot: ["validation.invalidTime"] },
     });
   }
-  const taken = await tx.get(bookings().where("preferredDate", "==", date).where("preferredSlot", "==", slot).where("status", "in", ACTIVE_BOOKING).limit(settings.booking.maxPerSlot + 1));
-  const count = taken.docs.filter((d) => d.id !== excludeBookingId).length;
+  // Read every booking for the date inside the transaction (single-field index, no composite index needed).
+  // Firestore transactions are serializable, so two customers racing for the last place cannot both succeed.
+  const day = await tx.get(bookings().where("preferredDate", "==", date).limit(1000));
+  const active = day.docs.filter((d) => d.id !== excludeBookingId && ACTIVE_BOOKING.includes(d.get("status") as BookingStatus));
+  const count = active.filter((d) => d.get("preferredSlot") === slot).length;
   if (count >= settings.booking.maxPerSlot) throw new AppError("BUSINESS_RULE", "This time slot is fully booked. Please choose another.", { rule: "SLOT_FULL" });
-  return settings;
+  return { settings, activeOnDate: active };
 }
 
 /** Public slot availability for the booking form (counts only — no personal data). */
+export type SlotDayReason = "open" | "past" | "too_far" | "holiday" | "closed_day";
+
+/**
+ * Real-time slot availability for one IST business date.
+ * Reads only `preferredDate ==` (served by Firestore's automatic single-field index, so it needs no
+ * composite index) and counts active bookings per slot in memory. Never invents availability:
+ * every count comes from stored bookings and the admin-configured settings.
+ */
 export async function getSlotAvailability(_ctx: CommandContext, input: { date?: string }) {
   const today = businessDateKey();
-  const date = input?.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : today;
+  const date = input?.date ?? today;
+  if (!isRealDateKey(date)) {
+    throw new AppError("VALIDATION_FAILED", "Please choose a valid date.", { rule: "INVALID_DATE", fieldErrors: { date: ["validation.invalidDate"] } });
+  }
   const settings = await getSettings();
-  const snap = await bookings().where("preferredDate", "==", date).where("status", "in", ACTIVE_BOOKING).select("preferredSlot").limit(500).get();
-  const counts: Record<string, number> = {};
-  snap.docs.forEach((d) => (counts[d.get("preferredSlot") as string] = (counts[d.get("preferredSlot") as string] ?? 0) + 1));
   const weekday = new Date(`${date}T12:00:00+05:30`).getUTCDay();
-  const closed = date < today || settings.holidays.includes(date) || settings.workingHours.find((h) => h.day === weekday)?.open === false;
+  const reason: SlotDayReason =
+    date < today ? "past"
+    : date > addDaysKey(today, settings.booking.maxDaysAhead) ? "too_far"
+    : settings.holidays.includes(date) ? "holiday"
+    : settings.workingHours.find((h) => h.day === weekday)?.open === false ? "closed_day"
+    : "open";
+  const closed = reason !== "open";
+
+  const counts: Record<string, number> = {};
+  if (!closed) {
+    const snap = await bookings().where("preferredDate", "==", date).select("preferredSlot", "status").limit(1000).get();
+    for (const d of snap.docs) {
+      if (!ACTIVE_BOOKING.includes(d.get("status") as BookingStatus)) continue;
+      const slot = d.get("preferredSlot") as string;
+      counts[slot] = (counts[slot] ?? 0) + 1;
+    }
+  }
   const nowMinutes = date === today ? businessMinuteOfDay() : -1;
+  const slots = settings.booking.slots.map((slot) => {
+    const past = date === today && parseClock(slot) <= nowMinutes;
+    const booked = counts[slot] ?? 0;
+    return { slot, available: closed || past ? 0 : Math.max(0, settings.booking.maxPerSlot - booked), past };
+  });
+  const upcoming = slots.filter((s) => !s.past);
   return {
     date,
     closed,
-    slots: settings.booking.slots.map((slot) => {
-      const pastToday = date === today && parseClock(slot) <= nowMinutes;
-      return { slot, available: closed || pastToday ? 0 : Math.max(0, settings.booking.maxPerSlot - (counts[slot] ?? 0)) };
-    }),
+    reason,
+    /** Every remaining slot today/that day is taken by real bookings. */
+    fullyBooked: !closed && upcoming.length > 0 && upcoming.every((s) => s.available <= 0),
+    /** No slots remain for the day (e.g. today after the last slot time). */
+    noSlotsLeft: !closed && upcoming.length === 0,
+    slots,
   };
 }
 
@@ -98,9 +134,8 @@ export async function createBooking(ctx: CommandContext, input: z.output<typeof 
         duplicate: true,
       };
     }
-    const settings = await validateSlot(tx, input.preferredDate, input.preferredSlot);
-    const dup = await tx.get(bookings().where("customerPhone", "==", input.phone).where("preferredDate", "==", input.preferredDate).where("status", "in", ACTIVE_BOOKING).limit(1));
-    if (!dup.empty) throw new AppError("CONFLICT", "You already have a booking on this date.", { rule: "DUPLICATE_BOOKING" });
+    const { settings, activeOnDate } = await validateSlot(tx, input.preferredDate, input.preferredSlot);
+    if (activeOnDate.some((d) => d.get("customerPhone") === input.phone)) throw new AppError("CONFLICT", "You already have a booking on this date.", { rule: "DUPLICATE_BOOKING" });
     const customer = await resolveCustomer(tx, input.phone);
     const number = await reserveNumber(tx, "booking", settings.numbering.booking);
     const repairIdReservation = await reserveUniqueRepairId(tx, "booking");

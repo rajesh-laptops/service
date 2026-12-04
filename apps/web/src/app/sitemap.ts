@@ -18,7 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/refurbished",
     "/reviews",
     "/blog",
-    "/book-repair",
+    "/slot",
     "/track",
     "/about",
     "/contact",
@@ -34,7 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority:
       path === ""
         ? 1
-        : path === "/book-repair" || path === "/services"
+        : path === "/slot" || path === "/services"
           ? 0.9
           : path.startsWith("/services/") || path.startsWith("/brands/")
             ? 0.8

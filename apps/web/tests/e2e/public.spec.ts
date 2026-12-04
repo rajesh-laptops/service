@@ -6,7 +6,7 @@ test.describe("public website", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Your laptop, repaired");
     await page.getByTestId("hero-book").click();
-    await expect(page).toHaveURL(/\/book-repair$/);
+    await expect(page).toHaveURL(/\/slot$/);
     await expect(page.getByTestId("slot-picker")).toBeVisible();
   });
 
@@ -27,7 +27,7 @@ test.describe("public website", () => {
   });
 
   test("books a slot end to end", async ({ page }) => {
-    await page.goto("/book-repair");
+    await page.goto("/slot");
     const days = page.getByTestId("slot-picker").locator("button[aria-pressed]");
     // Pick the first open day that has a free slot.
     let picked = false;

@@ -42,13 +42,13 @@ export function SiteLogo({ inverted = false }: { inverted?: boolean }) {
   return (
     <Link
       href="/"
-      className="group flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-accent text-brand-accent-foreground shadow-xs transition-transform duration-150 group-hover:scale-[1.03]">
         <LaptopIcon className="size-[18px]" aria-hidden="true" />
       </span>
-      <span className="flex flex-col leading-none">
-        <span className={cn("text-[15px] font-semibold tracking-tight", inverted ? "text-white" : "text-foreground")}>
+      <span className="flex min-w-0 flex-col leading-none">
+        <span className={cn("truncate text-sm font-semibold tracking-tight min-[380px]:text-[15px]", inverted ? "text-white" : "text-foreground")}>
           {BUSINESS_DEFAULTS.name}
         </span>
         <span className={cn("mt-0.5 text-[11px] font-medium", inverted ? "text-sidebar-muted" : "text-muted-foreground")}>
@@ -89,9 +89,9 @@ export function SiteHeader() {
           : "border-border/60 bg-background/95",
       )}
     >
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
         <SiteLogo />
-        <nav className="hidden items-center gap-1 lg:flex" aria-label={t("site.nav.label")}>
+        <nav className="hidden items-center gap-0.5 xl:flex" aria-label={t("site.nav.label")}>
           {NAV_LINKS.map((l) => {
             const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
             return (
@@ -100,9 +100,9 @@ export function SiteHeader() {
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150",
+                  "relative whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   active
-                    ? "text-foreground after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand-accent"
+                    ? "text-foreground after:absolute after:inset-x-2.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand-accent"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -111,21 +111,21 @@ export function SiteHeader() {
             );
           })}
         </nav>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <LanguageSwitcher />
-          <ThemeSwitcher />
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <LanguageSwitcher compact />
+          <span className="hidden min-[400px]:inline-flex"><ThemeSwitcher /></span>
           {account ? (
             <Button asChild variant="ghost" size="sm" className="hidden whitespace-nowrap sm:inline-flex">
               <Link href={account.href}>{account.label}</Link>
             </Button>
           ) : null}
           <Button asChild variant="accent" className="hidden whitespace-nowrap sm:inline-flex" data-testid="header-book">
-            <Link href="/book-repair">{t("site.bookSlot")}</Link>
+            <Link href="/slot">{t("site.bookSlot")}</Link>
           </Button>
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden"
+            className="size-11 xl:hidden"
             aria-label={t("site.nav.menu")}
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
@@ -136,7 +136,7 @@ export function SiteHeader() {
       </div>
 
       {open ? (
-        <nav className="animate-tab-enter border-t border-border bg-background px-4 pb-5 lg:hidden" aria-label={t("site.nav.label")}>
+        <nav className="animate-tab-enter max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background px-4 pb-5 sm:px-6 xl:hidden" aria-label={t("site.nav.label")}>
           {NAV_LINKS.map((l) => {
             const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
             return (
@@ -153,6 +153,10 @@ export function SiteHeader() {
               </Link>
             );
           })}
+          <div className="mt-4 flex items-center justify-between min-[400px]:hidden">
+            <span className="text-sm text-muted-foreground">{t("shell.theme")}</span>
+            <ThemeSwitcher />
+          </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <Button asChild variant="outline">
               <a href={telHref(BUSINESS_DEFAULTS.phones[0])}>
@@ -160,7 +164,7 @@ export function SiteHeader() {
               </a>
             </Button>
             <Button asChild variant="accent">
-              <Link href="/book-repair">{t("site.bookSlot")}</Link>
+              <Link href="/slot">{t("site.bookSlot")}</Link>
             </Button>
           </div>
           {account ? (
@@ -180,7 +184,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
 
   return (
     <footer className="border-t border-sidebar-border bg-navy text-sidebar-foreground">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <div className="space-y-4">
           <SiteLogo inverted />
           <p className="max-w-sm text-sm leading-relaxed text-sidebar-muted">
@@ -252,7 +256,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
           <p className="text-sm font-semibold text-white">{t("site.footer.explore")}</p>
           <ul className="mt-4 space-y-2.5 text-sm">
             <li><Link href="/services" className="transition-colors hover:text-white">{t("site.nav.services")}</Link></li>
-            <li><Link href="/book-repair" className="transition-colors hover:text-white">{t("site.bookSlot")}</Link></li>
+            <li><Link href="/slot" className="transition-colors hover:text-white">{t("site.bookSlot")}</Link></li>
             <li><Link href="/track" className="transition-colors hover:text-white">{t("site.nav.track")}</Link></li>
             <li><Link href="/laptops" className="transition-colors hover:text-white">{t("site.nav.laptops")}</Link></li>
             <li><Link href="/refurbished" className="transition-colors hover:text-white">{t("site.nav.refurbished")}</Link></li>
@@ -287,7 +291,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
       </div>
 
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-sidebar-muted sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-sidebar-muted sm:px-6">
           <p>© {new Date().getFullYear()} {info.businessName}, Karimnagar, Telangana.</p>
           <p>Customers never need an account — book or track repairs anytime.</p>
         </div>
