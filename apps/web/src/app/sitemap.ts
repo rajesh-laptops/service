@@ -1,14 +1,23 @@
 import type { MetadataRoute } from "next";
 import { BRANDS_CATALOG, SERVICES_CATALOG } from "@/config/services-catalog";
+import { PRODUCT_CATEGORY_SLUGS } from "@lsc/constants";
 import { SITE_URL } from "@/features/public/seo";
+import { loadBlogPosts } from "@/lib/public/blog";
+import { loadCatalogue } from "@/lib/public/laptops";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = "force-dynamic";
+export const revalidate = 3600;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const staticPaths = [
     "",
     "/services",
+    "/laptops",
+    ...Object.values(PRODUCT_CATEGORY_SLUGS).map((s) => `/laptops/${s}`),
     "/refurbished",
     "/reviews",
+    "/blog",
     "/book-repair",
     "/track",
     "/about",
@@ -18,10 +27,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ];
   const servicePaths = SERVICES_CATALOG.map((service) => `/services/${service.slug}`);
   const brandPaths = BRANDS_CATALOG.map((brand) => `/brands/${brand.slug}`);
-  return [...staticPaths, ...servicePaths, ...brandPaths].map((path) => ({
+  const base: MetadataRoute.Sitemap = [...staticPaths, ...servicePaths, ...brandPaths].map((path) => ({
     url: `${SITE_URL}${path}`,
     lastModified: now,
-    changeFrequency: path === "" || path === "/reviews" || path === "/refurbished" ? "weekly" : "monthly",
+    changeFrequency: path === "" || path === "/reviews" || path === "/refurbished" || path.startsWith("/laptops") || path === "/blog" ? "weekly" : "monthly",
     priority:
       path === ""
         ? 1
@@ -31,4 +40,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
             ? 0.8
             : 0.6,
   }));
+
+  // Live content: published articles and currently available laptop listings (skipped if the database is unreachable).
+  const [{ posts }, laptops] = await Promise.all([loadBlogPosts(), loadCatalogue({ page: "1" }, null).catch(() => null)]);
+  const postEntries: MetadataRoute.Sitemap = posts.map((p) => ({ url: `${SITE_URL}/blog/${p.slug}`, lastModified: new Date(p.updatedAtMs || p.publishedAtMs), changeFrequency: "monthly", priority: 0.6 }));
+  const laptopEntries: MetadataRoute.Sitemap = [];
+  if (laptops && !laptops.failed) {
+    const all = await loadCatalogue({ page: "1" }, null);
+    for (let page = 1; page <= all.result.pageCount && page <= 50; page++) {
+      const r = page === 1 ? all : await loadCatalogue({ page: String(page) }, null);
+      for (const p of r.result.items) laptopEntries.push({ url: `${SITE_URL}/laptops/${p.slug}`, lastModified: p.publishedAtMs ? new Date(p.publishedAtMs) : now, changeFrequency: "weekly", priority: 0.5 });
+    }
+  }
+  return [...base, ...postEntries, ...laptopEntries];
 }

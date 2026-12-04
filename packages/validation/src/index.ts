@@ -44,6 +44,10 @@ import {
   PRODUCT_ENQUIRY_STATUSES,
   PRODUCT_EVENT_TYPES,
   PRODUCT_STORAGE_TYPES,
+  BLOG_CATEGORIES,
+  BLOG_STATUSES,
+  CUSTOMER_REVIEW_STATUSES,
+  STAFF_TXN_TYPES,
 } from "@lsc/constants";
 
 export const V = {
@@ -1045,6 +1049,57 @@ export const updateProductEnquirySchema = z
     followUpDate: dateKeySchema.nullish(),
   })
   .refine((d) => d.status !== undefined || d.note !== null || d.followUpDate !== undefined, { message: V.nothingToUpdate, path: ["_root"] });
+
+/* ---------------------------- staff money entries --------------------------- */
+
+export const recordStaffTransactionSchema = z
+  .object({
+    type: z.enum(STAFF_TXN_TYPES, { error: V.invalidOption }),
+    amountPaise: positivePaiseSchema,
+    method: z.enum(PAYMENT_METHODS, { error: V.invalidOption }),
+    /** Required for money received from a customer; optional for hand-overs. */
+    serviceId: idSchema.optional(),
+    /** YYYY-MM-DDTHH:mm in India time; defaults to now. */
+    occurredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, V.invalidDate).optional(),
+    note: optionalText(300),
+    clientRequestId: requestIdSchema,
+  })
+  .refine((d) => d.type !== "RECEIVED_FROM_CUSTOMER" || !!d.serviceId, { path: ["serviceId"], message: V.required });
+
+export const reviewStaffTransactionSchema = z
+  .object({ transactionId: idSchema, decision: z.enum(["verify", "reject"]), note: optionalText(300) })
+  .refine((d) => d.decision === "verify" || (d.note?.length ?? 0) >= 5, { path: ["note"], message: V.reasonRequired });
+
+/* ------------------------------ customer reviews ---------------------------- */
+
+export const submitCustomerReviewSchema = z.object({
+  name: requiredText(2, 60),
+  rating: z.number({ error: V.required }).int().min(1, V.invalidOption).max(5, V.invalidOption),
+  message: requiredText(10, 1000),
+  /** Honeypot: people leave it empty. */
+  website: z.string().max(200).optional(),
+  clientRequestId: requestIdSchema,
+});
+export const moderateCustomerReviewSchema = z.object({ reviewId: idSchema, status: z.enum(CUSTOMER_REVIEW_STATUSES) });
+
+/* ------------------------------------ blog ---------------------------------- */
+
+export const blogSlugSchema = z.string().trim().min(3).max(90).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, V.invalidOption);
+export const saveBlogPostSchema = z.object({
+  postId: idSchema.optional(),
+  title: requiredText(5, 140),
+  slug: blogSlugSchema,
+  excerpt: requiredText(20, 300),
+  content: requiredText(100, 50_000),
+  coverImage: storagePathSchema.nullish().transform((v) => v ?? null),
+  coverAlt: optionalText(160),
+  category: z.enum(BLOG_CATEGORIES, { error: V.invalidOption }),
+  tags: z.array(z.string().trim().toLowerCase().min(2).max(30)).max(10).default([]),
+  seoTitle: optionalText(70),
+  seoDescription: optionalText(170),
+});
+export const blogPostRefSchema = z.object({ postId: idSchema });
+export const setBlogPostStatusSchema = z.object({ postId: idSchema, status: z.enum(BLOG_STATUSES) });
 
 /** Flatten Zod issues into `{ "a.b": ["validation.required"] }`. */
 export function toFieldErrors(error: z.ZodError): Record<string, string[]> {

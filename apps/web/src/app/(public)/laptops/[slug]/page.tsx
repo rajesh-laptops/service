@@ -3,6 +3,7 @@ import { ArrowLeftIcon, BadgeCheckIcon, MapPinIcon, ShieldCheckIcon, StoreIcon }
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Section } from "@/features/public/section";
+import { BreadcrumbJsonLd } from "@/features/public/seo";
 import { ProductCard, PublicPrice, categoryPath } from "@/features/sales/public";
 import { ContactDealerButtons, EnquiryForm, ProductGallery, ViewTracker } from "@/features/sales/public-client";
 import { clientEnv } from "@/lib/env/client-env";
@@ -67,6 +68,7 @@ export default async function LaptopDetailPage({ params }: Props) {
   return (
     <>
       {available ? <ViewTracker productId={p.id} /> : null}
+      <BreadcrumbJsonLd items={[{ name: "Home", path: "/" }, { name: "Laptops for sale", path: "/laptops" }, { name: p.title, path: `/laptops/${p.slug}` }]} />
       <section className="border-b border-border bg-muted/35">
         <div className="animate-page-enter mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">

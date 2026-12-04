@@ -22,6 +22,10 @@ const CACHE_INVALIDATION: Record<string, string[]> = {
   setDealerProductAvailability: ["public:laptops"],
   archiveDealerProduct: ["public:laptops"],
   updateDealer: ["public:laptops"],
+  moderateCustomerReview: ["public:customerReviews"],
+  saveBlogPost: ["public:blog"],
+  setBlogPostStatus: ["public:blog"],
+  deleteBlogPost: ["public:blog"],
 };
 
 /**

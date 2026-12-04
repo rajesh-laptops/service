@@ -268,6 +268,23 @@ export const MAX_PRODUCT_IMAGES = 10;
 export const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
 export const PRODUCT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
+/* ------------------------------ staff money entries ------------------------- */
+// Cash/UPI a staff member reports handling. Never a confirmed business payment until an admin
+// verifies it; customer payments are still recorded through the normal payment flow.
+export const STAFF_TXN_TYPES = ["RECEIVED_FROM_CUSTOMER", "HANDED_TO_SHOP"] as const;
+export type StaffTxnType = (typeof STAFF_TXN_TYPES)[number];
+export const STAFF_TXN_STATUSES = ["PENDING", "VERIFIED", "REJECTED"] as const;
+export type StaffTxnStatus = (typeof STAFF_TXN_STATUSES)[number];
+
+/* --------------------------- website: reviews & blog ------------------------- */
+export const CUSTOMER_REVIEW_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
+export type CustomerReviewStatus = (typeof CUSTOMER_REVIEW_STATUSES)[number];
+
+export const BLOG_CATEGORIES = ["repair_tips", "maintenance", "common_problems", "buying_guides", "windows_troubleshooting", "upgrades", "heating", "data_protection"] as const;
+export type BlogCategory = (typeof BLOG_CATEGORIES)[number];
+export const BLOG_STATUSES = ["DRAFT", "PUBLISHED"] as const;
+export type BlogStatus = (typeof BLOG_STATUSES)[number];
+
 /* ------------------------------ estimates/payments --------------------------- */
 
 export const ESTIMATE_STATUSES = ["PUBLISHED", "APPROVED", "REJECTED", "SUPERSEDED", "EXPIRED"] as const;
@@ -413,6 +430,9 @@ export const COLLECTIONS = {
   /** Sub-collection of productEnquiries/{id}: status changes and internal notes. */
   enquiryHistory: "history",
   productEvents: "productEvents",
+  staffTransactions: "staffTransactions",
+  customerReviews: "customerReviews",
+  blogPosts: "blogPosts",
 } as const;
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];
 

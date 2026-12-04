@@ -324,6 +324,21 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ---------------- staff money entries ----------------
+    // Staff read only their own entries; admins and payments.view staff read all. Server writes only.
+    match /staffTransactions/{id} {
+      allow read: if (active() && resource.data.staffUid == uid()) || staffCan('payments.view');
+    }
+
+    // ---------------- website content ----------------
+    // Customer reviews are moderated by settings.manage staff; the public sees approved ones via the server.
+    match /customerReviews/{id} {
+      allow read: if staffCan('settings.manage');
+    }
+    match /blogPosts/{id} {
+      allow read: if resource.data.status == 'PUBLISHED' || staffCan('settings.manage');
+    }
+
     // ---------------- finance ----------------
 
     match /payments/{id} {

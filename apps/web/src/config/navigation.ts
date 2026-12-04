@@ -13,6 +13,8 @@ import {
   IndianRupeeIcon,
   KeyRoundIcon,
   LaptopIcon,
+  HandCoinsIcon,
+  NewspaperIcon,
   BadgeCheckIcon,
   FolderTreeIcon,
   InboxIcon,
@@ -107,6 +109,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
     ]),
     g("finance", [
       i("payments", "/admin/payments", IndianRupeeIcon, "payments.view"),
+      i("staffMoney", "/admin/staff-money", HandCoinsIcon, "payments.view"),
       i("invoices", "/admin/invoices", ReceiptIcon, "invoices.view"),
       i("expenses", "/admin/expenses", WalletIcon, "payments.view"),
     ]),
@@ -126,6 +129,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
     ]),
     g("website", [
       i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
+      i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),
     ]),
     g("system", [
       i("settings", "/admin/settings", SettingsIcon, "settings.manage"),
@@ -146,6 +150,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("serviceHistory", "/staff/history", HistoryIcon),
     ]),
     g("account", [
+      i("staffMoney", "/staff/money", HandCoinsIcon),
       i("attendance", "/staff/attendance", UserCheckIcon),
       i("profile", "/staff/profile", UserCircleIcon),
     ]),

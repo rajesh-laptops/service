@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
+import { VoiceNoteDialog } from "@/features/services/voice-note-dialog";
 import { Money } from "@/components/app/money";
 import { Timeline } from "@/components/app/timeline";
 import { DetailList } from "@/components/dialogs/detail-drawer";
@@ -463,6 +464,7 @@ function JobActions({
           { name: "visibility", label: t("repair.visibility"), type: "select", required: true, options: [{ value: "customer", label: t("repair.visibleToCustomer") }, { value: "internal", label: t("repair.internalOnly") }] },
         ]} />
       ) : null}
+      {has("services.update") ? <VoiceNoteDialog job={job} /> : null}
       {has("services.update") && statusOptions.length ? (
         <ActionDialog command="updateServiceStatus" title={t("job.actions.status")} description={t("job.statusHint")} triggerLabel={t("job.actions.status")} triggerVariant="ghost" triggerTestId="action-status" schema={S.updateServiceStatusSchema} extra={{ serviceId: job.id }} success={t("job.toasts.updated")} initial={{ visibility: "customer" }} fields={[
           { name: "to", label: t("job.newStatus"), type: "select", required: true, options: statusOptions },

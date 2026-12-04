@@ -84,3 +84,31 @@ export function FaqJsonLd({ faqs }: { faqs: readonly ServiceFaq[] }) {
   };
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
 }
+
+/** Schema.org BreadcrumbList for a page trail (names are visible page titles, URLs are site-relative). */
+export function BreadcrumbJsonLd({ items }: { items: { name: string; path: string }[] }) {
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, i) => ({ "@type": "ListItem", position: i + 1, name: item.name, item: `${SITE_URL}${item.path}` })),
+  };
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
+}
+
+/** Schema.org BlogPosting for a published article. */
+export function BlogPostingJsonLd({ post }: { post: { title: string; excerpt: string; slug: string; coverImage: string | null; authorName: string; publishedAtMs: number; updatedAtMs: number } }) {
+  const data: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: post.title,
+    description: post.excerpt,
+    url: `${SITE_URL}/blog/${post.slug}`,
+    mainEntityOfPage: `${SITE_URL}/blog/${post.slug}`,
+    datePublished: new Date(post.publishedAtMs).toISOString(),
+    dateModified: new Date(post.updatedAtMs || post.publishedAtMs).toISOString(),
+    author: { "@type": "Person", name: post.authorName },
+    publisher: { "@type": "Organization", name: BUSINESS_DEFAULTS.name, url: SITE_URL },
+    ...(post.coverImage && /^https:\/\//.test(post.coverImage) ? { image: [post.coverImage] } : {}),
+  };
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
+}

@@ -32,6 +32,7 @@ const NAV_LINKS = [
   { href: "/refurbished", key: "site.nav.refurbished" },
   { href: "/gallery", key: "site.nav.gallery" },
   { href: "/reviews", key: "site.nav.reviews" },
+  { href: "/blog", key: "site.nav.blog" },
   { href: "/track", key: "site.nav.track" },
   { href: "/about", key: "site.nav.about" },
   { href: "/contact", key: "site.nav.contact" },
@@ -257,6 +258,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
             <li><Link href="/refurbished" className="transition-colors hover:text-white">{t("site.nav.refurbished")}</Link></li>
             <li><Link href="/gallery" className="transition-colors hover:text-white">{t("site.nav.gallery")}</Link></li>
             <li><Link href="/reviews" className="transition-colors hover:text-white">{t("site.nav.reviews")}</Link></li>
+            <li><Link href="/blog" className="transition-colors hover:text-white">{t("site.nav.blog")}</Link></li>
             <li><Link href="/about" className="transition-colors hover:text-white">{t("site.nav.about")}</Link></li>
             <li><Link href="/contact" className="transition-colors hover:text-white">{t("site.nav.contact")}</Link></li>
           </ul>

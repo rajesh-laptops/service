@@ -48,6 +48,11 @@ import type {
   ProductEnquiryStatus,
   ProductPublicationStatus,
   ProductStorageType,
+  BlogCategory,
+  BlogStatus,
+  CustomerReviewStatus,
+  StaffTxnStatus,
+  StaffTxnType,
 } from "@lsc/constants";
 
 export interface TimestampLike {
@@ -869,6 +874,61 @@ export interface RefurbishedListingDoc extends Audited {
   warrantyMonths: number;
   images: string[];
   status: RefurbishedStatus;
+}
+
+/* ---------------------------- staff money entries --------------------------- */
+
+export interface StaffTransactionDoc {
+  id: string;
+  staffUid: string;
+  staffName: string;
+  type: StaffTxnType;
+  amountPaise: Paise;
+  method: PaymentMethod;
+  serviceId: string | null;
+  serviceCode: string | null;
+  repairId: string | null;
+  occurredAt: TimestampLike;
+  note: string | null;
+  status: StaffTxnStatus;
+  reviewedBy: Actor | null;
+  reviewedAt: TimestampLike | null;
+  reviewNote: string | null;
+  createdAt: TimestampLike;
+}
+
+/* ------------------------------ website content ----------------------------- */
+
+/** Feedback submitted on this website. Never presented as a Google review. */
+export interface CustomerReviewDoc {
+  id: string;
+  name: string;
+  rating: number;
+  message: string;
+  status: CustomerReviewStatus;
+  moderatedBy: Actor | null;
+  moderatedAt: TimestampLike | null;
+  createdAt: TimestampLike;
+}
+
+export interface BlogPostDoc {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  coverImage: string | null;
+  coverAlt: string | null;
+  category: BlogCategory;
+  tags: string[];
+  seoTitle: string | null;
+  seoDescription: string | null;
+  status: BlogStatus;
+  publishedAt: TimestampLike | null;
+  authorName: string;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
+  updatedBy: string;
 }
 
 /* --------------------------- dealer laptop sales ---------------------------- */

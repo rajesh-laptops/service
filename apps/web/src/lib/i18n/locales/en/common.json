@@ -170,7 +170,9 @@
       "salesEnquiries": "Customer enquiries",
       "laptopListings": "Laptop listings",
       "laptopApprovals": "Listing approvals",
-      "laptopEnquiries": "Laptop enquiries"
+      "laptopEnquiries": "Laptop enquiries",
+      "staffMoney": "Money entries",
+      "blog": "Blog"
     }
   },
   "shell": {
@@ -289,7 +291,8 @@
     "warrantyDurationRequired": "Enter the warranty duration in months.",
     "reasonRequired": "Please give a reason (at least 5 characters).",
     "imageRequired": "Add at least one photo.",
-    "nothingToUpdate": "Choose a status, add a note or set a follow-up date."
+    "nothingToUpdate": "Choose a status, add a note or set a follow-up date.",
+    "slugTaken": "Another post already uses this web address."
   },
   "status": {
     "service": {
@@ -529,7 +532,8 @@
       "terms": "Terms of service",
       "reviews": "Reviews",
       "gallery": "Gallery",
-      "laptops": "Laptops for sale"
+      "laptops": "Laptops for sale",
+      "blog": "Blog"
     },
     "footer": {
       "blurb": "Laptop repair with clear estimates, live tracking and updates on WhatsApp.",
@@ -2614,6 +2618,156 @@
       "sending": "Sending…",
       "success": "Thank you! The dealer has your enquiry and will contact you.",
       "another": "Send another enquiry"
+    }
+  },
+  "money": {
+    "title": "Money entries",
+    "staffDescription": "Record money you receive from customers and money you hand over to the shop. The admin checks and verifies each entry.",
+    "adminTitle": "Staff money entries",
+    "adminDescription": "Money recorded by staff. Verify an entry after checking the cash or UPI. A verified entry is not a customer payment — record payments on the repair.",
+    "record": "Record money",
+    "type": "Type",
+    "types": {
+      "RECEIVED_FROM_CUSTOMER": "Received from customer",
+      "HANDED_TO_SHOP": "Handed over to shop"
+    },
+    "amount": "Amount (₹)",
+    "method": "Payment method",
+    "repair": "Repair",
+    "repairHint": "Required for money received from a customer.",
+    "when": "Date and time",
+    "whenHint": "Leave empty to use the current time.",
+    "note": "Note",
+    "status": {
+      "PENDING": "Waiting for verification",
+      "VERIFIED": "Verified",
+      "REJECTED": "Rejected"
+    },
+    "received": "Received from customers",
+    "handed": "Handed over to shop",
+    "holding": "Still with you",
+    "holdingHint": "Based on your own entries, including ones not yet verified.",
+    "empty": "No money entries yet",
+    "saved": "Entry saved. The admin will verify it.",
+    "verify": "Verify",
+    "reject": "Reject",
+    "reviewTitle": "Review money entry",
+    "reviewNote": "Note (required when rejecting)",
+    "reviewed": "Entry updated",
+    "staff": "Staff member",
+    "reviewedBy": "Reviewed by {name}",
+    "pendingCount": "{count} waiting for verification",
+    "allStatuses": "All statuses",
+    "unverified": "Staff-entered — not yet verified"
+  },
+  "voice": {
+    "record": "Record voice note",
+    "title": "Voice note",
+    "description": "Record directly in the app. Listen before saving. The recording is saved against this Repair ID.",
+    "start": "Start recording",
+    "stop": "Stop",
+    "recording": "Recording… {time}",
+    "length": "Length: {time}",
+    "save": "Save voice note",
+    "again": "Record again",
+    "share": "Share",
+    "saved": "Voice note saved",
+    "denied": "Microphone access is blocked. Allow the microphone for this site in your browser settings and try again.",
+    "unsupported": "This browser cannot record audio. Use a recent Chrome, Edge or Safari.",
+    "failed": "Recording failed. Please try again.",
+    "noteLabel": "Short description (optional)",
+    "defaultNote": "Voice note",
+    "saving": "Saving…",
+    "limit": "Recording stops automatically after {minutes} minutes.",
+    "linkCopied": "Link copied",
+    "player": "Voice note recording"
+  },
+  "customerReviews": {
+    "sectionTitle": "Feedback shared on our website",
+    "sectionNote": "Submitted by customers on this website and published after our team checks them. These are not Google reviews.",
+    "writeTitle": "Share your experience",
+    "name": "Your name",
+    "rating": "Rating",
+    "ratingOption": "{count} out of 5 stars",
+    "message": "Your feedback",
+    "submit": "Submit feedback",
+    "sending": "Sending…",
+    "success": "Thank you! Your feedback will appear here after our team checks it.",
+    "empty": "No website feedback has been published yet.",
+    "badge": "Website feedback",
+    "adminTitle": "Website feedback",
+    "adminHint": "Approve feedback before it appears on the Reviews page. It is always shown separately from Google reviews.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "none": "No feedback submitted yet.",
+    "status": {
+      "PENDING": "Waiting",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
+    }
+  },
+  "blog": {
+    "eyebrow": "Blog",
+    "title": "Laptop care and repair blog",
+    "description": "Practical laptop maintenance and repair advice from our technicians.",
+    "search": "Search articles",
+    "allCategories": "All topics",
+    "empty": "No articles match your search.",
+    "noneYet": "No articles have been published yet. Please check back soon.",
+    "readMore": "Read article",
+    "minRead": "{count} min read",
+    "related": "Related articles",
+    "back": "All articles",
+    "publishedOn": "Published {date}",
+    "by": "By {name}",
+    "page": "Page {page} of {count}",
+    "prev": "Previous",
+    "next": "Next",
+    "categories": {
+      "repair_tips": "Laptop repair tips",
+      "maintenance": "Laptop maintenance",
+      "common_problems": "Common laptop problems",
+      "buying_guides": "Laptop buying guides",
+      "windows_troubleshooting": "Windows troubleshooting",
+      "upgrades": "SSD and RAM upgrades",
+      "heating": "Laptop heating solutions",
+      "data_protection": "Data protection"
+    },
+    "admin": {
+      "title": "Blog",
+      "description": "Write, review and publish articles. Only published posts appear on the website.",
+      "new": "New post",
+      "edit": "Edit post",
+      "titleField": "Title",
+      "slug": "Web address (slug)",
+      "slugHint": "Lowercase words joined by hyphens, e.g. how-to-clean-laptop-fan",
+      "excerpt": "Summary",
+      "excerptHint": "One or two sentences shown in the article list and search results.",
+      "content": "Article",
+      "contentHint": "Plain text. Start a line with ## for a heading and - for a list item. Leave a blank line between paragraphs.",
+      "cover": "Cover image",
+      "coverAlt": "Cover image description (for screen readers)",
+      "category": "Topic",
+      "tags": "Tags (comma separated)",
+      "seoTitle": "Search engine title (optional)",
+      "seoDescription": "Search engine description (optional)",
+      "status": {
+        "DRAFT": "Draft",
+        "PUBLISHED": "Published"
+      },
+      "publish": "Publish",
+      "unpublish": "Move to drafts",
+      "delete": "Delete",
+      "deleteTitle": "Delete this post?",
+      "deleteBody": "The post is removed permanently. This cannot be undone.",
+      "saved": "Post saved",
+      "done": "Done",
+      "empty": "No posts yet",
+      "view": "View on website",
+      "updated": "Updated {date}",
+      "back": "Back to posts",
+      "uploadCover": "Upload cover image",
+      "removeCover": "Remove cover image"
     }
   }
 }

@@ -11,6 +11,8 @@ import * as bookings from "./modules/bookings";
 import * as dealerOrders from "./modules/dealer-orders";
 import * as dealers from "./modules/dealers";
 import * as sales from "./modules/dealer-products";
+import * as staffMoney from "./modules/staff-money";
+import * as website from "./modules/website";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
@@ -67,6 +69,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   listPublicProducts: { schema: S.listPublicProductsSchema, access: { kind: "public" }, handler: sales.listPublicProducts as never },
   getPublicProduct: { schema: S.productSlugSchema, access: { kind: "public" }, handler: sales.getPublicProduct as never },
   recordProductEvent: { schema: S.recordProductEventSchema, access: { kind: "public" }, handler: sales.recordProductEvent as never },
+  submitCustomerReview: { schema: S.submitCustomerReviewSchema, access: { kind: "public" }, handler: website.submitCustomerReview as never },
   submitProductEnquiry: { schema: S.submitProductEnquirySchema, access: { kind: "public" }, handler: sales.submitProductEnquiry as never },
 
   // ---- session ----
@@ -149,6 +152,16 @@ export const COMMANDS: Record<string, CommandDef> = {
   reviewDealerProduct: { schema: S.reviewDealerProductSchema, access: staff("dealers.manage"), handler: sales.reviewDealerProduct as never },
   setDealerProductPublication: { schema: S.dealerProductPublicationSchema, access: staff("dealers.manage"), handler: sales.setDealerProductPublication as never },
   updateProductEnquiry: { schema: S.updateProductEnquirySchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.updateProductEnquiry as never },
+
+  // ---- staff money entries (staff record; admin verifies) ----
+  recordStaffTransaction: { schema: S.recordStaffTransactionSchema, access: { kind: "user", roles: STAFF }, handler: staffMoney.recordStaffTransaction as never },
+  reviewStaffTransaction: { schema: S.reviewStaffTransactionSchema, access: admin, handler: staffMoney.reviewStaffTransaction as never },
+
+  // ---- website content ----
+  moderateCustomerReview: { schema: S.moderateCustomerReviewSchema, access: staff("settings.manage"), handler: website.moderateCustomerReview as never },
+  saveBlogPost: { schema: S.saveBlogPostSchema, access: staff("settings.manage"), handler: website.saveBlogPost as never },
+  setBlogPostStatus: { schema: S.setBlogPostStatusSchema, access: staff("settings.manage"), handler: website.setBlogPostStatus as never },
+  deleteBlogPost: { schema: S.blogPostRefSchema, access: admin, handler: website.deleteBlogPost as never },
 
   // ---- finance ----
   createPayment: { schema: S.createPaymentSchema, access: staff("payments.create"), handler: finance.createPayment as never },
