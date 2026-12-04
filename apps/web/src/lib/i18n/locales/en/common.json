@@ -1289,7 +1289,8 @@
     "noLeaves": "No leave requests.",
     "none": "No attendance records.",
     "requestLeave": "Request leave",
-    "shiftStart": "Shift start"
+    "shiftStart": "Shift start",
+    "loadFailed": "Could not load today's attendance. Refresh the page; if it continues, ask the admin to publish the latest Firestore rules."
   },
   "leave": {
     "pending": "Pending",

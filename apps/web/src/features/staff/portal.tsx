@@ -8,10 +8,10 @@ import {
   AlertTriangleIcon,
   BellIcon,
   CalendarIcon,
-  CheckCircle2Icon,
   ClipboardListIcon,
   FlaskConicalIcon,
   IdCardIcon,
+  Loader2Icon,
   LogInIcon,
   LogOutIcon,
   PackageIcon,
@@ -27,7 +27,6 @@ import { SchemaForm } from "@/components/app/schema-form";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { DetailList } from "@/components/dialogs/detail-drawer";
 import { EmptyState } from "@/components/feedback/empty-state";
-import { ServiceStatusBadge } from "@/components/feedback/status-badge";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { ThemeSwitcher } from "@/components/navigation/theme-switcher";
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +76,20 @@ function AttendanceCard() {
   const today = toBusinessDateKey(new Date());
   const rec = useLiveDoc<AttendanceDoc>(profile ? `attendance/${profile.uid}_${today}` : null, [profile?.uid, today]);
   const a = rec.data;
+  // Never offer Check in / Check out until today's record has actually loaded: offering it on a failed
+  // or pending read lets staff press it twice and hit "already checked in".
+  if (rec.status !== "success") {
+    return (
+      <Card>
+        <CardHeader><CardTitle>{t("attendance.today")}</CardTitle></CardHeader>
+        <CardContent>
+          {rec.status === "loading"
+            ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2Icon className="size-4 animate-spin" /> {t("common.loading")}</p>
+            : <p role="alert" className="text-sm text-destructive">{t("attendance.loadFailed")}</p>}
+        </CardContent>
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardHeader><CardTitle>{t("attendance.today")}</CardTitle></CardHeader>
@@ -117,7 +130,6 @@ export function StaffDashboard() {
   const todayKey = toBusinessDateKey(new Date(nowMs));
   const n = (q: ServiceStatus[]) => mine.filter((j) => q.includes(j.status)).length;
   const activeCount = mine.filter((j) => !TERMINAL_STATUSES.includes(j.status)).length;
-  const completedCount = mine.filter((j) => ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED"].includes(j.status)).length;
   const fresh = mine.filter((j) => j.status === "ASSIGNED_TO_TECHNICIAN");
   const overdue = mine.filter((j) => isOverdueJob(j, nowMs));
   const unreadCount = (notifications.data ?? []).filter((item) => !item.read).length;
@@ -147,7 +159,7 @@ export function StaffDashboard() {
         {sp?.department ? <Badge tone="outline">{sp.department}</Badge> : null}
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         <Link href="/staff/my-jobs" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <StatCard testId="staff-assigned" label={t("staffPortal.assigned")} value={activeCount} icon={ClipboardListIcon} tone="orange" className="p-4" />
         </Link>
@@ -165,12 +177,6 @@ export function StaffDashboard() {
         </Link>
         <Link href="/staff/testing" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <StatCard label={t("dashboard.stats.testingPending")} value={n(["REPAIR_COMPLETED", "QUALITY_TESTING"])} icon={FlaskConicalIcon} tone="blue" className="p-4" />
-        </Link>
-        <Link href="/staff/history" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatCard label={t("staffPortal.completedRepairs")} value={completedCount} icon={CheckCircle2Icon} tone="green" className="p-4" />
-        </Link>
-        <Link href="/staff/my-jobs" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatCard label={t("staffPortal.overdueJobs")} value={overdue.length} icon={AlertTriangleIcon} tone={overdue.length > 0 ? "orange" : "navy"} className="p-4" />
         </Link>
       </section>
 
@@ -247,20 +253,6 @@ export function StaffDashboard() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader><CardTitle>{t("staffPortal.workload")}</CardTitle></CardHeader>
-        <CardContent>
-          {mine.length === 0 ? <EmptyState size="compact" icon={WrenchIcon} title={t("staffPortal.noJobs")} /> : (
-            <ul className="divide-y divide-border">{mine.slice(0, 12).map((j) => (
-              <li key={j.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm transition-colors duration-150 hover:bg-muted/45">
-                <Link href={`/staff/job-details/${j.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">{j.repairId ?? j.code}</Link>
-                <span className="flex-1 truncate">{j.customerName} · {j.laptop.brand} {j.laptop.model}</span>
-                <ServiceStatusBadge status={j.status} />
-              </li>
-            ))}</ul>
-          )}
-        </CardContent>
-      </Card>
     </PortalPage>
   );
 }

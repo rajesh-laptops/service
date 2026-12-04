@@ -280,10 +280,13 @@ describe("security rules cover the new collections", () => {
   const fsRules = readFileSync(join(__dirname, "../../../../firebase/firestore.rules"), "utf8");
   const stRules = readFileSync(join(__dirname, "../../../../firebase/storage.rules"), "utf8");
   it("scopes dealer products and enquiries to the owning dealer or dealers.view staff", () => {
-    expect(fsRules).toMatch(/match \/dealerProducts\/\{id\} \{\s+allow read: if staffCan\('dealers\.view'\) \|\| resource\.data\.dealerId == dealerId\(\);/);
-    expect(fsRules).toMatch(/match \/productEnquiries\/\{id\} \{\s+allow read: if staffCan\('dealers\.view'\) \|\| resource\.data\.dealerId == dealerId\(\);/);
+    // dealerOwns() also requires the dealer's profile to be active (a suspended dealer loses access).
+    expect(fsRules).toMatch(/match \/dealerProducts\/\{id\} \{\s+allow read: if staffCan\('dealers\.view'\) \|\| dealerOwns\(resource\.data\.dealerId\);\s+allow create, update, delete: if false;/);
+    expect(fsRules).toMatch(/match \/productEnquiries\/\{id\} \{\s+allow read: if staffCan\('dealers\.view'\) \|\| dealerOwns\(resource\.data\.dealerId\);\s+allow create, update, delete: if false;/);
     expect(fsRules).toMatch(/match \/productEvents\/\{id\} \{\s+allow read, write: if false;/);
-    expect(fsRules).not.toMatch(/dealerProducts[\s\S]{0,400}allow (write|create|update)/);
+    // No client write is ever allowed on listings or their history.
+    const block = fsRules.slice(fsRules.indexOf("match /dealerProducts/{id}"), fsRules.indexOf("match /productEnquiries/{id}"));
+    expect(block).not.toMatch(/allow (write|create|update|delete)[^;]*: if (?!false)/);
   });
   it("lets only the owning dealer upload listing photos, and only public listings are world-readable", () => {
     expect(stRules).toContain("match /dealers/{dealerId}/products/{productId}/{fileName}");

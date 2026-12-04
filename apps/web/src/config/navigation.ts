@@ -75,6 +75,12 @@ const i = (id: string, href: string, icon: LucideIcon, permission?: Permission):
   permission,
 });
 
+/**
+ * WhatsApp screens are hidden from navigation until the WhatsApp integration is switched on
+ * (set NEXT_PUBLIC_WHATSAPP_ENABLED=true in Vercel). The pages and server code are unchanged.
+ */
+export const WHATSAPP_ENABLED = process.env.NEXT_PUBLIC_WHATSAPP_ENABLED === "true";
+
 export const NAVIGATION: Record<Portal, NavGroup[]> = {
   admin: [
     g("overview", [
@@ -121,12 +127,16 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("rolesPermissions", "/admin/roles-permissions", KeyRoundIcon, "users.manage"),
       i("activityLogs", "/admin/activity-logs", HistoryIcon, "audit.view"),
     ]),
-    g("communication", [
-      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
-      i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"),
-      i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
-      i("automation", "/admin/automation", BotIcon, "whatsapp.manage"),
-    ]),
+    ...(WHATSAPP_ENABLED
+      ? [
+          g("communication", [
+            i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
+            i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"),
+            i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
+            i("automation", "/admin/automation", BotIcon, "whatsapp.manage"),
+          ]),
+        ]
+      : []),
     g("website", [
       i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
       i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),

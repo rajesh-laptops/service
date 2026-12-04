@@ -93,7 +93,14 @@ describe("voice notes", () => {
 describe("rules and navigation for the new modules", () => {
   const rules = readFileSync(join(__dirname, "../../../../firebase/firestore.rules"), "utf8");
   it("staff read only their own money entries; feedback is staff-only; drafts stay private", () => {
-    expect(rules).toMatch(/match \/staffTransactions\/\{id\} \{\s+allow read: if \(active\(\) && resource\.data\.staffUid == uid\(\)\) \|\| staffCan\('payments\.view'\);\s+\}/);
+    expect(rules).toMatch(/match \/staffTransactions\/\{id\} \{\s+allow read: if \(isActiveUser\(\) && resource\.data\.staffUid == uid\(\)\) \|\| staffCan\('payments\.view'\);\s+allow create, update, delete: if false;\s+\}/);
+    // Every function called in the rules must exist, otherwise Firebase rejects the whole file on publish.
+    const defined = new Set([...rules.matchAll(/function\s+(\w+)\s*\(/g)].map((m) => m[1]));
+    const code = rules.replace(/\/\/.*$/gm, "");
+    const called = [...code.matchAll(/(?<![.\w$])([a-zA-Z_]\w*)\s*\(/g)].map((m) => m[1]!).filter((n) => !["function", "exists", "get", "if", "match", "service"].includes(n));
+    expect(called.filter((n) => !defined.has(n))).toEqual([]);
+    // Staff can read their own not-yet-created attendance record (keeps the check-in card live).
+    expect(rules).toContain("resource == null && id.matches('^' + uid() + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$')");
     expect(rules).toMatch(/match \/customerReviews\/\{id\} \{\s+allow read: if staffCan\('settings\.manage'\);/);
     expect(rules).toMatch(/match \/blogPosts\/\{id\} \{\s+allow read: if resource\.data\.status == 'PUBLISHED' \|\| staffCan\('settings\.manage'\);/);
   });

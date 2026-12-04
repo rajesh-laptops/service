@@ -145,3 +145,21 @@ describe("Slot page states", () => {
     expect(mockRunCommand).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Error toasts show the specific server reason", () => {
+  it("uses the server message for conflicts and business rules", async () => {
+    const { apiErrorText } = await import("@/lib/feedback/notify");
+    const t = ((k: string) => `generic:${k}`) as never;
+    expect(apiErrorText(t, { code: "CONFLICT", message: "You have already checked in today." })).toBe("You have already checked in today.");
+    expect(apiErrorText(t, { code: "BUSINESS_RULE", message: "Complete the intake checklist first." })).toBe("Complete the intake checklist first.");
+  });
+
+  it("keeps generic, translated text for internal, auth and generic validation errors", async () => {
+    const { apiErrorText } = await import("@/lib/feedback/notify");
+    const t = ((k: string) => `generic:${k}`) as never;
+    expect(apiErrorText(t, { code: "INTERNAL", message: "stack trace here" })).toBe("generic:errors.INTERNAL");
+    expect(apiErrorText(t, { code: "UNAUTHENTICATED", message: "token expired" })).toBe("generic:errors.UNAUTHENTICATED");
+    expect(apiErrorText(t, { code: "VALIDATION_FAILED", message: "Some fields are invalid." })).toBe("generic:errors.VALIDATION_FAILED");
+    expect(apiErrorText(t, { code: "CONFLICT", message: "" })).toBe("generic:errors.CONFLICT");
+  });
+});
