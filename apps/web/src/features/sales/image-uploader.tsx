@@ -1,11 +1,11 @@
 "use client";
 
 import { MAX_PRODUCT_IMAGE_BYTES, MAX_PRODUCT_IMAGES, PRODUCT_IMAGE_TYPES } from "@lsc/constants";
-import { ref, uploadBytesResumable } from "firebase/storage";
 import { ChevronLeftIcon, ChevronRightIcon, ImagePlusIcon, StarIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { getFirebaseStorage } from "@/lib/firebase/client";
+import type { ApiResponse } from "@lsc/shared-types";
+import { getFirebaseAuth } from "@/lib/firebase/client";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 import { StorageImage } from "./shared";
@@ -18,9 +18,39 @@ interface Uploading {
 }
 
 /**
- * Multi-photo uploader for a listing. Files go straight to Firebase Storage under
- * dealers/{dealerId}/products/{productId}/ (enforced again by storage.rules), and only the
- * resulting storage paths are saved on the listing. images[0] is the main photo.
+ * Upload one photo through the authenticated `/api/uploads` route (Cloudinary, Cloudflare R2 or
+ * Vercel Blob — never Firebase Storage), reporting progress. Resolves to the stored HTTPS URL.
+ */
+async function uploadWithProgress(file: File, folder: string, onProgress: (percent: number) => void): Promise<string> {
+  const token = await getFirebaseAuth().currentUser?.getIdToken().catch(() => null);
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/uploads");
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.onerror = () => reject(new Error("Network error"));
+    xhr.onload = () => {
+      let body: ApiResponse<{ url: string }> | null = null;
+      try {
+        body = JSON.parse(xhr.responseText) as ApiResponse<{ url: string }>;
+      } catch {
+        body = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body?.ok) resolve(body.data.url);
+      else reject(new Error(body && !body.ok ? body.error.message : `Upload failed (${xhr.status})`));
+    };
+    const form = new FormData();
+    form.set("file", file);
+    form.set("folder", folder);
+    form.set("kind", "image");
+    xhr.send(form);
+  });
+}
+
+/**
+ * Multi-photo uploader for a listing. Files are stored by the configured media provider under
+ * dealers/{dealerId}/products/{productId}/ (enforced by /api/uploads and the save command);
+ * only the resulting URLs are saved on the listing. images[0] is the main photo.
  */
 export function ProductImageUploader({
   dealerId,
@@ -74,27 +104,20 @@ export function ProductImageUploader({
       batch.map(
         ({ file, key, preview }) =>
           new Promise<void>((resolve) => {
-            const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-            const safe = file.name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "photo";
-            const path = `dealers/${dealerId}/products/${productId}/${key}-${safe}.${ext}`;
-            const task = uploadBytesResumable(ref(getFirebaseStorage(), path), file, { contentType: file.type });
-            task.on(
-              "state_changed",
-              (s) => setUploading((u) => u.map((x) => (x.key === key ? { ...x, percent: Math.round((s.bytesTransferred / Math.max(1, s.totalBytes)) * 100) } : x))),
-              () => {
-                setErrors((e) => [...e, t("sales.images.failed", { name: file.name })]);
+            const folder = `dealers/${dealerId}/products/${productId}`;
+            void uploadWithProgress(file, folder, (percent) => setUploading((u) => u.map((x) => (x.key === key ? { ...x, percent } : x))))
+              .then((url) => {
+                latest.current = [...latest.current, url];
+                onChange(latest.current);
+              })
+              .catch((err: unknown) => {
+                setErrors((e) => [...e, `${t("sales.images.failed", { name: file.name })}${err instanceof Error && err.message ? ` — ${err.message}` : ""}`]);
+              })
+              .finally(() => {
                 setUploading((u) => u.filter((x) => x.key !== key));
                 URL.revokeObjectURL(preview);
                 resolve();
-              },
-              () => {
-                onChange([...latest.current, path]);
-                latest.current = [...latest.current, path];
-                setUploading((u) => u.filter((x) => x.key !== key));
-                URL.revokeObjectURL(preview);
-                resolve();
-              },
-            );
+              });
           }),
       ),
     );

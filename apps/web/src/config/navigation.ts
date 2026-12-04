@@ -19,6 +19,7 @@ import {
   PlusCircleIcon,
   LayersIcon,
   LayoutDashboardIcon,
+  MailPlusIcon,
   MailQuestionIcon,
   MessageCircleIcon,
   MessagesSquareIcon,
@@ -111,6 +112,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
     ]),
     g("team", [
       i("users", "/admin/users", ShieldCheckIcon, "users.manage"),
+      i("invitations", "/admin/invitations", MailPlusIcon, "users.manage"),
       i("staff", "/admin/staff", UserCogIcon, "staff.view"),
       i("attendance", "/admin/attendance", UserCheckIcon, "attendance.manage"),
       i("rolesPermissions", "/admin/roles-permissions", KeyRoundIcon, "users.manage"),
@@ -193,6 +195,25 @@ export function findActiveNavItem(nav: NavGroup[], pathname: string): NavItem | 
     }
   }
   return best;
+}
+
+/**
+ * Server-side authorization rule for restricted `/admin/*` routes.
+ * Admins pass all routes; staff must hold the returned permission (or are denied for `adminOnly` routes).
+ */
+export function adminRouteAccess(pathname: string): { adminOnly?: boolean; permission?: Permission } | null {
+  const clean = pathname.split("?")[0] ?? "";
+  if (
+    clean === "/admin/staff/register" ||
+    clean.startsWith("/admin/staff/register/") ||
+    clean === "/admin/invitations" ||
+    clean.startsWith("/admin/invitations/")
+  ) {
+    return { adminOnly: true };
+  }
+  const item = findActiveNavItem(NAVIGATION.admin, clean);
+  if (!item?.permission) return null;
+  return { permission: item.permission };
 }
 
 export const NOTIFICATION_ICON = BellRingIcon;

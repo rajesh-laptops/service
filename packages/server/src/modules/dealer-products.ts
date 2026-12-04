@@ -41,7 +41,7 @@ import { writeAudit } from "../audit";
 import { actorOf, type Caller, type CommandContext } from "../context";
 import { deterministicId, sha256 } from "../crypto";
 import { AppError, assertRule, forbidden, notFound } from "../errors";
-import { adminStorage, db } from "../firebase";
+import { db } from "../firebase";
 import { notifyInApp } from "../notifications/outbox";
 import { enforceRateLimit } from "../ratelimit";
 
@@ -110,8 +110,10 @@ function derived(p: Pick<ProductRow, "approvalStatus" | "publicationStatus" | "a
 export async function saveDealerProduct(ctx: CommandContext, input: z.output<typeof saveDealerProductSchema>) {
   const { did, profile } = await activeDealerOf(ctx);
   const actor = actorOf(ctx);
-  const prefix = `dealers/${did}/products/${input.productId}/`;
-  if (input.images.some((path) => !path.startsWith(prefix))) {
+  // Every photo must live in this dealer's own folder for this listing (object path or provider URL).
+  const folder = `dealers/${did}/products/${input.productId}/`;
+  const inFolder = (ref: string) => ref.startsWith(folder) || (ref.startsWith("https://") && (ref.split("?")[0] ?? "").includes(`/${folder}`));
+  if (input.images.some((path) => !inFolder(path))) {
     throw new AppError("VALIDATION_FAILED", "Images must be uploaded to this listing's own folder.", { fieldErrors: { images: ["validation.invalidOption"] } });
   }
 
@@ -224,17 +226,8 @@ export async function duplicateDealerProduct(ctx: CommandContext, input: z.outpu
   const p = src.data() as ProductRow | undefined;
   if (!p || p.dealerId !== did) throw notFound("Listing");
 
-  const newPrefix = `dealers/${did}/products/${input.newProductId}/`;
-  const images: string[] = [];
-  for (const path of p.images ?? []) {
-    const target = newPrefix + (path.split("/").pop() ?? "image");
-    try {
-      await adminStorage().bucket().file(path).copy(adminStorage().bucket().file(target));
-      images.push(target);
-    } catch {
-      // Storage unavailable or object missing: the copy keeps going without that photo.
-    }
-  }
+  // Photos are shared media URLs/paths owned by the same dealer, so the copy reuses them.
+  const images = [...(p.images ?? [])];
 
   const ref = products().doc(input.newProductId);
   return db().runTransaction(async (tx) => {

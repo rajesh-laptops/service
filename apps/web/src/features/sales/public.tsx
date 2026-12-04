@@ -121,7 +121,7 @@ export function CatalogueView({
 }) {
   const base = categoryPath(category);
   const { result } = data;
-  const img = (path: string | undefined) => (bucket && path ? `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(path)}?alt=media` : null);
+  const img = (path: string | undefined) => (path && /^https:\/\//i.test(path) ? path : bucket && path ? `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(path)}?alt=media` : null);
   const tabs: (ProductCategory | null)[] = [null, ...PRODUCT_CATEGORIES];
 
   return (

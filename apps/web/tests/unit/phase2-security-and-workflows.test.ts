@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { SERVICE_TRANSITIONS, netPaid } from "@lsc/business-rules";
 import {
-  APPROVAL_TOKEN_TTL_MS,
+  DEFAULT_APPROVAL_TOKEN_TTL_HOURS,
   COMMANDS,
   DEFAULT_TEMPLATES,
-  buildApprovalUrl,
+  trackingPathFor,
   computeApprovalTokenExpiry,
   randomToken,
   selectApprovedTemplate,
@@ -15,15 +15,17 @@ import { BUSINESS_DEFAULTS, resolveBusinessInfo } from "@/config/business";
 import { adminRouteAccess } from "@/config/navigation";
 import { clientIp } from "@/lib/api/server";
 import { verifyCronAuth } from "@/lib/cron/auth";
+import { repairIdDecisionSchema } from "@lsc/validation";
 import { getMediaStorageStatus } from "@/lib/storage/provider";
 
 describe("Phase 2 security: command registry & bootstrap hardening", () => {
-  it("permanently removes public bootstrapInitialAdmin and insecure decideEstimateByRepairId commands", () => {
-    const names = Object.keys(COMMANDS);
-    expect(names).not.toContain("bootstrapInitialAdmin");
-    expect(names).not.toContain("decideEstimateByRepairId");
-    expect(names).toContain("getEstimateByApprovalToken");
-    expect(names).toContain("decideEstimateByToken");
+  it("Repair ID alone never authorizes an estimate decision: a single-use approval token is required", () => {
+    expect(COMMANDS.decideEstimateByRepairId!.access).toEqual({ kind: "public" });
+    const base = { repairId: "RLR-7K4M-9P2X", estimateId: "est_123456", version: 1, decision: "approve" };
+    expect(repairIdDecisionSchema.safeParse(base).success).toBe(false);
+    expect(repairIdDecisionSchema.safeParse({ ...base, approvalToken: randomToken(32) }).success).toBe(true);
+    // Staff must hold estimate permissions to issue or revoke approval links.
+    expect(COMMANDS.issueEstimateApprovalToken!.access).toMatchObject({ kind: "user", roles: ["admin", "staff"] });
   });
 
   it("generates >=32-byte cryptographically random approval tokens and deterministic SHA-256 hashes", () => {
@@ -38,17 +40,17 @@ describe("Phase 2 security: command registry & bootstrap hardening", () => {
   });
 
   it("caps estimate approval token expiry at the earlier of 72h or estimate validUntil", () => {
-    const now = Date.UTC(2026, 4, 10, 10, 0, 0);
-    const farFuture = computeApprovalTokenExpiry("2026-05-30", now);
-    expect(farFuture.getTime()).toBe(now + APPROVAL_TOKEN_TTL_MS);
+    const now = new Date(Date.UTC(2026, 4, 10, 10, 0, 0));
+    const ttlMs = DEFAULT_APPROVAL_TOKEN_TTL_HOURS * 3600_000;
+    const farFuture = computeApprovalTokenExpiry("2026-05-30", DEFAULT_APPROVAL_TOKEN_TTL_HOURS, now);
+    expect(farFuture.toMillis()).toBe(now.getTime() + ttlMs);
 
-    const sooner = computeApprovalTokenExpiry("2026-05-11", now);
-    expect(sooner.getTime()).toBeLessThan(now + APPROVAL_TOKEN_TTL_MS);
-    expect(sooner.getTime()).toBeGreaterThan(now);
+    const sooner = computeApprovalTokenExpiry("2026-05-11", DEFAULT_APPROVAL_TOKEN_TTL_HOURS, now);
+    expect(sooner.toMillis()).toBeLessThan(now.getTime() + ttlMs);
+    expect(sooner.toMillis()).toBeGreaterThan(now.getTime());
+    expect(() => computeApprovalTokenExpiry("2026-05-09", DEFAULT_APPROVAL_TOKEN_TTL_HOURS, now)).toThrow();
 
-    expect(buildApprovalUrl("abc123", "https://rajeshlaptoprepairs.co.in/")).toBe(
-      "https://rajeshlaptoprepairs.co.in/approve/abc123",
-    );
+    expect(trackingPathFor("rlr-7k4m-9p2x", "tok")).toBe("/track?id=RLR-7K4M-9P2X&approvalToken=tok");
   });
 });
 

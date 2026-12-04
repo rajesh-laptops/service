@@ -1,7 +1,6 @@
 import { applicationDefault, cert, getApps, initializeApp, type App, type ServiceAccount } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
-import { getStorage, type Storage } from "firebase-admin/storage";
 import { AppError } from "./errors";
 
 /**
@@ -75,21 +74,20 @@ export function getAdminApp(env: Env = process.env): App {
   if (existing) return existing;
   const resolved = resolveAdminCredentials(env);
   if (!resolved.configured) throw new AppError("NOT_CONFIGURED", resolved.reason);
-  const storageBucket = env.FIREBASE_STORAGE_BUCKET || env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || undefined;
   switch (resolved.source) {
     case "emulator":
-      return initializeApp({ projectId: resolved.projectId, storageBucket: storageBucket ?? `${resolved.projectId}.appspot.com` }, APP_NAME);
+      return initializeApp({ projectId: resolved.projectId }, APP_NAME);
     case "service-account-json": {
       const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON!);
-      return initializeApp({ credential: cert(sa), projectId: sa.projectId ?? resolved.projectId, storageBucket }, APP_NAME);
+      return initializeApp({ credential: cert(sa), projectId: sa.projectId ?? resolved.projectId }, APP_NAME);
     }
     case "service-account-fields":
       return initializeApp(
-        { credential: cert({ projectId: resolved.projectId!, clientEmail: env.FIREBASE_ADMIN_CLIENT_EMAIL!, privateKey: env.FIREBASE_ADMIN_PRIVATE_KEY!.replace(/\\n/g, "\n") }), projectId: resolved.projectId, storageBucket },
+        { credential: cert({ projectId: resolved.projectId!, clientEmail: env.FIREBASE_ADMIN_CLIENT_EMAIL!, privateKey: env.FIREBASE_ADMIN_PRIVATE_KEY!.replace(/\\n/g, "\n") }), projectId: resolved.projectId },
         APP_NAME,
       );
     case "application-default":
-      return initializeApp({ credential: applicationDefault(), projectId: resolved.projectId, storageBucket }, APP_NAME);
+      return initializeApp({ credential: applicationDefault(), projectId: resolved.projectId }, APP_NAME);
   }
 }
 
@@ -119,7 +117,4 @@ export function db(): Firestore {
 }
 export function adminAuth(): Auth {
   return getAuth(getAdminApp());
-}
-export function adminStorage(): Storage {
-  return getStorage(getAdminApp());
 }

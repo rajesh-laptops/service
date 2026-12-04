@@ -36,6 +36,8 @@ export function publicSiteBaseUrl(): string {
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
     DEFAULT_PUBLIC_SITE_URL;
+  // Only http(s) origins are ever used in customer links (blocks javascript:/data: misconfiguration).
+  if (!/^https?:\/\/[^\s/]+/i.test(rawBase)) return DEFAULT_PUBLIC_SITE_URL;
   return rawBase.replace(/\/+$/, "");
 }
 

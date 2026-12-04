@@ -10,11 +10,14 @@ import type {
   ConsentStatus,
   DealerOrderKind,
   DealerOrderStatus,
+  DealerPermission,
   DealerTxnType,
   EstimateLineType,
   EstimateStatus,
   ExpenseCategory,
   InventoryTxnType,
+  InvitationRole,
+  InvitationStatus,
   Locale,
   MediaItemType,
   NotificationChannel,
@@ -90,6 +93,7 @@ export interface UserDoc extends Audited {
   email: string | null;
   phone: string | null;
   permissions: Permission[];
+  dealerPermissions?: DealerPermission[];
   preferredLocale: Locale;
   customerId?: string | null;
   dealerId?: string | null;
@@ -145,10 +149,99 @@ export interface DealerProfile extends Audited {
   businessType: "retail_shop" | "service_center" | "corporate" | "other";
   status: AccountStatus;
   discountBps: number;
+  dealerPermissions?: DealerPermission[];
   notes: string | null;
   /** Derived from dealerTransactions inside the same transaction; never edited directly. */
   balancePaise: Paise;
   totalSubmissions: number;
+}
+
+/* ------------------------------- invitations -------------------------------- */
+
+export interface DealerInviteConfig {
+  businessName: string;
+  ownerName: string;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  businessType: "retail_shop" | "service_center" | "corporate" | "other";
+  discountBps: number;
+  dealerPermissions: DealerPermission[];
+  notes: string | null;
+}
+
+export interface InvitationDoc {
+  /** SHA-256 hex digest of the raw invitation token (never plaintext). */
+  id: string;
+  tokenHash: string;
+  role: InvitationRole;
+  status: "pending" | "accepted" | "revoked";
+  email: string;
+  displayName: string;
+  phone: string | null;
+  designation: StaffDesignation | null;
+  permissions: Permission[];
+  dealerConfig: DealerInviteConfig | null;
+  notes: string | null;
+  /** Legacy pre-created account invitations (uid already created by admin). */
+  uid: string | null;
+  isLegacyPrecreated?: boolean;
+  /** Compatibility boolean with legacy code. */
+  used: boolean;
+  usedAt: TimestampLike | null;
+  expiresAt: TimestampLike;
+  createdAt: TimestampLike;
+  createdBy: string;
+  createdByName: string;
+  acceptedAt: TimestampLike | null;
+  acceptedByUid: string | null;
+  acceptedByEmail: string | null;
+  acceptedByName: string | null;
+  revokedAt: TimestampLike | null;
+  revokedBy: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  regeneratedFromId: string | null;
+}
+
+export interface PublicInvitationView {
+  status: InvitationStatus | "invalid";
+  role: InvitationRole | null;
+  email: string | null;
+  displayName: string | null;
+  businessName: string | null;
+  designation: StaffDesignation | null;
+  expiresAt: string | null;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  isLegacyPrecreated: boolean;
+}
+
+export interface AdminInvitationListItem {
+  id: string;
+  role: InvitationRole;
+  status: InvitationStatus;
+  email: string;
+  displayName: string;
+  phone: string | null;
+  designation: StaffDesignation | null;
+  permissions: Permission[];
+  businessName: string | null;
+  businessType: DealerInviteConfig["businessType"] | null;
+  discountBps: number | null;
+  dealerPermissions: DealerPermission[];
+  notes: string | null;
+  createdAt: string;
+  createdByName: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+  acceptedByUid: string | null;
+  acceptedByEmail: string | null;
+  acceptedByName: string | null;
+  revokedAt: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  isLegacyPrecreated: boolean;
 }
 
 /* -------------------------------- bookings ---------------------------------- */
@@ -326,6 +419,29 @@ export interface EstimateApprovalTokenDoc {
   revokedReason: string | null;
   createdAt: TimestampLike;
   createdBy: string;
+}
+
+export interface PublicEstimateApprovalView {
+  state: "VALID" | "INVALID" | "EXPIRED" | "USED" | "REVOKED" | "SUPERSEDED";
+  message: string;
+  repairId: string | null;
+  laptop: string | null;
+  expiresAt: string | null;
+  decidedAt: string | null;
+  decision: "approve" | "reject" | null;
+  estimate: {
+    code: string;
+    version: number;
+    status: EstimateStatus;
+    lines: EstimateLine[];
+    subtotalPaise: Paise;
+    discountPaise: Paise;
+    taxRateBps: number;
+    taxPaise: Paise;
+    totalPaise: Paise;
+    validUntil: string;
+    notes: string | null;
+  } | null;
 }
 
 /* -------------------------------- dealers ----------------------------------- */

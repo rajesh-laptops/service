@@ -263,7 +263,7 @@ describe("sales command access control", () => {
     for (const n of ["reviewDealerProduct", "setDealerProductPublication"]) {
       const a = access(n);
       expect(a).toMatchObject({ kind: "user", permission: "dealers.manage" });
-      expect((a as { roles: string[] }).roles).not.toContain("dealer");
+      expect((a as unknown as { roles: string[] }).roles).not.toContain("dealer");
     }
   });
   it("public endpoints are limited to catalogue reads, events and enquiries", () => {

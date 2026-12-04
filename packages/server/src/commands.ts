@@ -14,6 +14,7 @@ import * as sales from "./modules/dealer-products";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
+import * as invitations from "./modules/invitations";
 import * as media from "./modules/media";
 import * as pub from "./modules/public";
 import * as reports from "./modules/reports";
@@ -61,6 +62,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   submitContactRequest: { schema: S.contactRequestSchema, access: { kind: "public" }, handler: pub.submitContactRequest as never },
   validateInvitation: { schema: S.validateInvitationSchema, access: { kind: "public" }, handler: users.validateInvitation as never },
   completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
+  getInvitationByToken: { schema: S.getInvitationByTokenSchema, access: { kind: "public" }, handler: invitations.getInvitationByToken as never },
   getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
   listPublicProducts: { schema: S.listPublicProductsSchema, access: { kind: "public" }, handler: sales.listPublicProducts as never },
   getPublicProduct: { schema: S.productSlugSchema, access: { kind: "public" }, handler: sales.getPublicProduct as never },
@@ -69,8 +71,16 @@ export const COMMANDS: Record<string, CommandDef> = {
 
   // ---- session ----
   getCurrentUserProfile: { schema: empty, access: { kind: "token" }, handler: (async (_ctx: CommandContext, _i: unknown, token: unknown) => users.getCurrentUserProfile(token as never)) as never },
+  acceptInvitation: { schema: S.acceptInvitationSchema, access: { kind: "token" }, handler: ((ctx: CommandContext, input: never, token: unknown) => invitations.acceptInvitation(ctx, input, token as never)) as never },
   updateMyProfile: { schema: S.updateMyProfileSchema, access: { kind: "user", roles: ANY }, handler: users.updateMyProfile as never },
   markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
+
+  // ---- invitations (admin only) ----
+  createStaffInvitation: { schema: S.createStaffInvitationSchema, access: admin, handler: invitations.createStaffInvitation as never },
+  createDealerInvitation: { schema: S.createDealerInvitationSchema, access: admin, handler: invitations.createDealerInvitation as never },
+  listInvitations: { schema: S.listInvitationsSchema, access: admin, handler: invitations.listInvitations as never },
+  revokeInvitationRecord: { schema: S.revokeInvitationRecordSchema, access: admin, handler: invitations.revokeInvitation as never },
+  regenerateInvitation: { schema: S.regenerateInvitationSchema, access: admin, handler: invitations.regenerateInvitation as never },
 
   // ---- users ----
   registerStaffAccount: { schema: S.registerStaffSchema, access: { kind: "user", roles: ADMIN }, handler: users.registerStaffAccount as never },
@@ -262,7 +272,21 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 
   const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
   const result = await def.handler(ctx, parsed.data as never, token);
-  if (opts.processNotifications !== false && name !== "trackByRepairId" && name !== "getSlotAvailability" && name !== "getBootstrapStatus" && name !== "listPublicMedia" && name !== "listPublicProducts" && name !== "getPublicProduct" && name !== "recordProductEvent") {
+  if (
+    opts.processNotifications !== false &&
+    ![
+      "trackByRepairId",
+      "getEstimateByApprovalToken",
+      "getInvitationByToken",
+      "listInvitations",
+      "getSlotAvailability",
+      "getBootstrapStatus",
+      "listPublicMedia",
+      "listPublicProducts",
+      "getPublicProduct",
+      "recordProductEvent",
+    ].includes(name)
+  ) {
     await processRecentJobs(started).catch(() => undefined);
   }
   return result;

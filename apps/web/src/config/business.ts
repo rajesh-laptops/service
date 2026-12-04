@@ -84,7 +84,8 @@ export function resolveBusinessInfo(profile: PublicProfile | null): ResolvedBusi
   return {
     businessName: p?.businessName || BUSINESS_DEFAULTS.name,
     tagline: p?.tagline ?? null,
-    shopNumber,
+    // An unconfirmed shop number is never shown publicly.
+    shopNumber: shopNumberConfirmed ? shopNumber : null,
     shopNumberConfirmed,
     streetAddress,
     landmark: p?.landmark ?? BUSINESS_DEFAULTS.landmark,

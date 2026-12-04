@@ -1,23 +1,34 @@
 export { executeCommand, COMMANDS, type CommandName, type ExecuteOptions } from "./commands";
 export { AppError, isAppError, toAppError, statusForCode } from "./errors";
-export { db, adminAuth, adminStorage, getAdminApp, isAdminConfigured, diagnoseAdminConfig, resolveAdminCredentials, EMULATOR_PROJECT_ID } from "./firebase";
+export { db, adminAuth, getAdminApp, isAdminConfigured, diagnoseAdminConfig, resolveAdminCredentials, EMULATOR_PROJECT_ID } from "./firebase";
 export type { Caller, CommandContext } from "./context";
 export { loadCaller, verifyIdTokenStrict, bootstrapFirstAdmin, getBootstrapStatus, probeFirebaseAdmin, syncClaims } from "./modules/users";
-export { getInvoicePdf, storeInvoicePdf } from "./modules/finance";
+export { getInvoicePdf, getAuthorizedInvoicePdf } from "./modules/finance";
+export { isActiveDealerWithPermission } from "./modules/dealers";
 export { rebuildDashboardAggregates } from "./modules/reports";
 export { processNotificationJob, sweepNotificationJobs, enqueueApprovalReminders } from "./notifications/processor";
-export { processWhatsAppWebhook, markWebhookVerified, getVerifyToken, getAppSecret, getWhatsAppStatus } from "./whatsapp/service";
+export { processWhatsAppWebhook, markWebhookVerified, getVerifyToken, getAppSecret, getWhatsAppStatus, selectApprovedTemplate } from "./whatsapp/service";
 export { verifyMetaSignature, verifySubscription } from "./whatsapp/signature";
 export { setWhatsAppProvider, MetaCloudProvider, type WhatsAppProvider, type SendResult } from "./whatsapp/provider";
 export { readWhatsAppConfig, whatsappPublicStatus, isSendConfigured } from "./whatsapp/config";
 export { DEFAULT_TEMPLATES, validateDefaultTemplates } from "./whatsapp/defaults";
 export { DEFAULT_SETTINGS, getSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";
+export { approvalLinkPath } from "./modules/public";
 export { listPublicMedia } from "./modules/media";
-export { generateRepairId, inviteUrlFor, trackingPathFor, trackingUrlFor } from "./crypto";
+export { generateRepairId, inviteUrlFor, randomToken, sha256, trackingPathFor, trackingUrlFor } from "./crypto";
 export { buildStaffInvitationEmail, getEmailProviderStatus, sendTransactionalEmail } from "./email/service";
 export { listPublicRefurbished } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";
 export { parseReviewsText, reviewFingerprint, type ParsedReview } from "./reviews/parse";
+export { cleanupExpiredRateLimits } from "./ratelimit";
+export { computeApprovalTokenExpiry, DEFAULT_APPROVAL_TOKEN_TTL_HOURS } from "./modules/services";
+export {
+  computeEffectiveInvitationStatus,
+  buildInviteUrl,
+  DEFAULT_INVITE_TTL_HOURS,
+  sanitizeDealerPermissions,
+  hasDealerPermission,
+} from "./modules/invitations";
 export { filterPublicProducts, getPublicProduct, loadPublicProductSnapshot, PUBLIC_SNAPSHOT_LIMIT, type PublicProductPage } from "./modules/dealer-products";

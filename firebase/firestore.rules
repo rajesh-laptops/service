@@ -1,105 +1,306 @@
 rules_version = '2';
 
 // =============================================================================
-// Rajesh Laptop Repairs — Cloud Firestore Security Rules
+// Rajesh Laptop Repairs — Cloud Firestore Security Rules (Production-Hardened)
 //
-//  * DENY BY DEFAULT. Every collection not matched below is closed.
-//  * ALL CLIENT WRITES ARE DENIED. Every change goes through the audited server command layer
-//    (Admin SDK), which validates identity, account status, role, permission, ownership,
-//    input schema and business-state transitions.
-//  * Reads are scoped by custom claims set only by the server:
-//      role ∈ {admin, staff, dealer, customer}, st = account status, perms = staff permissions,
-//      cid = linked customer id, did = linked dealer id.
-//  * Suspended/deactivated users fail `active()`; their refresh tokens are also revoked.
-//  * Customers never see internal notes, diagnoses, costs or dealer-sourced jobs (dealer pricing
-//    is private); dealers only see their own records.
+// Security Model:
+//  1. DEFAULT DENY: Every unmatched path is closed (`match /{document=**}`).
+//  2. NO CLIENT WRITES: Every collection and subcollection explicitly denies
+//     `create, update, delete`. All mutations go through the audited server
+//     command layer (Firebase Admin SDK), which validates identity, status,
+//     role, permissions, ownership, Zod schemas, and business state machines.
+//  3. TRUSTED LIVE IDENTITY: Every read verifies the authenticated caller's live
+//     `/users/$(request.auth.uid)` document (`status == 'active'`, `deletedAt == null`,
+//     authoritative `role`, `permissions`, `dealerId`, `customerId`) rather than
+//     relying on browser-supplied fields or potentially stale custom claims alone.
+//  4. DEALER ISOLATION & PERMISSIONS: Dealers must have both an active user record
+//     and an active `/dealerProfiles/$(dealerId)` document, can read only records
+//     bound to their own `dealerId`, and respect admin-assigned `dealerPermissions`.
+//  5. IMMUTABLE AUDIT LOGS & SERVER-ONLY SECRETS: `auditLogs` are strictly
+//     read-only for authorized viewers; `invitations`, `estimateApprovalTokens`,
+//     `system`, `idCounters`, `idempotencyKeys`, and `rateLimits` are denied to
+//     ALL client SDK callers (including administrators).
+//  6. NO FIREBASE STORAGE DEPENDENCY: Firebase Storage is not used.
 // =============================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() { return request.auth != null; }
-    function claim(name, fallback) { return signedIn() ? request.auth.token.get(name, fallback) : fallback; }
-    function active() { return claim('st', '') == 'active'; }
-    function role() { return claim('role', ''); }
-    function isAdmin() { return active() && role() == 'admin'; }
-    function isStaff() { return active() && role() == 'staff'; }
-    function staffCan(p) { return isAdmin() || (isStaff() && p in claim('perms', [])); }
-    function customerId() { return active() && role() == 'customer' ? claim('cid', '') : '__none__'; }
-    function dealerId() { return active() && role() == 'dealer' ? claim('did', '') : '__none__'; }
-    function uid() { return request.auth.uid; }
+    // ---------------- trusted identity helpers ----------------
 
-    function job(serviceId) { return get(/databases/$(database)/documents/serviceJobs/$(serviceId)).data; }
+    function signedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function userPath(u) {
+      return /databases/$(database)/documents/users/$(u);
+    }
+
+    function dealerProfilePath(id) {
+      return /databases/$(database)/documents/dealerProfiles/$(id);
+    }
+
+    function activeUserData() {
+      return signedIn() && exists(userPath(uid())) ? get(userPath(uid())).data : null;
+    }
+
+    function isActiveData(u) {
+      return u != null
+        && u.get('status', '') == 'active'
+        && u.get('deletedAt', null) == null;
+    }
+
+    function isActiveUser() {
+      let u = activeUserData();
+      return isActiveData(u);
+    }
+
+    function isAdmin() {
+      let u = activeUserData();
+      return isActiveData(u) && u.get('role', '') == 'admin';
+    }
+
+    function isStaff() {
+      let u = activeUserData();
+      return isActiveData(u) && u.get('role', '') == 'staff';
+    }
+
+    function isAdminOrStaff() {
+      let u = activeUserData();
+      let r = isActiveData(u) ? u.get('role', '') : '';
+      return r == 'admin' || r == 'staff';
+    }
+
+    function staffCan(p) {
+      let u = activeUserData();
+      return isActiveData(u) && (
+        u.get('role', '') == 'admin'
+        || (u.get('role', '') == 'staff' && p in u.get('permissions', []))
+      );
+    }
+
+    function staffCanEither(p1, p2) {
+      let u = activeUserData();
+      return isActiveData(u) && (
+        u.get('role', '') == 'admin'
+        || (u.get('role', '') == 'staff' && (
+          p1 in u.get('permissions', []) || p2 in u.get('permissions', [])
+        ))
+      );
+    }
+
+    function staffCanReadStaffProfile(id) {
+      let u = activeUserData();
+      let r = isActiveData(u) ? u.get('role', '') : '';
+      let perms = isActiveData(u) ? u.get('permissions', []) : [];
+      return r == 'admin'
+        || (r == 'staff' && (
+          uid() == id
+          || 'staff.view' in perms
+          || 'services.assign' in perms
+          || 'bookings.update' in perms
+          || 'attendance.manage' in perms
+        ));
+    }
+
+    function customerId() {
+      let u = activeUserData();
+      let cid = isActiveData(u) && u.get('role', '') == 'customer' ? u.get('customerId', '') : '';
+      return cid != null && cid != '' ? cid : '__none__';
+    }
+
+    function dealerId() {
+      let u = activeUserData();
+      let did = isActiveData(u) && u.get('role', '') == 'dealer' ? u.get('dealerId', '') : '';
+      return did != null && did != '' ? did : '__none__';
+    }
+
+    function dealerProfileActive(id) {
+      return id != '__none__'
+        && exists(dealerProfilePath(id))
+        && get(dealerProfilePath(id)).data.get('status', '') == 'active';
+    }
+
+    function dealerOwns(targetDealerId) {
+      let id = dealerId();
+      return id != '__none__'
+        && targetDealerId != null
+        && targetDealerId == id
+        && dealerProfileActive(id);
+    }
+
+    function dealerCan(p) {
+      let id = dealerId();
+      let d = id != '__none__' && exists(dealerProfilePath(id)) ? get(dealerProfilePath(id)).data : null;
+      return d != null
+        && d.get('status', '') == 'active'
+        && (!('dealerPermissions' in d) || p in d.get('dealerPermissions', []));
+    }
+
+    function dealerOwnsWithPerm(targetDealerId, p) {
+      let id = dealerId();
+      let d = id != '__none__' && targetDealerId != null && targetDealerId == id && exists(dealerProfilePath(id))
+        ? get(dealerProfilePath(id)).data
+        : null;
+      return d != null
+        && d.get('status', '') == 'active'
+        && (!('dealerPermissions' in d) || p in d.get('dealerPermissions', []));
+    }
+
+    function customerOwns(targetCustomerId, targetDealerId) {
+      let cid = customerId();
+      return cid != '__none__' && targetCustomerId == cid && targetDealerId == null;
+    }
+
+    function job(serviceId) {
+      return get(/databases/$(database)/documents/serviceJobs/$(serviceId)).data;
+    }
+
     function staffCanSeeJob(j) {
-      return staffCan('services.viewAll') || (staffCan('services.view') && j.assignedTechnicianId == uid());
+      let u = activeUserData();
+      let r = isActiveData(u) ? u.get('role', '') : '';
+      let perms = isActiveData(u) ? u.get('permissions', []) : [];
+      return r == 'admin'
+        || (r == 'staff' && (
+          'services.viewAll' in perms
+          || ('services.view' in perms && j.assignedTechnicianId == uid())
+        ));
     }
-    function customerOwnsJob(j) { return j.customerId == customerId() && j.dealerId == null; }
-    function dealerOwnsJob(j) { return j.dealerId != null && j.dealerId == dealerId(); }
 
-    // ---------------- identity ----------------
+    function canReadJobDoc(j) {
+      return staffCanSeeJob(j)
+        || customerOwns(j.customerId, j.dealerId)
+        || dealerOwns(j.dealerId);
+    }
+
+    // ---------------- identity & profiles ----------------
+
     match /users/{userId} {
-      allow read: if (signedIn() && uid() == userId) || staffCan('users.manage') || staffCan('staff.view');
-    }
-    match /customerProfiles/{id} {
-      allow read: if id == customerId() || staffCan('customers.view');
-    }
-    match /staffProfiles/{id} {
-      allow read: if (signedIn() && uid() == id) || staffCan('staff.view') || staffCan('services.assign') || staffCan('bookings.update') || staffCan('attendance.manage');
-    }
-    match /dealerProfiles/{id} {
-      allow read: if id == dealerId() || staffCan('dealers.view');
+      allow read: if (isActiveUser() && uid() == userId) || staffCanEither('users.manage', 'staff.view');
+      allow create, update, delete: if false;
     }
 
-    // ---------------- bookings ----------------
+    match /customerProfiles/{id} {
+      allow read: if (customerId() == id && id != '__none__') || staffCan('customers.view');
+      allow create, update, delete: if false;
+    }
+
+    match /staffProfiles/{id} {
+      allow read: if staffCanReadStaffProfile(id);
+      allow create, update, delete: if false;
+    }
+
+    match /dealerProfiles/{id} {
+      allow read: if dealerOwns(id) || staffCan('dealers.view');
+      allow create, update, delete: if false;
+    }
+
+    // ---------------- bookings & subcollections ----------------
+
     match /bookings/{bookingId} {
-      allow read: if staffCan('bookings.view') || resource.data.customerId == customerId();
+      allow read: if staffCan('bookings.view')
+        || (customerId() != '__none__' && resource.data.customerId == customerId());
+      allow create, update, delete: if false;
+
       match /events/{eventId} {
         allow read: if staffCan('bookings.view')
-          || (resource.data.internal == false && get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == customerId());
+          || (resource.data.internal == false
+            && customerId() != '__none__'
+            && get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == customerId());
+        allow create, update, delete: if false;
       }
-      match /internalNotes/{noteId} { allow read: if staffCan('bookings.view'); }
+
+      match /internalNotes/{noteId} {
+        allow read: if staffCan('bookings.view');
+        allow create, update, delete: if false;
+      }
     }
 
-    // ---------------- service jobs ----------------
+    // ---------------- service jobs & subcollections ----------------
+
     match /serviceJobs/{serviceId} {
-      allow read: if staffCanSeeJob(resource.data) || customerOwnsJob(resource.data) || dealerOwnsJob(resource.data);
+      allow read: if canReadJobDoc(resource.data);
+      allow create, update, delete: if false;
 
       match /timeline/{eventId} {
         allow read: if staffCanSeeJob(job(serviceId))
-          || (resource.data.visibility == 'customer' && resource.data.customerId == customerId() && resource.data.dealerId == null)
-          || (resource.data.visibility == 'customer' && resource.data.dealerId != null && resource.data.dealerId == dealerId());
+          || (resource.data.visibility == 'customer' && (
+            customerOwns(resource.data.customerId, resource.data.dealerId)
+            || dealerOwns(resource.data.dealerId)
+          ));
+        allow create, update, delete: if false;
       }
-      match /internalNotes/{id} { allow read: if staffCanSeeJob(job(serviceId)); }
-      match /tests/{id} { allow read: if staffCanSeeJob(job(serviceId)); }
-      match /partRequests/{id} { allow read: if staffCanSeeJob(job(serviceId)) || staffCan('inventory.view'); }
+
+      match /internalNotes/{noteId} {
+        allow read: if staffCanSeeJob(job(serviceId));
+        allow create, update, delete: if false;
+      }
+
+      match /tests/{testId} {
+        allow read: if staffCanSeeJob(job(serviceId));
+        allow create, update, delete: if false;
+      }
+
+      match /partRequests/{requestId} {
+        allow read: if staffCanSeeJob(job(serviceId)) || staffCan('inventory.view');
+        allow create, update, delete: if false;
+      }
     }
+
     match /serviceIntake/{serviceId} {
-      allow read: if staffCanSeeJob(job(serviceId)) || customerOwnsJob(job(serviceId)) || dealerOwnsJob(job(serviceId));
+      allow read: if canReadJobDoc(job(serviceId));
+      allow create, update, delete: if false;
     }
+
     match /diagnoses/{id} {
       allow read: if staffCan('services.view');
+      allow create, update, delete: if false;
     }
+
     match /estimates/{id} {
       allow read: if staffCan('services.view')
-        || (resource.data.customerId == customerId() && resource.data.dealerId == null)
-        || (resource.data.dealerId != null && resource.data.dealerId == dealerId());
+        || customerOwns(resource.data.customerId, resource.data.dealerId)
+        || dealerOwns(resource.data.dealerId);
+      allow create, update, delete: if false;
     }
-    match /estimateApprovals/{id} {
-      allow read: if staffCan('services.view') || (resource.data.customerId == customerId() && resource.data.dealerId == null) || (resource.data.dealerId != null && resource.data.dealerId == dealerId());
-    }
-    match /partsUsage/{id} { allow read: if staffCan('services.view') || staffCan('inventory.view'); }
 
-    // ---------------- dealers ----------------
+    match /estimateApprovals/{id} {
+      allow read: if staffCan('services.view')
+        || customerOwns(resource.data.customerId, resource.data.dealerId)
+        || dealerOwns(resource.data.dealerId);
+      allow create, update, delete: if false;
+    }
+
+    match /partsUsage/{id} {
+      allow read: if staffCanEither('services.view', 'inventory.view');
+      allow create, update, delete: if false;
+    }
+
+    // ---------------- dealers & subcollections ----------------
+
     match /dealerSubmissions/{id} {
-      allow read: if staffCan('dealers.view') || resource.data.dealerId == dealerId();
+      allow read: if staffCan('dealers.view') || dealerOwns(resource.data.dealerId);
+      allow create, update, delete: if false;
+
       match /events/{eventId} {
-        allow read: if staffCan('dealers.view') || get(/databases/$(database)/documents/dealerSubmissions/$(id)).data.dealerId == dealerId();
+        allow read: if staffCan('dealers.view')
+          || dealerOwns(get(/databases/$(database)/documents/dealerSubmissions/$(id)).data.dealerId);
+        allow create, update, delete: if false;
       }
     }
+
     match /dealerTransactions/{id} {
-      allow read: if staffCan('payments.view') || staffCan('dealers.manage') || resource.data.dealerId == dealerId();
+      allow read: if staffCanEither('payments.view', 'dealers.manage')
+        || dealerOwns(resource.data.dealerId);
+      allow create, update, delete: if false;
     }
+
     match /dealerOrders/{id} {
-      allow read: if staffCan('dealers.view') || resource.data.dealerId == dealerId();
+      allow read: if staffCan('dealers.view') || dealerOwns(resource.data.dealerId);
+      allow create, update, delete: if false;
     }
 
     // ---------------- dealer laptop sales (Module A) ----------------
@@ -124,56 +325,171 @@ service cloud.firestore {
     }
 
     // ---------------- finance ----------------
+
     match /payments/{id} {
-      allow read: if staffCan('payments.view') || (resource.data.customerId == customerId() && resource.data.dealerId == null);
+      allow read: if staffCan('payments.view')
+        || customerOwns(resource.data.customerId, resource.data.dealerId);
+      allow create, update, delete: if false;
     }
+
     match /invoices/{id} {
-      allow read: if staffCan('invoices.view') || (resource.data.customerId == customerId() && resource.data.dealerId == null) || (resource.data.dealerId != null && resource.data.dealerId == dealerId());
+      allow read: if staffCan('invoices.view')
+        || customerOwns(resource.data.customerId, resource.data.dealerId)
+        || dealerOwnsWithPerm(resource.data.dealerId, 'dealer.invoices.view');
+      allow create, update, delete: if false;
     }
+
     match /expenses/{id} {
       allow read: if staffCan('payments.view');
+      allow create, update, delete: if false;
     }
 
-    // ---------------- inventory ----------------
+    // ---------------- inventory, catalogue & public website content ----------------
+
     match /inventoryItems/{id} {
-      allow read: if staffCan('inventory.view') || (dealerId() != '__none__' && resource.data.active == true);
+      allow read: if staffCan('inventory.view') || (resource.data.active == true && dealerCan('dealer.inventory.view'));
+      allow create, update, delete: if false;
     }
-    match /inventoryTransactions/{id} { allow read: if staffCan('inventory.view'); }
-    match /suppliers/{id} { allow read: if staffCan('inventory.view'); }
-    // Refurbished catalogue: staff and active dealers (available units only); public via server command.
+
+    match /inventoryTransactions/{id} {
+      allow read: if staffCan('inventory.view');
+      allow create, update, delete: if false;
+    }
+
+    match /suppliers/{id} {
+      allow read: if staffCan('inventory.view');
+      allow create, update, delete: if false;
+    }
+
     match /refurbishedListings/{id} {
-      allow read: if staffCan('inventory.view') || (dealerId() != '__none__' && resource.data.status == 'available');
+      allow read: if staffCan('inventory.view') || (resource.data.status == 'available' && dealerCan('dealer.catalogue.view'));
+      allow create, update, delete: if false;
     }
-    // Google reviews & website gallery/Instagram media: staff with settings.manage; active gallery also readable publicly.
-    match /googleReviews/{id} { allow read: if staffCan('settings.manage'); }
-    match /reviewSync/{id} { allow read: if staffCan('settings.manage'); }
-    match /mediaItems/{id} { allow read: if resource.data.active == true || staffCan('settings.manage'); }
 
-    // ---------------- attendance ----------------
-    match /attendance/{id} { allow read: if staffCan('attendance.manage') || (active() && resource.data.staffId == uid()); }
-    match /leaveRequests/{id} { allow read: if staffCan('attendance.manage') || (active() && resource.data.staffId == uid()); }
+    match /googleReviews/{id} {
+      allow read: if staffCan('settings.manage');
+      allow create, update, delete: if false;
+    }
 
-    // ---------------- whatsapp ----------------
+    match /reviewSync/{id} {
+      allow read: if staffCan('settings.manage');
+      allow create, update, delete: if false;
+    }
+
+    match /mediaItems/{id} {
+      allow read: if resource.data.active == true || staffCan('settings.manage');
+      allow create, update, delete: if false;
+    }
+
+    // ---------------- attendance & leave ----------------
+
+    match /attendance/{id} {
+      allow read: if staffCan('attendance.manage') || (isStaff() && resource.data.staffId == uid());
+      allow create, update, delete: if false;
+    }
+
+    match /leaveRequests/{id} {
+      allow read: if staffCan('attendance.manage') || (isStaff() && resource.data.staffId == uid());
+      allow create, update, delete: if false;
+    }
+
+    // ---------------- whatsapp & messaging ----------------
+
     match /whatsappConversations/{id} {
       allow read: if staffCan('whatsapp.view');
-      match /notes/{noteId} { allow read: if staffCan('whatsapp.view'); }
-    }
-    match /whatsappMessages/{id} { allow read: if staffCan('whatsapp.view'); }
-    match /whatsappTemplates/{id} { allow read: if staffCan('whatsapp.view'); }
-    match /notificationJobs/{id} { allow read: if staffCan('whatsapp.view'); }
-    match /whatsappWebhookEvents/{id} { allow read: if isAdmin(); }
+      allow create, update, delete: if false;
 
-    // ---------------- system ----------------
+      match /notes/{noteId} {
+        allow read: if staffCan('whatsapp.view');
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /whatsappMessages/{id} {
+      allow read: if staffCan('whatsapp.view');
+      allow create, update, delete: if false;
+    }
+
+    match /whatsappTemplates/{id} {
+      allow read: if staffCan('whatsapp.view');
+      allow create, update, delete: if false;
+    }
+
+    match /notificationJobs/{id} {
+      allow read: if staffCan('whatsapp.view');
+      allow create, update, delete: if false;
+    }
+
+    match /whatsappWebhookEvents/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---------------- notifications, settings, enquiries & audit ----------------
+
     match /notifications/{id} {
-      allow read: if (signedIn() && active() && resource.data.recipientUid == uid()) || (isAdmin() && resource.data.recipientRole == 'admin');
+      allow read: if (isActiveUser() && resource.data.recipientUid == uid())
+        || (isAdmin() && resource.data.recipientRole == 'admin');
+      allow create, update, delete: if false;
     }
-    match /dashboardAggregates/{id} { allow read: if staffCan('dashboard.view'); }
-    match /businessSettings/{id} { allow read: if isAdmin() || isStaff(); }
-    match /auditLogs/{id} { allow read: if staffCan('audit.view'); }
-    match /securityEvents/{id} { allow read: if isAdmin(); }
-    match /contactRequests/{id} { allow read: if staffCan('customers.view'); }
 
-    // Invitations, counters, idempotency keys, rate limits, repairIds, estimateApprovalTokens and productEvents are server-only.
+    match /dashboardAggregates/{id} {
+      allow read: if staffCan('dashboard.view');
+      allow create, update, delete: if false;
+    }
+
+    match /businessSettings/{id} {
+      allow read: if isAdminOrStaff();
+      allow create, update, delete: if false;
+    }
+
+    match /auditLogs/{id} {
+      allow read: if staffCan('audit.view');
+      allow create, update, delete: if false;
+    }
+
+    match /securityEvents/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /contactRequests/{id} {
+      allow read: if staffCan('customers.view');
+      allow create, update, delete: if false;
+    }
+
+    // ---------------- server-only security & infrastructure collections ----------------
+
+    match /invitations/{id} {
+      allow read, write: if false;
+    }
+
+    match /estimateApprovalTokens/{id} {
+      allow read, write: if false;
+    }
+
+    match /repairIds/{id} {
+      allow read, write: if false;
+    }
+
+    match /system/{id} {
+      allow read, write: if false;
+    }
+
+    match /idCounters/{id} {
+      allow read, write: if false;
+    }
+
+    match /idempotencyKeys/{id} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{id} {
+      allow read, write: if false;
+    }
+
+    // ---------------- default deny catch-all ----------------
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -35,6 +35,18 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
       if (permitted) return;
       throw new AppError("FORBIDDEN", "Your dealer account does not have permission to upload submission files.");
     }
+    // Laptop-listing photos: only the owning, active dealer, into dealers/{own id}/products/{listing id}.
+    if (
+      caller.role === "dealer" &&
+      caller.dealerId &&
+      caller.dealerId === targetDealerId &&
+      parts[2] === "products" &&
+      parts.length === 4 &&
+      /^[A-Za-z0-9]{20,28}$/.test(parts[3] ?? "")
+    ) {
+      if (await isActiveDealerWithPermission(caller.dealerId)) return;
+      throw new AppError("FORBIDDEN", "Your dealer account is not active.");
+    }
     if (can("dealers.manage")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload to this dealer folder.");
   }

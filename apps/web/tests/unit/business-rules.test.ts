@@ -49,6 +49,12 @@ describe("service lifecycle", () => {
     expect(paymentStatusFor("PARTIALLY_PAID", 10000, 10000)).toBe("PAID");
     expect(paymentStatusFor("REPAIR_IN_PROGRESS", 10000, 10000)).toBe("REPAIR_IN_PROGRESS");
   });
+  it("allows full refund transition from PAID back to PAYMENT_PENDING and PARTIALLY_PAID", () => {
+    expect(canTransitionService("PAID", "PAYMENT_PENDING", ctx).ok).toBe(true);
+    expect(canTransitionService("PAID", "PARTIALLY_PAID", ctx).ok).toBe(true);
+    expect(paymentStatusFor("PAID", 10000, 0)).toBe("PAYMENT_PENDING");
+    expect(paymentStatusFor("PAID", 10000, 3000)).toBe("PARTIALLY_PAID");
+  });
   it("guards booking transitions", () => {
     expect(canTransitionBooking("NEW", "CONFIRMED").ok).toBe(true);
     expect(canTransitionBooking("CONVERTED_TO_SERVICE", "NEW").ok).toBe(false);

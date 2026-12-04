@@ -73,6 +73,7 @@ export async function loadLaptop(slug: string) {
 
 /** Public, rules-authorised Firebase Storage URL for a listing photo. */
 export function publicImageUrl(bucket: string | null | undefined, path: string | null | undefined): string | null {
+  if (path && /^https:\/\//i.test(path)) return path;
   if (!bucket || !path) return null;
   return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(path)}?alt=media`;
 }

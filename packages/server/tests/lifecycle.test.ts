@@ -1,6 +1,6 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { beforeAll, describe, expect, it } from "vitest";
-import { adminAuth, bootstrapFirstAdmin, db, processWhatsAppWebhook, rebuildDashboardAggregates, sweepNotificationJobs } from "../src/index";
+import { adminAuth, bootstrapFirstAdmin, db, getInvoicePdf, processWhatsAppWebhook, rebuildDashboardAggregates, sha256, sweepNotificationJobs } from "../src/index";
 import { call, expectError, installFakeWhatsApp, nextWorkingDay, resetEmulators, rid, signInWithGoogle, signInWithPassword, signInWithPhone, type FakeWhatsApp } from "./helpers";
 
 const ADMIN = { email: "owner@rajeshlaptops.test", password: "Owner-pass-2026", displayName: "Rajesh" };
@@ -115,8 +115,9 @@ describe("complete customer journey: booking → delivery", () => {
   });
 
   let estimateId: string;
-  it("staff publishes an estimate with GST computed in paise", async () => {
-    const res = await call<{ estimateId: string; totalPaise: number; version: number }>(staffToken, "publishEstimate", {
+  let approvalToken: string;
+  it("staff publishes an estimate with GST computed in paise and generates a hashed single-use approval token", async () => {
+    const res = await call<{ estimateId: string; totalPaise: number; version: number; approvalPath: string; approvalExpiresAt: string }>(staffToken, "publishEstimate", {
       serviceId,
       lines: [
         { type: "part", description: "Display cable", quantity: 1, unitPricePaise: 120000 },
@@ -128,7 +129,15 @@ describe("complete customer journey: booking → delivery", () => {
     // (1200 + 500 − 100) × 1.18 = 1888.00
     expect(res.totalPaise).toBe(188800);
     expect(res.version).toBe(1);
+    expect(res.approvalPath).toMatch(/^\/approve\/[A-Za-z0-9_-]{43,}$/);
+    expect(res.approvalExpiresAt).toBeTruthy();
     estimateId = res.estimateId;
+    approvalToken = res.approvalPath.split("/").pop()!;
+    const tokenDoc = await db().collection(COLLECTIONS.estimateApprovalTokens).doc(sha256(approvalToken)).get();
+    expect(tokenDoc.exists).toBe(true);
+    expect(tokenDoc.get("tokenHash")).toBe(sha256(approvalToken));
+    expect(tokenDoc.get("usedAt")).toBeNull();
+    expect(tokenDoc.get("revokedAt")).toBeNull();
     expect((await jobOf(serviceId)).status).toBe("AWAITING_CUSTOMER_APPROVAL");
   });
 
@@ -142,7 +151,7 @@ describe("complete customer journey: booking → delivery", () => {
     await expectError(call(customerToken, "getVerifiedService", { repairId: "RLR-7K4M-9P2X" }), "NOT_FOUND");
   });
 
-  it("unpredictable Repair ID tracking shows customer-safe status and approves the exact estimate version without OTP or login", async () => {
+  it("Repair ID tracking is strictly read-only and single-use approval token approves the estimate atomically", async () => {
     const repairId = (await jobOf(serviceId)).repairId as string;
     expect(repairId).toMatch(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
     const view = await call<{ repairId: string; status: string; estimates: { id: string; awaitingDecision: boolean; totalPaise: number }[]; timeline: unknown[] }>(null, "trackByRepairId", { repairId });
@@ -150,18 +159,28 @@ describe("complete customer journey: booking → delivery", () => {
     expect(view.status).toBe("AWAITING_CUSTOMER_APPROVAL");
     expect(view.estimates.find((e) => e.id === estimateId)?.awaitingDecision).toBe(true);
     expect(view.timeline.length).toBeGreaterThan(0);
-    await expectError(call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 2, decision: "approve" }), "CONFLICT", "VERSION_MISMATCH");
-    await call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 1, decision: "approve" });
+
+    // Repair-ID-only estimate approval command is permanently removed
+    await expectError(call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 1, decision: "approve" }), "NOT_FOUND");
+
+    // Token preview returns customer-safe estimate view
+    const preview = await call<{ state: string; repairId: string | null; estimate: { totalPaise: number } | null }>(null, "getEstimateByApprovalToken", { token: approvalToken });
+    expect(preview).toMatchObject({ state: "VALID", repairId, estimate: { totalPaise: 188800 } });
+
+    // Token approves atomically and cannot be reused
+    await call(null, "decideEstimateByToken", { token: approvalToken, decision: "approve", note: "Please go ahead" });
     const job = await jobOf(serviceId);
     expect(job.status).toBe("REPAIR_PENDING");
     expect(job.finance.chargesTotalPaise).toBe(188800);
     expect(job.approvedEstimateVersion).toBe(1);
-    await expectError(call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 1, decision: "reject" }), "CONFLICT", "ESTIMATE_NOT_PENDING");
+    await expectError(call(null, "decideEstimateByToken", { token: approvalToken, decision: "reject" }), "CONFLICT", "TOKEN_USED");
   });
 
-  it("unknown Repair IDs return NOT_FOUND", async () => {
+  it("unknown Repair IDs and unknown approval tokens return NOT_FOUND or INVALID", async () => {
     await expectError(call(null, "trackByRepairId", { repairId: "RLR-AAAA-BBBB" }), "NOT_FOUND");
-    await expectError(call(null, "decideEstimateByRepairId", { repairId: "RLR-AAAA-BBBB", estimateId, version: 1, decision: "reject" }), "NOT_FOUND");
+    const invalid = await call<{ state: string }>(null, "getEstimateByApprovalToken", { token: "0".repeat(64) });
+    expect(invalid.state).toBe("INVALID");
+    await expectError(call(null, "decideEstimateByToken", { token: "0".repeat(64), decision: "reject" }), "NOT_FOUND");
   });
 
   it("repair with parts consumption updates stock transactionally", async () => {
@@ -197,12 +216,13 @@ describe("complete customer journey: booking → delivery", () => {
     expect(job.status).toBe("PAID");
   });
 
-  it("generates a unique invoice with a stored PDF", async () => {
+  it("generates a unique invoice and renders the PDF deterministically without Firebase Storage", async () => {
     const inv = await call<{ invoiceId: string; code: string }>(adminToken, "generateInvoice", { serviceId });
     expect(inv.code).toMatch(/^INV-\d{4}-000001$/);
     const doc = (await db().collection(COLLECTIONS.invoices).doc(inv.invoiceId).get()).data()!;
-    expect(doc).toMatchObject({ totalPaise: 188800, paidPaise: 188800, balancePaise: 0 });
-    expect(doc.pdfPath).toMatch(/^invoices\//);
+    expect(doc).toMatchObject({ totalPaise: 188800, paidPaise: 188800, balancePaise: 0, pdfPath: null });
+    const pdf = await getInvoicePdf(inv.invoiceId);
+    expect(pdf.bytes.byteLength).toBeGreaterThan(100);
     expect(await call(adminToken, "generateInvoice", { serviceId })).toMatchObject({ duplicate: true });
   });
 

@@ -2,6 +2,7 @@ import { diagnoseAdminConfig, probeFirebaseAdmin, whatsappPublicStatus } from "@
 import { newRequestId, ok } from "@/lib/api/server";
 import { clientEnv } from "@/lib/env/client-env";
 import { getFirebaseClientConfig } from "@/lib/firebase/config";
+import { getMediaStorageStatus } from "@/lib/storage/provider";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export async function GET(req: Request) {
         ...(probe ? { probe } : {}),
       },
       whatsapp: whatsappPublicStatus(),
+      mediaStorage: getMediaStorageStatus(),
       time: new Date().toISOString(),
     },
     newRequestId(),

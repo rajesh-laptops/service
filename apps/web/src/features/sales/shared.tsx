@@ -2,12 +2,10 @@
 
 import type { ProductApprovalStatus, ProductAvailability, ProductEnquiryStatus } from "@lsc/constants";
 import type { DealerProductDoc, ProductHistoryEntry, ProductSpecifications } from "@lsc/shared-types";
-import { getDownloadURL, ref } from "firebase/storage";
 import { ImageOffIcon, LaptopIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StatusBadge } from "@/components/feedback/status-badge";
 import type { BadgeTone } from "@/components/ui/badge";
-import { getFirebaseStorage } from "@/lib/firebase/client";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TFunction, TranslationKey } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
@@ -115,30 +113,13 @@ export function PriceBlock({ pricePaise, originalPricePaise, discountPercent, ne
 
 /* --------------------------------- images ----------------------------------- */
 
-const urlCache = new Map<string, string>();
-
-/** Resolve a private Storage path (dealer/admin portals) to a download URL, respecting storage.rules. */
+/**
+ * Listing photos are HTTPS URLs from the media provider. Older records may hold a bare object
+ * path, which cannot be displayed without Firebase Storage, so those fall back to a placeholder.
+ */
 export function useStorageUrl(path: string | null | undefined): { url: string | null; failed: boolean } {
-  const [resolved, setResolved] = useState<{ path: string; url: string | null; failed: boolean } | null>(null);
-  useEffect(() => {
-    if (!path || urlCache.has(path)) return;
-    let alive = true;
-    getDownloadURL(ref(getFirebaseStorage(), path))
-      .then((u) => {
-        urlCache.set(path, u);
-        if (alive) setResolved({ path, url: u, failed: false });
-      })
-      .catch(() => {
-        if (alive) setResolved({ path, url: null, failed: true });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [path]);
   if (!path) return { url: null, failed: false };
-  const cached = urlCache.get(path);
-  if (cached) return { url: cached, failed: false };
-  return resolved?.path === path ? { url: resolved.url, failed: resolved.failed } : { url: null, failed: false };
+  return /^https:\/\//i.test(path) ? { url: path, failed: false } : { url: null, failed: true };
 }
 
 export function StorageImage({ path, alt, className, fallbackClassName }: { path: string | null | undefined; alt: string; className?: string; fallbackClassName?: string }) {
@@ -155,7 +136,7 @@ export function StorageImage({ path, alt, className, fallbackClassName }: { path
     <div className={cn("relative overflow-hidden bg-muted", className)}>
       {!loaded ? <div className="absolute inset-0 animate-pulse bg-muted" aria-hidden /> : null}
       {url ? (
-        // Private, token-scoped download URLs cannot go through the Next image optimiser.
+        // Provider URLs are rendered directly (sizes vary by provider; lazy-loaded).
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt={alt} loading="lazy" decoding="async" onLoad={() => setLoaded(true)} className={cn("size-full object-cover transition-opacity duration-300 motion-reduce:transition-none", loaded ? "opacity-100" : "opacity-0")} />
       ) : null}
