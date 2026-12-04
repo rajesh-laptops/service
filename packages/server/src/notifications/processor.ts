@@ -6,7 +6,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { trackingUrlFor } from "../crypto";
 import { db } from "../firebase";
 import { getSettings } from "../settings";
-import { canSend, findTemplate, sendAndRecord } from "../whatsapp/service";
+import { autoSetupWhatsAppIfDue, canSend, findTemplate, sendAndRecord } from "../whatsapp/service";
 import { SYSTEM_ACTOR } from "../context";
 
 const jobs = () => db().collection(COLLECTIONS.notificationJobs);
@@ -52,6 +52,8 @@ export async function processNotificationJob(jobId: string): Promise<ProcessOutc
       templateEnabled: template?.enabled ?? false,
     });
     if (!eligibility.ok) {
+      // Missing / not-yet-approved template: let the app submit and sync templates itself (throttled).
+      if (eligibility.code === "NO_TEMPLATE" || eligibility.code === "TEMPLATE_NOT_APPROVED") await autoSetupWhatsAppIfDue().catch(() => null);
       // Honest record of why nothing was sent; never retried automatically.
       await finish({ status: "SKIPPED", lastError: `${eligibility.code}: ${eligibility.message}` });
       return "SKIPPED";

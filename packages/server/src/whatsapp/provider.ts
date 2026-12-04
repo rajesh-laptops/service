@@ -13,11 +13,29 @@ export interface MetaTemplateInfo {
   category: string;
 }
 
+export interface TemplateSubmission {
+  name: string;
+  languageCode: string;
+  category: "UTILITY" | "MARKETING" | "AUTHENTICATION";
+  body: string;
+  /** One sample value per {{n}} placeholder, in order (required by Meta for review). */
+  examples: string[];
+}
+
+export interface CreateTemplateResult {
+  ok: boolean;
+  /** The template already exists in WhatsApp Manager under this name and language. */
+  alreadyExists?: boolean;
+  status?: string;
+  error?: string;
+}
+
 /** Abstraction over the official Meta WhatsApp Business Cloud API (swappable in tests). */
 export interface WhatsAppProvider {
   sendTemplate(to: string, name: string, languageCode: string, bodyParams: string[]): Promise<SendResult>;
   sendText(to: string, body: string): Promise<SendResult>;
   listTemplates(): Promise<MetaTemplateInfo[]>;
+  createTemplate(t: TemplateSubmission): Promise<CreateTemplateResult>;
 }
 
 const RETRYABLE_HTTP = new Set([408, 429, 500, 502, 503, 504]);
@@ -79,6 +97,35 @@ export class MetaCloudProvider implements WhatsAppProvider {
       url = json.paging?.next ?? null;
     }
     return out;
+  }
+
+  /** Submit a message template to WhatsApp Manager for Meta's review. */
+  async createTemplate(t: TemplateSubmission): Promise<CreateTemplateResult> {
+    const { accessToken, businessAccountId, apiVersion } = this.config;
+    if (!accessToken || !businessAccountId) return { ok: false, error: "WhatsApp Business Account is not configured." };
+    try {
+      const res = await this.fetchImpl(`https://graph.facebook.com/${apiVersion}/${businessAccountId}/message_templates`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: t.name,
+          language: t.languageCode,
+          category: t.category,
+          components: [{ type: "BODY", text: t.body, ...(t.examples.length ? { example: { body_text: [t.examples] } } : {}) }],
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const json = (await res.json().catch(() => ({}))) as { id?: string; status?: string; error?: { message?: string; error_user_msg?: string; error_subcode?: number } };
+      if (res.ok && json.id) return { ok: true, status: json.status ?? "PENDING" };
+      const message = json.error?.error_user_msg ?? json.error?.message ?? `Request failed with status ${res.status}`;
+      // 2388023/2388024: a template with this name/language already exists (e.g. created by hand earlier).
+      if (json.error?.error_subcode === 2388023 || json.error?.error_subcode === 2388024 || /already exists/i.test(message)) {
+        return { ok: false, alreadyExists: true, error: message };
+      }
+      return { ok: false, error: message };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
   }
 }
 

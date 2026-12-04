@@ -1777,6 +1777,19 @@
       "3": "Choose a random META_WHATSAPP_VERIFY_TOKEN and set the webhook URL below in Meta.",
       "4": "Subscribe the webhook to the messages field.",
       "5": "Install the default templates, submit them for approval in Meta, then sync."
+    },
+    "auto": {
+      "title": "Automatic setup",
+      "hint": "Creates all message templates in Meta for you and keeps their approval status up to date. Messages start going out automatically as each template is approved (usually within minutes). This also runs by itself.",
+      "needsSettings": "Add the WhatsApp settings (META_WHATSAPP_*) in Vercel and redeploy. Setup then runs automatically.",
+      "run": "Set up automatically",
+      "recheck": "Check again",
+      "done": "WhatsApp templates submitted and synced with Meta.",
+      "approved": "Approved",
+      "pending": "Waiting for Meta",
+      "notSubmitted": "Not submitted",
+      "rejected": "Rejected",
+      "lastRun": "Last checked {when}"
     }
   },
   "inbox": {

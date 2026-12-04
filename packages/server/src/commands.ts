@@ -199,6 +199,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   upsertWhatsAppTemplate: { schema: S.whatsappTemplateSchema, access: staff("whatsapp.manage"), handler: wa.upsertWhatsAppTemplate as never },
   installDefaultTemplates: { schema: empty, access: staff("whatsapp.manage"), handler: wa.installDefaultTemplates as never },
   syncWhatsAppTemplates: { schema: empty, access: staff("whatsapp.manage"), handler: wa.syncWhatsAppTemplates as never },
+  autoSetupWhatsApp: { schema: empty, access: staff("whatsapp.manage"), handler: wa.autoSetupWhatsApp as never },
   conversationAction: { schema: S.conversationActionSchema, access: staff("whatsapp.send"), handler: wa.conversationAction as never },
   handleWhatsAppOptOut: { schema: S.optOutSchema, access: staff("whatsapp.manage"), handler: wa.handleWhatsAppOptOut as never },
 

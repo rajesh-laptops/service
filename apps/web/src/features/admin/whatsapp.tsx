@@ -39,7 +39,8 @@ interface WaStatus {
   businessAccountIdMasked: string | null;
   apiVersion: string;
   webhook: { verified: boolean; verifiedAt: string | null; lastEventAt: string | null };
-  templates: { total: number; approved: number };
+  templates: { total: number; approved: number; pending?: number; rejected?: number; notSubmitted?: number };
+  autoSetup?: { lastRunAt: string | null; failed: { template: string; error: string }[] };
   checkedAt: string;
 }
 
@@ -85,6 +86,7 @@ export function AdminWhatsAppCenter() {
   const state = status?.state ?? "not_configured";
   return (
     <PortalPage title={t("nav.items.whatsapp")} description={t("whatsapp.description")} actions={<Button variant="outline" onClick={() => void reload()}><RefreshCwIcon /> {t("common.refresh")}</Button>}>
+      <AutoSetupCard status={status} onDone={() => void reload()} />
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={t("whatsapp.stats.sent")} value={out.length} icon={SendIcon} tone="blue" hint={t("whatsapp.last30")} />
         <StatCard label={t("whatsapp.stats.delivered")} value={count("delivered") + count("read")} icon={CheckCircle2Icon} tone="navy" />
@@ -154,6 +156,44 @@ export function AdminWhatsAppCenter() {
         ]}
       />
     </PortalPage>
+  );
+}
+
+/** One-click setup: installs, submits to Meta and syncs every message template. Also runs by itself. */
+function AutoSetupCard({ status, onDone }: { status: WaStatus | null; onDone: () => void }) {
+  const { t, locale } = useI18n();
+  if (!status) return null;
+  const tp = status.templates;
+  const allApproved = tp.total > 0 && tp.approved === tp.total;
+  const failed = status.autoSetup?.failed ?? [];
+  return (
+    <Card data-testid="whatsapp-auto-setup">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+        <div>
+          <CardTitle>{t("whatsapp.auto.title")}</CardTitle>
+          <CardDescription>{status.configured ? t("whatsapp.auto.hint") : t("whatsapp.auto.needsSettings")}</CardDescription>
+        </div>
+        {status.configured ? (
+          <CommandButton command="autoSetupWhatsApp" input={{}} label={allApproved ? t("whatsapp.auto.recheck") : t("whatsapp.auto.run")} success={t("whatsapp.auto.done")} variant={allApproved ? "outline" : "default"} testId="whatsapp-auto-setup-run" onDone={onDone} />
+        ) : null}
+      </CardHeader>
+      {status.configured ? (
+        <CardContent className="space-y-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard label={t("whatsapp.auto.approved")} value={`${tp.approved}/${tp.total}`} icon={CheckCircle2Icon} tone="green" />
+            <StatCard label={t("whatsapp.auto.pending")} value={tp.pending ?? 0} icon={RefreshCwIcon} tone="blue" />
+            <StatCard label={t("whatsapp.auto.notSubmitted")} value={tp.notSubmitted ?? 0} icon={SendIcon} tone="navy" />
+            <StatCard label={t("whatsapp.auto.rejected")} value={tp.rejected ?? 0} icon={AlertOctagonIcon} tone="amber" />
+          </div>
+          {status.autoSetup?.lastRunAt ? <p className="text-xs text-muted-foreground">{t("whatsapp.auto.lastRun", { when: formatRelative(new Date(status.autoSetup.lastRunAt), locale) })}</p> : null}
+          {failed.length ? (
+            <ul className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive" role="alert">
+              {failed.slice(0, 6).map((f) => <li key={f.template}><span className="font-medium">{f.template}:</span> {f.error}</li>)}
+            </ul>
+          ) : null}
+        </CardContent>
+      ) : null}
+    </Card>
   );
 }
 
@@ -301,8 +341,7 @@ export function AdminTemplates() {
   return (
     <PortalPage title={t("nav.items.messageTemplates")} description={t("templates.description")} actions={
       <>
-        <CommandButton command="installDefaultTemplates" input={{}} label={t("templates.installDefaults")} success={t("templates.installed")} testId="install-templates" />
-        <CommandButton command="syncWhatsAppTemplates" input={{}} label={t("templates.sync")} success={t("templates.synced")} />
+        <CommandButton command="autoSetupWhatsApp" input={{}} label={t("whatsapp.auto.run")} success={t("whatsapp.auto.done")} testId="install-templates" />
         <TemplateDialog title={t("templates.add")} fields={fields} map={toInput} initial={{ language: "en", category: "UTILITY", enabled: true }} />
       </>
     }>

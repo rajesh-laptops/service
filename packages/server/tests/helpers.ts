@@ -71,8 +71,14 @@ export class FakeWhatsApp implements WhatsAppProvider {
     this.sent.push({ to, kind: "text", body });
     return { ok: true, waMessageId: `wamid.${rid()}` };
   }
+  templates: { name: string; language: string; status: string; category: string }[] = [];
   async listTemplates() {
-    return [];
+    return this.templates;
+  }
+  async createTemplate(t: { name: string; languageCode: string; category: string; body: string; examples: string[] }) {
+    if (this.templates.some((x) => x.name === t.name && x.language === t.languageCode)) return { ok: false, alreadyExists: true, error: "already exists" };
+    this.templates.push({ name: t.name, language: t.languageCode, status: "PENDING", category: t.category });
+    return { ok: true, status: "PENDING" };
   }
 }
 

@@ -289,6 +289,23 @@ describe("complete customer journey: booking → delivery", () => {
   });
 });
 
+describe("WhatsApp automatic setup", () => {
+  it("submits every built-in template to Meta once, then picks up approvals by itself", async () => {
+    const first = await call<{ submitted: number; total: number; failed: unknown[] }>(adminToken, "autoSetupWhatsApp");
+    expect(first.failed).toEqual([]);
+    expect(first.total).toBeGreaterThanOrEqual(72);
+    // Running again never resubmits.
+    const before = wa.templates.length;
+    const again = await call<{ submitted: number }>(adminToken, "autoSetupWhatsApp");
+    expect(again.submitted).toBe(0);
+    expect(wa.templates.length).toBe(before);
+    // Meta approves everything -> the next run marks them approved.
+    for (const t of wa.templates) t.status = "APPROVED";
+    const synced = await call<{ approved: number; total: number }>(adminToken, "autoSetupWhatsApp");
+    expect(synced.approved).toBe(synced.total);
+  });
+});
+
 describe("WhatsApp webhook, opt-out and retries", () => {
   it("applies delivery statuses idempotently and in order", async () => {
     const msg = (await db().collection(COLLECTIONS.whatsappMessages).where("direction", "==", "outbound").limit(1).get()).docs[0]!;
