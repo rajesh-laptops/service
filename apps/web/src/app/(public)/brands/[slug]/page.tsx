@@ -72,10 +72,7 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
 
             <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
-              <img src={brand.image} alt={`Illustrative technical service photo for ${brand.name} laptops`} className="aspect-[4/3] w-full object-cover" />
-              <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-                Independent laptop repair specialist — {info.businessName}, Karimnagar.
-              </p>
+              <img src={brand.image} alt={`${brand.name} laptop repair service`} className="aspect-[4/3] w-full object-cover" />
             </div>
           </div>
         </div>

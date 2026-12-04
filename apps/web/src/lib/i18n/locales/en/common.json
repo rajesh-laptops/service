@@ -2147,8 +2147,6 @@
     }
   },
   "homePage": {
-    "heroCaption": "In-house motherboard & hardware diagnostics",
-    "heroImageNote": "Illustrative technical image",
     "statDaysTitle": "All 7 Days",
     "statDaysSub": "9 AM – 9 PM IST",
     "statBrandsTitle": "7 Major Brands",
@@ -2193,7 +2191,6 @@
     "aboutP2": "Every customer job is logged with a unique Service ID, clear diagnostic notes, and written estimate approval before repair begins, so you stay informed from drop-off to handover.",
     "moreAboutUs": "More About Us",
     "watchYoutube": "Watch Repair Videos on YouTube",
-    "aboutImageCaption": "Illustrative technical photo — precision component-level laptop diagnostics and micro-soldering.",
     "faqDesc": "Straightforward answers about booking, diagnostics, estimates, tracking, and visiting our Karimnagar shop.",
     "locationDesc": "Ground Floor, Sai Shikara Plaza, Vemulawada Road, beside Jafri Masjid Lane, near Geetha Bhavan, Mukarampura, Karimnagar – 505001.",
     "ctaHeading": "Need Fast, Honest Laptop Diagnosis Today?",
@@ -2224,7 +2221,6 @@
     "storyP2": "We serve individual laptop owners, college students, working professionals, local offices, and partner computer dealers across Karimnagar and surrounding towns. Whether your laptop needs precision chip-level motherboard micro-soldering, a replacement IPS screen, a fresh battery, hinge restoration, or an NVMe SSD and RAM boost, you receive a transparent estimate before work starts.",
     "bookSlot": "Book a Repair Slot",
     "exploreServices": "Explore All 17 Services",
-    "benchCaption": "Illustrative technical image · Dedicated bench diagnostics and micro-soldering workflow.",
     "principlesEyebrow": "How We Work",
     "principlesTitle": "Core Service Principles",
     "p1Title": "Chip-Level Capability",

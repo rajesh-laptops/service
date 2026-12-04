@@ -54,14 +54,11 @@ export default async function AboutPage() {
             {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
             <img
               src="/images/hero-chip-level-lab.jpg"
-              alt="Illustrative technical view of a chip-level laptop repair bench"
+              alt="A chip-level laptop repair bench"
               loading="lazy"
               decoding="async"
               className="aspect-[16/10] w-full object-cover"
             />
-            <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-              {t("aboutPage.benchCaption")}
-            </p>
           </div>
         </div>
       </Section>

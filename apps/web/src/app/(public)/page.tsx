@@ -120,19 +120,15 @@ export default async function HomePage() {
 
             {/* Framed Editorial Hardware Visual */}
             <div className="relative">
-              <div className="overflow-hidden rounded-2xl border border-border bg-navy shadow-lg">
+              <div className="overflow-hidden rounded-2xl border border-border bg-muted shadow-lg">
                 {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
                 <img
                   src="/images/hero-chip-level-lab.jpg"
-                  alt="Illustrative technical view of a chip-level laptop motherboard diagnostic and micro-soldering workstation"
+                  alt="A chip-level laptop motherboard diagnostic and micro-soldering workstation"
                   fetchPriority="high"
                   decoding="async"
                   className="aspect-[16/10] w-full object-cover"
                 />
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sidebar-border bg-navy px-4 py-3 text-xs text-sidebar-foreground">
-                  <span>{t("homePage.heroCaption")}</span>
-                  <span className="text-sidebar-muted">{t("homePage.heroImageNote")}</span>
-                </div>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2.5 text-center sm:text-left">
                 <div className="rounded-xl border border-border bg-card px-3.5 py-3">
@@ -345,7 +341,7 @@ export default async function HomePage() {
             <div className="grid items-center gap-6 overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
               <RefurbishedShowcaseImage
                 src="/images/service-refurbished-laptops.jpg"
-                alt="Illustrative view of quality-checked refurbished business laptops"
+                alt="Quality-checked refurbished business laptops"
               />
               <div className="space-y-4">
                 <h3 className="text-xl font-semibold text-foreground">{t("homePage.refurbEmptyTitle")}</h3>
@@ -405,14 +401,11 @@ export default async function HomePage() {
             {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
             <img
               src="/images/service-motherboard-ic.jpg"
-              alt="Illustrative technical photo of chip-level motherboard inspection"
+              alt="Chip-level motherboard inspection"
               loading="lazy"
               decoding="async"
               className="aspect-[4/3] w-full object-cover"
             />
-            <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-              {t("homePage.aboutImageCaption")}
-            </p>
           </div>
         </div>
       </Section>

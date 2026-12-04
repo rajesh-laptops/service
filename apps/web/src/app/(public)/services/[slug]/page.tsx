@@ -87,9 +87,6 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
               <img src={service.image} alt={service.imageAlt} className="aspect-[4/3] w-full object-cover" />
-              <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-                Illustrative technical image · {info.businessName}, Mukarampura, Karimnagar.
-              </p>
             </div>
           </div>
         </div>

@@ -41,7 +41,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Motherboard & Power",
     bookingCategory: "motherboard",
     image: "/images/service-motherboard-ic.jpg",
-    imageAlt: "Illustrative technical photo of precision laptop motherboard micro-soldering",
+    imageAlt: "Precision laptop motherboard micro-soldering",
     summary: "Component-level circuit tracing, shorted rail isolation, SMD rework, and IC replacement instead of costly full board swaps.",
     overview:
       "When a laptop suffers a sudden power rail short, liquid spill, or burned MOSFET, replacing the entire motherboard is often unnecessary. At Rajesh Laptop Repairs in Karimnagar, we inspect the logic board under magnification, measure voltage rails, isolate faulty SMD components, and perform precision micro-soldering after sharing a clear diagnosis and estimate.",
@@ -80,7 +80,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Motherboard & Power",
     bookingCategory: "not_turning_on",
     image: "/images/hero-chip-level-lab.jpg",
-    imageAlt: "Illustrative technical photo of a laptop power diagnostic workstation",
+    imageAlt: "A laptop power diagnostic workstation",
     summary: "Structured power diagnostics for completely dead laptops, blinking power LEDs, or laptops that turn on with a blank screen.",
     overview:
       "A laptop refusing to turn on can be caused by a faulty adapter, loose DC jack, shorted battery, corrupted BIOS, or a motherboard power-rail fault. We isolate the exact cause step by step so you only pay for the actual repair required.",
@@ -118,7 +118,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Motherboard & Power",
     bookingCategory: "charging",
     image: "/images/service-motherboard-ic.jpg",
-    imageAlt: "Illustrative technical photo of laptop power connector soldering",
+    imageAlt: "Laptop power connector soldering",
     summary: "Repair and replacement for loose barrel DC jacks, damaged USB-C charging ports, and intermittent battery charging.",
     overview:
       "Wiggling the charger cable to keep your laptop powered puts stress on the charging socket and can short the motherboard. We replace worn cable-harness DC jacks and micro-solder damaged USB-C power delivery ports cleanly.",
@@ -156,7 +156,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Motherboard & Power",
     bookingCategory: "motherboard",
     image: "/images/service-motherboard-ic.jpg",
-    imageAlt: "Illustrative technical photo of Power IC circuit inspection on a laptop board",
+    imageAlt: "Power IC circuit inspection on a laptop board",
     summary: "Dedicated bench diagnosis for charging ICs, buck converters, Super I/O controllers, and standby voltage faults.",
     overview:
       "Modern laptop motherboards depend on tightly regulated standby, charging, and core voltage ICs. Using schematic-guided diagnostics, multimeter probing, and controlled current injection, we pinpoint failed power management ICs accurately.",
@@ -194,7 +194,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Hardware & Display",
     bookingCategory: "display",
     image: "/images/service-screen-display.jpg",
-    imageAlt: "Illustrative technical photo of laptop display panel replacement and calibration",
+    imageAlt: "Laptop display panel replacement and calibration",
     summary: "Replacement of cracked, flickering, dim, or lined LED/IPS/FHD/touchscreen laptop panels matched to your exact model.",
     overview:
       "A cracked or flickering screen makes daily work impossible. We match the exact panel size, connector pin count, mounting brackets, and resolution (HD, Full HD IPS, high-refresh, or touchscreen) and inspect display cables and hinges before reassembly.",
@@ -232,7 +232,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Hardware & Display",
     bookingCategory: "battery",
     image: "/images/service-ssd-ram-upgrade.jpg",
-    imageAlt: "Illustrative technical photo of internal laptop battery and hardware servicing",
+    imageAlt: "Internal laptop battery and hardware servicing",
     summary: "Safe removal of swollen or weak internal batteries and replacement with compatible, tested laptop batteries.",
     overview:
       "Degraded laptop batteries drain within minutes, cause sudden shutdowns, or swell and press against the trackpad and keyboard. We safely remove worn internal and external batteries and install model-matched replacements with charging calibration.",
@@ -270,7 +270,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Hardware & Display",
     bookingCategory: "physical_damage",
     image: "/images/service-screen-display.jpg",
-    imageAlt: "Illustrative technical photo of laptop lid and hinge structural repair",
+    imageAlt: "Laptop lid and hinge structural repair",
     summary: "Structural hinge reinforcement, broken bezel and back-cover repair, and chassis restoration to protect your screen.",
     overview:
       "Stiff laptop hinges frequently rip brass screw inserts out of the palm rest or display back cover. Left unfixed, a broken hinge can crack the LCD panel or snap Wi-Fi and display cables. We repair, reinforce, or replace hinges and body panels cleanly.",
@@ -308,7 +308,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Hardware & Display",
     bookingCategory: "overheating",
     image: "/images/hero-chip-level-lab.jpg",
-    imageAlt: "Illustrative technical photo of laptop cooling assembly and fan servicing",
+    imageAlt: "Laptop cooling assembly and fan servicing",
     summary: "Noisy or jammed fan replacement, clogged heatsink clearing, and thermal throttling diagnostics for cool, quiet operation.",
     overview:
       "Dust buildup and worn fan bearings trap heat inside your laptop, causing sluggish performance, loud buzzing, and abrupt thermal shutdowns. We clean heatsinks, replace failed CPU/GPU cooling fans, and check fan controller circuits.",
@@ -346,7 +346,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Hardware & Display",
     bookingCategory: "overheating",
     image: "/images/service-ssd-ram-upgrade.jpg",
-    imageAlt: "Illustrative technical photo of laptop internal dust cleaning and thermal servicing",
+    imageAlt: "Laptop internal dust cleaning and thermal servicing",
     summary: "Preventive internal dust removal, heatsink cleaning, and fresh thermal paste application to keep temperatures low.",
     overview:
       "Factory thermal compound dries out over time, reducing heat transfer between your processor/graphics chip and copper heat pipes. Periodic internal cleaning and fresh thermal paste help keep temperatures lower and fan noise quieter.",
@@ -384,7 +384,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Hardware & Display",
     bookingCategory: "keyboard",
     image: "/images/service-screen-display.jpg",
-    imageAlt: "Illustrative technical photo of laptop keyboard and palmrest service",
+    imageAlt: "Laptop keyboard and palmrest service",
     summary: "Replacement of sticky, dead, ghost-typing, or spill-damaged standard and backlit laptop keyboards.",
     overview:
       "When multiple keys stop responding, type repeatedly on their own, or fail after a liquid spill, replacing the keyboard assembly restores comfortable typing. We handle both top-mount keyboards and riveted palm-rest keyboard replacements.",
@@ -422,7 +422,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Upgrades & Software",
     bookingCategory: "slow_performance",
     image: "/images/service-ssd-ram-upgrade.jpg",
-    imageAlt: "Illustrative technical photo of NVMe M.2 SSD installation in a laptop",
+    imageAlt: "NVMe M.2 SSD installation in a laptop",
     summary: "NVMe M.2 and 2.5-inch SATA SSD upgrades, storage expansion, and safe OS/data migration for dramatically faster boot times.",
     overview:
       "Upgrading from a mechanical hard drive (HDD) or small SSD to a fast NVMe or SATA SSD is one of the highest-impact upgrades for any laptop. We verify slot compatibility, install the drive, and help migrate your OS and important files cleanly.",
@@ -460,7 +460,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Upgrades & Software",
     bookingCategory: "slow_performance",
     image: "/images/service-ssd-ram-upgrade.jpg",
-    imageAlt: "Illustrative technical photo of laptop DDR4/DDR5 RAM memory upgrade",
+    imageAlt: "Laptop DDR4/DDR5 RAM memory upgrade",
     summary: "Compatible DDR3, DDR4, and DDR5 SO-DIMM memory upgrades for smoother multitasking, browsing, coding, and design work.",
     overview:
       "Running modern browsers, office suites, accounting tools, or development apps on 4 GB or 8 GB RAM causes constant lag. We inspect your available slots and maximum supported capacity, install matched memory modules, and run stability tests.",
@@ -498,7 +498,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Upgrades & Software",
     bookingCategory: "software",
     image: "/images/hero-chip-level-lab.jpg",
-    imageAlt: "Illustrative technical photo of laptop operating system and driver troubleshooting",
+    imageAlt: "Laptop operating system and driver troubleshooting",
     summary: "Fixing boot loops, blue screens (BSOD), slow startup, corrupted Windows/macOS updates, driver conflicts, and malware cleanup.",
     overview:
       "Software corruption, failed updates, or missing chipset drivers can make a healthy laptop unusable. We diagnose whether crashes are software or hardware related, resolve OS errors cleanly, install official drivers, and keep your data safety first.",
@@ -536,7 +536,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "Upgrades & Software",
     bookingCategory: "data_recovery",
     image: "/images/service-ssd-ram-upgrade.jpg",
-    imageAlt: "Illustrative technical photo of laptop SSD and hard drive inspection",
+    imageAlt: "Laptop SSD and hard drive inspection",
     summary: "Careful evaluation and data retrieval assistance for non-booting laptops, inaccessible partitions, and failing drives.",
     overview:
       "When a laptop stops booting or a drive becomes inaccessible, panicked formatting or repeated restarts can worsen data loss. Bring your laptop or drive for a careful initial assessment—we explain clearly what can be safely recovered in-house and handle your files privately.",
@@ -574,7 +574,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "MacBook & Accessories",
     bookingCategory: "motherboard",
     image: "/images/service-macbook-repair.jpg",
-    imageAlt: "Illustrative technical photo of Apple MacBook logic board and display servicing",
+    imageAlt: "Apple MacBook logic board and display servicing",
     summary: "MacBook Air & MacBook Pro diagnostics, logic board repair, battery, screen, keyboard, USB-C port, and macOS servicing.",
     overview:
       "Apple MacBook Air and MacBook Pro laptops require specialized tools, careful flex-cable handling, and deep logic board knowledge. At Rajesh Laptop Repairs in Karimnagar, we diagnose and service MacBook power issues, charging ports, batteries, displays, trackpads, and macOS troubleshooting with transparent estimates.",
@@ -612,7 +612,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "MacBook & Accessories",
     bookingCategory: "charging",
     image: "/images/service-refurbished-laptops.jpg",
-    imageAlt: "Illustrative technical photo of tested laptops and accessories",
+    imageAlt: "Tested laptops and accessories",
     summary: "Exact voltage and wattage-matched laptop power adapters and USB-C chargers tested with your laptop on the spot.",
     overview:
       "Using an under-powered or poor-quality charger causes slow charging, screen flicker, battery wear, and motherboard power-IC failures. We match the exact voltage, amperage, wattage, and connector pin for Dell, HP, Lenovo, ASUS, Acer, MSI, and MacBook models and test it on your laptop before purchase.",
@@ -649,7 +649,7 @@ export const SERVICES_CATALOG: readonly ServiceCatalogItem[] = [
     group: "MacBook & Accessories",
     bookingCategory: "other",
     image: "/images/service-refurbished-laptops.jpg",
-    imageAlt: "Illustrative technical photo of quality-checked refurbished business laptops",
+    imageAlt: "Quality-checked refurbished business laptops",
     summary: "Quality-tested pre-owned business and everyday laptops, plus essential accessories, inspected by our own technicians.",
     overview:
       "Looking for a dependable laptop for studies, office work, accounting, or home use without paying brand-new prices? Every refurbished laptop we offer is inspected on our bench—checking battery health, SSD speed, display, keyboard, ports, and thermals—with honest condition grading and live stock availability.",

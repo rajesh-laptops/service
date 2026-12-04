@@ -57,7 +57,7 @@ export default async function RefurbishedPage() {
         <div className="grid items-center gap-8 rounded-2xl border border-border bg-card p-6 shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
           <RefurbishedShowcaseImage
             src="/images/service-refurbished-laptops.jpg"
-            alt="Illustrative view of quality-checked refurbished business laptops"
+            alt="Quality-checked refurbished business laptops"
           />
           <div className="space-y-4">
             <h2 className="text-xl font-semibold text-foreground">{t("publicRefurbished.showcaseTitle")}</h2>
