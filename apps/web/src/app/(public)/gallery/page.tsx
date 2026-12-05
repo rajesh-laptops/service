@@ -13,7 +13,8 @@ import { loadPublicProfile } from "@/lib/public/profile";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Repair Lab Gallery & Video Updates",
+  alternates: { canonical: "/gallery" },
+  title: "Laptop Repair Work Gallery — Karimnagar",
   description:
     "Explore authorized workshop photos, chip-level repair showcases, and official Instagram updates from Rajesh Laptop Repairs, Karimnagar.",
 };
@@ -35,8 +36,8 @@ export default async function GalleryPage() {
         description={t("gallery.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild size="lg" variant="accent">
-            <Link href="/book-repair">
+          <Button asChild variant="accent" size="lg">
+            <Link href="/slot">
               <CalendarCheck2Icon className="size-4" /> {t("site.bookSlot")}
             </Link>
           </Button>

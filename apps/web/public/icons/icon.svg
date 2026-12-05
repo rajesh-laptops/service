@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2563EB"/><g fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="19" width="32" height="21" rx="2.5"/><path d="M11 45h42"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A84FF"/>
+      <stop offset="55%" stop-color="#0875E1"/>
+      <stop offset="100%" stop-color="#102447"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="20" y1="18" x2="44" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/>
+  <!-- Laptop Screen Frame -->
+  <rect x="13" y="15" width="38" height="25" rx="3.5" stroke="#ffffff" stroke-width="2.75"/>
+  <!-- Precision Microchip IC Core inside screen -->
+  <rect x="26.5" y="22" width="11" height="11" rx="2" fill="url(#accent)" stroke="#ffffff" stroke-width="1.5"/>
+  <!-- IC Circuit Pins -->
+  <path d="M29.5 19.5V22M34.5 19.5V22M29.5 33V35.5M34.5 33V35.5M24 25H26.5M24 30H26.5M37.5 25H40M37.5 30H40" stroke="#93C5FD" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Laptop Base Deck -->
+  <path d="M8.5 44.5H55.5L52.5 48.5H11.5L8.5 44.5Z" fill="#ffffff"/>
+</svg>

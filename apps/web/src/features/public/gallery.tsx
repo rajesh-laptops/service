@@ -102,7 +102,7 @@ export function MediaGalleryGrid({ items, bucket }: { items: MediaItemDoc[]; buc
             className={cn(
               "rounded-lg border px-3.5 py-1.5 text-sm font-medium transition-[color,background-color,border-color,box-shadow] duration-150",
               filter === tab
-                ? "border-brand-accent bg-brand-accent text-brand-accent-foreground shadow-xs"
+                ? "border-primary bg-primary text-primary-foreground shadow-xs"
                 : "border-border bg-card text-muted-foreground hover:border-input hover:text-foreground",
             )}
           >

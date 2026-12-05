@@ -5,17 +5,18 @@ import { conversationActionSchema, optOutSchema, retryWhatsAppSchema, sendWhatsA
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { writeAuditNow } from "../audit";
 import { actorOf, SYSTEM_ACTOR, type CommandContext } from "../context";
-import { deterministicId, sha256 } from "../crypto";
+import { deterministicId, publicSiteBaseUrl, sha256 } from "../crypto";
 import { AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
 import { readWhatsAppConfig, isSendConfigured, whatsappPublicStatus } from "./config";
-import { DEFAULT_TEMPLATES, META_LANGUAGE_CODE, defaultMetaName } from "./defaults";
+import { DEFAULT_TEMPLATES, META_LANGUAGE_CODE, defaultMetaName, sampleValueFor } from "./defaults";
 import { getWhatsAppProvider, isProviderOverridden, type SendResult } from "./provider";
 
 const conversations = () => db().collection(COLLECTIONS.whatsappConversations);
 const messages = () => db().collection(COLLECTIONS.whatsappMessages);
 const templates = () => db().collection(COLLECTIONS.whatsappTemplates);
 const webhookStateRef = () => db().collection(COLLECTIONS.businessSettings).doc("whatsappWebhook");
+const autoSetupStateRef = () => db().collection(COLLECTIONS.businessSettings).doc("whatsappAutoSetup");
 
 export const conversationIdFor = (phone: string) => phone.replace(/\D/g, "");
 
@@ -120,14 +121,27 @@ export async function sendAndRecord(spec: OutboundSpec): Promise<{ messageId: st
 
 /* ============================== templates ================================ */
 
-export async function findTemplate(event: NotificationEvent, locale: Locale): Promise<WhatsAppTemplateDoc | null> {
-  for (const lang of locale === "en" ? ["en"] : [locale, "en"]) {
-    const q = await templates().where("event", "==", event).where("language", "==", lang).limit(5).get();
-    const docs = q.docs.map((d) => ({ ...(d.data() as WhatsAppTemplateDoc), id: d.id }));
-    const best = docs.find((d) => d.approvalStatus === "APPROVED" && d.enabled) ?? docs[0];
-    if (best) return best;
+/**
+ * Select the first enabled, Meta-approved template across ordered locale buckets
+ * (e.g. customer preferred locale first, then English fallback). Never returns an
+ * unapproved or disabled template.
+ */
+export function selectApprovedTemplate(groups: WhatsAppTemplateDoc[][]): WhatsAppTemplateDoc | null {
+  for (const docs of groups) {
+    const approved = docs.find((d) => d.approvalStatus === "APPROVED" && d.enabled);
+    if (approved) return approved;
   }
   return null;
+}
+
+export async function findTemplate(event: NotificationEvent, locale: Locale): Promise<WhatsAppTemplateDoc | null> {
+  const langs: Locale[] = locale === "en" ? ["en"] : [locale, "en"];
+  const groups: WhatsAppTemplateDoc[][] = [];
+  for (const lang of langs) {
+    const q = await templates().where("event", "==", event).where("language", "==", lang).limit(10).get();
+    groups.push(q.docs.map((d) => ({ ...(d.data() as WhatsAppTemplateDoc), id: d.id })));
+  }
+  return selectApprovedTemplate(groups);
 }
 
 export async function upsertWhatsAppTemplate(ctx: CommandContext, input: z.output<typeof whatsappTemplateSchema>) {
@@ -196,6 +210,152 @@ export async function syncWhatsAppTemplates(ctx: CommandContext) {
   await batch.commit();
   await writeAuditNow({ action: "whatsapp.templates_synced", actor: actorOf(ctx), targetType: "whatsappTemplate", targetId: null, summary: `${updated} templates updated from Meta`, requestId: ctx.requestId });
   return { remote: remote.length, updated };
+}
+
+export interface WhatsAppAutoSetupResult {
+  installed: number;
+  refreshed: number;
+  submitted: number;
+  alreadyInMeta: number;
+  failed: { template: string; error: string }[];
+  /** "connected" | "already_verified" | "skipped" (no META_APP_ID) | error text */
+  webhook: string;
+  approved: number;
+  pending: number;
+  rejected: number;
+  total: number;
+}
+
+/**
+ * One-step, hands-off WhatsApp setup (safe to run any number of times):
+ *  1. install the built-in templates locally (and refresh any not yet submitted to Meta),
+ *  2. submit every NOT_SUBMITTED template to Meta WhatsApp Manager as UTILITY, with sample values,
+ *  3. pull the real approval status back from Meta.
+ * Messages start going out automatically as soon as Meta approves each template.
+ */
+export async function autoSetupWhatsApp(ctx: CommandContext | null): Promise<WhatsAppAutoSetupResult> {
+  if (!canSend()) throw new AppError("NOT_CONFIGURED", "Add the WhatsApp settings (META_WHATSAPP_*) in Vercel first, then redeploy.");
+  const actor = ctx ? actorOf(ctx) : SYSTEM_ACTOR;
+  const provider = getWhatsAppProvider();
+
+  // 1. Install / refresh built-in templates locally.
+  let installed = 0;
+  let refreshed = 0;
+  const batch = db().batch();
+  for (const t of DEFAULT_TEMPLATES) {
+    for (const language of ["en", "te", "hi"] as const) {
+      const metaName = defaultMetaName(t.event);
+      const ref = templates().doc(`${metaName}_${language}`);
+      const snap = await ref.get();
+      const content = { body: t.body[language], variables: t.variables, category: "UTILITY" };
+      if (!snap.exists) {
+        batch.set(ref, { id: ref.id, name: `${t.event.replace(/_/g, " ")} (${language})`, metaName, event: t.event, language, header: null, footer: null, approvalStatus: "NOT_SUBMITTED", enabled: true, ...content, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+        installed++;
+      } else if (snap.get("approvalStatus") === "NOT_SUBMITTED" && (snap.get("body") !== content.body || JSON.stringify(snap.get("variables")) !== JSON.stringify(content.variables))) {
+        // Not yet in Meta: keep it in step with the latest built-in wording.
+        batch.update(ref, { ...content, updatedAt: FieldValue.serverTimestamp() });
+        refreshed++;
+      }
+    }
+  }
+  if (installed || refreshed) await batch.commit();
+
+  // 2. Submit everything Meta has not seen yet.
+  const local = await templates().get();
+  let submitted = 0;
+  let alreadyInMeta = 0;
+  const failed: WhatsAppAutoSetupResult["failed"] = [];
+  for (const d of local.docs) {
+    const t = d.data() as WhatsAppTemplateDoc;
+    if (t.approvalStatus !== "NOT_SUBMITTED" || t.enabled === false) continue;
+    const r = await provider.createTemplate({
+      name: t.metaName,
+      languageCode: META_LANGUAGE_CODE[t.language],
+      category: "UTILITY",
+      body: t.body,
+      examples: t.variables.map(sampleValueFor),
+    });
+    if (r.ok) {
+      submitted++;
+      await d.ref.update({ approvalStatus: "PENDING", lastSubmitError: null, submittedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    } else if (r.alreadyExists) {
+      alreadyInMeta++;
+      await d.ref.update({ approvalStatus: "PENDING", lastSubmitError: null, updatedAt: FieldValue.serverTimestamp() });
+    } else {
+      failed.push({ template: `${t.metaName} (${t.language})`, error: r.error ?? "Unknown error" });
+      await d.ref.update({ lastSubmitError: (r.error ?? "Unknown error").slice(0, 500), updatedAt: FieldValue.serverTimestamp() });
+    }
+  }
+
+  // 3. Pull real approval status back from Meta.
+  const remote = await provider.listTemplates();
+  const after = await templates().get();
+  const counts = { approved: 0, pending: 0, rejected: 0 };
+  const sync = db().batch();
+  let syncWrites = 0;
+  for (const d of after.docs) {
+    const t = d.data() as WhatsAppTemplateDoc;
+    const match = remote.find((r) => r.name === t.metaName && r.language.split("_")[0] === META_LANGUAGE_CODE[t.language]);
+    let status = t.approvalStatus;
+    if (match) {
+      const s = match.status.toUpperCase();
+      status = (["APPROVED", "PENDING", "REJECTED", "PAUSED", "DISABLED"].includes(s) ? s : "PENDING") as typeof status;
+    }
+    if (status !== t.approvalStatus) {
+      sync.update(d.ref, { approvalStatus: status, updatedAt: FieldValue.serverTimestamp() });
+      syncWrites++;
+    }
+    if (status === "APPROVED") counts.approved++;
+    else if (status === "REJECTED") counts.rejected++;
+    else if (status === "PENDING") counts.pending++;
+  }
+  if (syncWrites) await sync.commit();
+
+  // 4. Webhook: register the callback with Meta automatically when META_APP_ID is set.
+  let webhook = "skipped";
+  const hook = await webhookStateRef().get();
+  if (hook.get("verified")) webhook = "already_verified";
+  else if (readWhatsAppConfig().appId) {
+    const r = await provider.connectWebhook(`${publicSiteBaseUrl()}/api/whatsapp/webhook`);
+    webhook = r.ok ? "connected" : (r.error ?? "failed").slice(0, 300);
+  }
+
+  const result: WhatsAppAutoSetupResult = { installed, refreshed, submitted, alreadyInMeta, failed, webhook, ...counts, total: after.size };
+  await autoSetupStateRef().set({ lastRunAt: FieldValue.serverTimestamp(), lastResult: { ...result, failed: failed.slice(0, 20) } }, { merge: true });
+  await writeAuditNow({
+    action: "whatsapp.auto_setup",
+    actor,
+    targetType: "whatsappTemplate",
+    targetId: null,
+    summary: `${submitted} submitted, ${counts.approved}/${after.size} approved, ${failed.length} failed`,
+    requestId: ctx?.requestId ?? "system",
+  });
+  return result;
+}
+
+const AUTO_SETUP_MIN_INTERVAL_MS = 10 * 60_000;
+
+/**
+ * Background self-setup: runs autoSetupWhatsApp at most every 10 minutes. Called by the daily
+ * sweep and whenever a message is skipped because its template is missing or not approved yet,
+ * so the admin never has to create templates by hand.
+ */
+export async function autoSetupWhatsAppIfDue(): Promise<WhatsAppAutoSetupResult | null> {
+  if (!canSend()) return null;
+  const ref = autoSetupStateRef();
+  const claimed = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const last = (snap.get("lastAttemptAt") as Timestamp | undefined)?.toMillis() ?? 0;
+    if (Date.now() - last < AUTO_SETUP_MIN_INTERVAL_MS) return false;
+    tx.set(ref, { lastAttemptAt: Timestamp.now() }, { merge: true });
+    return true;
+  });
+  if (!claimed) return null;
+  try {
+    return await autoSetupWhatsApp(null);
+  } catch {
+    return null;
+  }
 }
 
 /* =========================== inbox commands ============================== */
@@ -305,7 +465,7 @@ async function applyConsent(phone: string, action: "opt_out" | "opt_in", source:
 }
 
 export async function getWhatsAppStatus() {
-  const state = await webhookStateRef().get();
+  const [state, setup] = await Promise.all([webhookStateRef().get(), autoSetupStateRef().get()]);
   const tpl = await templates().get();
   const approved = tpl.docs.filter((d) => d.get("approvalStatus") === "APPROVED" && d.get("enabled")).length;
   const status = whatsappPublicStatus();
@@ -313,7 +473,14 @@ export async function getWhatsAppStatus() {
     ...status,
     state: status.configured ? (state.get("verified") ? "connected" : "disconnected") : "not_configured",
     webhook: { verified: !!state.get("verified"), verifiedAt: state.get("verifiedAt")?.toDate?.().toISOString() ?? null, lastEventAt: state.get("lastEventAt")?.toDate?.().toISOString() ?? null },
-    templates: { total: tpl.size, approved },
+    templates: {
+      total: tpl.size,
+      approved,
+      pending: tpl.docs.filter((d) => d.get("approvalStatus") === "PENDING").length,
+      rejected: tpl.docs.filter((d) => d.get("approvalStatus") === "REJECTED").length,
+      notSubmitted: tpl.docs.filter((d) => d.get("approvalStatus") === "NOT_SUBMITTED").length,
+    },
+    autoSetup: { lastRunAt: setup.get("lastRunAt")?.toDate?.().toISOString() ?? null, webhook: (setup.get("lastResult.webhook") as string | undefined) ?? null, failed: (setup.get("lastResult.failed") as { template: string; error: string }[] | undefined) ?? [] },
     checkedAt: new Date().toISOString(),
   };
 }

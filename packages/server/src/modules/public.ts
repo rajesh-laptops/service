@@ -4,7 +4,7 @@ import type { BookingDoc, EstimateApprovalTokenDoc, EstimateDoc, PublicRepairTra
 import { contactRequestSchema, repairIdDecisionSchema, trackRepairIdSchema, z } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId, sha256 } from "../crypto";
+import { deterministicId, sha256, trackingPathFor } from "../crypto";
 import { AppError, isAppError } from "../errors";
 import { db } from "../firebase";
 import { notifyInApp } from "../notifications/outbox";
@@ -295,4 +295,16 @@ export async function updateEnquiry(ctx: CommandContext, input: z.output<typeof 
     writeAudit(tx, { action: "enquiry.update", actor, targetType: "enquiry", targetId: input.enquiryId, summary: `${snap.get("name")} → ${input.status}`, requestId: ctx.requestId });
     return { enquiryId: input.enquiryId, status: input.status };
   });
+}
+
+/**
+ * Legacy `/approve/<token>` links: resolve the single-use token to its Repair ID and hand off to the
+ * tracking page, which validates the token again before any decision. Unknown tokens go to /track.
+ */
+export async function approvalLinkPath(rawToken: string): Promise<string> {
+  const token = rawToken.trim();
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) return "/track";
+  const snap = await db().collection(COLLECTIONS.estimateApprovalTokens).doc(sha256(token)).get();
+  const repairId = snap.exists ? (snap.get("repairId") as string | undefined) : undefined;
+  return repairId ? trackingPathFor(repairId, token) : "/track";
 }

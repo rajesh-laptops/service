@@ -9,6 +9,12 @@ function isHttpsUrl(ref: string): boolean {
   return /^https:\/\/[^\s]+$/i.test(ref);
 }
 
+/** Voice notes and audio attachments (recorded voice notes are always stored under a /voice/ folder). */
+export function isAudioUrl(ref: string): boolean {
+  const clean = (ref.split("?")[0] ?? ref).toLowerCase();
+  return /\/voice\//.test(clean) || /\.(webm|ogg|oga|mp3|m4a|aac|wav|weba)$/.test(clean);
+}
+
 function displayLabel(ref: string): string {
   const clean = ref.split("?")[0] ?? ref;
   return clean.split("/").pop() || ref;
@@ -70,11 +76,17 @@ export function AttachmentGallery({ items, className }: { items?: readonly strin
   const list = (items ?? []).filter(Boolean);
   if (!list.length) return null;
 
-  const httpsItems = list.filter(isHttpsUrl);
+  const audioItems = list.filter((x) => isHttpsUrl(x) && isAudioUrl(x));
+  const httpsItems = list.filter((x) => isHttpsUrl(x) && !isAudioUrl(x));
   const legacyItems = list.filter((x) => !isHttpsUrl(x));
 
   return (
     <div className={className ?? "mt-2 space-y-2"} data-testid="attachment-gallery">
+      {audioItems.map((url) => (
+        <audio key={url} controls preload="none" src={url} className="h-10 w-full max-w-sm" aria-label={t("voice.player")}>
+          <a href={url} target="_blank" rel="noreferrer">{displayLabel(url)}</a>
+        </audio>
+      ))}
       {httpsItems.length ? (
         <div className="flex flex-wrap gap-2">
           {httpsItems.map((url) => (

@@ -7,6 +7,11 @@ export interface WorkingHourEntry {
   to: string;
 }
 
+export interface GeoCoordinates {
+  latitude: number;
+  longitude: number;
+}
+
 /**
  * Verified business details supplied by Rajesh Laptop Repairs, Karimnagar.
  * Admin Settings in Firestore override these values when edited by the owner.
@@ -16,7 +21,13 @@ export const BUSINESS_DEFAULTS = {
   name: "Rajesh Laptop Repairs",
   category: "Laptop Repair & Computer Repair Services",
   locationLabel: "Karimnagar, Telangana, India",
-  website: "https://rajeshlaptoprepairs.co.in",
+  website: "https://laptoprefix.in",
+  timezone: "Asia/Kolkata",
+  coordinates: {
+    latitude: 18.436719,
+    longitude: 79.12316,
+  } as const satisfies GeoCoordinates,
+  coordinatesLabel: "18.436719, 79.123160",
   streetAddress: "Ground Floor, Sai Shikara Plaza, Vemulawada Road, beside Jafri Masjid Lane, near Geetha Bhavan, Mukarampura",
   landmark: "beside Jafri Masjid Lane, near Geetha Bhavan",
   city: "Karimnagar",
@@ -27,17 +38,23 @@ export const BUSINESS_DEFAULTS = {
   shopNumberPlaceholder: "Shop No. 10 / 11",
   phones: ["+919182457516", "+918184827166", "+919959128316"] as const,
   whatsappNumber: "+919182457516",
-  hoursLabel: "Monday – Sunday, 9:00 AM – 9:00 PM (IST)",
-  workingHours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: true, from: "09:00", to: "21:00" })) as WorkingHourEntry[],
+  hoursLabel: "Monday – Sunday, 10:00 AM – 10:00 PM (IST)",
+  workingHours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: true, from: "10:00", to: "22:00" })) as WorkingHourEntry[],
   youtubeUrl: "https://www.youtube.com/@Rajeshlaptoprepairs",
   facebookName: "Rajesh Laptop Repair",
-  mapUrl: "https://share.google/ZizsoduT759GmPVJc",
+  mapUrl: "https://www.google.com/maps?q=18.436719,79.123160",
+  directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=18.436719,79.123160",
+  defaultMapEmbedUrl: "https://www.google.com/maps?q=18.436719,79.123160&z=17&output=embed",
   brands: ["Dell", "HP", "Lenovo", "ASUS", "Acer", "MSI", "Apple MacBook"] as const,
 } as const;
 
 export interface ResolvedBusinessInfo {
   businessName: string;
   tagline: string | null;
+  timezone: string;
+  hoursLabel: string;
+  coordinates: GeoCoordinates;
+  coordinatesLabel: string;
   shopNumber: string | null;
   shopNumberConfirmed: boolean;
   streetAddress: string;
@@ -51,6 +68,7 @@ export interface ResolvedBusinessInfo {
   whatsappNumber: string;
   email: string | null;
   mapUrl: string;
+  directionsUrl: string;
   mapEmbedUrl: string | null;
   youtubeUrl: string;
   facebookUrl: string | null;
@@ -61,7 +79,7 @@ export interface ResolvedBusinessInfo {
 
 /**
  * Merges live Firestore Admin Settings over verified business defaults.
- * Never invents coordinates, place IDs, awards, or unconfirmed shop numbers.
+ * Uses verified GPS coordinates (18.436719, 79.123160) and Asia/Kolkata working hours.
  */
 export function resolveBusinessInfo(profile: PublicProfile | null): ResolvedBusinessInfo {
   const p = profile?.configured ? profile : null;
@@ -84,7 +102,12 @@ export function resolveBusinessInfo(profile: PublicProfile | null): ResolvedBusi
   return {
     businessName: p?.businessName || BUSINESS_DEFAULTS.name,
     tagline: p?.tagline ?? null,
-    shopNumber,
+    timezone: BUSINESS_DEFAULTS.timezone,
+    hoursLabel: BUSINESS_DEFAULTS.hoursLabel,
+    coordinates: BUSINESS_DEFAULTS.coordinates,
+    coordinatesLabel: BUSINESS_DEFAULTS.coordinatesLabel,
+    // An unconfirmed shop number is never shown publicly.
+    shopNumber: shopNumberConfirmed ? shopNumber : null,
     shopNumberConfirmed,
     streetAddress,
     landmark: p?.landmark ?? BUSINESS_DEFAULTS.landmark,
@@ -97,7 +120,8 @@ export function resolveBusinessInfo(profile: PublicProfile | null): ResolvedBusi
     whatsappNumber: p?.whatsappNumber || phones[0] || BUSINESS_DEFAULTS.whatsappNumber,
     email: p?.email ?? null,
     mapUrl: p?.mapUrl || BUSINESS_DEFAULTS.mapUrl,
-    mapEmbedUrl: p?.mapEmbedUrl ?? null,
+    directionsUrl: p?.mapUrl || BUSINESS_DEFAULTS.directionsUrl,
+    mapEmbedUrl: p?.mapEmbedUrl ?? BUSINESS_DEFAULTS.defaultMapEmbedUrl,
     youtubeUrl: p?.youtubeUrl || BUSINESS_DEFAULTS.youtubeUrl,
     facebookUrl: p?.facebookUrl ?? null,
     facebookName: BUSINESS_DEFAULTS.facebookName,

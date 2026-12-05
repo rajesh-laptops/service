@@ -51,7 +51,7 @@ export const SERVICE_TRANSITIONS: Record<ServiceStatus, readonly ServiceStatus[]
   READY_FOR_COLLECTION: ["PAYMENT_PENDING", "PARTIALLY_PAID", "PAID", "DELIVERED"],
   PAYMENT_PENDING: ["PARTIALLY_PAID", "PAID", "DELIVERED"],
   PARTIALLY_PAID: ["PAID", "PAYMENT_PENDING", "DELIVERED"],
-  PAID: ["DELIVERED", "PARTIALLY_PAID"],
+  PAID: ["DELIVERED", "PARTIALLY_PAID", "PAYMENT_PENDING"],
   DELIVERED: ["WARRANTY_ACTIVE", "CLOSED"],
   WARRANTY_ACTIVE: ["CLOSED", "REOPENED"],
   CLOSED: ["REOPENED"],
@@ -481,3 +481,4 @@ export function rupeesToPaise(rupees: number): number {
 export function daysBetween(start: Date, end: Date): number {
   return Math.max(0, (end.getTime() - start.getTime()) / 86_400_000);
 }
+export * from "./sales";

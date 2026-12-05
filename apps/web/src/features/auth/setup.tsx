@@ -111,7 +111,7 @@ export function SetupScreen({
       <div className="animate-page-enter mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
           <Link href="/" className="group flex items-center gap-2.5 text-foreground">
-            <span className="flex size-9 items-center justify-center rounded-[10px] bg-brand-accent text-brand-accent-foreground shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
+            <span className="flex size-9 items-center justify-center rounded-[10px] bg-primary text-primary-foreground shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
               <LaptopIcon className="size-[18px]" />
             </span>
             <span className="text-sm font-semibold tracking-tight">{BUSINESS_DEFAULTS.name}</span>
@@ -156,7 +156,7 @@ export function SetupScreen({
                 <Button asChild variant="outline">
                   <Link href="/">{t("common.backHome")}</Link>
                 </Button>
-                <Button asChild variant="accent">
+                <Button asChild>
                   <Link href="/login">{t("site.signIn")}</Link>
                 </Button>
               </div>
@@ -171,7 +171,7 @@ export function SetupScreen({
                 {t("setup.successBody", { email: completedEmail })}
               </p>
               <div className="flex justify-center gap-2 pt-2">
-                <Button asChild variant="accent">
+                <Button asChild>
                   <Link href={`/login?email=${encodeURIComponent(completedEmail)}`}>{t("site.signIn")}</Link>
                 </Button>
                 <Button asChild variant="outline">
@@ -187,7 +187,7 @@ export function SetupScreen({
               <h1 className="text-xl font-semibold text-foreground">{t("setup.alreadyInitializedTitle")}</h1>
               <p className="mx-auto max-w-md text-sm text-muted-foreground">{t("setup.alreadyInitializedBody")}</p>
               <div className="flex justify-center gap-2 pt-2">
-                <Button asChild variant="accent">
+                <Button asChild>
                   <Link href="/login">{t("site.signIn")}</Link>
                 </Button>
                 <Button asChild variant="outline">
@@ -198,7 +198,7 @@ export function SetupScreen({
           ) : (
             <div className="space-y-6" data-testid="setup-form-wrap">
               <div className="space-y-1.5 border-b border-border pb-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-brand-accent">{t("setup.eyebrow")}</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-primary">{t("setup.eyebrow")}</p>
                 <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t("setup.title")}</h1>
                 <p className="text-sm text-muted-foreground">{t("setup.description")}</p>
               </div>
@@ -237,7 +237,7 @@ export function SetupScreen({
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <span className="text-muted-foreground">{t("setup.hoursLabel")}</span>
-                  <p className="font-semibold text-foreground">Mon–Sun, 9 AM–9 PM</p>
+                  <p className="font-semibold text-foreground">Mon–Sun, 10 AM–10 PM</p>
                 </div>
               </div>
 

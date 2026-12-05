@@ -20,6 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const service = findServiceBySlug(slug);
   if (!service) return { title: "Service Not Found" };
   return {
+    alternates: { canonical: `/services/${slug}` },
     title: `${service.title} in Karimnagar`,
     description: `${service.summary} Visit ${BUSINESS_DEFAULTS.name}, Karimnagar for transparent diagnostics and repair.`,
     openGraph: {
@@ -45,20 +46,20 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <FaqJsonLd faqs={service.faqs} />
 
       <section className="border-b border-border bg-muted/35">
-        <div className="animate-page-enter mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+        <div className="animate-page-enter mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">
           <Link href="/services" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeftIcon className="size-4" /> All Repair Services
           </Link>
 
           <div className="mt-6 grid items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">{service.group} · Karimnagar</p>
+              <p className="text-xs font-semibold tracking-wider text-primary uppercase">{service.group} · Karimnagar</p>
               <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{service.title}</h1>
               <p className="mt-4 text-base leading-relaxed text-muted-foreground">{service.overview}</p>
 
               <div className="mt-6 flex flex-wrap gap-3">
-                <Button asChild size="lg" variant="accent">
-                  <Link href={`/book-repair?category=${service.bookingCategory}`}>
+                <Button asChild size="lg">
+                  <Link href={`/slot?category=${service.bookingCategory}`}>
                     Book This Service <ArrowRightIcon className="size-4" />
                   </Link>
                 </Button>
@@ -87,9 +88,6 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
               <img src={service.image} alt={service.imageAlt} className="aspect-[4/3] w-full object-cover" />
-              <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-                Illustrative technical image · {info.businessName}, Mukarampura, Karimnagar.
-              </p>
             </div>
           </div>
         </div>
@@ -157,9 +155,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               <Link
                 key={r.slug}
                 href={`/services/${r.slug}`}
-                className="card-interactive group rounded-2xl border border-border bg-card p-5 hover:border-brand-accent/40"
+                className="card-interactive group rounded-2xl border border-border bg-card p-5 hover:border-primary/40"
               >
-                <WrenchIcon className="size-4 text-brand-accent" />
+                <WrenchIcon className="size-4 text-primary" />
                 <h3 className="mt-3 font-semibold text-foreground transition-colors group-hover:text-primary">{r.title}</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{r.summary}</p>
               </Link>

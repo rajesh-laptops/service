@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 const DOT: Record<BadgeTone, string> = {
   neutral: "bg-neutral-soft-foreground/60",
   info: "bg-primary",
-  accent: "bg-brand-accent",
+  accent: "bg-primary",
   success: "bg-success",
   warning: "bg-warning",
   danger: "bg-destructive",

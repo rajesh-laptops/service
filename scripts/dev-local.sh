@@ -11,7 +11,7 @@ export GCLOUD_PROJECT=demo-lsc
 export NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true
 export NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-lsc
 
-pnpm exec firebase emulators:start --only auth,firestore,storage --project demo-lsc &
+npx firebase emulators:start --only auth,firestore,storage --project demo-lsc &
 EMU=$!
 trap 'kill $EMU 2>/dev/null || true' EXIT
 until curl -sf http://127.0.0.1:8080 >/dev/null; do sleep 1; done
@@ -23,4 +23,4 @@ if ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PASSWORD="$ADMIN_PASSWORD" ADMIN_NAME="${ADM
   echo "Local emulator admin: $ADMIN_EMAIL / $ADMIN_PASSWORD"
 fi
 
-pnpm --filter @lsc/web dev
+npm run dev --workspace=apps/web

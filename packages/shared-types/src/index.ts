@@ -10,11 +10,14 @@ import type {
   ConsentStatus,
   DealerOrderKind,
   DealerOrderStatus,
+  DealerPermission,
   DealerTxnType,
   EstimateLineType,
   EstimateStatus,
   ExpenseCategory,
   InventoryTxnType,
+  InvitationRole,
+  InvitationStatus,
   Locale,
   MediaItemType,
   NotificationChannel,
@@ -36,6 +39,20 @@ import type {
   UserRole,
   WhatsAppMessageStatus,
   WhatsAppTemplateCategory,
+  ContactMethod,
+  ProductApprovalStatus,
+  ProductAvailability,
+  ProductBrand,
+  ProductCategory,
+  ProductCondition,
+  ProductEnquiryStatus,
+  ProductPublicationStatus,
+  ProductStorageType,
+  BlogCategory,
+  BlogStatus,
+  CustomerReviewStatus,
+  StaffTxnStatus,
+  StaffTxnType,
 } from "@lsc/constants";
 
 export interface TimestampLike {
@@ -81,6 +98,7 @@ export interface UserDoc extends Audited {
   email: string | null;
   phone: string | null;
   permissions: Permission[];
+  dealerPermissions?: DealerPermission[];
   preferredLocale: Locale;
   customerId?: string | null;
   dealerId?: string | null;
@@ -136,10 +154,99 @@ export interface DealerProfile extends Audited {
   businessType: "retail_shop" | "service_center" | "corporate" | "other";
   status: AccountStatus;
   discountBps: number;
+  dealerPermissions?: DealerPermission[];
   notes: string | null;
   /** Derived from dealerTransactions inside the same transaction; never edited directly. */
   balancePaise: Paise;
   totalSubmissions: number;
+}
+
+/* ------------------------------- invitations -------------------------------- */
+
+export interface DealerInviteConfig {
+  businessName: string;
+  ownerName: string;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  businessType: "retail_shop" | "service_center" | "corporate" | "other";
+  discountBps: number;
+  dealerPermissions: DealerPermission[];
+  notes: string | null;
+}
+
+export interface InvitationDoc {
+  /** SHA-256 hex digest of the raw invitation token (never plaintext). */
+  id: string;
+  tokenHash: string;
+  role: InvitationRole;
+  status: "pending" | "accepted" | "revoked";
+  email: string;
+  displayName: string;
+  phone: string | null;
+  designation: StaffDesignation | null;
+  permissions: Permission[];
+  dealerConfig: DealerInviteConfig | null;
+  notes: string | null;
+  /** Legacy pre-created account invitations (uid already created by admin). */
+  uid: string | null;
+  isLegacyPrecreated?: boolean;
+  /** Compatibility boolean with legacy code. */
+  used: boolean;
+  usedAt: TimestampLike | null;
+  expiresAt: TimestampLike;
+  createdAt: TimestampLike;
+  createdBy: string;
+  createdByName: string;
+  acceptedAt: TimestampLike | null;
+  acceptedByUid: string | null;
+  acceptedByEmail: string | null;
+  acceptedByName: string | null;
+  revokedAt: TimestampLike | null;
+  revokedBy: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  regeneratedFromId: string | null;
+}
+
+export interface PublicInvitationView {
+  status: InvitationStatus | "invalid";
+  role: InvitationRole | null;
+  email: string | null;
+  displayName: string | null;
+  businessName: string | null;
+  designation: StaffDesignation | null;
+  expiresAt: string | null;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  isLegacyPrecreated: boolean;
+}
+
+export interface AdminInvitationListItem {
+  id: string;
+  role: InvitationRole;
+  status: InvitationStatus;
+  email: string;
+  displayName: string;
+  phone: string | null;
+  designation: StaffDesignation | null;
+  permissions: Permission[];
+  businessName: string | null;
+  businessType: DealerInviteConfig["businessType"] | null;
+  discountBps: number | null;
+  dealerPermissions: DealerPermission[];
+  notes: string | null;
+  createdAt: string;
+  createdByName: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+  acceptedByUid: string | null;
+  acceptedByEmail: string | null;
+  acceptedByName: string | null;
+  revokedAt: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  isLegacyPrecreated: boolean;
 }
 
 /* -------------------------------- bookings ---------------------------------- */
@@ -319,6 +426,29 @@ export interface EstimateApprovalTokenDoc {
   createdBy: string;
 }
 
+export interface PublicEstimateApprovalView {
+  state: "VALID" | "INVALID" | "EXPIRED" | "USED" | "REVOKED" | "SUPERSEDED";
+  message: string;
+  repairId: string | null;
+  laptop: string | null;
+  expiresAt: string | null;
+  decidedAt: string | null;
+  decision: "approve" | "reject" | null;
+  estimate: {
+    code: string;
+    version: number;
+    status: EstimateStatus;
+    lines: EstimateLine[];
+    subtotalPaise: Paise;
+    discountPaise: Paise;
+    taxRateBps: number;
+    taxPaise: Paise;
+    totalPaise: Paise;
+    validUntil: string;
+    notes: string | null;
+  } | null;
+}
+
 /* -------------------------------- dealers ----------------------------------- */
 
 export interface DealerSubmissionDoc extends Audited {
@@ -483,6 +613,12 @@ export interface AttendanceDoc {
   late: boolean;
   corrected: boolean;
   updatedAt: TimestampLike;
+  /** How check-in was verified: live selfie + blink, selfie only, or no camera (flagged for admin review). */
+  verification?: "photo_blink" | "photo" | "none";
+  /** Check-in selfie (minimum evidence; no biometric template is stored). */
+  checkInPhotoUrl?: string | null;
+  /** Who ended the session: the staff member, the 10 PM automatic close, or an admin correction. */
+  checkOutMethod?: "staff" | "auto" | "admin" | null;
 }
 
 export interface LeaveRequestDoc extends Audited {
@@ -629,7 +765,7 @@ export interface BusinessSettingsDoc {
   tax: { gstRateBps: number; pricesIncludeTax: boolean; taxLabel: string };
   warranty: { defaultDays: number; terms: string | null };
   payments: { allowAdvance: boolean; methods: PaymentMethod[] };
-  attendance: { shiftStart: string; graceMinutes: number };
+  attendance: { shiftStart: string; graceMinutes: number; shiftEnd?: string };
   automation: Partial<Record<NotificationEvent, boolean>>;
   invoiceTerms: string | null;
   onboardingCompleted?: boolean;
@@ -744,6 +880,189 @@ export interface RefurbishedListingDoc extends Audited {
   warrantyMonths: number;
   images: string[];
   status: RefurbishedStatus;
+}
+
+/* ---------------------------- staff money entries --------------------------- */
+
+export interface StaffTransactionDoc {
+  id: string;
+  staffUid: string;
+  staffName: string;
+  type: StaffTxnType;
+  amountPaise: Paise;
+  method: PaymentMethod;
+  serviceId: string | null;
+  serviceCode: string | null;
+  repairId: string | null;
+  occurredAt: TimestampLike;
+  note: string | null;
+  status: StaffTxnStatus;
+  reviewedBy: Actor | null;
+  reviewedAt: TimestampLike | null;
+  reviewNote: string | null;
+  createdAt: TimestampLike;
+}
+
+/* ------------------------------ website content ----------------------------- */
+
+/** Feedback submitted on this website. Never presented as a Google review. */
+export interface CustomerReviewDoc {
+  id: string;
+  name: string;
+  rating: number;
+  message: string;
+  status: CustomerReviewStatus;
+  moderatedBy: Actor | null;
+  moderatedAt: TimestampLike | null;
+  createdAt: TimestampLike;
+}
+
+export interface BlogPostDoc {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  coverImage: string | null;
+  coverAlt: string | null;
+  category: BlogCategory;
+  tags: string[];
+  seoTitle: string | null;
+  seoDescription: string | null;
+  status: BlogStatus;
+  publishedAt: TimestampLike | null;
+  authorName: string;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
+  updatedBy: string;
+}
+
+/* --------------------------- dealer laptop sales ---------------------------- */
+
+/** Technical specifications. Every field is optional: dealers must never be forced to invent specs. */
+export interface ProductSpecifications {
+  processorBrand: string | null;
+  processorModel: string | null;
+  processorGeneration: string | null;
+  ramGb: number | null;
+  ramType: string | null;
+  storageType: ProductStorageType | null;
+  storageGb: number | null;
+  graphics: string | null;
+  graphicsMemoryGb: number | null;
+  displaySizeInches: number | null;
+  displayResolution: string | null;
+  operatingSystem: string | null;
+  batteryCondition: string | null;
+  keyboardLayout: string | null;
+  colour: string | null;
+  weightKg: number | null;
+}
+
+export interface ProductWarranty {
+  available: boolean;
+  durationMonths: number | null;
+  description: string | null;
+}
+
+/**
+ * A dealer's laptop advertisement (Module A). No order, reservation or payment is ever created
+ * from it. `isPublic` is derived server-side: APPROVED && published && available.
+ */
+export interface DealerProductDoc extends Audited {
+  id: string;
+  dealerId: string;
+  /** Denormalised for admin lists and the public card; refreshed from the dealer profile on every save. */
+  dealerName: string;
+  slug: string;
+  title: string;
+  brand: ProductBrand;
+  model: string;
+  category: ProductCategory;
+  condition: ProductCondition;
+  shortDescription: string;
+  description: string;
+  specifications: ProductSpecifications;
+  pricePaise: Paise;
+  /** Only stored when strictly greater than the selling price (never a fabricated discount). */
+  originalPricePaise: Paise | null;
+  /** Derived from the two prices; null when there is no genuine discount. */
+  discountPercent: number | null;
+  priceNegotiable: boolean;
+  offerDescription: string | null;
+  /** Storage object paths, in display order. images[0] is the primary image. */
+  images: string[];
+  primaryImage: string | null;
+  availability: ProductAvailability;
+  quantity: number;
+  warranty: ProductWarranty;
+  returnPolicy: string | null;
+  approvalStatus: ProductApprovalStatus;
+  publicationStatus: ProductPublicationStatus;
+  isPublic: boolean;
+  submittedAt: TimestampLike | null;
+  approvedAt: TimestampLike | null;
+  approvedBy: string | null;
+  publishedAt: TimestampLike | null;
+  soldAt: TimestampLike | null;
+  /** Latest reviewer message (rejection reason or requested changes). */
+  reviewNote: string | null;
+  /** True when an approved listing was edited and awaits re-approval. */
+  reapproval: boolean;
+  /** Deduplicated counters (unique visitor per product per day). */
+  viewCount: number;
+  whatsappClickCount: number;
+  callClickCount: number;
+  enquiryCount: number;
+}
+
+export interface ProductHistoryEntry {
+  id: string;
+  action: string;
+  actor: Actor;
+  fromStatus: string | null;
+  toStatus: string | null;
+  note: string | null;
+  at: TimestampLike;
+}
+
+/** Public, sanitised listing returned by the catalogue commands. */
+export interface PublicProduct {
+  id: string;
+  slug: string;
+  title: string;
+  brand: ProductBrand;
+  model: string;
+  category: ProductCategory;
+  condition: ProductCondition;
+  shortDescription: string;
+  description: string;
+  specifications: ProductSpecifications;
+  pricePaise: Paise;
+  originalPricePaise: Paise | null;
+  discountPercent: number | null;
+  priceNegotiable: boolean;
+  offerDescription: string | null;
+  images: string[];
+  availability: ProductAvailability;
+  warranty: ProductWarranty;
+  returnPolicy: string | null;
+  publishedAtMs: number | null;
+  dealer: { id: string; businessName: string; city: string; phone: string };
+}
+
+export interface ProductEnquiryDoc extends Audited {
+  id: string;
+  productId: string;
+  productTitle: string;
+  dealerId: string;
+  customerName: string;
+  customerPhone: string;
+  message: string;
+  preferredContactMethod: ContactMethod;
+  status: ProductEnquiryStatus;
+  followUpAt: TimestampLike | null;
+  lastNote: string | null;
 }
 
 /* --------------------------------- reviews ---------------------------------- */

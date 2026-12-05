@@ -120,69 +120,43 @@ describe("SetupScreen", () => {
     window.scrollTo = vi.fn();
   });
 
-  it("shows inline and summary validation errors when submitted with missing fields", async () => {
-    const user = userEvent.setup();
+  it("shows the one-time administrator setup form only while no administrator exists", () => {
     renderWithProviders(
       <SetupScreen initialStatus={{ hasAdmin: false, onboardingCompleted: false }} />,
     );
 
-    await user.click(screen.getByTestId("setup-form-submit"));
-
-    expect(mockRunCommand).not.toHaveBeenCalled();
-    expect(screen.getByText("Some fields are invalid. Please review and try again.")).toBeInTheDocument();
-    expect(screen.getAllByText("This field is required.").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("setup-form-wrap")).toBeInTheDocument();
+    expect(screen.getByText("Initialize Administrator & Business Profile")).toBeInTheDocument();
+    expect(screen.queryByTestId("setup-locked")).not.toBeInTheDocument();
   });
 
-  it("shows server error alert when bootstrapInitialAdmin fails", async () => {
-    const user = userEvent.setup();
-    mockRunCommand.mockResolvedValue({
-      ok: false,
-      error: {
-        code: "NOT_CONFIGURED",
-        message: "Email/Password sign-in is disabled in Firebase Console.",
-      },
-    });
-
+  it("renders locked screen once an administrator already exists", () => {
     renderWithProviders(
-      <SetupScreen initialStatus={{ hasAdmin: false, onboardingCompleted: false }} />,
+      <SetupScreen initialStatus={{ hasAdmin: true, onboardingCompleted: true }} />,
     );
 
-    await user.type(screen.getByLabelText(/Administrator full name/), "Rajesh Kumar");
-    await user.type(screen.getByLabelText(/^Password/), "Rajesh2026");
-    await user.type(screen.getByLabelText(/Confirm password/), "Rajesh2026");
-    await user.click(screen.getByTestId("setup-form-submit"));
-
-    expect(await screen.findByTestId("setup-submit-error")).toHaveTextContent(
-      "Email/Password sign-in is disabled in Firebase Console.",
-    );
+    expect(screen.getByTestId("setup-locked")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   });
 
-  it("transitions to the completion screen and links to /login on success", async () => {
+  it("re-checks bootstrap status when Retry now is clicked", async () => {
     const user = userEvent.setup();
     mockRunCommand.mockResolvedValue({
       ok: true,
-      data: {
-        uid: "admin_1",
-        email: "rajeshlaptoprepairs@gmail.com",
-        onboardingCompleted: true,
-      },
+      data: { hasAdmin: true, onboardingCompleted: true },
     });
 
-    renderWithProviders(
-      <SetupScreen initialStatus={{ hasAdmin: false, onboardingCompleted: false }} />,
-    );
+    renderWithProviders(<SetupScreen initialError="Server unavailable" />);
 
-    await user.type(screen.getByLabelText(/Administrator full name/), "Rajesh Kumar");
-    await user.type(screen.getByLabelText(/^Password/), "Rajesh2026");
-    await user.type(screen.getByLabelText(/Confirm password/), "Rajesh2026");
-    await user.click(screen.getByTestId("setup-form-submit"));
+    await user.click(screen.getByRole("button", { name: /Try again/i }));
 
-    const complete = await screen.findByTestId("setup-complete");
-    expect(complete).toHaveTextContent("Administrator account created");
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-      "href",
-      "/login?email=rajeshlaptoprepairs%40gmail.com",
+    expect(mockRunCommand).toHaveBeenCalledWith(
+      "getBootstrapStatus",
+      {},
+      null,
+      expect.objectContaining({ timeoutMs: 8000 }),
     );
+    expect(await screen.findByTestId("setup-locked")).toBeInTheDocument();
   });
 });
 

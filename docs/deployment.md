@@ -15,6 +15,12 @@ Recommended: **Firebase App Hosting** (or Cloud Run) in `asia-south1`, which pro
 2. Environment: all `NEXT_PUBLIC_FIREBASE_*` values (public), `NEXT_PUBLIC_APP_ENV=production`, `NEXT_PUBLIC_APP_URL`, `FIREBASE_STORAGE_BUCKET`, and the `META_WHATSAPP_*` values as **secrets**.
 3. Add the domain under Firebase Authentication → Authorized domains.
 
+### Vercel
+- **Root Directory:** `apps/web`, with "Include source files outside of the Root Directory" left **enabled** (the shared `packages/*` live outside it).
+- **Install / build:** taken from `apps/web/vercel.json` (`pnpm install --frozen-lockfile`, `pnpm run build`). pnpm finds `pnpm-workspace.yaml` at the repo root and links every `@lsc/*` package locally (`workspace:*`); they are private and are never fetched from or published to npm.
+- **pnpm version:** 10.x (from `packageManager` in the root `package.json`). Do not set any Install Command override in the Vercel dashboard.
+- **Cron jobs:** defined in `apps/web/vercel.json` (Vercel only reads `vercel.json` from the Root Directory). Set `CRON_SECRET` in the project's environment variables.
+
 Any Node 22 host works (`pnpm build && pnpm start`) as long as the server environment holds the Admin credentials described in `firebase-setup.md`.
 
 ## Firebase

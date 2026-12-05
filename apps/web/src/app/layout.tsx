@@ -10,15 +10,16 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppProviders } from "@/components/providers/app-providers";
+import { BUSINESS_DEFAULTS } from "@/config/business";
 import { SITE_URL } from "@/features/public/seo";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/config";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerTranslator();
-  const title = "Rajesh Laptop Repairs — Expert Laptop Repair & Chip-Level Service in Karimnagar";
+  const title = "Laptop Repair & Service Center in Karimnagar | Rajesh Laptop Repairs";
   const description =
-    "Expert laptop repair and chip-level motherboard service in Karimnagar, Telangana. Dell, HP, Lenovo, ASUS, Acer, MSI & MacBook repairs, screens, batteries, SSD/RAM upgrades, and refurbished laptops.";
+    "Trusted laptop repair and service center in Karimnagar, Telangana. Chip-level motherboard, screen, battery, keyboard and SSD repairs for all brands. Open daily 10 AM–10 PM.";
   return {
     title: { default: title, template: `%s · ${t("app.name")}` },
     description,
@@ -26,8 +27,15 @@ export async function generateMetadata(): Promise<Metadata> {
     appleWebApp: { capable: true, title: t("app.shortName"), statusBarStyle: "default" },
     formatDetection: { telephone: false },
     metadataBase: new URL(SITE_URL),
+    // Canonical URLs are set per page (a site-wide "/" would mark every page as a copy of the home page).
     keywords: [
       "laptop repair Karimnagar",
+      "laptop service center Karimnagar",
+      "best laptop repair in Karimnagar",
+      "laptop repair shop near me Karimnagar",
+      "laptop service center Telangana",
+      "best laptop repair Telangana",
+      "LAPTOPREFIX",
       "chip level laptop repair Karimnagar",
       "Rajesh Laptop Repairs",
       "motherboard repair Karimnagar",
@@ -47,7 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       url: SITE_URL,
       locale: "en_IN",
-      images: [{ url: "/images/hero-chip-level-lab.jpg", width: 1408, height: 768, alt: "Rajesh Laptop Repairs Karimnagar — Chip-Level Laptop Service" }],
+      images: [{ url: "/images/hero-chip-level-lab.jpg", width: 1408, height: 768, alt: "Rajesh Laptop Repairs — laptop repair and service center in Karimnagar" }],
     },
     twitter: {
       card: "summary_large_image",
@@ -55,7 +63,18 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       images: ["/images/hero-chip-level-lab.jpg"],
     },
-    robots: { index: true, follow: true },
+    other: {
+      "geo.region": "IN-TG",
+      "geo.placename": "Karimnagar, Telangana",
+      "geo.position": `${BUSINESS_DEFAULTS.coordinates.latitude};${BUSINESS_DEFAULTS.coordinates.longitude}`,
+      ICBM: BUSINESS_DEFAULTS.coordinatesLabel,
+    },
+    robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
+    // Search Console / Bing Webmaster ownership (HTML tag method); set the codes in Vercel.
+    verification: {
+      ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),
+      ...(process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION } } : {}),
+    },
     icons: { apple: "/apple-touch-icon.png" },
   };
 }

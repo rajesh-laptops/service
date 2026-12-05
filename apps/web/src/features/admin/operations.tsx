@@ -127,7 +127,7 @@ export function AdminBookings() {
   const [selectedId, setSelectedId] = useState<string | null>(params.get("id"));
   const selected = (state.data ?? []).find((b) => b.id === selectedId) ?? null;
   return (
-    <PortalPage title={t("nav.items.bookings")} description={t("bookings.description")} actions={<Button asChild><Link href="/book-repair">{t("bookings.newBooking")}</Link></Button>}>
+    <PortalPage title={t("nav.items.bookings")} description={t("bookings.description")} actions={<Button asChild><Link href="/slot">{t("bookings.newBooking")}</Link></Button>}>
       <LiveTable
         testId="bookings-table"
         state={state}

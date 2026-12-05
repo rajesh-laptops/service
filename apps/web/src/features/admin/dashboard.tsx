@@ -1,6 +1,6 @@
 "use client";
 
-import { AGGREGATE_DOC, SERVICE_STATUSES } from "@lsc/constants";
+import { AGGREGATE_DOC } from "@lsc/constants";
 import type { AuditLogDoc, BookingDoc, DailyRevenueDoc, DashboardAggregateDoc, StaffProfile } from "@lsc/shared-types";
 import { orderBy, where } from "firebase/firestore";
 import {
@@ -40,10 +40,11 @@ const sum = (o: Partial<Record<string, number>> | undefined, keys: readonly stri
 
 const MINI_TONE: Record<StatTone, string> = {
   blue: "bg-primary-soft text-primary-soft-foreground",
-  orange: "bg-brand-accent-soft text-brand-accent-soft-foreground",
+  orange: "bg-primary-soft text-primary-soft-foreground",
   green: "bg-success-soft text-success-soft-foreground",
   amber: "bg-warning-soft text-warning-soft-foreground",
   navy: "bg-neutral-soft text-neutral-soft-foreground",
+  purple: "bg-purple-soft text-purple-soft-foreground",
 };
 
 export function AdminDashboard() {
@@ -103,10 +104,6 @@ export function AdminDashboard() {
       })),
     [days, locale],
   );
-  const distribution = SERVICE_STATUSES.map((st) => ({ st, n: Math.max(0, sb?.[st] ?? 0) }))
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n);
-  const maxDist = Math.max(1, ...distribution.map((d) => d.n));
   const active = [
     "SERVICE_CREATED",
     "LAPTOP_RECEIVED",
@@ -135,19 +132,16 @@ export function AdminDashboard() {
     .slice(0, 6);
   const greeting = t(greetingKeyFor(hourInBusinessTimezone(new Date())));
 
+  // Only queues that need someone to act; each opens the list where that work is done.
   const operationalCards = [
-    { id: "bookings", label: t("dashboard.stats.totalBookings"), value: s?.totals?.bookings ?? 0, icon: CalendarCheck2Icon, tone: "blue" as const },
-    { id: "new", label: t("dashboard.stats.newBookings"), value: bb?.NEW ?? 0, icon: CalendarPlusIcon, tone: "orange" as const },
-    { id: "confirmed", label: t("dashboard.stats.confirmed"), value: sum(bb, ["CONFIRMED", "RESCHEDULED"]), icon: CalendarCheck2Icon, tone: "green" as const },
-    { id: "active", label: t("dashboard.stats.activeJobs"), value: sum(sb, active), icon: ClipboardListIcon, tone: "orange" as const },
-    { id: "diag", label: t("dashboard.stats.awaitingDiagnosis"), value: sum(sb, ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"]), icon: StethoscopeIcon, tone: "blue" as const },
-    { id: "approval", label: t("dashboard.stats.awaitingApproval"), value: sum(sb, ["AWAITING_CUSTOMER_APPROVAL"]), icon: HourglassIcon, tone: "amber" as const },
-    { id: "repair", label: t("dashboard.stats.inRepair"), value: sum(sb, ["REPAIR_PENDING", "REPAIR_IN_PROGRESS"]), icon: WrenchIcon, tone: "blue" as const },
-    { id: "parts", label: t("dashboard.stats.partsPending"), value: sum(sb, ["PARTS_REQUIRED", "PARTS_ORDERED"]), icon: PackageCheckIcon, tone: "amber" as const },
-    { id: "testing", label: t("dashboard.stats.testingPending"), value: sum(sb, ["REPAIR_COMPLETED", "QUALITY_TESTING", "TESTING_FAILED"]), icon: ActivityIcon, tone: "navy" as const },
-    { id: "ready", label: t("dashboard.stats.ready"), value: sum(sb, ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"]), icon: PackageCheckIcon, tone: "green" as const },
-    { id: "completed", label: t("dashboard.stats.completed"), value: s?.totals?.completedServices ?? 0, icon: PackageCheckIcon, tone: "green" as const },
-    { id: "customers", label: t("dashboard.stats.customers"), value: s?.totals?.customers ?? 0, icon: UsersIcon, tone: "navy" as const },
+    { id: "new", label: t("dashboard.stats.newBookings"), value: bb?.NEW ?? 0, icon: CalendarPlusIcon, tone: "orange" as const, href: "/admin/bookings" },
+    { id: "confirmed", label: t("dashboard.stats.confirmed"), value: sum(bb, ["CONFIRMED", "RESCHEDULED"]), icon: CalendarCheck2Icon, tone: "green" as const, href: "/admin/calendar" },
+    { id: "active", label: t("dashboard.stats.activeJobs"), value: sum(sb, active), icon: ClipboardListIcon, tone: "orange" as const, href: "/admin/services" },
+    { id: "diag", label: t("dashboard.stats.awaitingDiagnosis"), value: sum(sb, ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"]), icon: StethoscopeIcon, tone: "blue" as const, href: "/admin/services" },
+    { id: "approval", label: t("dashboard.stats.awaitingApproval"), value: sum(sb, ["AWAITING_CUSTOMER_APPROVAL"]), icon: HourglassIcon, tone: "amber" as const, href: "/admin/estimates" },
+    { id: "repair", label: t("dashboard.stats.inRepair"), value: sum(sb, ["REPAIR_PENDING", "REPAIR_IN_PROGRESS"]), icon: WrenchIcon, tone: "blue" as const, href: "/admin/services" },
+    { id: "parts", label: t("dashboard.stats.partsPending"), value: sum(sb, ["PARTS_REQUIRED", "PARTS_ORDERED"]), icon: PackageCheckIcon, tone: "amber" as const, href: "/admin/inventory" },
+    { id: "ready", label: t("dashboard.stats.ready"), value: sum(sb, ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"]), icon: PackageCheckIcon, tone: "green" as const, href: "/admin/services" },
   ];
 
   const activeStaffCount = (staff.data ?? []).filter((x) => x.status === "active").length;
@@ -165,7 +159,7 @@ export function AdminDashboard() {
           <Button asChild variant="outline">
             <Link href="/admin/bookings">{t("nav.items.bookings")}</Link>
           </Button>
-          <Button asChild variant="accent">
+          <Button asChild>
             <Link href="/admin/services?walkIn=1">{t("services.registerWalkIn")}</Link>
           </Button>
         </>
@@ -189,7 +183,7 @@ export function AdminDashboard() {
           label={t("dashboard.stats.outstanding")}
           value={<Money paise={Math.max(0, s?.outstandingPaise ?? 0)} />}
           icon={WalletIcon}
-          tone="orange"
+          tone="blue"
         />
         <StatCard
           label={t("dashboard.stats.dealerOutstanding")}
@@ -203,14 +197,15 @@ export function AdminDashboard() {
       {/* Tier 2: Compact Operations & Repair Pipeline Matrix */}
       <section aria-label={t("dashboard.title")}>
         <Card className="overflow-hidden">
-          <div className="grid grid-cols-2 divide-x divide-y divide-border sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 divide-x divide-y divide-border sm:grid-cols-4">
             {operationalCards.map((c) => {
               const Icon = c.icon;
               return (
-                <div
+                <Link
                   key={c.id}
+                  href={c.href}
                   data-testid={`stat-${c.id}`}
-                  className="flex flex-col justify-between gap-2.5 p-4 transition-colors duration-150 hover:bg-muted/35"
+                  className="flex flex-col justify-between gap-2.5 p-4 transition-colors duration-150 hover:bg-muted/35 focus-visible:bg-muted/45 focus-visible:outline-none"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="line-clamp-2 text-xs font-medium text-muted-foreground">
@@ -231,7 +226,7 @@ export function AdminDashboard() {
                   >
                     {summary.status === "loading" ? "…" : c.value}
                   </p>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -239,9 +234,8 @@ export function AdminDashboard() {
       </section>
 
       {/* Tier 3: Charts & Status Distribution */}
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div>
         <ChartCard
-          className="xl:col-span-2"
           title={t("dashboard.revenueTrend")}
           description={t("dashboard.revenueTrendHint")}
         >
@@ -289,31 +283,6 @@ export function AdminDashboard() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          )}
-        </ChartCard>
-        <ChartCard title={t("dashboard.statusDistribution")}>
-          {distribution.length === 0 ? (
-            <EmptyState size="compact" icon={ClipboardListIcon} title={t("dashboard.noServices")} />
-          ) : (
-            <ul className="space-y-2.5" data-testid="status-distribution">
-              {distribution.slice(0, 10).map((d, idx) => (
-                <li key={d.st}>
-                  <div className="mb-1 flex justify-between gap-2 text-[13px]">
-                    <span className="truncate">{t(`status.service.${d.st}`)}</span>
-                    <span className="font-semibold tabular-nums">{d.n}</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={cn(
-                        "animate-bar-grow h-2 rounded-full",
-                        idx === 0 ? "bg-brand-accent" : "bg-chart-1",
-                      )}
-                      style={{ width: `${(d.n / maxDist) * 100}%` }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
           )}
         </ChartCard>
       </div>

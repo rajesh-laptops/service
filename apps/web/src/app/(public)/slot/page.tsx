@@ -5,11 +5,10 @@ import { getServerTranslator } from "@/lib/i18n/server";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerTranslator();
-  return { title: t("site.bookSlot") };
+  return { title: "Book a Laptop Repair Slot in Karimnagar", description: "Book a laptop repair drop-off slot online at Rajesh Laptop Repairs, Karimnagar. Choose a date and time; open daily 10 AM–10 PM.", alternates: { canonical: "/slot" } };
 }
 
-export default async function BookRepairPage({
+export default async function SlotPage({
   searchParams,
 }: {
   searchParams: Promise<{ category?: string; brand?: string }>;
@@ -23,7 +22,7 @@ export default async function BookRepairPage({
   const initialBrand = typeof params.brand === "string" ? params.brand.slice(0, 48) : undefined;
   return (
     <>
-      <PageHero eyebrow={t("site.bookSlot")} title={t("booking.title")} description={t("booking.description")} />
+      <PageHero eyebrow={t("booking.eyebrow")} title={t("booking.title")} description={t("booking.description")} />
       <Section className="pt-10 sm:pt-12">
         <BookingForm
           maxDaysAhead={profile?.maxDaysAhead ?? 14}

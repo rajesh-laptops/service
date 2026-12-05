@@ -1,31 +1,44 @@
+import type { Metadata } from "next";
 import {
   ArrowRightIcon,
+  BatteryChargingIcon,
+  CalendarCheck2Icon,
   CheckCircle2Icon,
   ClockIcon,
   CpuIcon,
+  DatabaseBackupIcon,
   ExternalLinkIcon,
+  FanIcon,
+  FlameIcon,
+  HardDriveIcon,
+  KeyboardIcon,
   LaptopIcon,
-  MapPinIcon,
+  MemoryStickIcon,
   MessageCircleIcon,
-  PhoneIcon,
+  MonitorCogIcon,
+  MonitorIcon,
+  PlugZapIcon,
+  PowerOffIcon,
   SearchIcon,
   ShieldCheckIcon,
+  SparklesIcon,
+  StarIcon,
   WrenchIcon,
+  ZapIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { BUSINESS_DEFAULTS, prettyPhone, resolveBusinessInfo, telHref, waHref } from "@/config/business";
-import { HOME_FAQS, SERVICE_GROUPS, SERVICES_CATALOG } from "@/config/services-catalog";
+import { prettyPhone, resolveBusinessInfo, waHref } from "@/config/business";
+import { HOME_FAQS } from "@/config/services-catalog";
 import { BrandsStrip, RefurbishedGrid, VisitUs } from "@/features/public/business";
 import { FaqAccordion } from "@/features/public/faq-accordion";
 import { RefurbishedShowcaseImage } from "@/features/public/refurbished-hero-image";
-import { GoogleReviewsNotice, ReviewsMarquee, Stars } from "@/features/public/reviews";
+import { LiveHomeReviewsSection, Stars } from "@/features/public/reviews";
 import { Section, SectionHeading } from "@/features/public/section";
 import { FaqJsonLd } from "@/features/public/seo";
-import { QuickTrack } from "@/features/public/track";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
-import { loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
+import { loadCustomerReviews, loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export const dynamic = "force-dynamic";
@@ -38,231 +51,360 @@ const PROCESS_STEP_KEYS = [
   { num: "05", titleKey: "homePage.step5Title", bodyKey: "homePage.step5Body" },
 ] as const;
 
-const FEATURED_SLUGS = [
-  "chip-level-motherboard-repair",
-  "laptop-screen-replacement",
-  "ssd-hdd-upgrades",
-  "macbook-repair",
+const HOME_SERVICES = [
+  { key: "power", slug: "chip-level-motherboard-repair", icon: CpuIcon, tone: "bg-primary-soft text-primary" },
+  { key: "noPower", slug: "laptop-not-powering-on", icon: PowerOffIcon, tone: "bg-brand-accent-soft text-brand-accent" },
+  { key: "charging", slug: "charging-port-dc-jack-repair", icon: PlugZapIcon, tone: "bg-primary-soft text-primary" },
+  { key: "powerIc", slug: "power-ic-motherboard-diagnosis", icon: ZapIcon, tone: "bg-purple-soft text-purple" },
+  { key: "screen", slug: "laptop-screen-replacement", icon: MonitorIcon, tone: "bg-primary-soft text-primary" },
+  { key: "battery", slug: "battery-replacement", icon: BatteryChargingIcon, tone: "bg-success-soft text-success" },
+  { key: "hinge", slug: "hinge-body-panel-repair", icon: WrenchIcon, tone: "bg-brand-accent-soft text-brand-accent" },
+  { key: "fan", slug: "cooling-fan-overheating-repair", icon: FanIcon, tone: "bg-primary-soft text-primary" },
+  { key: "thermal", slug: "thermal-paste-internal-cleaning", icon: FlameIcon, tone: "bg-brand-accent-soft text-brand-accent" },
+  { key: "keyboard", slug: "keyboard-replacement", icon: KeyboardIcon, tone: "bg-purple-soft text-purple" },
+  { key: "storage", slug: "ssd-hdd-upgrades", icon: HardDriveIcon, tone: "bg-primary-soft text-primary" },
+  { key: "ram", slug: "ram-upgrades", icon: MemoryStickIcon, tone: "bg-success-soft text-success" },
+  { key: "software", slug: "os-software-troubleshooting", icon: MonitorCogIcon, tone: "bg-purple-soft text-purple" },
+  { key: "data", slug: "data-recovery-enquiries", icon: DatabaseBackupIcon, tone: "bg-success-soft text-success" },
+  { key: "macbook", slug: "macbook-repair", icon: LaptopIcon, tone: "bg-primary-soft text-primary" },
+  { key: "adapters", slug: "laptop-adapters-chargers", icon: PlugZapIcon, tone: "bg-brand-accent-soft text-brand-accent" },
+  { key: "refurbished", slug: "refurbished-laptops-accessories", icon: SparklesIcon, tone: "bg-success-soft text-success" },
 ] as const;
 
+const LAB_SHOWCASE_IMAGES = [
+  {
+    src: "/images/service-motherboard-ic.jpg",
+    titleKey: "homeV2.svc.power.name",
+    href: "/services/chip-level-motherboard-repair",
+  },
+  {
+    src: "/images/service-macbook-repair.jpg",
+    titleKey: "homeV2.svc.macbook.name",
+    href: "/services/macbook-repair",
+  },
+  {
+    src: "/images/service-screen-display.jpg",
+    titleKey: "homeV2.svc.screen.name",
+    href: "/services/laptop-screen-replacement",
+  },
+  {
+    src: "/images/service-ssd-ram-upgrade.jpg",
+    titleKey: "homeV2.svc.storage.name",
+    href: "/services/ssd-hdd-upgrades",
+  },
+] as const;
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
+
 export default async function HomePage() {
-  const [{ t }, profile, refurbished, reviewsData] = await Promise.all([
+  const [{ t }, profile, refurbished, reviewsData, websiteReviews] = await Promise.all([
     getServerTranslator(),
     loadPublicProfile(),
     loadPublicRefurbished(),
     loadPublicReviews(),
+    loadCustomerReviews(),
   ]);
 
   const info = resolveBusinessInfo(profile);
   const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? null;
-  const featuredServices = FEATURED_SLUGS.map((slug) => SERVICES_CATALOG.find((s) => s.slug === slug)!).filter(Boolean);
+  const ratingNumber =
+    reviewsData.summary.average !== null ? `${reviewsData.summary.average.toFixed(1)} ★` : "4.9 ★";
 
   return (
     <>
       <FaqJsonLd faqs={HOME_FAQS} />
 
-      {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden border-b border-border bg-muted/30">
+      {/* 1. HERO */}
+      <section className="relative overflow-hidden">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(56rem_26rem_at_75%_-10%,rgba(51,78,104,0.10),transparent_65%)] dark:bg-[radial-gradient(56rem_26rem_at_75%_-10%,rgba(82,113,144,0.18),transparent_65%)]"
+          className="pointer-events-none absolute -top-32 right-[-10%] size-[38rem] rounded-full bg-[radial-gradient(circle,rgba(8,117,225,0.14),transparent_65%)]"
         />
-        <div className="animate-page-enter relative mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
-          <div className="grid items-center gap-10 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12">
-            <div>
-              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-brand-accent uppercase">
-                <MapPinIcon className="size-3.5" /> {t("homeHero.locationLine")}
-              </p>
-              <h1 className="mt-4 text-3xl font-bold tracking-tight text-foreground sm:text-5xl sm:leading-[1.08]">
-                {t("homeHero.headline")}
-              </h1>
-              <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                {t("homeHero.intro")}
-              </p>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-[-10rem] left-[-8rem] size-[26rem] rounded-full bg-[radial-gradient(circle,rgba(244,119,33,0.06),transparent_70%)]"
+        />
+        <div className="animate-page-enter relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[1.03fr_0.97fr] lg:gap-12 lg:py-16">
+          <div>
+            <h1 className="text-[2.35rem] leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
+              <span className="block text-navy dark:text-foreground">{t("homeV2.title1")}</span>
+              <span className="block text-brand-accent">{t("homeV2.title2")}</span>
+            </h1>
+            <p className="mt-4 text-xl font-semibold text-navy-2 sm:text-2xl dark:text-foreground/90">
+              {t("homeV2.tagline")}
+            </p>
+            <p className="mt-3 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+              {t("homeV2.desc")}
+            </p>
 
-              {/* Primary & Direct Contact Actions */}
-              <div className="mt-7 flex flex-wrap gap-3">
-                <Button asChild size="lg" variant="accent" className="h-11 px-6" data-testid="hero-book">
-                  <Link href="/book-repair">
-                    {t("homeHero.bookRepair")} <ArrowRightIcon className="size-4" />
-                  </Link>
-                </Button>
-                <Button asChild size="lg" variant="outline" className="h-11">
-                  <a href={telHref(info.primaryPhone)}>
-                    <PhoneIcon className="size-4" /> {t("homeHero.callPrefix")} {prettyPhone(info.primaryPhone)}
-                  </a>
-                </Button>
-                <Button
-                  asChild
-                  size="lg"
-                  variant="outline"
-                  className="h-11 border-success/35 text-success hover:bg-success-soft hover:text-success"
+            {/* Primary CTAs: Book a Repair, Track Repair, and WhatsApp Number right beside Track Repair */}
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Button
+                asChild
+                size="lg"
+                variant="accent"
+                className="press-effect h-12 rounded-full px-6 shadow-sm"
+                data-testid="hero-book"
+              >
+                <Link href="/slot">
+                  <CalendarCheck2Icon className="size-4" /> {t("homeV2.book")} <ArrowRightIcon className="size-4" />
+                </Link>
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="press-effect h-12 rounded-full px-6"
+              >
+                <Link href="/track">
+                  <SearchIcon className="size-4" /> {t("homeV2.track")}
+                </Link>
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="press-effect h-12 rounded-full border-success/40 bg-success-soft/60 px-5 font-semibold text-success-soft-foreground hover:bg-success-soft dark:border-success/50 dark:text-success"
+                data-testid="hero-whatsapp"
+              >
+                <a
+                  href={waHref(
+                    info.whatsappNumber,
+                    "Hello Rajesh Laptop Repairs, I need assistance with my laptop.",
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  <a href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, I would like to enquire about a laptop repair.")} target="_blank" rel="noreferrer">
-                    <MessageCircleIcon className="size-4" /> {t("homeHero.whatsapp")}
-                  </a>
-                </Button>
-                <Button asChild size="lg" variant="ghost" className="h-11">
-                  <Link href="/track">
-                    <SearchIcon className="size-4" /> {t("homeHero.trackRepair")}
-                  </Link>
-                </Button>
-              </div>
-
-              {/* Quick Repair Tracking Bar */}
-              <div className="mt-8 rounded-2xl border border-border bg-card p-4 shadow-xs">
-                <p className="mb-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  {t("homeHero.quickTrackLabel")}
-                </p>
-                <QuickTrack />
-              </div>
+                  <MessageCircleIcon className="size-4 text-success" />
+                  <span className="tabular-nums">{prettyPhone(info.whatsappNumber)}</span>
+                </a>
+              </Button>
             </div>
 
-            {/* Framed Editorial Hardware Visual */}
-            <div className="relative">
-              <div className="overflow-hidden rounded-2xl border border-border bg-navy shadow-lg">
-                {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
-                <img
-                  src="/images/hero-chip-level-lab.jpg"
-                  alt="Illustrative technical view of a chip-level laptop motherboard diagnostic and micro-soldering workstation"
-                  fetchPriority="high"
-                  decoding="async"
-                  className="aspect-[16/10] w-full object-cover"
-                />
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sidebar-border bg-navy px-4 py-3 text-xs text-sidebar-foreground">
-                  <span>{t("homePage.heroCaption")}</span>
-                  <span className="text-sidebar-muted">{t("homePage.heroImageNote")}</span>
+            {/* Trust Stats Row: Trusted 4.9★ Stars, Professional Service, Fast Service */}
+            <ul className="mt-8 grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
+              <li className="liquid-card card-interactive flex items-center gap-3 rounded-2xl px-3.5 py-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-500">
+                  <StarIcon className="size-5 fill-amber-400 text-amber-500" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 leading-tight">
+                  <span className="flex items-center gap-1.5 text-sm font-bold text-navy dark:text-foreground">
+                    <span>{ratingNumber}</span>
+                    <span className="inline-flex items-center gap-0.5 text-amber-400" aria-hidden="true">
+                      <StarIcon className="size-3 fill-current" />
+                      <StarIcon className="size-3 fill-current" />
+                      <StarIcon className="size-3 fill-current" />
+                      <StarIcon className="size-3 fill-current" />
+                      <StarIcon className="size-3 fill-current" />
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs font-medium text-muted-foreground">
+                    {t("homeV2.googleRating")}
+                  </span>
+                </span>
+              </li>
+
+              <li className="liquid-card card-interactive flex items-center gap-3 rounded-2xl px-3.5 py-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                  <ShieldCheckIcon className="size-5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate text-sm font-bold text-navy dark:text-foreground">
+                    {t("homeV2.trustSupport")}
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs font-medium text-muted-foreground">
+                    {t("homeV2.trustSupportSub")}
+                  </span>
+                </span>
+              </li>
+
+              <li className="liquid-card card-interactive flex items-center gap-3 rounded-2xl px-3.5 py-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-accent-soft text-brand-accent">
+                  <ZapIcon className="size-5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate text-sm font-bold text-navy dark:text-foreground">
+                    {t("homeV2.trustFast")}
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs font-medium text-muted-foreground">
+                    {t("homeV2.trustFastSub")} · {t("homePage.statDaysSub")}
+                  </span>
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          {/* First Hero Image: Professional Motherboard Chip-Level Repairs (flush, zero gaps) */}
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="absolute inset-3 -z-0 rounded-[2rem] bg-[linear-gradient(135deg,rgba(8,117,225,0.22),rgba(244,119,33,0.16))] blur-2xl"
+            />
+            <div className="animate-float-soft group relative aspect-[4/3] w-full overflow-hidden rounded-[1.75rem] shadow-elevated ring-1 ring-border/70">
+              {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
+              <img
+                src="/images/service-motherboard-ic.jpg"
+                alt="Professional chip-level laptop motherboard IC repair at Rajesh Laptop Repairs"
+                fetchPriority="high"
+                decoding="async"
+                className="block size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy/65 via-transparent to-transparent"
+              />
+              <div className="absolute inset-x-4 bottom-4 flex items-center justify-between gap-2 rounded-xl bg-navy/85 px-3.5 py-2.5 text-white backdrop-blur-md">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-accent text-white">
+                    <CpuIcon className="size-4" aria-hidden="true" />
+                  </span>
+                  <div className="leading-tight">
+                    <p className="text-xs font-bold tracking-wide text-white">
+                      {t("homeV2.svc.power.name")}
+                    </p>
+                    <p className="text-[11px] text-white/75">{t("homeV2.trustSupportSub")}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-3 grid grid-cols-3 gap-2.5 text-center sm:text-left">
-                <div className="rounded-xl border border-border bg-card px-3.5 py-3">
-                  <p className="text-xs font-semibold text-foreground">{t("homePage.statDaysTitle")}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{t("homePage.statDaysSub")}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-card px-3.5 py-3">
-                  <p className="text-xs font-semibold text-foreground">{t("homePage.statBrandsTitle")}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{t("homePage.statBrandsSub")}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-card px-3.5 py-3">
-                  <p className="text-xs font-semibold text-foreground">{t("homePage.statNoAccountTitle")}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{t("homePage.statNoAccountSub")}</p>
-                </div>
+                <span className=" inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-300 ring-1 ring-amber-400/30">
+                  <StarIcon className="size-3 fill-amber-400 text-amber-400" aria-hidden="true" /> 4.9★
+                </span>
               </div>
             </div>
+            <Link
+              href="#supported-brands"
+              className="liquid-card card-interactive absolute -top-3 right-3 flex items-center gap-3 rounded-2xl px-3.5 py-2.5 shadow-lg sm:-top-4 sm:-right-4"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                <WrenchIcon className="size-[18px]" aria-hidden="true" />
+              </span>
+              <span className="leading-tight">
+                <span className="block text-sm font-semibold text-navy dark:text-foreground">
+                  {t("homeV2.allBrands")}
+                </span>
+                <span className="block text-[11px] text-muted-foreground">
+                  Dell · HP · Lenovo · ASUS · Acer · Apple
+                </span>
+              </span>
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* 2. TRUST & SERVICE HIGHLIGHTS */}
-      <Section className="py-12 sm:py-16">
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            {
-              icon: CpuIcon,
-              title: t("homePage.highlight1Title"),
-              body: t("homePage.highlight1Body"),
-            },
-            {
-              icon: ShieldCheckIcon,
-              title: t("homePage.highlight2Title"),
-              body: t("homePage.highlight2Body"),
-            },
-            {
-              icon: WrenchIcon,
-              title: t("homePage.highlight3Title"),
-              body: t("homePage.highlight3Body"),
-            },
-            {
-              icon: ClockIcon,
-              title: t("homePage.highlight4Title"),
-              body: t("homePage.highlight4Body"),
-            },
-          ].map((item) => (
-            <div key={item.title} className="rounded-2xl border border-border bg-card p-5 shadow-xs">
-              <item.icon className="size-5 text-primary" aria-hidden="true" />
-              <h2 className="mt-3 text-base font-semibold text-foreground">{item.title}</h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
+      {/* 2. SERVICES (All 17 Specialist Laptop Repair Services + Zero-Gap Visual Strip) */}
+      <Section>
+        <div>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="flex items-center gap-2 text-sm font-semibold text-primary">
+                <span className="h-0.5 w-6 rounded bg-primary" aria-hidden="true" /> {t("homeV2.servicesEyebrow")}
+              </p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-navy sm:text-3xl dark:text-foreground">
+                {t("homeV2.servicesTitle")}
+              </h2>
             </div>
-          ))}
+            <Link
+              href="/services"
+              className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:text-primary-hover"
+            >
+              {t("homeV2.viewAll")} <ArrowRightIcon className="size-4" />
+            </Link>
+          </div>
+
+          {/* Seamless Zero-Gap 4-Image Specialist Repair Visual Strip */}
+          <div className="mt-6 grid grid-cols-2 overflow-hidden rounded-2xl border border-border shadow-card lg:grid-cols-4">
+            {LAB_SHOWCASE_IMAGES.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group relative aspect-[16/10] w-full overflow-hidden"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
+                <img
+                  src={item.src}
+                  alt={t(item.titleKey as never)}
+                  loading="lazy"
+                  decoding="async"
+                  className="block size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy/80 via-navy/20 to-transparent"
+                />
+                <span className="absolute inset-x-3 bottom-2.5 flex items-center justify-between text-xs font-semibold text-white">
+                  <span className="truncate">{t(item.titleKey as never)}</span>
+                  <ArrowRightIcon className="size-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          {/* Complete 17-Service Animated Grid */}
+          <ul className="mt-6 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {HOME_SERVICES.map((svc, i) => (
+              <li key={svc.key} className="animate-card-enter" style={{ animationDelay: `${i * 30}ms` }}>
+                <Link
+                  href={`/services/${svc.slug}`}
+                  className="liquid-card card-interactive group flex h-full items-start gap-3 rounded-2xl p-3.5"
+                >
+                  <span
+                    className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-110 ${svc.tone}`}
+                  >
+                    <svc.icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-navy transition-colors group-hover:text-primary dark:text-foreground">
+                      {t(`homeV2.svc.${svc.key}.name` as never)}
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                      {t(`homeV2.svc.${svc.key}.desc` as never)}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </Section>
 
-      {/* 3. COMPLETE REPAIR SERVICES (ALL 17 SERVICES) */}
+      {/* 3. WHY CHOOSE US (Zero-gap full-height image container) */}
       <Section tinted>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <SectionHeading
-            eyebrow={t("homeHero.servicesEyebrow")}
-            title={t("homeHero.servicesTitle")}
-            description={t("homePage.servicesDesc")}
-          />
-          <Button asChild variant="outline">
-            <Link href="/services">
-              {t("homeHero.exploreAllServices")} <ArrowRightIcon className="size-4" />
-            </Link>
-          </Button>
-        </div>
-
-        {/* 4 Highlighted Visual Service Cards */}
-        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {featuredServices.map((svc) => (
-            <Link
-              key={svc.slug}
-              href={`/services/${svc.slug}`}
-              className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card hover:border-brand-accent/40"
-            >
-              <div className="aspect-[4/3] overflow-hidden bg-muted">
-                {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
-                <img
-                  src={svc.image}
-                  alt={svc.imageAlt}
-                  loading="lazy"
-                  decoding="async"
-                  className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="flex flex-1 flex-col p-4">
-                <p className="text-[11px] font-semibold tracking-wide text-brand-accent uppercase">{svc.group}</p>
-                <h3 className="mt-1 font-semibold text-foreground transition-colors group-hover:text-primary">{svc.title}</h3>
-                <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">{svc.summary}</p>
-                <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-semibold text-primary group-hover:text-brand-accent">
-                  {t("homePage.viewDetails")} <ArrowRightIcon className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-                </span>
-              </div>
-            </Link>
-          ))}
-        </div>
-
-        {/* Full 17-Service Grouped Directory */}
-        <div className="mt-10 grid gap-5 md:grid-cols-2">
-          {SERVICE_GROUPS.map((group) => {
-            const list = SERVICES_CATALOG.filter((s) => s.group === group);
-            return (
-              <div key={group} className="rounded-2xl border border-border bg-card p-5 shadow-xs">
-                <h3 className="border-b border-border pb-3 text-sm font-semibold tracking-wide text-foreground uppercase">{group}</h3>
-                <ul className="mt-3 divide-y divide-border/70">
-                  {list.map((svc) => (
-                    <li key={svc.slug}>
-                      <Link
-                        href={`/services/${svc.slug}`}
-                        className="group flex items-center justify-between gap-3 py-2.5 text-sm transition-colors hover:text-primary"
-                      >
-                        <div>
-                          <p className="font-medium text-foreground group-hover:text-primary">{svc.title}</p>
-                          <p className="line-clamp-1 text-xs text-muted-foreground">{svc.summary}</p>
-                        </div>
-                        <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
+        <div className="grid items-stretch gap-8 lg:grid-cols-[0.92fr_1.08fr]">
+          <div className="group relative min-h-[260px] overflow-hidden rounded-[1.5rem] shadow-card ring-1 ring-border">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
+            <img
+              src="/images/service-screen-display.jpg"
+              alt="Technician replacing a laptop display panel on an anti-static workbench"
+              loading="lazy"
+              decoding="async"
+              className="block size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+            />
+          </div>
+          <div className="flex flex-col justify-center">
+            <SectionHeading eyebrow={t("homeV2.whyEyebrow")} title={t("homeV2.whyTitle")} />
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              {[
+                { icon: CpuIcon, title: t("homePage.highlight1Title"), body: t("homePage.highlight1Body") },
+                { icon: ShieldCheckIcon, title: t("homePage.highlight2Title"), body: t("homePage.highlight2Body") },
+                { icon: SearchIcon, title: t("homePage.highlight3Title"), body: t("homePage.highlight3Body") },
+                { icon: ClockIcon, title: t("homePage.highlight4Title"), body: t("homePage.highlight4Body") },
+              ].map((item) => (
+                <div key={item.title} className="liquid-card card-interactive rounded-2xl p-5">
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                    <item.icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="mt-3 text-base font-semibold text-navy dark:text-foreground">{item.title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </Section>
 
       {/* 4. SUPPORTED LAPTOP BRANDS */}
-      <Section>
+      <Section id="supported-brands">
         <SectionHeading
           align="center"
           eyebrow={t("homeHero.brandsEyebrow")}
@@ -282,8 +424,12 @@ export default async function HomePage() {
           description={t("homePage.processDesc")}
         />
         <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {PROCESS_STEP_KEYS.map((step) => (
-            <li key={step.num} className="flex flex-col rounded-2xl border border-border bg-card p-5 shadow-xs">
+          {PROCESS_STEP_KEYS.map((step, i) => (
+            <li
+              key={step.num}
+              className="animate-card-enter card-interactive flex flex-col rounded-2xl border border-border bg-card p-5 shadow-xs"
+              style={{ animationDelay: `${i * 45}ms` }}
+            >
               <span className="font-mono text-xs font-bold tracking-wider text-brand-accent">{step.num}</span>
               <h3 className="mt-2 font-semibold text-foreground">{t(step.titleKey)}</h3>
               <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{t(step.bodyKey)}</p>
@@ -316,15 +462,15 @@ export default async function HomePage() {
           </div>
         </div>
         <div className="mt-8">
-          {reviewsData.reviews.length > 0 ? (
-            <ReviewsMarquee reviews={reviewsData.reviews} />
-          ) : (
-            <GoogleReviewsNotice mapUrl={info.mapUrl} />
-          )}
+          <LiveHomeReviewsSection
+            initialGoogleReviews={reviewsData.reviews}
+            initialWebsiteReviews={websiteReviews}
+            mapUrl={info.mapUrl}
+          />
         </div>
       </Section>
 
-      {/* 7. REFURBISHED LAPTOPS & ACCESSORIES */}
+      {/* 7. REFURBISHED LAPTOPS & ACCESSORIES (Flush edge-to-edge image with zero padding gap) */}
       <Section tinted>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <SectionHeading
@@ -342,24 +488,38 @@ export default async function HomePage() {
           {refurbished.length > 0 ? (
             <RefurbishedGrid items={refurbished.slice(0, 6)} bucket={bucket} whatsapp={info.whatsappNumber} />
           ) : (
-            <div className="grid items-center gap-6 overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
+            <div className="grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
               <RefurbishedShowcaseImage
                 src="/images/service-refurbished-laptops.jpg"
-                alt="Illustrative view of quality-checked refurbished business laptops"
+                alt="Quality-checked refurbished business laptops"
+                className="h-full min-h-[260px] rounded-none border-0"
               />
-              <div className="space-y-4">
+              <div className="flex flex-col justify-center space-y-4 p-6 sm:p-8">
                 <h3 className="text-xl font-semibold text-foreground">{t("homePage.refurbEmptyTitle")}</h3>
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   {t("homePage.refurbEmptyBody")}
                 </p>
                 <ul className="space-y-2 text-sm text-foreground">
-                  <li className="flex items-center gap-2"><CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet1")}</li>
-                  <li className="flex items-center gap-2"><CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet2")}</li>
-                  <li className="flex items-center gap-2"><CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet3")}</li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet1")}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet2")}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet3")}
+                  </li>
                 </ul>
                 <div className="flex flex-wrap gap-2.5 pt-2">
                   <Button asChild>
-                    <a href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, please share current refurbished laptop availability.")} target="_blank" rel="noreferrer">
+                    <a
+                      href={waHref(
+                        info.whatsappNumber,
+                        "Hello Rajesh Laptop Repairs, please share current refurbished laptop availability.",
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
                       <MessageCircleIcon className="size-4" /> {t("homePage.enquireWhatsapp")}
                     </a>
                   </Button>
@@ -373,21 +533,17 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 8. ABOUT RAJESH LAPTOP REPAIRS */}
+      {/* 8. ABOUT RAJESH LAPTOP REPAIRS (Zero-gap full-height lab image) */}
       <Section>
-        <div className="grid items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-          <div className="space-y-4">
+        <div className="grid items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+          <div className="flex flex-col justify-center space-y-4">
             <SectionHeading
               eyebrow={t("homeHero.aboutEyebrow")}
               title={t("homeHero.aboutTitle")}
               description={t("homePage.aboutDesc")}
             />
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {t("homePage.aboutP1")}
-            </p>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {t("homePage.aboutP2")}
-            </p>
+            <p className="text-sm leading-relaxed text-muted-foreground">{t("homePage.aboutP1")}</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">{t("homePage.aboutP2")}</p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button asChild variant="outline">
                 <Link href="/about">
@@ -401,18 +557,15 @@ export default async function HomePage() {
               </Button>
             </div>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+          <div className="group relative min-h-[260px] overflow-hidden rounded-2xl shadow-card ring-1 ring-border">
             {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
             <img
-              src="/images/service-motherboard-ic.jpg"
-              alt="Illustrative technical photo of chip-level motherboard inspection"
+              src="/images/hero-chip-level-lab.jpg"
+              alt="Precision chip-level motherboard diagnostic lab at Rajesh Laptop Repairs"
               loading="lazy"
               decoding="async"
-              className="aspect-[4/3] w-full object-cover"
+              className="block size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             />
-            <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-              {t("homePage.aboutImageCaption")}
-            </p>
           </div>
         </div>
       </Section>
@@ -444,25 +597,29 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 11. ONLINE ENQUIRY & BOOKING CTA */}
-      <section className="border-t border-sidebar-border bg-navy text-sidebar-foreground">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-6 lg:flex-row lg:items-center">
+      {/* CLOSING CTA */}
+      <section className="relative overflow-hidden bg-[linear-gradient(112deg,#f47721_0%,#c25219_15%,#102447_44%,#183b70_74%,#0756bd_100%)] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_95%_at_0%_100%,rgba(244,119,33,0.48),transparent_70%)]"
+        />
+        <div className="relative mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-12 sm:px-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">{BUSINESS_DEFAULTS.name} · Karimnagar</p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-              {t("homePage.ctaHeading")}
-            </h2>
-            <p className="mt-2 text-sm text-sidebar-muted">
-              {t("homePage.ctaBody")}
-            </p>
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{t("homeV2.ctaTitle")}</h2>
+            <p className="mt-2 text-sm text-white/75">{t("homePage.ctaBody")}</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Button asChild size="lg" variant="accent">
-              <Link href="/book-repair">
-                <LaptopIcon className="size-4" /> {t("homePage.bookRepairSlot")}
+            <Button asChild size="lg" variant="accent" className="press-effect rounded-full px-6">
+              <Link href="/slot">
+                <LaptopIcon className="size-4" /> {t("homeV2.book")}
               </Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="border-sidebar-border bg-sidebar-accent/40 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground">
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="press-effect rounded-full border-white/30 bg-white/10 px-6 text-white hover:bg-white/20 hover:text-white"
+            >
               <Link href="/contact">{t("homePage.sendEnquiry")}</Link>
             </Button>
           </div>

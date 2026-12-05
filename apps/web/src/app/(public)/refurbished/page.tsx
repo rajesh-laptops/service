@@ -14,6 +14,7 @@ import { loadPublicProfile } from "@/lib/public/profile";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/refurbished" },
   title: "Refurbished Laptops & Accessories in Karimnagar",
   description:
     "Quality-checked refurbished laptops, original-spec laptop chargers, SSD/RAM upgrades, and accessories at Rajesh Laptop Repairs, Karimnagar.",
@@ -36,7 +37,7 @@ export default async function RefurbishedPage() {
         description={t("publicRefurbished.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild size="lg" variant="accent">
+          <Button asChild size="lg">
             <a
               href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, please share current refurbished laptop and charger stock.")}
               target="_blank"
@@ -54,16 +55,17 @@ export default async function RefurbishedPage() {
       </PageHero>
 
       <Section>
-        <div className="grid items-center gap-8 rounded-2xl border border-border bg-card p-6 shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
+        <div className="grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
           <RefurbishedShowcaseImage
             src="/images/service-refurbished-laptops.jpg"
-            alt="Illustrative view of quality-checked refurbished business laptops"
+            alt="Quality-checked refurbished business laptops"
+            className="h-full min-h-[260px] rounded-none border-0"
           />
-          <div className="space-y-4">
+          <div className="flex flex-col justify-center space-y-4 p-6 sm:p-8">
             <h2 className="text-xl font-semibold text-foreground">{t("publicRefurbished.showcaseTitle")}</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">{t("publicRefurbished.showcaseBody")}</p>
             <div className="flex flex-wrap gap-3 pt-1">
-              <Button asChild variant="accent">
+              <Button asChild>
                 <a
                   href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, what refurbished laptops are currently available?")}
                   target="_blank"

@@ -27,7 +27,7 @@ export function FaqAccordion({ items }: { items: readonly ServiceFaq[] }) {
               <ChevronDownIcon
                 className={cn(
                   "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
-                  open && "rotate-180 text-brand-accent",
+                  open && "rotate-180 text-primary",
                 )}
                 aria-hidden="true"
               />

@@ -54,24 +54,32 @@ async function serverProblems(): Promise<string[]> {
 export function AuthFrame({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1fr_1.1fr]">
-      <aside className="relative hidden overflow-hidden bg-navy p-10 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between">
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(36rem_22rem_at_100%_0%,rgba(51,78,104,0.38),transparent),radial-gradient(24rem_18rem_at_0%_100%,rgba(249,115,22,0.14),transparent)]" />
-        <div className="relative"><SiteLogo inverted /></div>
-        <div className="relative max-w-md">
-          <div className="mb-4 h-1 w-10 rounded-full bg-brand-accent" aria-hidden />
-          <h2 className="text-3xl font-semibold tracking-tight">{t("auth.panelTitle")}</h2>
-          <p className="mt-3 text-sidebar-muted">{t("auth.panelBody")}</p>
+    <div className="grid min-h-dvh bg-[linear-gradient(160deg,#ffffff_0%,#f4f8ff_55%,#eaf3ff_100%)] lg:grid-cols-[1.05fr_1fr] dark:bg-none">
+      <aside className="relative hidden overflow-hidden border-r border-border p-10 lg:flex lg:flex-col lg:justify-between">
+        <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-[28rem] rounded-full bg-[radial-gradient(circle,rgba(8,117,225,0.16),transparent_65%)]" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-28 -left-16 size-[22rem] rounded-full bg-[radial-gradient(circle,rgba(244,119,33,0.12),transparent_65%)]" />
+        <div className="relative"><SiteLogo /></div>
+        <div className="relative max-w-lg">
+          <div className="animate-float-soft overflow-hidden rounded-[1.5rem] border border-white/70 shadow-elevated dark:border-border">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
+            <img src="/images/service-screen-display.jpg" alt="" className="aspect-[16/10] w-full object-cover" />
+          </div>
+          <div className="mt-7 mb-3 h-1 w-10 rounded-full bg-primary" aria-hidden />
+          <h2 className="text-3xl font-bold tracking-tight text-navy dark:text-foreground">{t("auth.panelTitle")}</h2>
+          <p className="mt-2 text-muted-foreground">{t("auth.panelBody")}</p>
         </div>
-        <p className="relative text-xs text-sidebar-muted/70">© {new Date().getFullYear()} {t("app.name")}</p>
+        <p className="relative text-xs text-subtle-foreground">© {new Date().getFullYear()} {t("app.name")}</p>
       </aside>
-      <main className="flex flex-col bg-background">
+      <main className="flex flex-col">
         <div className="flex items-center justify-between p-4">
           <Button asChild variant="ghost" size="sm"><Link href="/"><ArrowLeftIcon /> {t("common.backHome")}</Link></Button>
           <div className="flex items-center gap-1"><LanguageSwitcher /><ThemeSwitcher /></div>
         </div>
         <div className="flex flex-1 items-center justify-center px-4 pb-16">
-          <div className="animate-page-enter w-full max-w-sm">{children}</div>
+          <div className="animate-page-enter liquid-card w-full max-w-md rounded-[1.5rem] p-6 sm:p-8">
+            <div className="mb-6 lg:hidden"><SiteLogo /></div>
+            {children}
+          </div>
         </div>
       </main>
     </div>
@@ -195,7 +203,7 @@ export function LoginScreen() {
           <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} data-testid="remember-me" />
           {t("auth.remember")}
         </label>
-        <Button type="submit" size="lg" variant="accent" className="h-11" disabled={busy} data-testid="login-submit">{busy ? <Loader2Icon className="animate-spin" /> : null} {t("auth.signIn")}</Button>
+        <Button type="submit" size="lg" className="h-11" disabled={busy} data-testid="login-submit">{busy ? <Loader2Icon className="animate-spin" /> : null} {t("auth.signIn")}</Button>
       </form>
       <p className="mt-6 text-xs text-muted-foreground">{t("auth.teamHint")}</p>
       <p className="mt-2 text-xs text-muted-foreground">
@@ -256,7 +264,7 @@ export function ForgotPasswordScreen() {
             <Label htmlFor="reset-email">{t("common.email")}</Label>
             <Input id="reset-email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
           </div>
-          <Button type="submit" size="lg" variant="accent" className="h-11" disabled={busy}>{busy ? <Loader2Icon className="animate-spin" /> : null} {t("auth.sendReset")}</Button>
+          <Button type="submit" size="lg" className="h-11" disabled={busy}>{busy ? <Loader2Icon className="animate-spin" /> : null} {t("auth.sendReset")}</Button>
           <Button asChild variant="ghost"><Link href="/login"><ArrowLeftIcon /> {t("auth.backToLogin")}</Link></Button>
         </form>
       )}
@@ -360,7 +368,7 @@ export function InviteScreen({ token }: { token: string }) {
             <CheckCircle2Icon className="size-5 shrink-0" />
             <span>{t("auth.inviteDone", { email: done })}</span>
           </p>
-          <Button className="w-full" size="lg" variant="accent" onClick={() => router.push(`/login?email=${encodeURIComponent(done)}`)}>
+          <Button className="w-full" size="lg" onClick={() => router.push(`/login?email=${encodeURIComponent(done)}`)}>
             {t("auth.signIn")}
           </Button>
         </div>
@@ -423,7 +431,7 @@ export function InviteScreen({ token }: { token: string }) {
             <PasswordInput id="pw2" value={confirm} onChange={setConfirm} autoComplete="new-password" />
           </div>
           <p className="text-xs text-muted-foreground">{t("auth.passwordRules")}</p>
-          <Button type="submit" size="lg" variant="accent" className="h-11" disabled={busy}>
+          <Button type="submit" size="lg" className="h-11" disabled={busy}>
             {busy ? <Loader2Icon className="animate-spin" /> : null} {t("auth.activate")}
           </Button>
         </form>

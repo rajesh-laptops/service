@@ -10,9 +10,13 @@ import * as attendance from "./modules/attendance";
 import * as bookings from "./modules/bookings";
 import * as dealerOrders from "./modules/dealer-orders";
 import * as dealers from "./modules/dealers";
+import * as sales from "./modules/dealer-products";
+import * as staffMoney from "./modules/staff-money";
+import * as website from "./modules/website";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
+import * as invitations from "./modules/invitations";
 import * as media from "./modules/media";
 import * as pub from "./modules/public";
 import * as reports from "./modules/reports";
@@ -52,6 +56,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   getSlotAvailability: { schema: z.object({ date: z.string().nullish().transform((v) => v ?? undefined) }), access: { kind: "public" }, handler: bookings.getSlotAvailability as never },
   listPublicRefurbished: { schema: empty, access: { kind: "public" }, handler: refurbished.listPublicRefurbished as never },
   listPublicReviews: { schema: empty, access: { kind: "public" }, handler: reviews.listPublicReviews as never },
+  listApprovedCustomerReviews: { schema: empty, access: { kind: "public" }, handler: (() => website.listApprovedCustomerReviews()) as never },
   listPublicMedia: { schema: empty, access: { kind: "public" }, handler: media.listPublicMedia as never },
   trackByRepairId: { schema: S.trackRepairIdSchema, access: { kind: "public" }, handler: pub.trackByRepairId as never },
   decideEstimateByRepairId: { schema: S.repairIdDecisionSchema, access: { kind: "public" }, handler: pub.decideEstimateByRepairId as never },
@@ -60,12 +65,26 @@ export const COMMANDS: Record<string, CommandDef> = {
   submitContactRequest: { schema: S.contactRequestSchema, access: { kind: "public" }, handler: pub.submitContactRequest as never },
   validateInvitation: { schema: S.validateInvitationSchema, access: { kind: "public" }, handler: users.validateInvitation as never },
   completeInvitation: { schema: S.completeInvitationSchema, access: { kind: "public" }, handler: users.completeInvitation as never },
+  getInvitationByToken: { schema: S.getInvitationByTokenSchema, access: { kind: "public" }, handler: invitations.getInvitationByToken as never },
   getPublicBusinessProfile: { schema: empty, access: { kind: "public" }, handler: settings.getPublicBusinessProfile as never },
+  listPublicProducts: { schema: S.listPublicProductsSchema, access: { kind: "public" }, handler: sales.listPublicProducts as never },
+  getPublicProduct: { schema: S.productSlugSchema, access: { kind: "public" }, handler: sales.getPublicProduct as never },
+  recordProductEvent: { schema: S.recordProductEventSchema, access: { kind: "public" }, handler: sales.recordProductEvent as never },
+  submitCustomerReview: { schema: S.submitCustomerReviewSchema, access: { kind: "public" }, handler: website.submitCustomerReview as never },
+  submitProductEnquiry: { schema: S.submitProductEnquirySchema, access: { kind: "public" }, handler: sales.submitProductEnquiry as never },
 
   // ---- session ----
   getCurrentUserProfile: { schema: empty, access: { kind: "token" }, handler: (async (_ctx: CommandContext, _i: unknown, token: unknown) => users.getCurrentUserProfile(token as never)) as never },
+  acceptInvitation: { schema: S.acceptInvitationSchema, access: { kind: "token" }, handler: ((ctx: CommandContext, input: never, token: unknown) => invitations.acceptInvitation(ctx, input, token as never)) as never },
   updateMyProfile: { schema: S.updateMyProfileSchema, access: { kind: "user", roles: ANY }, handler: users.updateMyProfile as never },
   markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
+
+  // ---- invitations (admin only) ----
+  createStaffInvitation: { schema: S.createStaffInvitationSchema, access: admin, handler: invitations.createStaffInvitation as never },
+  createDealerInvitation: { schema: S.createDealerInvitationSchema, access: admin, handler: invitations.createDealerInvitation as never },
+  listInvitations: { schema: S.listInvitationsSchema, access: admin, handler: invitations.listInvitations as never },
+  revokeInvitationRecord: { schema: S.revokeInvitationRecordSchema, access: admin, handler: invitations.revokeInvitation as never },
+  regenerateInvitation: { schema: S.regenerateInvitationSchema, access: admin, handler: invitations.regenerateInvitation as never },
 
   // ---- users ----
   registerStaffAccount: { schema: S.registerStaffSchema, access: { kind: "user", roles: ADMIN }, handler: users.registerStaffAccount as never },
@@ -125,6 +144,26 @@ export const COMMANDS: Record<string, CommandDef> = {
   respondDealerOrder: { schema: S.respondDealerOrderSchema, access: { kind: "user", roles: ["dealer"] }, handler: dealerOrders.respondDealerOrder as never },
   updateDealerOrderStatus: { schema: S.updateDealerOrderStatusSchema, access: staff("dealers.manage"), handler: dealerOrders.updateDealerOrderStatus as never },
 
+  // ---- dealer laptop sales (catalogue + enquiries only; never orders or payments) ----
+  saveDealerProduct: { schema: S.saveDealerProductSchema, access: { kind: "user", roles: ["dealer"] }, handler: sales.saveDealerProduct as never },
+  submitDealerProduct: { schema: S.dealerProductRefSchema, access: { kind: "user", roles: ["dealer"] }, handler: sales.submitDealerProduct as never },
+  duplicateDealerProduct: { schema: S.duplicateDealerProductSchema, access: { kind: "user", roles: ["dealer"] }, handler: sales.duplicateDealerProduct as never },
+  setDealerProductAvailability: { schema: S.dealerProductAvailabilitySchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.setDealerProductAvailability as never },
+  archiveDealerProduct: { schema: S.archiveDealerProductSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.archiveDealerProduct as never },
+  reviewDealerProduct: { schema: S.reviewDealerProductSchema, access: staff("dealers.manage"), handler: sales.reviewDealerProduct as never },
+  setDealerProductPublication: { schema: S.dealerProductPublicationSchema, access: staff("dealers.manage"), handler: sales.setDealerProductPublication as never },
+  updateProductEnquiry: { schema: S.updateProductEnquirySchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.updateProductEnquiry as never },
+
+  // ---- staff money entries (staff record; admin verifies) ----
+  recordStaffTransaction: { schema: S.recordStaffTransactionSchema, access: { kind: "user", roles: STAFF }, handler: staffMoney.recordStaffTransaction as never },
+  reviewStaffTransaction: { schema: S.reviewStaffTransactionSchema, access: admin, handler: staffMoney.reviewStaffTransaction as never },
+
+  // ---- website content ----
+  moderateCustomerReview: { schema: S.moderateCustomerReviewSchema, access: staff("settings.manage"), handler: website.moderateCustomerReview as never },
+  saveBlogPost: { schema: S.saveBlogPostSchema, access: staff("settings.manage"), handler: website.saveBlogPost as never },
+  setBlogPostStatus: { schema: S.setBlogPostStatusSchema, access: staff("settings.manage"), handler: website.setBlogPostStatus as never },
+  deleteBlogPost: { schema: S.blogPostRefSchema, access: admin, handler: website.deleteBlogPost as never },
+
   // ---- finance ----
   createPayment: { schema: S.createPaymentSchema, access: staff("payments.create"), handler: finance.createPayment as never },
   recordRefund: { schema: S.refundSchema, access: staff("payments.refund"), handler: finance.recordRefund as never },
@@ -148,7 +187,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   createSupplier: { schema: S.supplierSchema, access: staff("inventory.manage"), handler: inventory.createSupplier as never },
 
   // ---- attendance ----
-  checkIn: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
+  checkIn: { schema: S.checkInSchema, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
   checkOut: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkOut as never },
   correctAttendance: { schema: S.attendanceCorrectionSchema, access: staff("attendance.manage"), handler: attendance.correctAttendance as never },
   requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },
@@ -161,6 +200,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   upsertWhatsAppTemplate: { schema: S.whatsappTemplateSchema, access: staff("whatsapp.manage"), handler: wa.upsertWhatsAppTemplate as never },
   installDefaultTemplates: { schema: empty, access: staff("whatsapp.manage"), handler: wa.installDefaultTemplates as never },
   syncWhatsAppTemplates: { schema: empty, access: staff("whatsapp.manage"), handler: wa.syncWhatsAppTemplates as never },
+  autoSetupWhatsApp: { schema: empty, access: staff("whatsapp.manage"), handler: wa.autoSetupWhatsApp as never },
   conversationAction: { schema: S.conversationActionSchema, access: staff("whatsapp.send"), handler: wa.conversationAction as never },
   handleWhatsAppOptOut: { schema: S.optOutSchema, access: staff("whatsapp.manage"), handler: wa.handleWhatsAppOptOut as never },
 
@@ -247,7 +287,21 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 
   const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
   const result = await def.handler(ctx, parsed.data as never, token);
-  if (opts.processNotifications !== false && name !== "trackByRepairId" && name !== "getSlotAvailability" && name !== "getBootstrapStatus" && name !== "listPublicMedia") {
+  if (
+    opts.processNotifications !== false &&
+    ![
+      "trackByRepairId",
+      "getEstimateByApprovalToken",
+      "getInvitationByToken",
+      "listInvitations",
+      "getSlotAvailability",
+      "getBootstrapStatus",
+      "listPublicMedia",
+      "listPublicProducts",
+      "getPublicProduct",
+      "recordProductEvent",
+    ].includes(name)
+  ) {
     await processRecentJobs(started).catch(() => undefined);
   }
   return result;

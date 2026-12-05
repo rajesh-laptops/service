@@ -3,7 +3,8 @@ import type { NextConfig } from "next";
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // Camera only for this site (attendance selfie); microphone for voice notes. Never third parties.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
 ];
 
@@ -16,6 +17,8 @@ const nextConfig: NextConfig = {
   compress: true,
   images: {
     formats: ["image/avif", "image/webp"],
+    // Public photos of approved dealer laptop listings (Firebase Storage, read allowed by storage.rules).
+    remotePatterns: [{ protocol: "https", hostname: "firebasestorage.googleapis.com", pathname: "/v0/b/**" }],
   },
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
@@ -41,6 +44,20 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["firebase-admin", "@google-cloud/storage"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
+  },
+  // The customer booking page is now "Slot" at /slot. Keep old links and search results working
+  // (query strings such as ?category= and ?brand= are forwarded automatically).
+  // Canonicalize www.laptoprefix.in -> https://laptoprefix.in.
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.laptoprefix.in" }],
+        destination: "https://laptoprefix.in/:path*",
+        permanent: true,
+      },
+      { source: "/book-repair", destination: "/slot", permanent: true },
+    ];
   },
 };
 

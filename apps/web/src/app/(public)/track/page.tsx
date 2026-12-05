@@ -4,8 +4,7 @@ import { PageHero, Section } from "@/features/public/section";
 import { getServerTranslator } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerTranslator();
-  return { title: t("site.nav.track") };
+  return { alternates: { canonical: "/track" }, title: "Track Laptop Repair Status", description: "Check your laptop repair status at Rajesh Laptop Repairs, Karimnagar with your Repair ID and phone number." };
 }
 
 export default async function TrackPage({

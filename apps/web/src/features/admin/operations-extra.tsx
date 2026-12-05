@@ -122,7 +122,7 @@ export function AdminAnalytics() {
         <StatCard label={t("analytics.revenue30d")} value={<Money paise={total30dRevenuePaise} />} icon={IndianRupeeIcon} tone="green" />
         <StatCard label={t("analytics.expenses30d")} value={<Money paise={total30dExpensesPaise} />} icon={TrendingUpIcon} tone="amber" />
         <StatCard label={t("analytics.bookings30d")} value={total30dBookings} icon={ClipboardListIcon} tone="blue" />
-        <StatCard label={t("analytics.completionRate")} value={`${completionRate}%`} icon={WrenchIcon} tone="orange" />
+        <StatCard label={t("analytics.completionRate")} value={`${completionRate}%`} icon={WrenchIcon} tone="blue" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -176,7 +176,7 @@ export function AdminAnalytics() {
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                       <div
-                        className={`animate-bar-grow h-1.5 rounded-full ${idx === 0 ? "bg-brand-accent" : "bg-chart-1"}`}
+                        className={`animate-bar-grow h-1.5 rounded-full ${idx === 0 ? "bg-primary" : "bg-chart-1"}`}
                         style={{ width: `${(count / maxCount) * 100}%` }}
                       />
                     </div>
