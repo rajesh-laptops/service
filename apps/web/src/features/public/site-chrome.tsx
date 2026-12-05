@@ -339,6 +339,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
             <li><Link href="/login" className="transition-colors hover:text-white">{t("site.signIn")}</Link></li>
             <li className="pt-2"><Link href="/privacy" className="transition-colors hover:text-white">{t("site.nav.privacy")}</Link></li>
             <li><Link href="/terms" className="transition-colors hover:text-white">{t("site.nav.terms")}</Link></li>
+            <li><a href="/sitemap.xml" className="transition-colors hover:text-white">Sitemap</a></li>
           </ul>
         </div>
       </div>
