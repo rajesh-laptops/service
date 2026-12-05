@@ -26,7 +26,7 @@ export function Timeline({ events }: { events: (TimelineEvent & { id: string })[
               className={cn(
                 "relative mt-1.5 size-[15px] shrink-0 rounded-full border-2 border-card",
                 isLatest
-                  ? "bg-brand-accent ring-4 ring-brand-accent/15"
+                  ? "bg-primary ring-4 ring-primary/15"
                   : e.toStatus
                     ? "bg-primary"
                     : "bg-muted-foreground/50",

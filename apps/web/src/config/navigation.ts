@@ -58,6 +58,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Staff only see items they hold the permission for (usability only — the server enforces). */
   permission?: Permission;
+  /** Related screens grouped under this item (shown nested in the sidebar). */
+  children?: NavItem[];
 }
 
 export interface NavGroup {
@@ -67,12 +69,13 @@ export interface NavGroup {
 }
 
 const g = (key: string, items: NavItem[]): NavGroup => ({ key, labelKey: `nav.groups.${key}` as TranslationKey, items });
-const i = (id: string, href: string, icon: LucideIcon, permission?: Permission): NavItem => ({
+const i = (id: string, href: string, icon: LucideIcon, permission?: Permission, children?: NavItem[]): NavItem => ({
   id,
   href,
   icon,
   labelKey: `nav.items.${id}` as TranslationKey,
   permission,
+  ...(children?.length ? { children } : {}),
 });
 
 /**
@@ -82,123 +85,122 @@ const i = (id: string, href: string, icon: LucideIcon, permission?: Permission):
 export const WHATSAPP_ENABLED = process.env.NEXT_PUBLIC_WHATSAPP_ENABLED === "true";
 
 export const NAVIGATION: Record<Portal, NavGroup[]> = {
+  // Eight main admin areas; every other screen is grouped under the area it belongs to.
   admin: [
-    g("overview", [
+    g("main", [
       i("dashboard", "/admin/dashboard", LayoutDashboardIcon, "dashboard.view"),
-      i("analytics", "/admin/analytics", TrendingUpIcon, "reports.view"),
-      i("reports", "/admin/reports", BarChart3Icon, "reports.view"),
-    ]),
-    g("customersGroup", [
-      i("customers", "/admin/customers", UsersIcon, "customers.view"),
-      i("enquiries", "/admin/enquiries", MailQuestionIcon, "customers.view"),
-      i("bookings", "/admin/bookings", CalendarCheck2Icon, "bookings.view"),
-      i("repairTracking", "/admin/tracking", SearchCheckIcon, "services.viewAll"),
-      i("reviews", "/admin/reviews", StarIcon, "settings.manage"),
-    ]),
-    g("repairs", [
-      i("services", "/admin/services", ClipboardListIcon, "services.viewAll"),
-      i("serviceHistory", "/admin/service-history", HistoryIcon, "services.viewAll"),
-      i("estimates", "/admin/estimates", FileTextIcon, "services.viewAll"),
-      i("calendar", "/admin/calendar", CalendarDaysIcon, "bookings.view"),
-    ]),
-    g("business", [
-      i("catalog", "/admin/catalog", LayersIcon, "settings.manage"),
-      i("refurbished", "/admin/refurbished", LaptopIcon, "inventory.view"),
-      i("inventory", "/admin/inventory", PackageIcon, "inventory.view"),
-      i("dealers", "/admin/dealers", StoreIcon, "dealers.view"),
-      i("dealerOrders", "/admin/dealer-orders", ShoppingCartIcon, "dealers.view"),
-    ]),
-    g("sales", [
-      i("laptopListings", "/admin/laptops", LaptopIcon, "dealers.view"),
-      i("laptopApprovals", "/admin/laptops/pending", BadgeCheckIcon, "dealers.manage"),
-      i("laptopEnquiries", "/admin/laptop-enquiries", InboxIcon, "dealers.view"),
-    ]),
-    g("finance", [
-      i("payments", "/admin/payments", IndianRupeeIcon, "payments.view"),
-      i("staffMoney", "/admin/staff-money", HandCoinsIcon, "payments.view"),
-      i("invoices", "/admin/invoices", ReceiptIcon, "invoices.view"),
-      i("expenses", "/admin/expenses", WalletIcon, "payments.view"),
-    ]),
-    g("team", [
-      i("users", "/admin/users", ShieldCheckIcon, "users.manage"),
-      i("invitations", "/admin/invitations", MailPlusIcon, "users.manage"),
-      i("staff", "/admin/staff", UserCogIcon, "staff.view"),
+      i("allRepairs", "/admin/services", ClipboardListIcon, "services.viewAll", [
+        i("estimates", "/admin/estimates", FileTextIcon, "services.viewAll"),
+        i("repairTracking", "/admin/tracking", SearchCheckIcon, "services.viewAll"),
+        i("serviceHistory", "/admin/service-history", HistoryIcon, "services.viewAll"),
+        i("inventory", "/admin/inventory", PackageIcon, "inventory.view"),
+      ]),
+      i("bookings", "/admin/bookings", CalendarCheck2Icon, "bookings.view", [
+        i("calendar", "/admin/calendar", CalendarDaysIcon, "bookings.view"),
+        i("enquiries", "/admin/enquiries", MailQuestionIcon, "customers.view"),
+      ]),
+      i("customers", "/admin/customers", UsersIcon, "customers.view", [
+        i("reviews", "/admin/reviews", StarIcon, "settings.manage"),
+        i("dealers", "/admin/dealers", StoreIcon, "dealers.view"),
+        i("dealerOrders", "/admin/dealer-orders", ShoppingCartIcon, "dealers.view"),
+        i("laptopListings", "/admin/laptops", LaptopIcon, "dealers.view"),
+        i("laptopApprovals", "/admin/laptops/pending", BadgeCheckIcon, "dealers.manage"),
+        i("laptopEnquiries", "/admin/laptop-enquiries", InboxIcon, "dealers.view"),
+      ]),
+      i("staff", "/admin/staff", UserCogIcon, "staff.view", [
+        i("users", "/admin/users", ShieldCheckIcon, "users.manage"),
+        i("invitations", "/admin/invitations", MailPlusIcon, "users.manage"),
+        i("rolesPermissions", "/admin/roles-permissions", KeyRoundIcon, "users.manage"),
+        i("staffMoney", "/admin/staff-money", HandCoinsIcon, "payments.view"),
+        i("activityLogs", "/admin/activity-logs", HistoryIcon, "audit.view"),
+      ]),
       i("attendance", "/admin/attendance", UserCheckIcon, "attendance.manage"),
-      i("rolesPermissions", "/admin/roles-permissions", KeyRoundIcon, "users.manage"),
-      i("activityLogs", "/admin/activity-logs", HistoryIcon, "audit.view"),
-    ]),
-    ...(WHATSAPP_ENABLED
-      ? [
-          g("communication", [
-            i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
-            i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"),
-            i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
-            i("automation", "/admin/automation", BotIcon, "whatsapp.manage"),
-          ]),
-        ]
-      : []),
-    g("website", [
-      i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
-      i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),
-    ]),
-    g("system", [
-      i("settings", "/admin/settings", SettingsIcon, "settings.manage"),
-      i("integrationStatus", "/admin/system", ActivityIcon, "settings.manage"),
+      i("reports", "/admin/reports", BarChart3Icon, "reports.view", [
+        i("analytics", "/admin/analytics", TrendingUpIcon, "reports.view"),
+        i("payments", "/admin/payments", IndianRupeeIcon, "payments.view"),
+        i("invoices", "/admin/invoices", ReceiptIcon, "invoices.view"),
+        i("expenses", "/admin/expenses", WalletIcon, "payments.view"),
+      ]),
+      i("settings", "/admin/settings", SettingsIcon, "settings.manage", [
+        i("catalog", "/admin/catalog", LayersIcon, "settings.manage"),
+        i("refurbished", "/admin/refurbished", LaptopIcon, "inventory.view"),
+        i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
+        i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),
+        i("integrationStatus", "/admin/system", ActivityIcon, "settings.manage"),
+        ...(WHATSAPP_ENABLED
+          ? [
+              i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
+              i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"),
+              i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
+              i("automation", "/admin/automation", BotIcon, "whatsapp.manage"),
+            ]
+          : []),
+      ]),
     ]),
   ],
+  // Staff start working immediately: Repair a Laptop first, workflow queues grouped under it.
   staff: [
     g("main", [
-      i("dashboard", "/staff/dashboard", LayoutDashboardIcon),
+      i("home", "/staff/dashboard", LayoutDashboardIcon),
+      i("repairLaptop", "/staff/repair", WrenchIcon, undefined, [
+        i("diagnosis", "/staff/diagnosis", StethoscopeIcon),
+        i("estimates", "/staff/estimates", FileTextIcon),
+        i("repairUpdates", "/staff/repair-updates", WrenchIcon),
+        i("testing", "/staff/testing", FlaskConicalIcon),
+        i("parts", "/staff/parts", PackageIcon),
+      ]),
       i("myJobs", "/staff/my-jobs", ClipboardListIcon),
-    ]),
-    g("workflow", [
-      i("diagnosis", "/staff/diagnosis", StethoscopeIcon),
-      i("estimates", "/staff/estimates", FileTextIcon),
-      i("repairUpdates", "/staff/repair-updates", WrenchIcon),
-      i("testing", "/staff/testing", FlaskConicalIcon),
-      i("parts", "/staff/parts", PackageIcon),
-      i("serviceHistory", "/staff/history", HistoryIcon),
-    ]),
-    g("account", [
-      i("staffMoney", "/staff/money", HandCoinsIcon),
+      i("myHistory", "/staff/history", HistoryIcon),
       i("attendance", "/staff/attendance", UserCheckIcon),
-      i("profile", "/staff/profile", UserCircleIcon),
+      i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon)]),
     ]),
   ],
   dealer: [
     g("main", [
-      i("dashboard", "/dealer/dashboard", LayoutDashboardIcon),
+      i("dashboard", "/dealer/dashboard", LayoutDashboardIcon, undefined, [
+        i("myLaptops", "/dealer/laptops", LaptopIcon),
+        i("addLaptop", "/dealer/laptops/new", PlusCircleIcon),
+        i("salesEnquiries", "/dealer/enquiries", InboxIcon),
+        i("laptopCategories", "/dealer/laptops/categories", FolderTreeIcon),
+      ]),
+      i("orders", "/dealer/orders", ShoppingCartIcon, undefined, [
+        i("catalogue", "/dealer/catalogue", ShoppingBagIcon),
+        i("dealerInventory", "/dealer/inventory", PackageIcon),
+        i("invoices", "/dealer/invoices", FileTextIcon),
+        i("charges", "/dealer/charges", ReceiptIcon),
+        i("payments", "/dealer/payments", WalletIcon),
+        i("settlements", "/dealer/settlements", ScaleIcon),
+      ]),
+      i("serviceRequests", "/dealer/submit-laptop", SendIcon),
+      i("repairHistory", "/dealer/submissions", WrenchIcon),
+      i("profile", "/dealer/profile", UserCircleIcon),
     ]),
-    g("sales", [
-      i("myLaptops", "/dealer/laptops", LaptopIcon),
-      i("addLaptop", "/dealer/laptops/new", PlusCircleIcon),
-      i("salesEnquiries", "/dealer/enquiries", InboxIcon),
-      i("laptopCategories", "/dealer/laptops/categories", FolderTreeIcon),
-    ]),
-    g("operations", [
-      i("submitLaptop", "/dealer/submit-laptop", SendIcon),
-      i("submissions", "/dealer/submissions", WrenchIcon),
-    ]),
-    g("business", [
-      i("catalogue", "/dealer/catalogue", ShoppingBagIcon),
-      i("dealerInventory", "/dealer/inventory", PackageIcon),
-      i("orders", "/dealer/orders", ShoppingCartIcon),
-    ]),
-    g("finance", [
-      i("invoices", "/dealer/invoices", FileTextIcon),
-      i("charges", "/dealer/charges", ReceiptIcon),
-      i("payments", "/dealer/payments", WalletIcon),
-      i("settlements", "/dealer/settlements", ScaleIcon),
-    ]),
-    g("account", [i("profile", "/dealer/profile", UserCircleIcon)]),
   ],
 };
 
 /** Customers have no portal — they track repairs directly using their unique Repair ID. */
 export const PORTAL_FOR_ROLE: Partial<Record<UserRole, Portal>> = { admin: "admin", staff: "staff", dealer: "dealer" };
 
+/** Every item including nested children (used for route access, active state and search). */
+export function flattenItems(items: NavItem[]): NavItem[] {
+  return items.flatMap((x) => [x, ...flattenItems(x.children ?? [])]);
+}
+
 export function flattenNav(nav: NavGroup[]): NavItem[] {
-  return nav.flatMap((x) => x.items);
+  return nav.flatMap((x) => flattenItems(x.items));
+}
+
+/** Keep only items the user may open; a parent stays when it or any child is permitted. */
+export function filterNavForPermissions(nav: NavGroup[], permissions?: readonly string[] | null): NavGroup[] {
+  const allowed = (item: NavItem) => !item.permission || !permissions || permissions.includes(item.permission);
+  const filterItem = (item: NavItem): NavItem | null => {
+    const children = (item.children ?? []).map(filterItem).filter((c): c is NavItem => !!c);
+    if (allowed(item)) return { ...item, children };
+    if (!children.length) return null;
+    // Parent itself not permitted: open its first permitted child instead.
+    return { ...item, href: children[0]!.href, permission: children[0]!.permission, children };
+  };
+  return nav.map((group) => ({ ...group, items: group.items.map(filterItem).filter((x): x is NavItem => !!x) })).filter((group) => group.items.length > 0);
 }
 
 /** Longest-prefix match so nested routes activate their parent item. */

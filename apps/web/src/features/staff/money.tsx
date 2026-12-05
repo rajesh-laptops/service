@@ -127,7 +127,7 @@ export function StaffMoneyPage() {
       <section className="grid gap-3 sm:grid-cols-3">
         <StatCard label={t("money.received")} value={<Money paise={s.received} />} icon={ArrowDownLeftIcon} tone="green" />
         <StatCard label={t("money.handed")} value={<Money paise={s.handed} />} icon={ArrowUpRightIcon} tone="blue" />
-        <StatCard label={t("money.holding")} value={<Money paise={s.holding} />} icon={WalletIcon} tone="orange" hint={t("money.holdingHint")} />
+        <StatCard label={t("money.holding")} value={<Money paise={s.holding} />} icon={WalletIcon} tone="blue" hint={t("money.holdingHint")} />
       </section>
       <LiveTable
         testId="staff-money"

@@ -65,7 +65,9 @@
     "open": "Open",
     "copyLink": "Copy link",
     "linkCopied": "Link copied",
-    "uploadsDisabled": "File uploads are currently disabled until an external media storage provider is configured on the server."
+    "uploadsDisabled": "File uploads are currently disabled until an external media storage provider is configured on the server.",
+    "expand": "Show more",
+    "collapse": "Show less"
   },
   "locales": {
     "en": "English",
@@ -105,7 +107,7 @@
       "communication": "Communication",
       "finance": "Finance",
       "insights": "Insights",
-      "main": "Main",
+      "main": "Menu",
       "operations": "Operations",
       "system": "System",
       "workflow": "Workflow",
@@ -172,7 +174,13 @@
       "laptopApprovals": "Listing approvals",
       "laptopEnquiries": "Laptop enquiries",
       "staffMoney": "Money entries",
-      "blog": "Blog"
+      "blog": "Blog",
+      "allRepairs": "All Repairs",
+      "home": "Home",
+      "repairLaptop": "Repair a Laptop",
+      "myHistory": "My History",
+      "serviceRequests": "Service Requests",
+      "repairHistory": "Repair History"
     }
   },
   "shell": {
@@ -1263,8 +1271,12 @@
       "estimates": "Jobs that need or await an estimate decision.",
       "repair": "Approved jobs ready for repair.",
       "testing": "Repaired jobs that need quality testing.",
-      "parts": "Jobs waiting for parts."
-    }
+      "parts": "Jobs waiting for parts.",
+      "active": "Laptops assigned to you that still need work. Open a job to add diagnosis, notes, parts and photos."
+    },
+    "todayLine": "Let's take care of today's repairs.",
+    "openJobs": "{count} open jobs assigned to you",
+    "quickActions": "Quick actions"
   },
   "attendance": {
     "description": "Daily check-ins, monthly summaries and leave.",

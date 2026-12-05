@@ -223,7 +223,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
             const list = (v as string[]) ?? [];
             control = (
               <div className="space-y-2">
-                <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-[color,background-color,border-color] duration-150 hover:border-brand-accent/50 hover:bg-brand-accent-soft/40 hover:text-foreground", uploading === f.name && "pointer-events-none opacity-60")}>
+                <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-[color,background-color,border-color] duration-150 hover:border-primary/50 hover:bg-primary-soft/40 hover:text-foreground", uploading === f.name && "pointer-events-none opacity-60")}>
                   {uploading === f.name ? <Loader2Icon className="size-4 animate-spin" /> : f.accept === "audio" ? <MicIcon className="size-4" /> : <ImagePlusIcon className="size-4" />}
                   {uploading === f.name ? t("common.uploading") : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
                 </label>
@@ -315,7 +315,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
       {errors._form ? <FormError message={tm(errors._form) ?? errors._form} className={cn(columns === 2 && "sm:col-span-2")} /> : null}
       <div className={cn("flex flex-wrap items-center justify-end gap-2 pt-1", columns === 2 && "sm:col-span-2")}>
         {footer}
-        <Button type="submit" variant="accent" disabled={busy || !!uploading} data-testid={testId ? `${testId}-submit` : "form-submit"}>
+        <Button type="submit" disabled={busy || !!uploading} data-testid={testId ? `${testId}-submit` : "form-submit"}>
           {busy ? <Loader2Icon className="animate-spin" /> : null}
           {busy ? t("common.saving") : submitLabel}
         </Button>

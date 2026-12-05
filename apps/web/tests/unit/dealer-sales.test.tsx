@@ -19,7 +19,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { whatsappUrl } from "@/config/business";
-import { NAVIGATION } from "@/config/navigation";
+import { adminRouteAccess, filterNavForPermissions, flattenNav, NAVIGATION } from "@/config/navigation";
 import { ContactDealerButtons, EnquiryForm } from "@/features/sales/public-client";
 import { parseCatalogueQuery } from "@/lib/public/laptops";
 import { renderWithProviders } from "../setup/render";
@@ -342,10 +342,32 @@ describe("contact and enquiry UI", () => {
 });
 
 describe("navigation", () => {
-  it("gives dealers a Laptop sales group and admins an approvals entry", () => {
-    const dealerSales = NAVIGATION.dealer.find((g) => g.key === "sales")!.items.map((i) => i.href);
-    expect(dealerSales).toEqual(["/dealer/laptops", "/dealer/laptops/new", "/dealer/enquiries", "/dealer/laptops/categories"]);
-    const adminSales = NAVIGATION.admin.find((g) => g.key === "sales")!.items;
-    expect(adminSales.find((i) => i.href === "/admin/laptops/pending")?.permission).toBe("dealers.manage");
+  it("keeps dealer laptop sales under Dashboard and the admin approvals entry under Customers", () => {
+    const dealerMain = NAVIGATION.dealer[0]!.items;
+    expect(dealerMain.map((i) => i.href)).toEqual(["/dealer/dashboard", "/dealer/orders", "/dealer/submit-laptop", "/dealer/submissions", "/dealer/profile"]);
+    expect(dealerMain[0]!.children!.map((i) => i.href)).toEqual(["/dealer/laptops", "/dealer/laptops/new", "/dealer/enquiries", "/dealer/laptops/categories"]);
+    const approvals = flattenNav(NAVIGATION.admin).find((i) => i.href === "/admin/laptops/pending");
+    expect(approvals?.permission).toBe("dealers.manage");
+  });
+
+  it("admin menu has exactly the 8 main areas, with every other screen nested (nothing removed)", () => {
+    const main = NAVIGATION.admin[0]!.items.map((i) => i.href);
+    expect(main).toEqual(["/admin/dashboard", "/admin/services", "/admin/bookings", "/admin/customers", "/admin/staff", "/admin/attendance", "/admin/reports", "/admin/settings"]);
+    const all = flattenNav(NAVIGATION.admin).map((i) => i.href);
+    for (const href of ["/admin/estimates", "/admin/dealers", "/admin/payments", "/admin/invoices", "/admin/inventory", "/admin/blog", "/admin/staff-money", "/admin/activity-logs", "/admin/calendar", "/admin/analytics"]) expect(all).toContain(href);
+  });
+
+  it("staff start with Repair a Laptop; route access still applies to nested screens", () => {
+    expect(NAVIGATION.staff[0]!.items.map((i) => i.href)).toEqual(["/staff/dashboard", "/staff/repair", "/staff/my-jobs", "/staff/history", "/staff/attendance", "/staff/profile"]);
+    expect(adminRouteAccess("/admin/payments")).toEqual({ permission: "payments.view" });
+    expect(adminRouteAccess("/admin/laptops/pending")).toEqual({ permission: "dealers.manage" });
+  });
+
+  it("hides a parent the user cannot open but keeps its permitted children reachable", () => {
+    const nav = filterNavForPermissions(NAVIGATION.admin, ["dashboard.view", "payments.view"]);
+    const items = nav[0]!.items;
+    expect(items.map((i) => i.id)).toEqual(["dashboard", "staff", "reports"]);
+    expect(items.find((i) => i.id === "reports")!.href).toBe("/admin/payments");
+    expect(items.find((i) => i.id === "staff")!.children!.map((c) => c.href)).toEqual(["/admin/staff-money"]);
   });
 });

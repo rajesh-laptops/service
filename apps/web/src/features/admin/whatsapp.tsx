@@ -254,7 +254,7 @@ export function AdminInbox() {
                     onClick={() => setActiveId(c.id)}
                     className={cn(
                       "w-full border-l-2 border-l-transparent px-3 py-2.5 text-left transition-colors duration-150 hover:bg-accent/70",
-                      activeId === c.id && "border-l-brand-accent bg-accent/80",
+                      activeId === c.id && "border-l-primary bg-accent/80",
                     )}
                   >
                     <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{c.customerName ?? formatPhone(c.phone)}</span>{c.unreadCount > 0 ? <Badge tone="accent" className="tabular-nums">{c.unreadCount}</Badge> : null}</div>
@@ -314,7 +314,7 @@ export function AdminInbox() {
                 <Textarea rows={2} placeholder={windowOpen ? t("inbox.placeholder") : t("inbox.windowClosedHint")} aria-label={t("inbox.placeholder")} value={text} disabled={!windowOpen || active.optedOut} onChange={(e) => setText(e.target.value)} />
               )}
               <div className="flex justify-end">
-                <Button variant="accent" onClick={submit} disabled={send.pending || active.optedOut || (template ? vars.filter(Boolean).length !== template.variables.length : !text.trim() || !windowOpen)} data-testid="inbox-send"><SendIcon /> {t("inbox.send")}</Button>
+                <Button onClick={submit} disabled={send.pending || active.optedOut || (template ? vars.filter(Boolean).length !== template.variables.length : !text.trim() || !windowOpen)} data-testid="inbox-send"><SendIcon /> {t("inbox.send")}</Button>
               </div>
             </div>
           </div>

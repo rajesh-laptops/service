@@ -29,7 +29,7 @@ export default async function ServicesPage() {
         description={t("servicesPage.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild size="lg" variant="accent">
+          <Button asChild variant="accent" size="lg">
             <Link href="/slot">
               {t("servicesPage.bookSlot")} <ArrowRightIcon className="size-4" />
             </Link>
@@ -56,7 +56,7 @@ export default async function ServicesPage() {
               {items.map((svc) => (
                 <article
                   key={svc.slug}
-                  className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card hover:border-brand-accent/40"
+                  className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card hover:border-primary/40"
                 >
                   <Link href={`/services/${svc.slug}`} className="block aspect-[4/3] overflow-hidden bg-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}

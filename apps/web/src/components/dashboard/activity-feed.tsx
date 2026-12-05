@@ -14,7 +14,7 @@ export interface ActivityItem {
 
 const TONE = {
   blue: "bg-primary-soft text-primary-soft-foreground",
-  orange: "bg-brand-accent-soft text-brand-accent-soft-foreground",
+  orange: "bg-primary-soft text-primary-soft-foreground",
   green: "bg-success-soft text-success-soft-foreground",
   amber: "bg-warning-soft text-warning-soft-foreground",
   red: "bg-destructive-soft text-destructive-soft-foreground",

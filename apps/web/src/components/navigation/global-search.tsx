@@ -4,6 +4,7 @@ import { CornerDownLeftIcon, SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useShell } from "@/components/layouts/shell-context";
+import { flattenItems } from "@/config/navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useTranslation } from "@/lib/i18n/provider";
@@ -22,7 +23,7 @@ export function useSearchEntries(): SearchEntry[] {
   const t = useTranslation();
   const { navigation } = useShell();
   return useMemo(
-    () => navigation.flatMap((group) => group.items.map((item) => ({ id: item.id, label: t(item.labelKey), context: t(group.labelKey), href: item.href, icon: item.icon }))),
+    () => navigation.flatMap((group) => flattenItems(group.items).map((item) => ({ id: `${item.id}:${item.href}`, label: t(item.labelKey), context: t(group.labelKey), href: item.href, icon: item.icon }))),
     [navigation, t],
   );
 }

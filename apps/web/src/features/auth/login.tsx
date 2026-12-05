@@ -64,7 +64,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
             {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
             <img src="/images/service-screen-display.jpg" alt="" className="aspect-[16/10] w-full object-cover" />
           </div>
-          <div className="mt-7 mb-3 h-1 w-10 rounded-full bg-brand-accent" aria-hidden />
+          <div className="mt-7 mb-3 h-1 w-10 rounded-full bg-primary" aria-hidden />
           <h2 className="text-3xl font-bold tracking-tight text-navy dark:text-foreground">{t("auth.panelTitle")}</h2>
           <p className="mt-2 text-muted-foreground">{t("auth.panelBody")}</p>
         </div>

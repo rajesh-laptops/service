@@ -39,7 +39,7 @@ export function AdminBlog() {
       title={t("blog.admin.title")}
       description={t("blog.admin.description")}
       actions={
-        <Button asChild variant="accent">
+        <Button asChild>
           <Link href="/admin/blog/new"><PlusIcon /> {t("blog.admin.new")}</Link>
         </Button>
       }
@@ -191,7 +191,7 @@ function Editor({ post }: { post: Row | null }) {
                 post.status === "PUBLISHED" ? (
                   <CommandButton command="setBlogPostStatus" input={{ postId: post.id, status: "DRAFT" }} label={t("blog.admin.unpublish")} success={t("blog.admin.done")} />
                 ) : (
-                  <CommandButton command="setBlogPostStatus" input={{ postId: post.id, status: "PUBLISHED" }} label={t("blog.admin.publish")} success={t("blog.admin.done")} variant="accent" testId="blog-publish" />
+                  <CommandButton command="setBlogPostStatus" input={{ postId: post.id, status: "PUBLISHED" }} label={t("blog.admin.publish")} success={t("blog.admin.done")} testId="blog-publish" />
                 )
               ) : null}
               {post && profile?.role === "admin" ? (

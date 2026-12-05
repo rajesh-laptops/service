@@ -40,7 +40,7 @@ const sum = (o: Partial<Record<string, number>> | undefined, keys: readonly stri
 
 const MINI_TONE: Record<StatTone, string> = {
   blue: "bg-primary-soft text-primary-soft-foreground",
-  orange: "bg-brand-accent-soft text-brand-accent-soft-foreground",
+  orange: "bg-primary-soft text-primary-soft-foreground",
   green: "bg-success-soft text-success-soft-foreground",
   amber: "bg-warning-soft text-warning-soft-foreground",
   navy: "bg-neutral-soft text-neutral-soft-foreground",
@@ -159,7 +159,7 @@ export function AdminDashboard() {
           <Button asChild variant="outline">
             <Link href="/admin/bookings">{t("nav.items.bookings")}</Link>
           </Button>
-          <Button asChild variant="accent">
+          <Button asChild>
             <Link href="/admin/services?walkIn=1">{t("services.registerWalkIn")}</Link>
           </Button>
         </>
@@ -183,7 +183,7 @@ export function AdminDashboard() {
           label={t("dashboard.stats.outstanding")}
           value={<Money paise={Math.max(0, s?.outstandingPaise ?? 0)} />}
           icon={WalletIcon}
-          tone="orange"
+          tone="blue"
         />
         <StatCard
           label={t("dashboard.stats.dealerOutstanding")}

@@ -40,7 +40,7 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
 
           <div className="mt-6 grid items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">Independent Multi-Brand Service · Karimnagar</p>
+              <p className="text-xs font-semibold tracking-wider text-primary uppercase">Independent Multi-Brand Service · Karimnagar</p>
               <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
                 {brand.name} Repair &amp; Chip-Level Service in Karimnagar
               </h1>
@@ -48,7 +48,7 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
               <p className="mt-3 text-base leading-relaxed text-muted-foreground">{brand.summary}</p>
 
               <div className="mt-6 flex flex-wrap gap-3">
-                <Button asChild size="lg" variant="accent">
+                <Button asChild size="lg">
                   <Link href={`/slot?brand=${encodeURIComponent(brand.bookingBrand)}`}>
                     Book {brand.name} Repair <ArrowRightIcon className="size-4" />
                   </Link>
@@ -97,10 +97,10 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
             <Link
               key={svc.slug}
               href={`/services/${svc.slug}`}
-              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand-accent/40 hover:text-primary"
+              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
             >
               <span>{svc.title}</span>
-              <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-accent" />
+              <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary" />
             </Link>
           ))}
         </div>

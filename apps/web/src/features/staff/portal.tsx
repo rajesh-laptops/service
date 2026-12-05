@@ -6,16 +6,17 @@ import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import {
   AlertTriangleIcon,
+  ArrowRightIcon,
+  HistoryIcon,
+  UserCircleIcon,
   BellIcon,
   CalendarIcon,
   ClipboardListIcon,
-  FlaskConicalIcon,
   IdCardIcon,
   Loader2Icon,
   LogInIcon,
   LogOutIcon,
   PackageIcon,
-  StethoscopeIcon,
   UserCheckIcon,
   WrenchIcon,
 } from "lucide-react";
@@ -24,7 +25,6 @@ import { useState } from "react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { PortalPage } from "@/components/app/page";
 import { SchemaForm } from "@/components/app/schema-form";
-import { StatCard } from "@/components/dashboard/stat-card";
 import { DetailList } from "@/components/dialogs/detail-drawer";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
@@ -38,7 +38,7 @@ import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
-import { formatDate, formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
+import { formatDate, formatDateTime, greetingKeyFor, hourInBusinessTimezone, toBusinessDateKey } from "@/lib/utils/format";
 
 export const STAFF_QUEUES = {
   diagnosis: ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"],
@@ -47,6 +47,12 @@ export const STAFF_QUEUES = {
   testing: ["REPAIR_COMPLETED", "QUALITY_TESTING", "TESTING_PASSED"],
   parts: ["PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED"],
   history: ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"],
+  /** "Repair a Laptop": every job assigned to me that still needs work at the bench. */
+  active: [
+    "ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS", "DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED",
+    "AWAITING_CUSTOMER_APPROVAL", "APPROVED", "REPAIR_PENDING", "REPAIR_IN_PROGRESS", "PARTS_REQUIRED", "PARTS_ORDERED",
+    "PARTS_RECEIVED", "REPAIR_COMPLETED", "QUALITY_TESTING", "TESTING_FAILED", "TESTING_PASSED",
+  ],
 } satisfies Record<string, ServiceStatus[]>;
 
 const TERMINAL_STATUSES: readonly ServiceStatus[] = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"];
@@ -102,7 +108,7 @@ function AttendanceCard() {
           <p>{t("attendance.checkOut")}: <span className="font-semibold tabular-nums">{time(a?.checkOutAt)}</span></p>
         </div>
         <div className="flex gap-2">
-          {!a?.checkInAt ? <CommandButton command="checkIn" input={{}} label={<><LogInIcon /> {t("attendance.checkInNow")}</>} success={t("attendance.checkedIn")} variant="accent" testId="check-in" /> : null}
+          {!a?.checkInAt ? <CommandButton command="checkIn" input={{}} label={<><LogInIcon /> {t("attendance.checkInNow")}</>} success={t("attendance.checkedIn")} testId="check-in" /> : null}
           {a?.checkInAt && !a.checkOutAt ? <CommandButton command="checkOut" input={{}} label={<><LogOutIcon /> {t("attendance.checkOutNow")}</>} success={t("attendance.checkedOut")} testId="check-out" /> : null}
         </div>
       </CardContent>
@@ -128,7 +134,6 @@ export function StaffDashboard() {
   const [nowMs] = useState(() => Date.now());
   const mine = jobs.data ?? [];
   const todayKey = toBusinessDateKey(new Date(nowMs));
-  const n = (q: ServiceStatus[]) => mine.filter((j) => q.includes(j.status)).length;
   const activeCount = mine.filter((j) => !TERMINAL_STATUSES.includes(j.status)).length;
   const fresh = mine.filter((j) => j.status === "ASSIGNED_TO_TECHNICIAN");
   const overdue = mine.filter((j) => isOverdueJob(j, nowMs));
@@ -136,10 +141,20 @@ export function StaffDashboard() {
   const canCreateService = profile?.role === "admin" || Boolean(profile?.permissions?.includes("services.create"));
   const sp = staffProfile.data;
 
+  const firstName = (profile?.displayName ?? "").split(" ")[0] ?? "";
+  const greeting = t(greetingKeyFor(hourInBusinessTimezone(new Date(nowMs))));
+  const historyCount = mine.filter((j) => TERMINAL_STATUSES.includes(j.status)).length;
+  const quick = [
+    { href: "/staff/my-jobs", label: t("nav.items.myJobs"), icon: ClipboardListIcon, tone: "bg-primary-soft text-primary", value: activeCount },
+    { href: "/staff/history", label: t("nav.items.myHistory"), icon: HistoryIcon, tone: "bg-success-soft text-success", value: historyCount },
+    { href: "/staff/attendance", label: t("nav.items.attendance"), icon: UserCheckIcon, tone: "bg-purple-soft text-purple", value: null },
+    { href: "/staff/profile", label: t("nav.items.profile"), icon: UserCircleIcon, tone: "bg-primary-soft text-primary", value: null },
+  ];
+
   return (
     <PortalPage
-      title={t("staffPortal.welcome", { name: profile?.displayName ?? "" })}
-      description={t("staffPortal.subtitle")}
+      title={t("dashboard.greetingLine", { greeting, name: firstName })}
+      description={t("staffPortal.todayLine")}
       actions={canCreateService ? <WalkInDialog basePath="/staff/job-details" triggerLabel={t("staffPortal.addNewLaptop")} /> : null}
     >
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -147,37 +162,40 @@ export function StaffDashboard() {
           <CalendarIcon className="size-3.5" aria-hidden="true" />
           {t("staffPortal.todayDate", { date: formatDate(`${todayKey}T12:00:00+05:30`, locale) })}
         </Badge>
-        {sp?.designation ? (
-          <Badge tone="neutral">{t(`designations.${sp.designation}` as TranslationKey)}</Badge>
-        ) : null}
+        {sp?.designation ? <Badge tone="neutral">{t(`designations.${sp.designation}` as TranslationKey)}</Badge> : null}
         {sp?.employeeId ? (
           <Badge tone="outline" className="gap-1 font-mono">
             <IdCardIcon className="size-3.5" aria-hidden="true" />
             {t("staffPortal.employeeCode", { id: sp.employeeId })}
           </Badge>
         ) : null}
-        {sp?.department ? <Badge tone="outline">{sp.department}</Badge> : null}
       </div>
 
-      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-        <Link href="/staff/my-jobs" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatCard testId="staff-assigned" label={t("staffPortal.assigned")} value={activeCount} icon={ClipboardListIcon} tone="orange" className="p-4" />
-        </Link>
-        <Link href="/staff/diagnosis" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatCard label={t("nav.items.diagnosis")} value={n(STAFF_QUEUES.diagnosis!)} icon={StethoscopeIcon} tone="blue" className="p-4" />
-        </Link>
-        <Link href="/staff/estimates" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatCard label={t("staffPortal.awaitingApproval")} value={n(["AWAITING_CUSTOMER_APPROVAL"])} icon={ClipboardListIcon} tone="amber" className="p-4" />
-        </Link>
-        <Link href="/staff/repair-updates" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatCard label={t("dashboard.stats.inRepair")} value={n(STAFF_QUEUES.repair!)} icon={WrenchIcon} tone="navy" className="p-4" />
-        </Link>
-        <Link href="/staff/parts" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatCard label={t("dashboard.stats.partsPending")} value={n(["PARTS_REQUIRED", "PARTS_ORDERED"])} icon={PackageIcon} tone="amber" className="p-4" />
-        </Link>
-        <Link href="/staff/testing" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatCard label={t("dashboard.stats.testingPending")} value={n(["REPAIR_COMPLETED", "QUALITY_TESTING"])} icon={FlaskConicalIcon} tone="blue" className="p-4" />
-        </Link>
+      {/* Primary action: start working straight away */}
+      <Link
+        href="/staff/repair"
+        data-testid="staff-repair-laptop"
+        className="press-effect group relative flex items-center justify-between gap-4 overflow-hidden rounded-2xl bg-primary bg-[linear-gradient(120deg,#0875e1_0%,#0756bd_100%)] px-5 py-5 text-primary-foreground shadow-[0_14px_30px_-14px_rgb(8_117_225/0.7)] transition-shadow duration-200 hover:shadow-[0_18px_36px_-14px_rgb(8_117_225/0.8)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none sm:px-7 sm:py-6 dark:bg-none"
+      >
+        <span className="flex items-center gap-4">
+          <span className="flex size-12 items-center justify-center rounded-xl bg-white/15"><WrenchIcon className="size-6" aria-hidden="true" /></span>
+          <span>
+            <span className="block text-lg font-bold tracking-wide uppercase sm:text-xl">{t("nav.items.repairLaptop")}</span>
+            <span className="block text-sm text-white/80">{t("staffPortal.openJobs", { count: activeCount })}</span>
+          </span>
+        </span>
+        <ArrowRightIcon className="size-6 shrink-0 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
+      </Link>
+
+      {/* Quick actions */}
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-label={t("staffPortal.quickActions")}>
+        {quick.map((q) => (
+          <Link key={q.href} href={q.href} className="liquid-card card-interactive press-effect flex flex-col items-center gap-2 rounded-2xl px-3 py-4 text-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" data-testid={q.href === "/staff/my-jobs" ? "staff-assigned" : undefined}>
+            <span className={`flex size-11 items-center justify-center rounded-xl ${q.tone}`}><q.icon className="size-5" aria-hidden="true" /></span>
+            <span className="text-sm font-semibold text-navy dark:text-foreground">{q.label}</span>
+            {q.value !== null ? <span className="text-xs text-muted-foreground tabular-nums">{q.value}</span> : null}
+          </Link>
+        ))}
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -266,7 +284,8 @@ export function StaffJobs({ queue }: { queue?: keyof typeof STAFF_QUEUES }) {
     repair: "nav.items.repairUpdates",
     testing: "nav.items.testing",
     parts: "nav.items.parts",
-    history: "nav.items.serviceHistory",
+    history: "nav.items.myHistory",
+    active: "nav.items.repairLaptop",
   } as const;
   return (
     <ServicesTable

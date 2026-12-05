@@ -46,7 +46,7 @@ export default async function BlogPostPage({ params }: Props) {
             <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeftIcon className="size-4" aria-hidden /> {t("blog.back")}
             </Link>
-            <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-brand-accent">
+            <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-primary">
               <Link href={`/blog?category=${post.category}`} className="hover:underline">{categoryName}</Link>
             </p>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{post.title}</h1>
@@ -76,7 +76,7 @@ export default async function BlogPostPage({ params }: Props) {
           <ul className="mt-5 grid gap-5 sm:grid-cols-3">
             {related.map((p) => (
               <li key={p.id} className="rounded-xl border border-border bg-card p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">{t(`blog.categories.${p.category}` as TranslationKey)}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary">{t(`blog.categories.${p.category}` as TranslationKey)}</p>
                 <Link href={`/blog/${p.slug}`} className="mt-1 block font-semibold hover:text-primary">{p.title}</Link>
                 <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.excerpt}</p>
               </li>

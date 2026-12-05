@@ -49,9 +49,9 @@ export function BrandsStrip() {
         <Link
           key={b.slug}
           href={`/brands/${b.slug}`}
-          className="card-interactive group flex flex-col items-center justify-center rounded-xl border border-border bg-card px-4 py-4 text-center hover:border-brand-accent/40"
+          className="card-interactive group flex flex-col items-center justify-center rounded-xl border border-border bg-card px-4 py-4 text-center hover:border-primary/40"
         >
-          <span className="text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-brand-accent">{b.name}</span>
+          <span className="text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">{b.name}</span>
           <span className="mt-1 text-[11px] text-muted-foreground">View service</span>
         </Link>
       ))}
@@ -64,7 +64,7 @@ export function ContactActions({ profile, className }: { profile: PublicProfile 
   const info = resolveBusinessInfo(profile);
   return (
     <div className={cn("flex flex-wrap gap-2.5", className)}>
-      <Button asChild size="lg" variant="accent">
+      <Button asChild size="lg">
         <a href={telHref(info.primaryPhone)} data-testid="call-button">
           <PhoneIcon /> {t("visit.call")}
         </a>
@@ -267,7 +267,7 @@ export function RefurbishedGrid({ items, bucket, whatsapp }: { items: Refurbishe
                     </p>
                   ) : null}
                 </div>
-                <Button asChild size="sm" variant="accent">
+                <Button asChild size="sm">
                   <a href={waHref(waNumber, t("refurbished.enquiry", { title: l.title }))} target="_blank" rel="noreferrer">
                     {t("refurbished.enquire")}
                   </a>

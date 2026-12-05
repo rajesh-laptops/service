@@ -429,7 +429,7 @@ export function DealerLaptops() {
   const did = useDid();
   const state = useDealerProducts(did);
   const add = (
-    <Button asChild variant="accent">
+    <Button asChild>
       <Link href="/dealer/laptops/new">
         <PlusIcon /> {t("nav.items.addLaptop")}
       </Link>
@@ -491,7 +491,7 @@ export function ProductSummary({ p, portal }: { p: ProductRow; portal: "dealer" 
               {portal === "admin" ? ` · ${p.dealerName}` : ""}
             </p>
             <PriceBlock pricePaise={p.pricePaise} originalPricePaise={p.originalPricePaise} discountPercent={p.discountPercent} negotiable={p.priceNegotiable} size="lg" />
-            {p.offerDescription ? <p className="text-sm font-medium text-brand-accent">{p.offerDescription}</p> : null}
+            {p.offerDescription ? <p className="text-sm font-medium text-primary">{p.offerDescription}</p> : null}
             {p.reapproval && p.approvalStatus === "PENDING_APPROVAL" ? <p className="text-sm text-warning">{t("sales.detail.reapprovalPending")}</p> : null}
             {p.reviewNote ? (
               <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
@@ -712,7 +712,7 @@ export function EnquiryList({ state, portal }: { state: ReturnType<typeof useDea
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 font-medium">
                     {e.customerName}
-                    {e.status === "NEW" ? <span className="size-2 rounded-full bg-brand-accent" aria-hidden /> : null}
+                    {e.status === "NEW" ? <span className="size-2 rounded-full bg-primary" aria-hidden /> : null}
                   </p>
                   <p className="truncate text-sm text-muted-foreground">
                     {e.productTitle} · {e.message}
@@ -870,7 +870,7 @@ export function EnquiryDetail({ enquiryId, portal }: { enquiryId: string; portal
                     <PhoneIcon /> {t("sales.enquiries.call")}
                   </a>
                 </Button>
-                <Button asChild variant="accent">
+                <Button asChild>
                   <a href={waHref(e.customerPhone, greeting)} target="_blank" rel="noreferrer">
                     <MessageCircleIcon /> {t("sales.enquiries.whatsapp")}
                   </a>
@@ -926,7 +926,7 @@ export function DealerSalesOverview() {
           <p className="text-sm text-muted-foreground">{t("sales.overview.title")}</p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Button asChild variant="accent">
+          <Button asChild>
             <Link href="/dealer/laptops/new">
               <PlusIcon /> {t("nav.items.addLaptop")}
             </Link>
@@ -939,7 +939,7 @@ export function DealerSalesOverview() {
           <Button asChild variant="outline">
             <Link href="/dealer/enquiries">
               <InboxIcon /> {t("sales.overview.viewNewEnquiries")}
-              {eCount("NEW") ? <span className="ml-1 rounded-full bg-brand-accent px-1.5 text-[11px] font-semibold text-brand-accent-foreground">{eCount("NEW")}</span> : null}
+              {eCount("NEW") ? <span className="ml-1 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">{eCount("NEW")}</span> : null}
             </Link>
           </Button>
           <Button asChild variant="outline">
@@ -958,12 +958,12 @@ export function DealerSalesOverview() {
             <StatCard label={t("sales.overview.active")} value={count((p) => p.isPublic)} icon={StoreIcon} tone="green" />
             <StatCard label={t("sales.overview.pending")} value={count((p) => p.approvalStatus === "PENDING_APPROVAL")} icon={SendIcon} tone="amber" />
             <StatCard label={t("sales.overview.approved")} value={count((p) => p.approvalStatus === "APPROVED")} icon={CheckCircle2Icon} tone="blue" />
-            <StatCard label={t("sales.overview.rejected")} value={count((p) => p.approvalStatus === "REJECTED" || p.approvalStatus === "CHANGES_REQUESTED")} icon={BanIcon} tone="orange" />
+            <StatCard label={t("sales.overview.rejected")} value={count((p) => p.approvalStatus === "REJECTED" || p.approvalStatus === "CHANGES_REQUESTED")} icon={BanIcon} tone="blue" />
             <StatCard label={t("sales.overview.sold")} value={count((p) => p.availability === "sold")} icon={TagIcon} tone="navy" />
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <StatCard label={t("sales.overview.enquiries")} value={enq.length} icon={InboxIcon} tone="blue" />
-            <StatCard label={t("sales.overview.newEnquiries")} value={eCount("NEW")} icon={MessageCircleIcon} tone="orange" />
+            <StatCard label={t("sales.overview.newEnquiries")} value={eCount("NEW")} icon={MessageCircleIcon} tone="blue" />
             <StatCard label={t("sales.overview.contacted")} value={eCount("CONTACTED") + eCount("INTERESTED")} icon={PhoneIcon} tone="amber" />
             <StatCard label={t("sales.overview.converted")} value={eCount("CONVERTED")} icon={TrendingUpIcon} tone="green" hint={t("sales.overview.convertedNote")} />
           </div>

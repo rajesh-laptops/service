@@ -52,12 +52,12 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
 
           <div className="mt-6 grid items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">{service.group} · Karimnagar</p>
+              <p className="text-xs font-semibold tracking-wider text-primary uppercase">{service.group} · Karimnagar</p>
               <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{service.title}</h1>
               <p className="mt-4 text-base leading-relaxed text-muted-foreground">{service.overview}</p>
 
               <div className="mt-6 flex flex-wrap gap-3">
-                <Button asChild size="lg" variant="accent">
+                <Button asChild size="lg">
                   <Link href={`/slot?category=${service.bookingCategory}`}>
                     Book This Service <ArrowRightIcon className="size-4" />
                   </Link>
@@ -154,9 +154,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               <Link
                 key={r.slug}
                 href={`/services/${r.slug}`}
-                className="card-interactive group rounded-2xl border border-border bg-card p-5 hover:border-brand-accent/40"
+                className="card-interactive group rounded-2xl border border-border bg-card p-5 hover:border-primary/40"
               >
-                <WrenchIcon className="size-4 text-brand-accent" />
+                <WrenchIcon className="size-4 text-primary" />
                 <h3 className="mt-3 font-semibold text-foreground transition-colors group-hover:text-primary">{r.title}</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{r.summary}</p>
               </Link>

@@ -97,10 +97,10 @@ export function SlotPicker({ maxDaysAhead, date, slot, onChange, refreshKey = 0 
           const active = d === date;
           return (
             <button key={d} type="button" onClick={() => onChange(d, "")} aria-pressed={active} data-testid={`slot-day-${d}`}
-              className={cn("flex min-h-11 w-16 shrink-0 snap-start flex-col items-center rounded-xl border px-2 py-2.5 text-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 active:scale-[0.98]", active ? "border-brand-accent bg-brand-accent text-brand-accent-foreground shadow-sm" : "border-border bg-card hover:border-brand-accent/50")}>
-              <span className={cn("text-xs uppercase", active ? "text-brand-accent-foreground/85" : "text-muted-foreground")}>{t(`weekdays.${dt.getUTCDay()}` as never)}</span>
+              className={cn("flex min-h-11 w-16 shrink-0 snap-start flex-col items-center rounded-xl border px-2 py-2.5 text-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.98]", active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-border bg-card hover:border-primary/50")}>
+              <span className={cn("text-xs uppercase", active ? "text-primary-foreground/85" : "text-muted-foreground")}>{t(`weekdays.${dt.getUTCDay()}` as never)}</span>
               <span className="text-lg font-semibold leading-tight tabular-nums">{d.slice(8)}</span>
-              <span className={cn("text-xs", active ? "text-brand-accent-foreground/85" : "text-muted-foreground")}>{new Intl.DateTimeFormat(locale === "en" ? "en-IN" : `${locale}-IN`, { month: "short", timeZone: "Asia/Kolkata" }).format(dt)}</span>
+              <span className={cn("text-xs", active ? "text-primary-foreground/85" : "text-muted-foreground")}>{new Intl.DateTimeFormat(locale === "en" ? "en-IN" : `${locale}-IN`, { month: "short", timeZone: "Asia/Kolkata" }).format(dt)}</span>
             </button>
           );
         })}
@@ -127,7 +127,7 @@ export function SlotPicker({ maxDaysAhead, date, slot, onChange, refreshKey = 0 
                     const active = s.slot === slot;
                     return (
                       <button key={s.slot} type="button" disabled={disabled} onClick={() => onChange(date, s.slot)} aria-pressed={active} data-testid={`slot-${s.slot}`}
-                        className={cn("min-h-11 rounded-lg border px-3 py-2.5 text-sm font-medium tabular-nums transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40", active ? "border-brand-accent bg-brand-accent-soft text-brand-accent-soft-foreground ring-2 ring-brand-accent/25" : "border-border bg-card hover:border-brand-accent/50")}>
+                        className={cn("min-h-11 rounded-lg border px-3 py-2.5 text-sm font-medium tabular-nums transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40", active ? "border-primary bg-primary-soft text-primary-soft-foreground ring-2 ring-primary/25" : "border-border bg-card hover:border-primary/50")}>
                         {s.slot}
                         <span className="block text-xs font-normal text-muted-foreground">{s.past ? t("booking.past") : s.available <= 0 ? t("booking.full") : t("booking.left", { count: s.available })}</span>
                       </button>
@@ -188,7 +188,7 @@ export function BookingForm({
           <h2 className="text-xl font-semibold tracking-tight">{t("booking.successTitle")}</h2>
           <p className="max-w-md text-sm text-muted-foreground">{t("booking.successBody", { date: formatLongDate(`${done.date}T12:00:00+05:30`, locale), slot: done.slot })}</p>
         </div>
-        <div className="w-full max-w-md rounded-xl border border-brand-accent/35 bg-brand-accent-soft/50 p-5">
+        <div className="w-full max-w-md rounded-xl border border-primary/35 bg-primary-soft/50 p-5">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("booking.yourRepairId")}</p>
           <p className="mt-1.5 font-mono text-2xl font-bold tracking-wider text-foreground select-all" data-testid="booking-repair-id">{done.repairId}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t("booking.bookingRef")}: <span className="font-mono">{done.code}</span></p>
@@ -200,7 +200,7 @@ export function BookingForm({
         <p className="max-w-md text-xs leading-relaxed text-muted-foreground">{t("booking.saveRepairIdNote")}</p>
         <div className="flex flex-wrap justify-center gap-2.5 pt-1">
           <Button asChild variant="outline"><Link href="/">{t("common.backHome")}</Link></Button>
-          <Button asChild variant="accent" data-testid="track-your-repair">
+          <Button asChild data-testid="track-your-repair">
             <Link href={`/track?id=${encodeURIComponent(done.repairId)}`}>{t("booking.trackYourRepair")}</Link>
           </Button>
         </div>
@@ -211,7 +211,7 @@ export function BookingForm({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <section className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-foreground"><CalendarCheck2Icon className="size-5 text-brand-accent" /> {t("booking.pickSlot")}</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold text-foreground"><CalendarCheck2Icon className="size-5 text-primary" /> {t("booking.pickSlot")}</h2>
         <SlotPicker maxDaysAhead={maxDaysAhead} date={date} slot={slot} refreshKey={slotRefresh} onChange={(d, s) => { setDate(d); setSlot(s); setSlotError(false); }} />
         {date && slot ? (
           <p className="rounded-lg border border-primary/20 bg-primary/5 px-3.5 py-2 text-xs font-medium text-foreground tabular-nums" data-testid="selected-slot-summary">

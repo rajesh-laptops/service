@@ -12,7 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { isAudioUrl } from "@/components/app/attachment-gallery";
 import { VoiceRecorder } from "@/components/app/voice-recorder";
-import { NAVIGATION } from "@/config/navigation";
+import { flattenNav, NAVIGATION } from "@/config/navigation";
 import { ArticleBody, readingMinutes } from "@/features/blog/article";
 import { renderWithProviders } from "../setup/render";
 
@@ -105,8 +105,8 @@ describe("rules and navigation for the new modules", () => {
     expect(rules).toMatch(/match \/blogPosts\/\{id\} \{\s+allow read: if resource\.data\.status == 'PUBLISHED' \|\| staffCan\('settings\.manage'\);/);
   });
   it("adds money entries for staff and admins, and the blog for website managers", () => {
-    expect(NAVIGATION.staff.flatMap((g) => g.items).some((i) => i.href === "/staff/money")).toBe(true);
-    expect(NAVIGATION.admin.flatMap((g) => g.items).find((i) => i.href === "/admin/staff-money")?.permission).toBe("payments.view");
-    expect(NAVIGATION.admin.flatMap((g) => g.items).find((i) => i.href === "/admin/blog")?.permission).toBe("settings.manage");
+    expect(flattenNav(NAVIGATION.staff).some((i) => i.href === "/staff/money")).toBe(true);
+    expect(flattenNav(NAVIGATION.admin).find((i) => i.href === "/admin/staff-money")?.permission).toBe("payments.view");
+    expect(flattenNav(NAVIGATION.admin).find((i) => i.href === "/admin/blog")?.permission).toBe("settings.manage");
   });
 });

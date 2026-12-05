@@ -6,7 +6,7 @@ export function PageHero({ eyebrow, title, description, children }: { eyebrow?: 
     <section className="relative overflow-hidden border-b border-border bg-muted/35">
       <div aria-hidden className="pointer-events-none absolute -top-44 left-1/2 h-80 w-[44rem] -translate-x-1/2 rounded-full bg-primary/5 blur-3xl" />
       <div className="animate-page-enter relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
-        {eyebrow ? <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">{eyebrow}</p> : null}
+        {eyebrow ? <p className="text-xs font-semibold tracking-wider text-primary uppercase">{eyebrow}</p> : null}
         <h1 className="mt-2.5 max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">{title}</h1>
         {description ? <p className="mt-4 max-w-2xl text-base text-muted-foreground sm:text-lg">{description}</p> : null}
         {children}
@@ -56,7 +56,7 @@ export function SectionHeading({
   const isCentered = center || align === "center";
   return (
     <div className={cn("max-w-2xl", isCentered && "mx-auto text-center")}>
-      {eyebrow ? <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">{eyebrow}</p> : null}
+      {eyebrow ? <p className="text-xs font-semibold tracking-wider text-primary uppercase">{eyebrow}</p> : null}
       <h2 className="mt-2 text-2xl font-semibold tracking-tight text-balance sm:text-4xl">{title}</h2>
       {description ? <p className="mt-3 text-muted-foreground">{description}</p> : null}
     </div>

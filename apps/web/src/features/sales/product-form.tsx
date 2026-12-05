@@ -495,7 +495,7 @@ function ProductFormInner({ did, existing, dealer }: { did: string; existing: Pr
             {busy === "save" ? <Loader2Icon className="animate-spin" /> : <SaveIcon />} {canSubmit ? t("sales.form.saveDraft") : t("sales.form.saveChanges")}
           </Button>
           {canSubmit ? (
-            <Button type="button" variant="accent" disabled={!!busy || uploadsBusy} onClick={() => validate() && setConfirmSubmit(true)} data-testid="product-submit">
+            <Button type="button" disabled={!!busy || uploadsBusy} onClick={() => validate() && setConfirmSubmit(true)} data-testid="product-submit">
               {busy === "submit" ? <Loader2Icon className="animate-spin" /> : <SendIcon />} {t("sales.form.submit")}
             </Button>
           ) : null}
@@ -541,7 +541,7 @@ function PreviewSummary({ productId, f }: { productId: string; f: FormState }) {
         </p>
       </div>
       <PriceBlock pricePaise={d.pricePaise} originalPricePaise={d.originalPricePaise} discountPercent={productDiscountPercent(d.pricePaise, d.originalPricePaise)} negotiable={d.priceNegotiable} />
-      {d.offerDescription ? <p className="font-medium text-brand-accent">{d.offerDescription}</p> : null}
+      {d.offerDescription ? <p className="font-medium text-primary">{d.offerDescription}</p> : null}
       <p>{d.shortDescription}</p>
       <p className="whitespace-pre-line text-muted-foreground">{d.description}</p>
       {rows.length ? (

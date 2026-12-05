@@ -264,7 +264,7 @@ export function ReviewsExplorer({ reviews, mapUrl }: { reviews: ReviewItem[]; ma
             <option value="lowest">{t("reviews.sortLowest")}</option>
           </select>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={withReply} onChange={(e) => { setWithReply(e.target.checked); reset(); }} className="size-4 accent-[var(--brand-accent)]" />
+            <input type="checkbox" checked={withReply} onChange={(e) => { setWithReply(e.target.checked); reset(); }} className="size-4 accent-[var(--primary)]" />
             {t("reviews.withReply")}
           </label>
         </div>

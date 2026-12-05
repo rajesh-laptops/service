@@ -114,7 +114,7 @@ export function QuickTrack() {
         />
         {error ? <p className="animate-tab-enter mt-1 text-xs text-destructive">{t("track.invalidRepairId")}</p> : null}
       </div>
-      <Button type="submit" variant="accent" size="lg" className="h-11">
+      <Button type="submit" size="lg" className="h-11">
         <SearchIcon className="size-4" /> {t("track.submit")}
       </Button>
     </form>
@@ -332,7 +332,7 @@ export function TrackRepair({
               spellCheck={false}
               className="h-11 font-mono tracking-wider"
             />
-            <Button type="submit" variant="accent" size="lg" className="h-11" disabled={busy} data-testid="track-submit">
+            <Button type="submit" size="lg" className="h-11" disabled={busy} data-testid="track-submit">
               {busy ? <Loader2Icon className="size-4 animate-spin" /> : <SearchIcon className="size-4" />}
               {t("track.submit")}
             </Button>
@@ -397,7 +397,7 @@ export function TrackRepair({
                   <div
                     className={cn(
                       "animate-bar-grow h-2 rounded-full transition-all duration-300",
-                      progressPct >= 96 ? "bg-success" : "bg-brand-accent",
+                      progressPct >= 96 ? "bg-success" : "bg-primary",
                     )}
                     style={{ width: `${progressPct}%` }}
                   />
@@ -446,7 +446,7 @@ export function TrackRepair({
                 <div className="space-y-0.5" data-testid="track-eta">
                   <dt className="text-muted-foreground">{t("track.estimatedDelivery")}</dt>
                   <dd className="flex items-center gap-1.5 font-medium text-foreground tabular-nums">
-                    <CalendarClockIcon className="size-3.5 text-brand-accent" />
+                    <CalendarClockIcon className="size-3.5 text-primary" />
                     {result.estimatedDeliveryAt
                       ? formatLongDate(result.estimatedDeliveryAt, locale)
                       : t("track.estimatedDeliveryPending")}
@@ -488,7 +488,7 @@ export function TrackRepair({
               key={e.id}
               className={cn(
                 "rounded-xl border bg-card p-5 shadow-card",
-                e.awaitingDecision ? "border-brand-accent/60 ring-2 ring-brand-accent/15" : "border-border",
+                e.awaitingDecision ? "border-primary/60 ring-2 ring-primary/15" : "border-border",
               )}
               data-testid="track-estimate"
             >
@@ -574,7 +574,7 @@ export function TrackRepair({
                       ) : (
                         <div className="flex flex-wrap gap-2">
                           <Button
-                            variant="accent"
+                           
                             disabled={busy}
                             onClick={() => void decide(e.id, e.version, "approve")}
                             data-testid="approve-estimate"
@@ -640,7 +640,7 @@ export function TrackRepair({
                     <span
                       className={cn(
                         "absolute -left-[21px] top-1.5 size-2.5 rounded-full",
-                        i === result.timeline.length - 1 ? "bg-brand-accent ring-4 ring-brand-accent/15" : "bg-primary",
+                        i === result.timeline.length - 1 ? "bg-primary ring-4 ring-primary/15" : "bg-primary",
                       )}
                     />
                     {e.toStatus ? (

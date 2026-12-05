@@ -45,7 +45,7 @@ export function SiteLogo({ inverted = false }: { inverted?: boolean }) {
       href="/"
       className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-accent text-brand-accent-foreground shadow-xs transition-transform duration-150 group-hover:scale-[1.03]">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground shadow-xs transition-transform duration-150 group-hover:scale-[1.03]">
         <LaptopIcon className="size-[18px]" aria-hidden="true" />
       </span>
       <span className="flex min-w-0 flex-col leading-none">
@@ -199,7 +199,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
           </p>
           <ul className="space-y-2.5 text-sm">
             <li className="flex gap-2.5">
-              <MapPinIcon className="mt-0.5 size-4 shrink-0 text-brand-accent" />
+              <MapPinIcon className="mt-0.5 size-4 shrink-0 text-primary" />
               <div>
                 <a href={info.mapUrl} target="_blank" rel="noreferrer" className="transition-colors hover:text-white">
                   {info.fullAddress}
@@ -210,11 +210,11 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
               </div>
             </li>
             <li className="flex gap-2.5">
-              <ClockIcon className="mt-0.5 size-4 shrink-0 text-brand-accent" />
+              <ClockIcon className="mt-0.5 size-4 shrink-0 text-primary" />
               <span>{BUSINESS_DEFAULTS.hoursLabel}</span>
             </li>
             <li className="flex gap-2.5">
-              <PhoneIcon className="mt-0.5 size-4 shrink-0 text-brand-accent" />
+              <PhoneIcon className="mt-0.5 size-4 shrink-0 text-primary" />
               <div className="flex flex-wrap gap-x-3 gap-y-1">
                 {info.phones.map((num) => (
                   <a key={num} href={telHref(num)} className="tabular-nums transition-colors hover:text-white">
@@ -225,7 +225,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
             </li>
             {info.email ? (
               <li className="flex gap-2.5">
-                <MailIcon className="mt-0.5 size-4 shrink-0 text-brand-accent" />
+                <MailIcon className="mt-0.5 size-4 shrink-0 text-primary" />
                 <a href={`mailto:${info.email}`} className="transition-colors hover:text-white">
                   {info.email}
                 </a>
@@ -239,14 +239,14 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
             >
-              <MessageCircleIcon className="size-4 text-brand-accent" /> WhatsApp
+              <MessageCircleIcon className="size-4 text-primary" /> WhatsApp
             </a>
             <a href={info.youtubeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
-              <YoutubeIcon className="size-4 text-brand-accent" /> YouTube
+              <YoutubeIcon className="size-4 text-primary" /> YouTube
             </a>
             {info.facebookUrl ? (
               <a href={info.facebookUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
-                <FacebookIcon className="size-4 text-brand-accent" /> {info.facebookName}
+                <FacebookIcon className="size-4 text-primary" /> {info.facebookName}
               </a>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-white/55">

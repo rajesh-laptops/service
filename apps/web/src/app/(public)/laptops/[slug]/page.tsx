@@ -96,7 +96,7 @@ export default async function LaptopDetailPage({ params }: Props) {
                 </p>
               </div>
               <PublicPrice p={p} t={t} locale={locale} large />
-              {p.offerDescription ? <p className="rounded-lg bg-brand-accent/10 px-3 py-2 text-sm font-medium text-foreground">{p.offerDescription}</p> : null}
+              {p.offerDescription ? <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-foreground">{p.offerDescription}</p> : null}
               <p className="text-sm leading-relaxed">{p.shortDescription}</p>
               <p className="flex items-center gap-2 text-sm">
                 <ShieldCheckIcon className="size-4 shrink-0 text-primary" aria-hidden />

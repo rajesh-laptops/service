@@ -66,7 +66,7 @@ function ApprovalLinkDialog({
           <div className="flex gap-2">
             <Input readOnly value={url} data-testid="approval-link-url" aria-label={t("estimate.approvalLinkTitle")} className="font-mono text-xs" />
             <Button
-              variant="accent"
+             
               size="sm"
               onClick={() =>
                 navigator.clipboard
@@ -184,7 +184,7 @@ function EtaDialog({ job }: { job: Job }) {
             )}
             <Button
               type="button"
-              variant="accent"
+             
               disabled={pending || !date}
               onClick={() => void save(date)}
               data-testid="eta-save"
@@ -291,7 +291,7 @@ function EstimateEditor({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="accent" data-testid="action-estimate">{t("job.actions.estimate")}</Button>
+        <Button size="sm" data-testid="action-estimate">{t("job.actions.estimate")}</Button>
       </DialogTrigger>
       <DialogContent className="max-w-3xl" closeLabel={t("common.close")}>
         <DialogHeader>
@@ -340,7 +340,7 @@ function EstimateEditor({
         ) : null}
         {error ? <p role="alert" className="animate-tab-enter text-xs font-medium text-destructive">{tm(error)}</p> : null}
         <div className="flex justify-end">
-          <Button variant="accent" onClick={submit} disabled={pending} data-testid="estimate-submit">{pending ? t("common.saving") : t("estimate.publish")}</Button>
+          <Button onClick={submit} disabled={pending} data-testid="estimate-submit">{pending ? t("common.saving") : t("estimate.publish")}</Button>
         </div>
         <p className="text-xs text-muted-foreground">{t("estimate.serverNote")}</p>
       </DialogContent>
@@ -555,7 +555,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           <dl className="grid grid-cols-3 gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-right text-sm">
             <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.charges")}</dt><dd className="mt-0.5 font-semibold tabular-nums"><Money paise={j.finance.chargesTotalPaise} /></dd></div>
             <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.paid")}</dt><dd className="mt-0.5 font-semibold text-success tabular-nums"><Money paise={j.finance.netPaidPaise} /></dd></div>
-            <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.balance")}</dt><dd className={`mt-0.5 font-semibold tabular-nums ${j.finance.chargesTotalPaise - j.finance.netPaidPaise > 0 ? "text-brand-accent-soft-foreground" : ""}`} data-testid="job-balance"><Money paise={Math.max(0, j.finance.chargesTotalPaise - j.finance.netPaidPaise)} /></dd></div>
+            <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.balance")}</dt><dd className={`mt-0.5 font-semibold tabular-nums ${j.finance.chargesTotalPaise - j.finance.netPaidPaise > 0 ? "text-primary-soft-foreground" : ""}`} data-testid="job-balance"><Money paise={Math.max(0, j.finance.chargesTotalPaise - j.finance.netPaidPaise)} /></dd></div>
           </dl>
         </div>
         <div className="mt-4 border-t border-border pt-4">
@@ -700,7 +700,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
 export function EstimateCard({ estimate: e, actions }: { estimate: EstimateDoc & { id: string }; actions?: React.ReactNode }) {
   const { t, locale } = useI18n();
   return (
-    <Card data-testid="estimate-card" className={e.status === "PUBLISHED" ? "border-brand-accent/40 ring-1 ring-brand-accent/15" : undefined}>
+    <Card data-testid="estimate-card" className={e.status === "PUBLISHED" ? "border-primary/40 ring-1 ring-primary/15" : undefined}>
       <CardHeader>
         <div>
           <CardTitle className="font-mono">{e.code} · v{e.version}</CardTitle>

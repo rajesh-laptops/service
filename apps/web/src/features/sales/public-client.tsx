@@ -61,7 +61,7 @@ export function ContactDealerButtons({ productId, title, phone, size = "default"
   if (!phone) return null;
   return (
     <div className={cn("grid grid-cols-2 gap-2", className)}>
-      <Button asChild variant="accent" size={size}>
+      <Button asChild size={size}>
         <a href={waHref(phone, t("sales.public.waMessage", { title }))} target="_blank" rel="noreferrer" onClick={() => trackProductEvent(productId, "whatsapp_click")}>
           <MessageCircleIcon /> {t("sales.public.whatsapp")}
         </a>

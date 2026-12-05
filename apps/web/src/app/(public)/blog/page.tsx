@@ -87,7 +87,7 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
                     )}
                   </Link>
                   <div className="flex flex-1 flex-col gap-2 p-5">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">{t(`blog.categories.${p.category}` as TranslationKey)}</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-primary">{t(`blog.categories.${p.category}` as TranslationKey)}</p>
                     <h2 className="text-lg font-semibold leading-snug">
                       <Link href={`/blog/${p.slug}`} className="hover:text-primary">{p.title}</Link>
                     </h2>

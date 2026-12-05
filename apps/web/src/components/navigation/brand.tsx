@@ -15,7 +15,7 @@ export function Brand({ collapsed = false }: { collapsed?: boolean }) {
       href={flattenNav(navigation)[0]?.href ?? "/"}
       className="group flex min-w-0 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sidebar-active"
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-accent text-brand-accent-foreground shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
         <LaptopIcon className="size-[18px]" aria-hidden="true" />
       </span>
       <span className={cn("min-w-0", collapsed && "sr-only")}>

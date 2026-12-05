@@ -36,7 +36,7 @@ export default async function RefurbishedPage() {
         description={t("publicRefurbished.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild size="lg" variant="accent">
+          <Button asChild size="lg">
             <a
               href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, please share current refurbished laptop and charger stock.")}
               target="_blank"
@@ -63,7 +63,7 @@ export default async function RefurbishedPage() {
             <h2 className="text-xl font-semibold text-foreground">{t("publicRefurbished.showcaseTitle")}</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">{t("publicRefurbished.showcaseBody")}</p>
             <div className="flex flex-wrap gap-3 pt-1">
-              <Button asChild variant="accent">
+              <Button asChild>
                 <a
                   href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, what refurbished laptops are currently available?")}
                   target="_blank"
