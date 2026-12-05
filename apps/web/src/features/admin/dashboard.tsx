@@ -44,6 +44,7 @@ const MINI_TONE: Record<StatTone, string> = {
   green: "bg-success-soft text-success-soft-foreground",
   amber: "bg-warning-soft text-warning-soft-foreground",
   navy: "bg-neutral-soft text-neutral-soft-foreground",
+  purple: "bg-purple-soft text-purple-soft-foreground",
 };
 
 export function AdminDashboard() {

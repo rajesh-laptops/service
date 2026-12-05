@@ -30,8 +30,8 @@ function NavLink({
         aria-current={active ? "page" : undefined}
         aria-label={collapsed ? label : undefined}
         className={cn(
-          "group relative flex h-9 items-center gap-3 rounded-md px-3 text-[13.5px] font-medium text-sidebar-foreground transition-[color,background-color] duration-150 outline-none hover:bg-sidebar-accent hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-active",
-          active && "bg-sidebar-accent text-white shadow-xs",
+          "group relative flex h-9 items-center gap-3 rounded-md px-3 text-[13.5px] font-medium text-sidebar-foreground transition-[color,background-color] duration-150 outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-active",
+          active && "bg-sidebar-accent text-sidebar-accent-foreground shadow-xs",
           collapsed && "justify-center px-0",
         )}
       >
@@ -44,7 +44,7 @@ function NavLink({
         <Icon
           className={cn(
             "size-[18px] shrink-0 transition-colors duration-150",
-            active ? "text-sidebar-active" : "text-sidebar-muted group-hover:text-white",
+            active ? "text-sidebar-active" : "text-sidebar-muted group-hover:text-sidebar-accent-foreground",
           )}
           aria-hidden="true"
         />

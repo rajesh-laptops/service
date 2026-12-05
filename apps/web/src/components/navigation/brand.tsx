@@ -19,7 +19,7 @@ export function Brand({ collapsed = false }: { collapsed?: boolean }) {
         <LaptopIcon className="size-[18px]" aria-hidden="true" />
       </span>
       <span className={cn("min-w-0", collapsed && "sr-only")}>
-        <span className="block truncate text-sm font-semibold tracking-tight text-white">
+        <span className="block truncate text-sm font-semibold tracking-tight text-sidebar-accent-foreground">
           {t("app.name")}
         </span>
         <span className="block truncate text-xs text-sidebar-muted">{t("app.tagline")}</span>

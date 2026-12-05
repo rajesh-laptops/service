@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowRightIcon,
   ClockIcon,
   ExternalLinkIcon,
   FacebookIcon,
@@ -10,6 +11,7 @@ import {
   MenuIcon,
   MessageCircleIcon,
   PhoneIcon,
+  ShieldCheckIcon,
   XIcon,
   YoutubeIcon,
 } from "lucide-react";
@@ -26,14 +28,13 @@ import type { PublicProfile } from "@/lib/public/profile";
 import { PORTAL_HOME } from "@/lib/session/constants";
 import { cn } from "@/lib/utils";
 
+// Laptops, Refurbished, Gallery and Blog stay reachable from the footer.
 const NAV_LINKS = [
+  { href: "/", key: "site.nav.home" },
   { href: "/services", key: "site.nav.services" },
-  { href: "/laptops", key: "site.nav.laptops" },
-  { href: "/refurbished", key: "site.nav.refurbished" },
-  { href: "/gallery", key: "site.nav.gallery" },
-  { href: "/reviews", key: "site.nav.reviews" },
-  { href: "/blog", key: "site.nav.blog" },
+  { href: "/slot", key: "site.nav.bookRepair" },
   { href: "/track", key: "site.nav.track" },
+  { href: "/reviews", key: "site.nav.reviews" },
   { href: "/about", key: "site.nav.about" },
   { href: "/contact", key: "site.nav.contact" },
 ] as const;
@@ -91,19 +92,19 @@ export function SiteHeader() {
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
         <SiteLogo />
-        <nav className="hidden items-center gap-0.5 xl:flex" aria-label={t("site.nav.label")}>
+        <nav className="hidden items-center gap-1 rounded-full xl:flex" aria-label={t("site.nav.label")}>
           {NAV_LINKS.map((l) => {
-            const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
+            const active = l.href === "/" ? pathname === "/" : pathname === l.href || pathname.startsWith(`${l.href}/`);
             return (
               <Link
                 key={l.href}
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "relative whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   active
-                    ? "text-foreground after:absolute after:inset-x-2.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand-accent"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "bg-primary-soft text-primary shadow-[inset_0_0_0_1px_rgb(8_117_225/0.15)]"
+                    : "text-navy/80 hover:bg-primary-soft/60 hover:text-navy dark:text-muted-foreground dark:hover:text-foreground",
                 )}
               >
                 {t(l.key)}
@@ -119,9 +120,11 @@ export function SiteHeader() {
               <Link href={account.href}>{account.label}</Link>
             </Button>
           ) : null}
-          <Button asChild variant="accent" className="hidden whitespace-nowrap sm:inline-flex" data-testid="header-book">
-            <Link href="/slot">{t("site.bookSlot")}</Link>
-          </Button>
+          {account ? null : (
+            <Button asChild className="press-effect hidden whitespace-nowrap rounded-full px-4 sm:inline-flex" data-testid="header-admin-login">
+              <Link href="/login"><ShieldCheckIcon /> {t("site.nav.adminLogin")} <ArrowRightIcon className="size-3.5" /></Link>
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -138,7 +141,7 @@ export function SiteHeader() {
       {open ? (
         <nav className="animate-tab-enter max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background px-4 pb-5 sm:px-6 xl:hidden" aria-label={t("site.nav.label")}>
           {NAV_LINKS.map((l) => {
-            const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
+            const active = l.href === "/" ? pathname === "/" : pathname === l.href || pathname.startsWith(`${l.href}/`);
             return (
               <Link
                 key={l.href}
@@ -146,7 +149,7 @@ export function SiteHeader() {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "block border-b border-border py-3 text-sm font-medium transition-colors",
-                  active ? "text-brand-accent-soft-foreground" : "text-foreground",
+                  active ? "text-primary" : "text-foreground",
                 )}
               >
                 {t(l.key)}
@@ -171,7 +174,11 @@ export function SiteHeader() {
             <Button asChild variant="ghost" className="mt-2 w-full">
               <Link href={account.href}>{account.label}</Link>
             </Button>
-          ) : null}
+          ) : (
+            <Button asChild className="mt-2 w-full" data-testid="mobile-admin-login">
+              <Link href="/login"><ShieldCheckIcon /> {t("site.nav.adminLogin")}</Link>
+            </Button>
+          )}
         </nav>
       ) : null}
     </header>
@@ -183,11 +190,11 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
   const info = resolveBusinessInfo(profile);
 
   return (
-    <footer className="border-t border-sidebar-border bg-navy text-sidebar-foreground">
+    <footer className="border-t border-white/10 bg-[linear-gradient(180deg,#102447_0%,#0d1e3b_100%)] text-white/75">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <div className="space-y-4">
           <SiteLogo inverted />
-          <p className="max-w-sm text-sm leading-relaxed text-sidebar-muted">
+          <p className="max-w-sm text-sm leading-relaxed text-white/55">
             {info.tagline ?? "Specialist laptop repair, chip-level motherboard diagnostics, upgrades, and quality-checked refurbished laptops in Karimnagar, Telangana."}
           </p>
           <ul className="space-y-2.5 text-sm">
@@ -225,7 +232,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
               </li>
             ) : null}
           </ul>
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-sidebar-foreground">
+          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-white/75">
             <a
               href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, I need assistance with my laptop.")}
               target="_blank"
@@ -242,7 +249,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
                 <FacebookIcon className="size-4 text-brand-accent" /> {info.facebookName}
               </a>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-sidebar-muted">
+              <span className="inline-flex items-center gap-1.5 text-white/55">
                 <FacebookIcon className="size-4" /> Facebook: {info.facebookName}
               </span>
             )}
@@ -291,7 +298,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
       </div>
 
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-sidebar-muted sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-white/55 sm:px-6">
           <p>© {new Date().getFullYear()} {info.businessName}, Karimnagar, Telangana.</p>
           <p>Customers never need an account — book or track repairs anytime.</p>
         </div>

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-export type StatTone = "blue" | "orange" | "green" | "amber" | "navy";
+export type StatTone = "blue" | "orange" | "green" | "amber" | "navy" | "purple";
 
 const TONE: Record<StatTone, string> = {
   blue: "border-primary/15 bg-primary-soft text-primary-soft-foreground",
@@ -11,6 +11,7 @@ const TONE: Record<StatTone, string> = {
   green: "border-success/15 bg-success-soft text-success-soft-foreground",
   amber: "border-warning/20 bg-warning-soft text-warning-soft-foreground",
   navy: "border-border bg-neutral-soft text-neutral-soft-foreground",
+  purple: "border-purple/20 bg-purple-soft text-purple-soft-foreground",
 };
 
 export interface StatCardProps {
@@ -36,7 +37,7 @@ export function StatCard({
   return (
     <Card
       className={cn(
-        "p-5 transition-[border-color,box-shadow] duration-150 hover:border-border/80 hover:shadow-card-hover",
+        "animate-card-enter card-interactive p-4 sm:p-5",
         className,
       )}
       data-testid={testId}
@@ -53,7 +54,7 @@ export function StatCard({
         </span>
       </div>
       <p
-        className="mt-2.5 text-[28px] leading-none font-semibold tracking-tight tabular-nums"
+        className="mt-2.5 text-[26px] leading-none font-semibold tracking-tight text-navy tabular-nums dark:text-foreground"
         data-slot="stat-value"
       >
         {value}

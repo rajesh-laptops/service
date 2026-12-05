@@ -525,7 +525,7 @@
       "menu": "Menu",
       "services": "Services",
       "refurbished": "Refurbished",
-      "track": "Track repair",
+      "track": "Track Repair",
       "about": "About",
       "contact": "Contact",
       "privacy": "Privacy policy",
@@ -533,7 +533,10 @@
       "reviews": "Reviews",
       "gallery": "Gallery",
       "laptops": "Laptops for sale",
-      "blog": "Blog"
+      "blog": "Blog",
+      "home": "Home",
+      "bookRepair": "Book a Repair",
+      "adminLogin": "Admin Login"
     },
     "footer": {
       "blurb": "Laptop repair with clear estimates, live tracking and updates on WhatsApp.",
@@ -2796,6 +2799,69 @@
       "back": "Back to posts",
       "uploadCover": "Upload cover image",
       "removeCover": "Remove cover image"
+    }
+  },
+  "homeV2": {
+    "badge": "Trusted Service in Karimnagar",
+    "title1": "Expert Laptop",
+    "title2": "Repair Services",
+    "tagline": "Fast. Reliable. Professional.",
+    "desc": "Get your laptop repaired quickly with professional care and complete transparency.",
+    "book": "Book a Repair",
+    "track": "Track Repair",
+    "googleRating": "Google Rating",
+    "googleReviews": "Google Reviews",
+    "trustSupport": "Trusted Support",
+    "trustSupportSub": "Call or WhatsApp us",
+    "trustFast": "Fast Service",
+    "allBrands": "All Brands Supported",
+    "servicesEyebrow": "Our Services",
+    "servicesTitle": "Complete Laptop Care Under One Roof",
+    "viewAll": "View All Services",
+    "whyEyebrow": "Why Choose Us",
+    "whyTitle": "Honest, skilled repairs you can follow at every step",
+    "ctaTitle": "Keep Your Laptop in Perfect Working Condition",
+    "svc": {
+      "power": {
+        "name": "No Power / Chip Level",
+        "desc": "Motherboard and power faults fixed at component level."
+      },
+      "charging": {
+        "name": "Charging / DC Jack",
+        "desc": "Charging ports, DC jacks and power issues."
+      },
+      "screen": {
+        "name": "Screen Replacement",
+        "desc": "Cracked, dim or flickering displays replaced."
+      },
+      "battery": {
+        "name": "Battery Replacement",
+        "desc": "Quality batteries for longer backup."
+      },
+      "fan": {
+        "name": "Fan & Thermal",
+        "desc": "Overheating, noisy fans and thermal paste."
+      },
+      "keyboard": {
+        "name": "Keyboard Replacement",
+        "desc": "Dead keys and damaged keyboards replaced."
+      },
+      "storage": {
+        "name": "SSD & RAM",
+        "desc": "Faster SSDs and memory upgrades."
+      },
+      "hinge": {
+        "name": "Hinge & Body",
+        "desc": "Broken hinges and body panels repaired."
+      },
+      "data": {
+        "name": "Data Recovery",
+        "desc": "Help recovering files from failed drives."
+      },
+      "software": {
+        "name": "Software Support",
+        "desc": "Windows install, slowness and software issues."
+      }
     }
   }
 }
