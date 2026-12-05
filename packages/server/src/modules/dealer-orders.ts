@@ -1,4 +1,4 @@
-import { COLLECTIONS, type DealerOrderStatus } from "@lsc/constants";
+import { COLLECTIONS, DEFAULT_DEALER_PERMISSIONS, type DealerOrderStatus, type DealerPermission } from "@lsc/constants";
 import type { DealerOrderDoc, DealerProfile, InventoryItemDoc, RefurbishedListingDoc } from "@lsc/shared-types";
 import type {
   createDealerOrderSchema,
@@ -19,6 +19,14 @@ import { notifyInApp } from "../notifications/outbox";
 const orders = () => db().collection(COLLECTIONS.dealerOrders);
 const dealers = () => db().collection(COLLECTIONS.dealerProfiles);
 
+function hasDealerPermission(dealer: Partial<DealerProfile> | undefined, perm: DealerPermission): boolean {
+  if (!dealer) return false;
+  if (Array.isArray(dealer.dealerPermissions)) {
+    return dealer.dealerPermissions.includes(perm);
+  }
+  return DEFAULT_DEALER_PERMISSIONS.includes(perm);
+}
+
 export async function createDealerOrder(ctx: CommandContext, input: z.output<typeof createDealerOrderSchema>) {
   const caller = ctx.caller!;
   if (caller.role !== "dealer" || !caller.dealerId) throw forbidden("Only active dealer accounts may place dealer orders.");
@@ -34,6 +42,10 @@ export async function createDealerOrder(ctx: CommandContext, input: z.output<typ
     const dealerSnap = await tx.get(dealers().doc(caller.dealerId!));
     if (!dealerSnap.exists) throw notFound("Dealer profile");
     const dealer = dealerSnap.data() as DealerProfile;
+    if (dealer.status !== "active") throw forbidden("Your dealer account is not active.");
+    if (!hasDealerPermission(dealer, "dealer.orders.create")) {
+      throw forbidden("Your dealer account does not have permission to place orders.");
+    }
 
     let itemTitle = input.itemTitle.trim();
     let sku = input.sku?.trim() || null;
@@ -166,7 +178,13 @@ export async function respondDealerOrder(ctx: CommandContext, input: z.output<ty
 
   return db().runTransaction(async (tx) => {
     const ref = orders().doc(input.orderId);
-    const snap = await tx.get(ref);
+    const [snap, dealerSnap] = await Promise.all([tx.get(ref), tx.get(dealers().doc(caller.dealerId!))]);
+    if (!dealerSnap.exists || (dealerSnap.data() as DealerProfile).status !== "active") {
+      throw forbidden("Your dealer account is not active.");
+    }
+    if (!hasDealerPermission(dealerSnap.data() as DealerProfile, "dealer.orders.create")) {
+      throw forbidden("Your dealer account does not have permission to manage orders.");
+    }
     if (!snap.exists) throw notFound("Dealer order");
     const order = snap.data() as DealerOrderDoc;
     if (order.dealerId !== caller.dealerId) throw forbidden();

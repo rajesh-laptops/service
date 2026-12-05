@@ -11,10 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { uploadFiles, validateUpload } from "@/lib/data/uploads";
+import { VoiceRecorder } from "@/components/app/voice-recorder";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
-export type FieldType = "text" | "textarea" | "email" | "phone" | "number" | "money" | "date" | "time" | "select" | "switch" | "checkbox" | "files" | "password";
+export type FieldType = "text" | "textarea" | "email" | "phone" | "number" | "money" | "date" | "time" | "select" | "switch" | "checkbox" | "files" | "voice" | "password";
 
 export interface FieldDef {
   name: string; // dotted paths build nested objects, e.g. "laptop.brand"
@@ -54,7 +55,7 @@ export function toInput(fields: FieldDef[], values: Values, extra: Values = {}):
     if (f.type === "money") v = raw === "" || raw === undefined ? undefined : Math.round(Number(raw) * 100);
     else if (f.type === "number") v = raw === "" || raw === undefined ? undefined : Number(raw);
     else if (f.type === "switch" || f.type === "checkbox") v = !!raw;
-    else if (f.type === "files") v = (raw as string[] | undefined) ?? [];
+    else if (f.type === "files" || f.type === "voice") v = (raw as string[] | undefined) ?? [];
     else if (typeof raw === "string") v = raw.trim() === "" ? undefined : raw;
     if (v !== undefined) setPath(out, f.name, v);
   }
@@ -83,7 +84,7 @@ export interface SchemaFormProps {
 export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLabel, transform, onSubmit, beforeSubmit, footer, className, testId, columns = 1 }: SchemaFormProps) {
   const { t, tm } = useI18n();
   const formId = useId();
-  const [values, setValues] = useState<Values>(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? (f.type === "files" ? [] : f.type === "switch" || f.type === "checkbox" ? false : "")])));
+  const [values, setValues] = useState<Values>(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? (f.type === "files" || f.type === "voice" ? [] : f.type === "switch" || f.type === "checkbox" ? false : "")])));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -149,7 +150,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
     if (bad) return setErrors((p) => ({ ...p, [f.name]: bad }));
     setUploading(f.name);
     try {
-      const paths = await uploadFiles(files, f.folder);
+      const paths = await uploadFiles(files, f.folder, f.accept === "audio" ? "audio" : "image");
       set(f.name, [...((values[f.name] as string[]) ?? []), ...paths]);
     } catch {
       setErrors((p) => ({ ...p, [f.name]: "validation.uploadFailed" }));
@@ -222,7 +223,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
             const list = (v as string[]) ?? [];
             control = (
               <div className="space-y-2">
-                <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-[color,background-color,border-color] duration-150 hover:border-brand-accent/50 hover:bg-brand-accent-soft/40 hover:text-foreground", uploading === f.name && "pointer-events-none opacity-60")}>
+                <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-[color,background-color,border-color] duration-150 hover:border-primary/50 hover:bg-primary-soft/40 hover:text-foreground", uploading === f.name && "pointer-events-none opacity-60")}>
                   {uploading === f.name ? <Loader2Icon className="size-4 animate-spin" /> : f.accept === "audio" ? <MicIcon className="size-4" /> : <ImagePlusIcon className="size-4" />}
                   {uploading === f.name ? t("common.uploading") : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
                 </label>
@@ -240,6 +241,20 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
                   </ul>
                 ) : null}
               </div>
+            );
+            break;
+          }
+          case "voice": {
+            const list = (v as string[]) ?? [];
+            control = list.length ? (
+              <div className="space-y-2">
+                <audio controls src={list[0]} className="h-10 w-full" aria-label={t("voice.player")} />
+                <Button type="button" size="sm" variant="ghost" onClick={() => set(f.name, [])}>
+                  <XIcon /> {t("common.remove")}
+                </Button>
+              </div>
+            ) : (
+              <VoiceRecorder folder={`${(f.folder ?? "uploads").replace(/\/+$/, "")}/voice`} onSaved={(url) => set(f.name, [url])} />
             );
             break;
           }
@@ -300,7 +315,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
       {errors._form ? <FormError message={tm(errors._form) ?? errors._form} className={cn(columns === 2 && "sm:col-span-2")} /> : null}
       <div className={cn("flex flex-wrap items-center justify-end gap-2 pt-1", columns === 2 && "sm:col-span-2")}>
         {footer}
-        <Button type="submit" variant="accent" disabled={busy || !!uploading} data-testid={testId ? `${testId}-submit` : "form-submit"}>
+        <Button type="submit" disabled={busy || !!uploading} data-testid={testId ? `${testId}-submit` : "form-submit"}>
           {busy ? <Loader2Icon className="animate-spin" /> : null}
           {busy ? t("common.saving") : submitLabel}
         </Button>

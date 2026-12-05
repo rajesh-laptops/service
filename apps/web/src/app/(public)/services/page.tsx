@@ -29,8 +29,8 @@ export default async function ServicesPage() {
         description={t("servicesPage.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild size="lg" variant="accent">
-            <Link href="/book-repair">
+          <Button asChild variant="accent" size="lg">
+            <Link href="/slot">
               {t("servicesPage.bookSlot")} <ArrowRightIcon className="size-4" />
             </Link>
           </Button>
@@ -56,7 +56,7 @@ export default async function ServicesPage() {
               {items.map((svc) => (
                 <article
                   key={svc.slug}
-                  className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card hover:border-brand-accent/40"
+                  className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card hover:border-primary/40"
                 >
                   <Link href={`/services/${svc.slug}`} className="block aspect-[4/3] overflow-hidden bg-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
@@ -88,7 +88,7 @@ export default async function ServicesPage() {
                         {t("servicesPage.viewDetails")} <ArrowRightIcon className="size-4" />
                       </Link>
                       <Button asChild size="sm" variant="outline">
-                        <Link href={`/book-repair?category=${svc.bookingCategory}`}>{t("servicesPage.bookNow")}</Link>
+                        <Link href={`/slot?category=${svc.bookingCategory}`}>{t("servicesPage.bookNow")}</Link>
                       </Button>
                     </div>
                   </div>

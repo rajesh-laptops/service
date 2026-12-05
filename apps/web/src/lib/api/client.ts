@@ -21,13 +21,15 @@ export async function apiRequest<T>(
     });
     const body = (await res.json().catch(() => null)) as ApiResponse<T> | null;
     if (body && typeof body === "object" && "ok" in body) return body;
-    return { ok: false, error: { code: "INTERNAL", message: `Unexpected response (${res.status}).` } };
+    // A non-JSON body usually means the request never reached this app's API (proxy/routing/HTML error page).
+    return { ok: false, error: { code: "INTERNAL", rule: "INVALID_RESPONSE", message: `Unexpected response (${res.status}).` } };
   } catch (error) {
     const timedOut = controller.signal.aborted && !signal?.aborted;
     return {
       ok: false,
       error: {
         code: "INTERNAL",
+        rule: timedOut ? "TIMEOUT" : "NETWORK",
         message: timedOut ? "Request timed out. Please try again." : error instanceof Error ? error.message : "Network request failed.",
       },
     };

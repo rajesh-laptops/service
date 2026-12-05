@@ -775,6 +775,9 @@ export function AdminAttendance() {
       return acc;
     }, {}),
   );
+  const present = new Set((day.data ?? []).map((a) => a.staffId));
+  const onLeave = new Set((leaves.data ?? []).filter((l) => l.status === "approved" && l.from <= date && l.to >= date).map((l) => l.staffId));
+  const missing = (staff.data ?? []).filter((s) => s.status === "active" && !present.has(s.id) && !onLeave.has(s.id));
   const time = (ts: { toDate(): Date } | null) => (ts ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(ts.toDate()) : "—");
   return (
     <PortalPage title={t("nav.items.attendance")} description={t("attendance.description")} actions={
@@ -793,15 +796,39 @@ export function AdminAttendance() {
           <CardContent>
             {(day.data ?? []).length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} /> : (
               <ul className="divide-y divide-border">{(day.data ?? []).map((a) => (
-                <li key={a.id} className="flex items-center justify-between py-2 text-sm">
-                  <span className="font-medium">{a.staffName}</span>
-                  <span className="text-muted-foreground">{time(a.checkInAt)} – {time(a.checkOutAt)} · {Math.floor(a.workedMinutes / 60)}h {a.workedMinutes % 60}m</span>
-                  <span className="flex gap-1">{a.late ? <Badge tone="warning">{t("attendance.late")}</Badge> : null}{a.corrected ? <Badge tone="outline">{t("attendance.corrected")}</Badge> : null}</span>
+                <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm" data-testid="attendance-row">
+                  {a.checkInPhotoUrl ? (
+                    <a href={a.checkInPhotoUrl} target="_blank" rel="noreferrer" className="shrink-0" aria-label={t("attendance.viewPhoto", { name: a.staffName })}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- remote check-in selfie */}
+                      <img src={a.checkInPhotoUrl} alt="" className="size-10 rounded-full border border-border object-cover" loading="lazy" />
+                    </a>
+                  ) : (
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><UserCheckIcon className="size-4" aria-hidden="true" /></span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{a.staffName}</span>
+                    <span className="block text-xs text-muted-foreground tabular-nums">{time(a.checkInAt)} – {time(a.checkOutAt)} · {Math.floor(a.workedMinutes / 60)}h {a.workedMinutes % 60}m</span>
+                  </span>
+                  <span className="flex flex-wrap gap-1">
+                    {a.verification === "photo_blink" ? <Badge tone="success">{t("attendance.badge.blink")}</Badge> : a.verification === "photo" ? <Badge tone="neutral">{t("attendance.badge.photo")}</Badge> : a.checkInAt && !a.corrected ? <Badge tone="danger">{t("attendance.badge.noPhoto")}</Badge> : null}
+                    {a.late ? <Badge tone="warning">{t("attendance.late")}</Badge> : null}
+                    {a.checkOutMethod === "auto" ? <Badge tone="outline">{t("attendance.autoCheckout")}</Badge> : null}
+                    {a.corrected ? <Badge tone="outline">{t("attendance.corrected")}</Badge> : null}
+                  </span>
                 </li>
               ))}</ul>
             )}
           </CardContent>
         </Card>
+        {canManage && missing.length ? (
+          <Card className="xl:col-span-2">
+            <CardHeader><CardTitle>{t("attendance.notCheckedIn")}</CardTitle></CardHeader>
+            <CardContent>
+              <ul className="flex flex-wrap gap-2" data-testid="attendance-missing">{missing.map((m) => <li key={m.id}><Badge tone="outline">{m.name}</Badge></li>)}</ul>
+              <p className="mt-2 text-xs text-muted-foreground">{t("attendance.notCheckedInHint")}</p>
+            </CardContent>
+          </Card>
+        ) : null}
         <Card>
           <CardHeader><CardTitle>{t("attendance.monthly", { month })}</CardTitle></CardHeader>
           <CardContent>

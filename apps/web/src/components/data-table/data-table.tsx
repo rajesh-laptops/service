@@ -159,7 +159,7 @@ export function DataTable<TData>({
                 }
                 className={cn(
                   onRowClick &&
-                    "cursor-pointer focus-visible:bg-brand-accent-soft/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                    "cursor-pointer focus-visible:bg-primary-soft/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 )}
               >
                 {row.getVisibleCells().map((cell) => {

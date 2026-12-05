@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  approvalTokenSchema,
   bootstrapAdminSchema,
   completeInvitationSchema,
   contactRequestSchema,
   createBookingSchema,
   createExpenseSchema,
+  decideEstimateByTokenSchema,
+  emailSchema,
+  getEstimateByApprovalTokenSchema,
   createManagedUserSchema,
   passwordSchema,
   registerStaffSchema,
@@ -44,9 +48,12 @@ describe("booking validation", () => {
       expect(r.data.serviceType).toBe("drop_off");
     }
   });
-  it("accepts optional email when supplied", () => {
-    const r = createBookingSchema.safeParse({ ...booking, email: "ravi.kumar@gmail.com" });
+  it("accepts optional email when supplied and lowercases it", () => {
+    const r = createBookingSchema.safeParse({ ...booking, email: "Ravi.Kumar@GMAIL.com" });
     expect(r.success).toBe(true);
+    if (r.success) expect(r.data.email).toBe("ravi.kumar@gmail.com");
+    const e = emailSchema.safeParse("  Admin@RajeshLaptops.IN  ");
+    expect(e.success && e.data).toBe("admin@rajeshlaptops.in");
   });
   it("requires accepting the terms", () => {
     const r = createBookingSchema.safeParse({ ...booking, termsAccepted: false });
@@ -64,12 +71,21 @@ describe("booking validation", () => {
   });
 });
 
-describe("public forms & Repair ID tracking", () => {
+describe("public forms, Repair ID tracking & secure approval tokens", () => {
   it("normalizes unpredictable Repair IDs and rejects invalid or sequential IDs", () => {
     const r = trackRepairIdSchema.safeParse({ repairId: " rlr-7k4m-9p2x " });
     expect(r.success && r.data.repairId).toBe("RLR-7K4M-9P2X");
     expect(trackServiceSchema.safeParse({ repairId: "VAR-2026-000123" }).success).toBe(false);
     expect(trackRepairIdSchema.safeParse({ repairId: "123" }).success).toBe(false);
+  });
+  it("validates 32-byte estimate approval tokens and rejects short or malformed tokens", () => {
+    const validToken = "a".repeat(43);
+    expect(approvalTokenSchema.safeParse(validToken).success).toBe(true);
+    expect(approvalTokenSchema.safeParse("short-token").success).toBe(false);
+    expect(approvalTokenSchema.safeParse("!".repeat(43)).success).toBe(false);
+    expect(getEstimateByApprovalTokenSchema.safeParse({ token: validToken }).success).toBe(true);
+    expect(decideEstimateByTokenSchema.safeParse({ token: validToken, decision: "approve", note: "Please proceed" }).success).toBe(true);
+    expect(decideEstimateByTokenSchema.safeParse({ token: validToken, decision: "cancel" }).success).toBe(false);
   });
   it("requires a single-use approvalToken for Repair ID estimate decisions", () => {
     const missingToken = repairIdDecisionSchema.safeParse({
@@ -115,7 +131,7 @@ describe("admin bootstrap, media gallery & expenses validation", () => {
     expect(bootstrapAdminSchema.safeParse({ ...base, confirmPassword: "DifferentPassword1" }).success).toBe(false);
   });
 
-  it("validates official Instagram URLs and authorized gallery storage uploads", () => {
+  it("validates official Instagram URLs, external HTTPS URLs, and legacy relative paths while rejecting unsafe schemes", () => {
     expect(
       upsertMediaItemSchema.safeParse({
         type: "instagram",
@@ -137,6 +153,27 @@ describe("admin bootstrap, media gallery & expenses validation", () => {
         storagePath: "gallery/item123/bench.jpg",
       }).success,
     ).toBe(true);
+    expect(
+      upsertMediaItemSchema.safeParse({
+        type: "photo",
+        title: "External CDN photo",
+        storagePath: "https://res.cloudinary.com/demo/image/upload/v1/gallery/bench.jpg",
+      }).success,
+    ).toBe(true);
+    expect(
+      upsertMediaItemSchema.safeParse({
+        type: "photo",
+        title: "Unsafe scheme",
+        storagePath: "javascript:alert(1)",
+      }).success,
+    ).toBe(false);
+    expect(
+      upsertMediaItemSchema.safeParse({
+        type: "photo",
+        title: "Insecure HTTP",
+        storagePath: "http://example.com/photo.jpg",
+      }).success,
+    ).toBe(false);
   });
 
   it("validates expense entries", () => {

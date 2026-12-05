@@ -11,7 +11,7 @@ import {
 import {
   COMMANDS,
   DEFAULT_INVITE_TTL_HOURS,
-  buildApprovalUrl,
+  trackingUrlFor,
   buildInviteUrl,
   computeEffectiveInvitationStatus,
   hasDealerPermission,
@@ -27,7 +27,7 @@ import {
   getInvitationByTokenSchema,
   listInvitationsSchema,
   regenerateInvitationSchema,
-  revokeInvitationSchema,
+  revokeInvitationRecordSchema,
 } from "@lsc/validation";
 import { describe, expect, it } from "vitest";
 import { adminRouteAccess } from "../../src/config/navigation";
@@ -127,7 +127,7 @@ describe("Phase 3: Invitation token security, status derivation, and validation"
     expect(sanitizeDealerPermissions([])).toEqual([...DEFAULT_DEALER_PERMISSIONS]);
     expect(DEALER_PERMISSIONS.length).toBeGreaterThanOrEqual(5);
 
-    expect(revokeInvitationSchema.safeParse({ invitationId: "abc123", reason: "Wrong email" }).success).toBe(true);
+    expect(revokeInvitationRecordSchema.safeParse({ invitationId: "abc123", reason: "Wrong email" }).success).toBe(true);
     expect(regenerateInvitationSchema.safeParse({ invitationId: "abc123" }).success).toBe(true);
     expect(listInvitationsSchema.safeParse({ role: "dealer", status: "pending" }).success).toBe(true);
   });
@@ -225,10 +225,15 @@ describe("Phase 3: Complete Firestore security rules static coverage audit", () 
     expect(hasDealerPermission({}, "dealer.invoices.view")).toBe(true);
     expect(hasDealerPermission(null, "dealer.invoices.view")).toBe(false);
 
-    // Approval URL builder rejects non-HTTP(S) schemes
+    // Customer links only ever use an http(s) origin; a misconfigured scheme falls back to the default site.
     const tok = randomToken(32);
-    expect(buildApprovalUrl(tok, "https://rajeshlaptoprepairs.in/")).toBe(`https://rajeshlaptoprepairs.in/approve/${tok}`);
-    expect(buildApprovalUrl(tok, "javascript:alert(1)")).toBe(`/approve/${tok}`);
+    const prev = process.env.PUBLIC_SITE_URL;
+    process.env.PUBLIC_SITE_URL = "https://rajeshlaptoprepairs.in/";
+    expect(trackingUrlFor("RLR-7K4M-9P2X", tok)).toBe(`https://rajeshlaptoprepairs.in/track?id=RLR-7K4M-9P2X&approvalToken=${tok}`);
+    process.env.PUBLIC_SITE_URL = "javascript:alert(1)";
+    expect(trackingUrlFor("RLR-7K4M-9P2X")).toMatch(/^https:\/\/laptoprefix\.in\/track\?/);
+    if (prev === undefined) delete process.env.PUBLIC_SITE_URL;
+    else process.env.PUBLIC_SITE_URL = prev;
 
     // WhatsApp subscription verify token uses constant-time verification
     expect(verifySubscription({ "hub.mode": "subscribe", "hub.verify_token": "secret123", "hub.challenge": "ok" }, "secret123")).toBe("ok");

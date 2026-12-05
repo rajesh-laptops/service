@@ -8,9 +8,10 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover",
+        default:
+          "bg-primary bg-[linear-gradient(180deg,#1a86ee_0%,#0875e1_100%)] text-primary-foreground shadow-[0_8px_18px_-10px_rgb(8_117_225/0.75)] hover:bg-[linear-gradient(180deg,#0a7ae6_0%,#0756bd_100%)] dark:bg-none dark:hover:bg-primary-hover",
         accent:
-          "bg-brand-accent text-brand-accent-foreground shadow-xs hover:bg-brand-accent-hover font-semibold",
+          "bg-brand-accent bg-[linear-gradient(180deg,#ff8a3d_0%,#f47721_100%)] text-brand-accent-foreground shadow-[0_8px_18px_-10px_rgb(244_119_33/0.8)] hover:bg-[linear-gradient(180deg,#f7802d_0%,#dd6414_100%)] font-semibold dark:bg-none dark:hover:bg-brand-accent-hover",
         destructive: "bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90",
         outline:
           "border border-border bg-card text-foreground shadow-xs hover:border-input hover:bg-accent",
@@ -22,7 +23,7 @@ export const buttonVariants = cva(
       size: {
         default: "h-9 px-4",
         sm: "h-8 gap-1.5 px-3 text-[13px]",
-        lg: "h-10 px-5",
+        lg: "h-11 px-5 text-[15px]",
         icon: "size-9",
         "icon-sm": "size-8",
       },

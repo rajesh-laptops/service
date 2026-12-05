@@ -23,7 +23,7 @@ import type {
   getInvitationByTokenSchema,
   listInvitationsSchema,
   regenerateInvitationSchema,
-  revokeInvitationSchema,
+  revokeInvitationRecordSchema,
   z,
 } from "@lsc/validation";
 import type { DecodedIdToken } from "firebase-admin/auth";
@@ -393,7 +393,7 @@ export async function listInvitations(ctx: CommandContext, input: z.output<typeo
 }
 
 /** Admin revokes a pending (or expired) invitation so it can never be accepted. */
-export async function revokeInvitation(ctx: CommandContext, input: z.output<typeof revokeInvitationSchema>) {
+export async function revokeInvitation(ctx: CommandContext, input: z.output<typeof revokeInvitationRecordSchema>) {
   assertAdmin(ctx);
   const actor = actorOf(ctx);
   const ref = invitations().doc(input.invitationId);

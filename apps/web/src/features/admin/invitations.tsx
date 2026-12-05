@@ -804,7 +804,7 @@ export function AdminInvitations() {
     try {
       const token = await getToken();
       const res = await runCommand(
-        "revokeInvitation",
+        "revokeInvitationRecord",
         { invitationId: revokeTarget.id, reason: revokeReason.trim() || undefined },
         token,
       );

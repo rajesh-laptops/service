@@ -9,13 +9,23 @@ const log = createLogger("command");
 
 const CACHE_INVALIDATION: Record<string, string[]> = {
   updateBusinessSettings: ["public:profile"],
-  bootstrapInitialAdmin: ["public:profile"],
   upsertRefurbishedListing: ["public:refurbished"],
   upsertMediaItem: ["public:media"],
   deleteMediaItem: ["public:media"],
   setReviewHidden: ["public:reviews"],
   syncGoogleReviews: ["public:reviews"],
   importHistoricalReviews: ["public:reviews"],
+  // Dealer laptop catalogue: anything that can change what is publicly listed.
+  saveDealerProduct: ["public:laptops"],
+  reviewDealerProduct: ["public:laptops"],
+  setDealerProductPublication: ["public:laptops"],
+  setDealerProductAvailability: ["public:laptops"],
+  archiveDealerProduct: ["public:laptops"],
+  updateDealer: ["public:laptops"],
+  moderateCustomerReview: ["public:customerReviews"],
+  saveBlogPost: ["public:blog"],
+  setBlogPostStatus: ["public:blog"],
+  deleteBlogPost: ["public:blog"],
 };
 
 /**

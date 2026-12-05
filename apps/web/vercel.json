@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm install",
+  "buildCommand": "npm run build",
+  "crons": [
+    {
+      "path": "/api/cron/sweep-notifications",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/approval-reminders",
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/rebuild-aggregates",
+      "schedule": "0 21 * * *"
+    },
+    {
+      "path": "/api/cron/sync-reviews",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/attendance-auto-close",
+      "schedule": "45 16 * * *"
+    }
+  ]
+}

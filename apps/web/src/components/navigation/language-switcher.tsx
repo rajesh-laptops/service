@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
 
 const LOCALE_SHORT: Record<string, string> = {
   en: "EN",
@@ -19,7 +20,8 @@ const LOCALE_SHORT: Record<string, string> = {
   hi: "हिन्दी",
 };
 
-export function LanguageSwitcher() {
+/** `compact` hides the language name on very small screens (the icon and accessible label remain). */
+export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   const { locale, setLocale, t } = useI18n();
   return (
     <DropdownMenu modal={false}>
@@ -30,10 +32,10 @@ export function LanguageSwitcher() {
           title={t("shell.changeLanguage")}
           aria-label={t("shell.changeLanguage")}
           data-testid="language-switcher"
-          className="h-8 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+          className={cn("gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground", compact ? "h-10 min-w-10 sm:h-8" : "h-8")}
         >
           <LanguagesIcon className="size-4 shrink-0" />
-          <span>{LOCALE_SHORT[locale] ?? locale.toUpperCase()}</span>
+          <span className={compact ? "hidden min-[360px]:inline" : undefined}>{LOCALE_SHORT[locale] ?? locale.toUpperCase()}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">

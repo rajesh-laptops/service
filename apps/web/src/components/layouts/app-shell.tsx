@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { AppSidebar, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from "@/components/navigation/app-sidebar";
 import { AppTopbar } from "@/components/navigation/app-topbar";
 import { MobileNavigation } from "@/components/navigation/mobile-navigation";
-import { NAVIGATION, type Portal } from "@/config/navigation";
+import { filterNavForPermissions, NAVIGATION, type Portal } from "@/config/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useTranslation } from "@/lib/i18n/provider";
 import { ShellProvider, useShell } from "./shell-context";
@@ -38,9 +38,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
  * their permissions for usability only — every page and command is authorized on the server.
  */
 export function AppShell({ portal, permissions, initialCollapsed, children }: { portal: Portal; permissions?: readonly Permission[] | null; initialCollapsed: boolean; children: ReactNode }) {
-  const navigation = NAVIGATION[portal]
-    .map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || !permissions || permissions.includes(item.permission)) }))
-    .filter((group) => group.items.length > 0);
+  const navigation = filterNavForPermissions(NAVIGATION[portal], permissions);
   return (
     <ShellProvider portal={portal} navigation={navigation} initialCollapsed={initialCollapsed}>
       <ShellFrame>{children}</ShellFrame>

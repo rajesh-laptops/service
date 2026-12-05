@@ -29,8 +29,8 @@ export default async function AboutPage() {
       />
 
       <Section>
-        <div className="grid items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-          <div className="space-y-4">
+        <div className="grid items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+          <div className="flex flex-col justify-center space-y-4">
             <h2 className="text-2xl font-bold tracking-tight text-foreground">{t("aboutPage.storyHeading")}</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
               {t("aboutPage.storyP1", { name: info.businessName })}
@@ -40,7 +40,7 @@ export default async function AboutPage() {
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button asChild variant="accent">
-                <Link href="/book-repair">
+                <Link href="/slot">
                   {t("aboutPage.bookSlot")} <ArrowRightIcon className="size-4" />
                 </Link>
               </Button>
@@ -50,18 +50,15 @@ export default async function AboutPage() {
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+          <div className="group relative min-h-[260px] overflow-hidden rounded-2xl shadow-card ring-1 ring-border">
             {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
             <img
               src="/images/hero-chip-level-lab.jpg"
-              alt="Illustrative technical view of a chip-level laptop repair bench"
+              alt="A chip-level laptop repair bench"
               loading="lazy"
               decoding="async"
-              className="aspect-[16/10] w-full object-cover"
+              className="block size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             />
-            <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-              {t("aboutPage.benchCaption")}
-            </p>
           </div>
         </div>
       </Section>

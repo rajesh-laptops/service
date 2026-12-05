@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { isAdminConfigured, listPublicMedia, listPublicRefurbished, listPublicReviews } from "@lsc/server";
+import { isAdminConfigured, listApprovedCustomerReviews, listPublicMedia, listPublicRefurbished, listPublicReviews, type PublicCustomerReview } from "@lsc/server";
 import { createLogger } from "@/lib/logging";
 import { getOrFetchPublic } from "./cache";
 
@@ -40,6 +40,17 @@ export const loadPublicMedia = cache(async (): Promise<PublicMedia> => {
     return await getOrFetchPublic("public:media", () => listPublicMedia(), { ttlMs: 60_000, timeoutMs: 4_000 });
   } catch (error) {
     log.warn("media.load_failed", { error: error instanceof Error ? error.message : String(error) });
+    return [];
+  }
+});
+
+/** Approved website feedback (moderated). Empty when the database is not reachable. */
+export const loadCustomerReviews = cache(async (): Promise<PublicCustomerReview[]> => {
+  if (!isAdminConfigured()) return [];
+  try {
+    return await getOrFetchPublic("public:customerReviews", () => listApprovedCustomerReviews(), { ttlMs: 60_000, timeoutMs: 4_000 });
+  } catch (error) {
+    log.warn("customerReviews.load_failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 });

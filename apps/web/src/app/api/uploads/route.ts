@@ -35,8 +35,24 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
       if (permitted) return;
       throw new AppError("FORBIDDEN", "Your dealer account does not have permission to upload submission files.");
     }
+    // Laptop-listing photos: only the owning, active dealer, into dealers/{own id}/products/{listing id}.
+    if (
+      caller.role === "dealer" &&
+      caller.dealerId &&
+      caller.dealerId === targetDealerId &&
+      parts[2] === "products" &&
+      parts.length === 4 &&
+      /^[A-Za-z0-9]{20,28}$/.test(parts[3] ?? "")
+    ) {
+      if (await isActiveDealerWithPermission(caller.dealerId)) return;
+      throw new AppError("FORBIDDEN", "Your dealer account is not active.");
+    }
     if (can("dealers.manage")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload to this dealer folder.");
+  }
+  if (clean.startsWith("blog/")) {
+    if (can("settings.manage")) return;
+    throw new AppError("FORBIDDEN", "You do not have permission to upload blog images.");
   }
   if (clean.startsWith("gallery/")) {
     if (can("settings.manage")) return;
@@ -45,6 +61,12 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
   if (clean.startsWith("refurbished/")) {
     if (can("inventory.manage")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload refurbished listing media.");
+  }
+  // Attendance check-in photo: a staff member (or admin) may only upload their own, for one IST date.
+  if (clean.startsWith("attendance/")) {
+    const parts = clean.split("/");
+    if ((caller.role === "staff" || caller.role === "admin") && parts.length === 3 && parts[1] === caller.uid && /^\d{4}-\d{2}-\d{2}$/.test(parts[2] ?? "")) return;
+    throw new AppError("FORBIDDEN", "You can only upload your own attendance photo.");
   }
   if (clean.startsWith("customers/")) {
     if (can("services.create") || can("services.update")) return;

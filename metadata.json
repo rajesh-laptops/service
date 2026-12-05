@@ -1,0 +1,5 @@
+{
+  "name": "Rajesh Laptop Repairs — Karimnagar",
+  "description": "Expert laptop repair and chip-level motherboard service in Karimnagar, Telangana. Dell, HP, Lenovo, ASUS, Acer, MSI & MacBook repairs, screens, batteries, SSD/RAM upgrades, and refurbished laptops.",
+  "requestFramePermissions": ["camera", "microphone"]
+}

@@ -28,7 +28,7 @@ export function generateRepairId(): string {
   return `RLR-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
 }
 
-const DEFAULT_PUBLIC_SITE_URL = "https://rajeshlaptoprepairs.co.in";
+const DEFAULT_PUBLIC_SITE_URL = "https://laptoprefix.in";
 
 export function publicSiteBaseUrl(): string {
   const rawBase =
@@ -36,6 +36,8 @@ export function publicSiteBaseUrl(): string {
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
     DEFAULT_PUBLIC_SITE_URL;
+  // Only http(s) origins are ever used in customer links (blocks javascript:/data: misconfiguration).
+  if (!/^https?:\/\/[^\s/]+/i.test(rawBase)) return DEFAULT_PUBLIC_SITE_URL;
   return rawBase.replace(/\/+$/, "");
 }
 

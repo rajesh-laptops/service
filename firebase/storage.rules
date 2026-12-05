@@ -17,6 +17,7 @@ service firebase.storage {
     function isVideo() { return request.resource.contentType.matches('video/(mp4|webm|quicktime)') && request.resource.size <= 50 * 1024 * 1024; }
     function isAudio() { return request.resource.contentType.matches('audio/(webm|ogg|mpeg|mp4|aac|wav|x-m4a)') && request.resource.size <= 15 * 1024 * 1024; }
     function noOverwrite() { return resource == null; }
+    function isListingImage() { return request.resource.contentType.matches('image/(jpeg|png|webp)') && request.resource.size <= 5 * 1024 * 1024; }
 
     // Customer attachments for bookings (signed-in customer, own folder).
     match /customers/{customerId}/uploads/{fileName} {
@@ -40,6 +41,17 @@ service firebase.storage {
     match /dealers/{dealerId}/submissions/{key}/{fileName} {
       allow read: if (active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId) || staffCan('dealers.view');
       allow create: if active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId && (isImage() || isAudio()) && noOverwrite();
+    }
+
+    // Dealer laptop-listing photos. The owning dealer uploads into the listing's own folder (JPEG/PNG/WebP ≤ 5 MB).
+    // Anyone may read photos of a listing that is currently public (approved + published + available);
+    // drafts, pending and rejected listings stay private to the dealer and staff.
+    match /dealers/{dealerId}/products/{productId}/{fileName} {
+      allow read: if (active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId)
+        || staffCan('dealers.view')
+        || firestore.get(/databases/(default)/documents/dealerProducts/$(productId)).data.isPublic == true;
+      allow create: if active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId && isListingImage() && noOverwrite();
+      allow delete: if active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId;
     }
 
     // Business logo shown on the public website and invoices.

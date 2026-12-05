@@ -9,6 +9,7 @@ import {
   diagnosisSchema,
   estimateDecisionSchema,
   internalNoteSchema,
+  isSafeMediaReference,
   issueEstimateApprovalTokenSchema,
   partsReceivedSchema,
   publishEstimateSchema,
@@ -341,7 +342,7 @@ function intakeDoc(job: { id: string; customerId: string }, intake: z.output<typ
 
 function validateIntakePhotos(paths: string[], customerId: string, serviceId: string) {
   const prefix = `customers/${customerId}/services/${serviceId}/intake/`;
-  if (paths.some((p) => !p.startsWith(prefix))) throw new AppError("VALIDATION_FAILED", "Intake photos must be uploaded to the service intake folder.");
+  if (paths.some((p) => !isAllowedAttachment(p, prefix))) throw new AppError("VALIDATION_FAILED", "Intake photos must be uploaded to the service intake folder.");
 }
 
 /** Walk-in: create customer (if new) + service + completed intake through the same creation logic. */
@@ -367,7 +368,7 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
     const walkInRepairId = repairIdReservation.repairId;
     // Photos are uploaded before the job id exists, so walk-ins use a pending folder keyed by request id.
     const pendingPrefix = `customers/pending/${input.clientRequestId}/intake/`;
-    if (input.intake.photos.some((p) => !p.startsWith(pendingPrefix))) throw new AppError("VALIDATION_FAILED", "Invalid photo path.");
+    if (input.intake.photos.some((p) => !isAllowedAttachment(p, pendingPrefix))) throw new AppError("VALIDATION_FAILED", "Invalid photo path.");
 
     number.commit();
     repairIdReservation.commit(ref.id);
@@ -464,7 +465,7 @@ export async function addServiceTimelineEvent(ctx: CommandContext, input: z.outp
   return db().runTransaction(async (tx) => {
     const { job } = await loadJob(tx, ctx, input.serviceId);
     const prefix = `customers/${job.customerId}/services/${job.id}/`;
-    if (input.attachments.some((p) => !p.startsWith(prefix))) throw new AppError("VALIDATION_FAILED", "Invalid attachment path.");
+    if (input.attachments.some((p) => !isAllowedAttachment(p, prefix))) throw new AppError("VALIDATION_FAILED", "Invalid attachment path.");
     const id = addTimeline(tx, job, { type: "note", message: input.note, visibility: input.visibility, attachments: input.attachments, actor });
     return { eventId: id };
   });
@@ -479,6 +480,12 @@ export async function addInternalNote(ctx: CommandContext, input: z.output<typeo
     tx.create(noteRef, { id: noteRef.id, note: input.note, actor, at: FieldValue.serverTimestamp() });
     return { noteId: noteRef.id };
   });
+}
+
+
+/** Uploaded media: an object path under the expected folder, or an HTTPS URL returned by the configured media provider. */
+function isAllowedAttachment(value: string, legacyPrefix: string): boolean {
+  return value.startsWith(legacyPrefix) || (/^https:\/\//i.test(value) && isSafeMediaReference(value));
 }
 
 const ETA_LOCKED_STATUSES: readonly ServiceStatus[] = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"];
@@ -575,7 +582,7 @@ export async function createDiagnosis(ctx: CommandContext, input: z.output<typeo
     const { ref, job: loaded } = await loadJob(tx, ctx, input.serviceId);
     let job = loaded;
     const prefix = `customers/${job.customerId}/services/${job.id}/diagnosis/`;
-    if (input.attachments.some((p) => !p.startsWith(prefix))) throw new AppError("VALIDATION_FAILED", "Invalid attachment path.");
+    if (input.attachments.some((p) => !isAllowedAttachment(p, prefix))) throw new AppError("VALIDATION_FAILED", "Invalid attachment path.");
     if (!["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"].includes(job.status)) {
       throw new AppError("INVALID_TRANSITION", "Diagnosis can only be recorded after assignment and before an estimate.", { rule: "INVALID_TRANSITION" });
     }
@@ -604,9 +611,10 @@ export async function createDiagnosis(ctx: CommandContext, input: z.output<typeo
 /* ================================ estimates ================================= */
 
 const ESTIMATE_FROM: ServiceStatus[] = ["DIAGNOSIS_COMPLETED", "ESTIMATE_PREPARED", "AWAITING_CUSTOMER_APPROVAL", "REJECTED", "REPAIR_IN_PROGRESS"];
-const DEFAULT_APPROVAL_TOKEN_TTL_HOURS = 72;
+export const DEFAULT_APPROVAL_TOKEN_TTL_HOURS = 72;
 
-function computeApprovalTokenExpiry(validUntil: string, ttlHours = DEFAULT_APPROVAL_TOKEN_TTL_HOURS, now = new Date()): Timestamp {
+/** Approval links expire after the TTL or at the end of the estimate's validity day (IST), whichever is first. */
+export function computeApprovalTokenExpiry(validUntil: string, ttlHours = DEFAULT_APPROVAL_TOKEN_TTL_HOURS, now = new Date()): Timestamp {
   const ttlMs = now.getTime() + ttlHours * 3600_000;
   const validEndMs = istInstant(validUntil, "23:59").getTime() + 59_000;
   const expMs = Math.min(ttlMs, validEndMs);
@@ -975,6 +983,8 @@ export async function recordCustomerApproval(ctx: CommandContext, input: z.outpu
       if (est.customerId !== caller.customerId || input.channel !== "portal") throw notFound("Estimate");
     } else if (caller.role === "dealer") {
       if (!est.dealerId || est.dealerId !== caller.dealerId || input.channel !== "portal") throw notFound("Estimate");
+      const dealerSnap = await tx.get(db().collection(COLLECTIONS.dealerProfiles).doc(caller.dealerId));
+      if (!dealerSnap.exists || dealerSnap.get("status") !== "active") throw forbidden("Your dealer account is not active.");
     } else {
       requirePermission(ctx, "estimates.approve");
       if (input.channel === "portal") throw new AppError("VALIDATION_FAILED", "Record how the customer gave their decision (in person, phone or WhatsApp).");
@@ -1021,7 +1031,7 @@ export async function recordRepairUpdate(ctx: CommandContext, input: z.output<ty
     const { ref, job: loaded } = await loadJob(tx, ctx, input.serviceId);
     let job = loaded;
     const prefix = `customers/${job.customerId}/services/${job.id}/repair/`;
-    if (input.attachments.some((p) => !p.startsWith(prefix))) throw new AppError("VALIDATION_FAILED", "Invalid attachment path.");
+    if (input.attachments.some((p) => !isAllowedAttachment(p, prefix))) throw new AppError("VALIDATION_FAILED", "Invalid attachment path.");
     if (input.startRepair) job = applyTransition(tx, ref, job, "REPAIR_IN_PROGRESS", { actor, message: "Repair started", businessName: settings.profile?.businessName });
     if (!["REPAIR_IN_PROGRESS", "PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED", "TESTING_FAILED"].includes(job.status)) {
       throw new AppError("INVALID_TRANSITION", "Repair updates can only be added while the repair is in progress.", { rule: "INVALID_TRANSITION" });
@@ -1075,7 +1085,7 @@ export async function completeQualityTesting(ctx: CommandContext, input: z.outpu
     const { ref, job: loaded } = await loadJob(tx, ctx, input.serviceId);
     let job = loaded;
     const prefix = `customers/${job.customerId}/services/${job.id}/testing/`;
-    if (input.attachments.some((p) => !p.startsWith(prefix))) throw new AppError("VALIDATION_FAILED", "Invalid attachment path.");
+    if (input.attachments.some((p) => !isAllowedAttachment(p, prefix))) throw new AppError("VALIDATION_FAILED", "Invalid attachment path.");
     if (job.status === "REPAIR_COMPLETED") job = applyTransition(tx, ref, job, "QUALITY_TESTING", { actor, message: "Quality testing started", businessName: settings.profile?.businessName });
     if (job.status !== "QUALITY_TESTING") throw new AppError("INVALID_TRANSITION", "The repair must be completed before testing.", { rule: "INVALID_TRANSITION" });
     const passed = input.result === "passed";

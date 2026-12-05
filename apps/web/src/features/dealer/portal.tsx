@@ -51,6 +51,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { useOptions } from "@/features/admin/operations";
 import { EstimateCard } from "@/features/services/job-workspace";
 import { SelfProfile } from "@/features/staff/portal";
+import { DealerSalesOverview } from "@/features/sales/dealer";
 import { useCommand } from "@/hooks/use-command";
 import { newRequestId } from "@/lib/api/client";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
@@ -119,17 +120,20 @@ export function DealerDashboard() {
           <Button asChild variant="outline">
             <Link href="/dealer/catalogue"><ShoppingBagIcon /> {t("nav.items.catalogue")}</Link>
           </Button>
-          <Button asChild variant="accent">
+          <Button asChild>
             <Link href="/dealer/submit-laptop"><SendIcon /> {t("nav.items.submitLaptop")}</Link>
           </Button>
         </div>
       }
     >
+      <DealerSalesOverview />
+
+      <h2 className="pt-2 text-base font-semibold text-foreground">{t("sales.overview.repairSection")}</h2>
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard label={t("dealerPortal.total")} value={list.length} icon={LaptopIcon} tone="blue" />
         <StatCard label={t("dealerPortal.inService")} value={n(["CONVERTED_TO_SERVICE", "ACCEPTED"])} icon={StoreIcon} tone="navy" />
         <StatCard label={t("dealerOrders.activeOrders")} value={openOrders} icon={ShoppingCartIcon} tone="blue" />
-        <StatCard label={t("dealerOrders.pendingQuotes")} value={quotedOrders} icon={FileTextIcon} tone="orange" />
+        <StatCard label={t("dealerOrders.pendingQuotes")} value={quotedOrders} icon={FileTextIcon} tone="blue" />
         <StatCard testId="dealer-balance" label={t("dealers.balance")} value={<Money paise={dealer.data?.balancePaise ?? 0} />} icon={WalletIcon} tone="green" />
       </section>
 
@@ -431,7 +435,7 @@ export function DealerOrders() {
 
           {selected.status === "QUOTED" ? (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="accent" disabled={respond.pending} onClick={() => void respond.run({ orderId: selected.id, decision: "approve" })}>
+              <Button size="sm" disabled={respond.pending} onClick={() => void respond.run({ orderId: selected.id, decision: "approve" })}>
                 <CheckIcon /> {t("dealerOrders.approveQuote")}
               </Button>
               <Button size="sm" variant="outline" disabled={respond.pending} onClick={() => void respond.run({ orderId: selected.id, decision: "reject" })}>
@@ -549,7 +553,7 @@ export function DealerSubmit() {
             { name: "preferredLocale", label: t("fields.language"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })) },
             { name: "notes", label: t("common.notes"), type: "text" },
             { name: "images", label: t("submissions.photos"), type: "files", folder: `dealers/${did}/submissions/${requestId}`, wide: true },
-            { name: "voiceNote", label: t("submissions.voice"), type: "files", accept: "audio", maxFiles: 1, folder: `dealers/${did}/submissions/${requestId}`, wide: true },
+            { name: "voiceNote", label: t("submissions.voice"), type: "voice", folder: `dealers/${did}/submissions/${requestId}`, wide: true },
             { name: "asDraft", label: t("dealerPortal.saveDraft"), type: "switch", wide: true },
           ]}
           transform={(i) => ({ ...i, voiceNote: Array.isArray(i.voiceNote) ? (i.voiceNote as string[])[0] : i.voiceNote })}
@@ -566,7 +570,7 @@ export function DealerSubmissions() {
   const router = useRouter();
   const subs = useSubmissions();
   return (
-    <PortalPage title={t("nav.items.submissions")} actions={<Button asChild variant="accent"><Link href="/dealer/submit-laptop">{t("nav.items.submitLaptop")}</Link></Button>}>
+    <PortalPage title={t("nav.items.submissions")} actions={<Button asChild><Link href="/dealer/submit-laptop">{t("nav.items.submitLaptop")}</Link></Button>}>
       <LiveTable
         testId="dealer-submissions"
         state={subs}
@@ -638,7 +642,7 @@ export function DealerSubmissionDetail({ submissionId }: { submissionId: string 
       {(estimates.data ?? []).map((e) => (
         <EstimateCard key={e.id} estimate={e} actions={e.status === "PUBLISHED" && job.data?.currentEstimateId === e.id ? (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="accent" disabled={decide.pending} onClick={() => decide.run({ estimateId: e.id, version: e.version, decision: "approve" })}>{t("estimate.approve")}</Button>
+            <Button size="sm" disabled={decide.pending} onClick={() => decide.run({ estimateId: e.id, version: e.version, decision: "approve" })}>{t("estimate.approve")}</Button>
             <Button size="sm" variant="outline" disabled={decide.pending} onClick={() => decide.run({ estimateId: e.id, version: e.version, decision: "reject" })}>{t("estimate.reject")}</Button>
           </div>
         ) : null} />

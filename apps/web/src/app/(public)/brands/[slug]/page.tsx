@@ -33,14 +33,14 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
   return (
     <>
       <section className="border-b border-border bg-muted/35">
-        <div className="animate-page-enter mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+        <div className="animate-page-enter mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">
           <Link href="/services" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeftIcon className="size-4" /> All Repair Services
           </Link>
 
           <div className="mt-6 grid items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">Independent Multi-Brand Service · Karimnagar</p>
+              <p className="text-xs font-semibold tracking-wider text-primary uppercase">Independent Multi-Brand Service · Karimnagar</p>
               <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
                 {brand.name} Repair &amp; Chip-Level Service in Karimnagar
               </h1>
@@ -48,8 +48,8 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
               <p className="mt-3 text-base leading-relaxed text-muted-foreground">{brand.summary}</p>
 
               <div className="mt-6 flex flex-wrap gap-3">
-                <Button asChild size="lg" variant="accent">
-                  <Link href={`/book-repair?brand=${encodeURIComponent(brand.bookingBrand)}`}>
+                <Button asChild size="lg">
+                  <Link href={`/slot?brand=${encodeURIComponent(brand.bookingBrand)}`}>
                     Book {brand.name} Repair <ArrowRightIcon className="size-4" />
                   </Link>
                 </Button>
@@ -72,10 +72,7 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
 
             <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
-              <img src={brand.image} alt={`Illustrative technical service photo for ${brand.name} laptops`} className="aspect-[4/3] w-full object-cover" />
-              <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-                Independent laptop repair specialist — {info.businessName}, Karimnagar.
-              </p>
+              <img src={brand.image} alt={`${brand.name} laptop repair service`} className="aspect-[4/3] w-full object-cover" />
             </div>
           </div>
         </div>
@@ -100,10 +97,10 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
             <Link
               key={svc.slug}
               href={`/services/${svc.slug}`}
-              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand-accent/40 hover:text-primary"
+              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
             >
               <span>{svc.title}</span>
-              <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-accent" />
+              <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary" />
             </Link>
           ))}
         </div>

@@ -38,12 +38,13 @@ export async function POST(req: Request) {
     // the browser closes) backed by a server-side expiry of 12 hours.
     const expiresIn = remember ? SESSION_MAX_AGE_SECONDS : 12 * 60 * 60;
     const isHttps = isHttpsRequest(req);
+    const sameSite: "lax" | "none" = isHttps && process.env.ALLOW_EMBEDDED_PREVIEW_COOKIES === "true" ? "none" : "lax";
     const cookie = await adminAuth().createSessionCookie(idToken, { expiresIn: expiresIn * 1000 });
     const res = ok({ role: caller.role }, requestId);
     res.cookies.set(SESSION_COOKIE, cookie, {
       httpOnly: true,
       secure: isHttps,
-      sameSite: isHttps ? "none" : "lax",
+      sameSite,
       path: "/",
       ...(remember ? { maxAge: SESSION_MAX_AGE_SECONDS } : {}),
     });
@@ -55,7 +56,8 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   const isHttps = isHttpsRequest(req);
+  const sameSite: "lax" | "none" = isHttps && process.env.ALLOW_EMBEDDED_PREVIEW_COOKIES === "true" ? "none" : "lax";
   const res = NextResponse.json({ ok: true, data: { signedOut: true } });
-  res.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: isHttps, sameSite: isHttps ? "none" : "lax", path: "/", maxAge: 0 });
+  res.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: isHttps, sameSite, path: "/", maxAge: 0 });
   return res;
 }

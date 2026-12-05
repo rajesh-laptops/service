@@ -18,12 +18,12 @@ export function SidebarUser({ collapsed = false }: { collapsed?: boolean }) {
       <Avatar name={name} className="size-8" fallbackClassName="bg-primary text-white" />
       {collapsed ? null : (
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium text-white" data-testid="sidebar-user-name">{name}</p>
+          <p className="truncate text-[13px] font-medium text-sidebar-accent-foreground" data-testid="sidebar-user-name">{name}</p>
           <p className="truncate text-[11px] text-sidebar-muted">{profile ? t(`roles.${profile.role}`) : ""}</p>
         </div>
       )}
       <Tooltip content={t("shell.signOut")} side={collapsed ? "right" : "top"}>
-        <button type="button" onClick={() => setSignOutOpen(true)} aria-label={t("shell.signOut")} className="flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-active focus-visible:outline-none">
+        <button type="button" onClick={() => setSignOutOpen(true)} aria-label={t("shell.signOut")} className="flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-active focus-visible:outline-none">
           <LogOutIcon className="size-4" aria-hidden="true" />
         </button>
       </Tooltip>

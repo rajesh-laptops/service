@@ -1,5 +1,5 @@
 import { sanitizePermissions } from "@lsc/business-rules";
-import { COLLECTIONS, DEFAULT_CURRENCY, DEFAULT_STAFF_PERMISSIONS, DEFAULT_TIMEZONE, PERMISSIONS, type AccountStatus, type Locale, type Permission, type StaffDesignation, type UserRole } from "@lsc/constants";
+import { COLLECTIONS, DEFAULT_CURRENCY, DEFAULT_DEALER_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS, DEFAULT_TIMEZONE, PERMISSIONS, type AccountStatus, type Locale, type Permission, type StaffDesignation, type UserRole } from "@lsc/constants";
 import type { DeliveryChannelStatus, UserDoc } from "@lsc/shared-types";
 import {
   bootstrapAdminSchema,
@@ -26,6 +26,7 @@ import { actorOf, type Caller, type CommandContext } from "../context";
 import { inviteUrlFor, randomToken, sha256 } from "../crypto";
 import { buildStaffInvitationEmail, sendTransactionalEmail } from "../email/service";
 import { AppError, notFound } from "../errors";
+import { sanitizeDealerPermissions } from "./invitations";
 import { adminAuth, db } from "../firebase";
 import { enforceRateLimit } from "../ratelimit";
 import { getSettings, settingsRef } from "../settings";
@@ -63,11 +64,15 @@ export async function syncClaims(uid: string, user: Pick<UserDoc, "role" | "stat
 /* --------------------------------- caller ---------------------------------- */
 
 export function callerFromUserDoc(d: UserDoc): Caller {
+  // Soft-deleted accounts are always treated as deactivated, whatever their stored status.
+  const effectiveStatus: AccountStatus = d.deletedAt ? "deactivated" : d.status;
+  const dealerPermissions = d.role === "dealer" ? sanitizeDealerPermissions(Array.isArray(d.dealerPermissions) ? d.dealerPermissions : [...DEFAULT_DEALER_PERMISSIONS]) : [];
   return {
     uid: d.uid,
     role: d.role,
-    status: d.status,
+    status: effectiveStatus,
     permissions: d.role === "staff" ? sanitizePermissions(d.permissions ?? []) : [],
+    dealerPermissions,
     displayName: d.displayName,
     email: d.email,
     phone: d.phone,

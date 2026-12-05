@@ -42,9 +42,23 @@ export function statusForCode(code: ApiErrorCode): number {
   return STATUS_BY_CODE[code];
 }
 
+/**
+ * gRPC status codes raised by Firestore / Firebase Admin. Mapped to a stable, non-sensitive `rule`
+ * so the client can tell "database problem" apart from other failures; details stay in server logs.
+ */
+const DATABASE_RULE_BY_GRPC: Record<number, string> = {
+  4: "DATABASE_TIMEOUT", // DEADLINE_EXCEEDED
+  7: "DATABASE_PERMISSION_DENIED", // service account lacks Firestore access
+  9: "DATABASE_INDEX_MISSING", // FAILED_PRECONDITION: composite index not deployed
+  14: "DATABASE_UNAVAILABLE", // UNAVAILABLE
+  16: "DATABASE_UNAUTHENTICATED", // invalid/revoked service-account credentials
+};
+
 export function toAppError(error: unknown): AppError {
   if (isAppError(error)) return error as AppError;
-  return new AppError("INTERNAL", "An unexpected error occurred.", { cause: error, expose: false });
+  const grpc = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+  const rule = typeof grpc === "number" ? DATABASE_RULE_BY_GRPC[grpc] : undefined;
+  return new AppError("INTERNAL", "An unexpected error occurred.", { cause: error, expose: false, rule });
 }
 
 /** Throw a BUSINESS_RULE / INVALID_TRANSITION error from a @lsc/business-rules result. */

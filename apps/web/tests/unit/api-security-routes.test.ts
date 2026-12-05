@@ -69,6 +69,7 @@ import { GET as cronSweep } from "@/app/api/cron/sweep-notifications/route";
 import { GET as cronReminders } from "@/app/api/cron/approval-reminders/route";
 import { GET as cronAggregates } from "@/app/api/cron/rebuild-aggregates/route";
 import { GET as cronReviews } from "@/app/api/cron/sync-reviews/route";
+import { GET as cronAttendance } from "@/app/api/cron/attendance-auto-close/route";
 
 function makeCaller(overrides: Partial<Caller> = {}): Caller {
   return {
@@ -227,7 +228,31 @@ describe("HTTP Route Security: Media upload endpoint (/api/uploads)", () => {
   });
 });
 
-describe("HTTP Route Security: All four Cron endpoints reject missing or invalid CRON_SECRET", () => {
+describe("HTTP Route Security: attendance selfie uploads", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockState.cookieValue = undefined;
+    mockState.getMediaStorageStatus.mockReturnValue({ configured: true, provider: "r2", missing: [], message: "Configured" });
+    mockState.uploadToConfiguredProvider.mockResolvedValue({ url: "https://media.example.test/a.jpg", key: "a.jpg", provider: "r2" });
+  });
+
+  it("lets staff upload only their own attendance photo for a valid date", async () => {
+    mockState.verifyIdTokenStrict.mockResolvedValue({ uid: "tech1" });
+    mockState.loadCaller.mockResolvedValue(makeCaller({ uid: "tech1", role: "staff", permissions: ["dashboard.view"] }));
+    expect((await postUploadRoute(makeUploadRequest({ folder: "attendance/tech1/2026-12-05", token: "tok" }))).status).toBe(201);
+    expect((await postUploadRoute(makeUploadRequest({ folder: "attendance/tech2/2026-12-05", token: "tok" }))).status).toBe(403);
+    expect((await postUploadRoute(makeUploadRequest({ folder: "attendance/tech1/today", token: "tok" }))).status).toBe(403);
+    expect((await postUploadRoute(makeUploadRequest({ folder: "attendance/tech1/2026-12-05/extra", token: "tok" }))).status).toBe(403);
+  });
+
+  it("never lets a dealer upload attendance photos", async () => {
+    mockState.verifyIdTokenStrict.mockResolvedValue({ uid: "d1" });
+    mockState.loadCaller.mockResolvedValue(makeCaller({ uid: "d1", role: "dealer", dealerId: "D1" }));
+    expect((await postUploadRoute(makeUploadRequest({ folder: "attendance/d1/2026-12-05", token: "tok" }))).status).toBe(403);
+  });
+});
+
+describe("HTTP Route Security: All Cron endpoints reject missing or invalid CRON_SECRET", () => {
   const savedSecret = process.env.CRON_SECRET;
 
   afterEach(() => {
@@ -240,6 +265,7 @@ describe("HTTP Route Security: All four Cron endpoints reject missing or invalid
     ["approval-reminders", cronReminders],
     ["rebuild-aggregates", cronAggregates],
     ["sync-reviews", cronReviews],
+    ["attendance-auto-close", cronAttendance],
   ] as const;
 
   it.each(cronHandlers)("/api/cron/%s fails closed when CRON_SECRET is missing, omitted, or wrong", async (name, handler) => {

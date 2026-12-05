@@ -304,8 +304,8 @@ export function AdminSettings() {
                 fields={[
                   { name: "profile.businessName", label: t("settings.businessName"), type: "text", required: true },
                   { name: "profile.legalName", label: t("settings.legalName"), type: "text" },
-                  { name: "profile.shopNumber", label: t("settings.shopNumber"), type: "text", description: "Enter confirmed Shop No. (10 or 11). Leave blank until confirmed." },
-                  { name: "profile.shopNumberConfirmed", label: "Shop number confirmed", type: "switch", description: "Enable once Shop No. 10 or 11 is verified." },
+                  { name: "profile.shopNumber", label: t("settings.shopNumber"), type: "text", description: "Default displayed publicly is Shop No. 10 & 11. Enter custom shop number here to override." },
+                  { name: "profile.shopNumberConfirmed", label: "Use custom shop number override", type: "switch", description: "Enable to display the custom shop number entered above instead of Shop No. 10 & 11." },
                   { name: "profile.tagline", label: t("settings.tagline"), type: "text", wide: true },
                   { name: "profile.phone", label: t("common.phone"), type: "phone", required: true },
                   { name: "profile.whatsappNumber", label: t("settings.whatsappNumber"), type: "phone" },
@@ -330,10 +330,10 @@ export function AdminSettings() {
         <TabsContent value="hours" className="mt-4">
           <Card><CardContent>
             <SchemaForm schema={S.settingsUpdateSchema} submitLabel={t("common.saveChanges")} columns={2}
-              initial={Object.fromEntries(days.flatMap((d) => { const h = s?.workingHours?.find((x) => x.day === d); return [[`workingHours.${d}.open`, h?.open ?? true], [`workingHours.${d}.from`, h?.from ?? "09:00"], [`workingHours.${d}.to`, h?.to ?? "21:00"]]; }))}
+              initial={Object.fromEntries(days.flatMap((d) => { const h = s?.workingHours?.find((x) => x.day === d); return [[`workingHours.${d}.open`, h?.open ?? true], [`workingHours.${d}.from`, h?.from ?? "10:00"], [`workingHours.${d}.to`, h?.to ?? "22:00"]]; }))}
               transform={(input) => {
                 const wh = (input.workingHours ?? {}) as Record<string, { open: boolean; from: string; to: string }>;
-                return { workingHours: days.map((d) => ({ day: d, open: !!wh[String(d)]?.open, from: wh[String(d)]?.from ?? "09:00", to: wh[String(d)]?.to ?? "21:00" })) };
+                return { workingHours: days.map((d) => ({ day: d, open: !!wh[String(d)]?.open, from: wh[String(d)]?.from ?? "10:00", to: wh[String(d)]?.to ?? "22:00" })) };
               }}
               onSubmit={save}
               fields={days.flatMap((d) => [

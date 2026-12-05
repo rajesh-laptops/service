@@ -10,14 +10,18 @@ import {
   REFURBISHED_STATUSES,
   DEALER_ORDER_KINDS,
   DEALER_ORDER_STATUSES,
+  DEALER_PERMISSIONS,
   DEALER_TXN_TYPES,
   DEFAULT_CURRENCY,
+  DEFAULT_DEALER_PERMISSIONS,
   DEFAULT_GRAPH_API_VERSION,
   DEFAULT_TIMEZONE,
   ESTIMATE_LINE_TYPES,
   EXPENSE_CATEGORIES,
   INVENTORY_CATEGORIES,
   INVENTORY_TXN_TYPES,
+  INVITATION_ROLES,
+  INVITATION_STATUSES,
   MEDIA_ITEM_TYPES,
   NOTIFICATION_EVENTS,
   PAYMENT_METHODS,
@@ -31,6 +35,19 @@ import {
   TIME_SLOTS,
   TIMELINE_VISIBILITY,
   WHATSAPP_TEMPLATE_CATEGORIES,
+  CONTACT_METHODS,
+  MAX_PRODUCT_IMAGES,
+  PRODUCT_AVAILABILITY,
+  PRODUCT_BRANDS,
+  PRODUCT_CATEGORIES,
+  PRODUCT_CONDITIONS,
+  PRODUCT_ENQUIRY_STATUSES,
+  PRODUCT_EVENT_TYPES,
+  PRODUCT_STORAGE_TYPES,
+  BLOG_CATEGORIES,
+  BLOG_STATUSES,
+  CUSTOMER_REVIEW_STATUSES,
+  STAFF_TXN_TYPES,
 } from "@lsc/constants";
 
 export const V = {
@@ -56,6 +73,11 @@ export const V = {
   passwordMismatch: "validation.passwordMismatch",
   invalidMapEmbed: "validation.invalidMapEmbed",
   invalidPrefix: "validation.invalidPrefix",
+  originalPriceNotHigher: "validation.originalPriceNotHigher",
+  warrantyDurationRequired: "validation.warrantyDurationRequired",
+  reasonRequired: "validation.reasonRequired",
+  imageRequired: "validation.imageRequired",
+  nothingToUpdate: "validation.nothingToUpdate",
 } as const;
 export type ValidationMessageKey = (typeof V)[keyof typeof V];
 
@@ -93,7 +115,12 @@ export const optionalText = (max = 200) =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
-export const emailSchema = z.string({ error: V.required }).trim().min(1, V.required).pipe(z.email(V.invalidEmail));
+export const emailSchema = z
+  .string({ error: V.required })
+  .trim()
+  .min(1, V.required)
+  .transform((v) => v.toLowerCase())
+  .pipe(z.email(V.invalidEmail));
 export const optionalEmailSchema = z
   .string()
   .trim()
@@ -112,13 +139,34 @@ export const gstinSchema = z
 
 export const localeSchema = z.enum(SUPPORTED_LOCALES, { error: V.invalidOption });
 export const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, V.invalidTime);
-export const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, V.invalidDate);
+/** A real calendar date as YYYY-MM-DD (rejects impossible dates such as 2026-02-31). */
+export function isRealDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+export const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, V.invalidDate).refine(isRealDateKey, V.invalidDate);
 export const idSchema = z.string().trim().min(1, V.required).max(128).regex(/^[A-Za-z0-9_-]+$/, V.invalidOption);
 export const paiseSchema = z.number({ error: V.invalidAmount }).int(V.invalidAmount).min(0, V.invalidAmount).max(100_000_000_00, V.invalidAmount);
 export const positivePaiseSchema = paiseSchema.refine((v) => v > 0, V.invalidAmount);
 export const quantitySchema = z.number({ error: V.invalidQuantity }).int(V.invalidQuantity).min(1, V.invalidQuantity).max(100_000, V.invalidQuantity);
-/** Storage object path uploaded by the client; validated against an allowed prefix server-side. */
-export const storagePathSchema = z.string().trim().min(1).max(400).regex(/^[A-Za-z0-9/_.-]+$/, V.invalidOption);
+export const HTTPS_MEDIA_URL_RE =
+  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{2,5})?(?:\/[^\s<>"'`\\]*)?$/i;
+export function isSafeMediaReference(value: string): boolean {
+  if (/^[A-Za-z0-9/_.-]+$/.test(value) && !value.includes("..")) return true;
+  if (!HTTPS_MEDIA_URL_RE.test(value)) return false;
+  const slashIdx = value.indexOf("/", 8);
+  const authority = slashIdx === -1 ? value.slice(8) : value.slice(8, slashIdx);
+  return !authority.includes("@");
+}
+/** Media reference: either a legacy relative object path or a validated HTTPS URL from a configured media provider. */
+export const storagePathSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(1000)
+  .refine(isSafeMediaReference, V.invalidOption);
 export const attachmentsSchema = z.array(storagePathSchema).max(12).default([]);
 export const passwordSchema = z
   .string()
@@ -268,16 +316,24 @@ export const repairIdSchema = z
   .toUpperCase()
   .regex(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/, "validation.invalidServiceId");
 
+export const trackRepairIdSchema = z.object({
+  repairId: repairIdSchema,
+});
+
 /** Cryptographically secure single-use estimate approval token (separate from public Repair ID). */
 export const approvalTokenSchema = z
   .string({ error: V.required })
   .trim()
-  .min(20, V.invalidOption)
-  .max(200, V.tooLong)
-  .regex(/^[A-Za-z0-9_-]+$/, V.invalidOption);
+  .regex(/^[A-Za-z0-9_-]{32,128}$/, V.invalidOption);
 
-export const trackRepairIdSchema = z.object({
-  repairId: repairIdSchema,
+export const getEstimateByApprovalTokenSchema = z.object({
+  token: approvalTokenSchema,
+});
+
+export const decideEstimateByTokenSchema = z.object({
+  token: approvalTokenSchema,
+  decision: z.enum(["approve", "reject"]),
+  note: optionalText(500),
 });
 
 export const repairIdDecisionSchema = trackRepairIdSchema.extend({
@@ -348,7 +404,10 @@ export const dealerProfileSchema = z.object({
   notes: optionalText(1000),
 });
 export type DealerProfileInput = z.input<typeof dealerProfileSchema>;
-export const updateDealerSchema = dealerProfileSchema.partial().extend({ dealerId: idSchema });
+export const updateDealerSchema = dealerProfileSchema.partial().extend({
+  dealerId: idSchema,
+  dealerPermissions: z.array(z.enum(DEALER_PERMISSIONS)).optional(),
+});
 
 export const dealerSubmissionSchema = z.object({
   endCustomerName: requiredText(2, 80),
@@ -465,6 +524,15 @@ export const supplierSchema = z.object({ name: requiredText(2, 100), phone: indi
 
 /* -------------------------------- attendance -------------------------------- */
 
+/** Staff check-in evidence. Blink liveness is checked on the device; it never proves identity (the signed-in account does). */
+export const checkInSchema = z
+  .object({
+    photoUrl: z.string().trim().max(2048).refine(isSafeMediaReference, V.invalidOption).optional(),
+    blinkVerified: z.boolean().optional(),
+  })
+  .strict()
+  .default({});
+
 export const attendanceCorrectionSchema = z.object({
   staffId: idSchema,
   date: dateKeySchema,
@@ -549,7 +617,86 @@ export const completeInvitationSchema = z.object({
   password: passwordSchema,
   email: optionalEmailSchema,
 });
-export const createDealerAccountSchema = dealerProfileSchema.extend({ createLogin: z.boolean().default(true) });
+export const createDealerAccountSchema = dealerProfileSchema.extend({
+  createLogin: z.boolean().default(true),
+  dealerPermissions: z.array(z.enum(DEALER_PERMISSIONS)).optional(),
+});
+
+/* ------------------------------ invitations --------------------------------- */
+
+const optionalIndianMobileSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v ? v : undefined))
+  .pipe(indianMobileSchema.optional());
+
+export const invitationTokenSchema = z
+  .string({ error: V.required })
+  .trim()
+  .regex(/^[A-Za-z0-9_-]{32,128}$/, V.invalidOption);
+
+export const createStaffInvitationSchema = z
+  .object({
+    displayName: requiredText(2, 80),
+    email: emailSchema,
+    phone: optionalIndianMobileSchema,
+    designation: z.enum(STAFF_DESIGNATIONS).default("technician"),
+    permissions: z.array(z.enum(PERMISSIONS)).min(1, V.required),
+    notes: optionalText(500),
+    expiresInHours: z.number().int().min(1).max(720).default(72),
+  })
+  .strict();
+export type CreateStaffInvitationInput = z.input<typeof createStaffInvitationSchema>;
+
+export const createDealerInvitationSchema = z
+  .object({
+    ownerName: requiredText(2, 80),
+    businessName: requiredText(2, 100),
+    email: emailSchema,
+    phone: optionalIndianMobileSchema,
+    address: optionalText(250),
+    city: optionalText(60),
+    businessType: z.enum(["retail_shop", "service_center", "corporate", "other"], { error: V.invalidOption }).default("retail_shop"),
+    discountBps: z.number().int().min(0).max(10000).default(0),
+    dealerPermissions: z.array(z.enum(DEALER_PERMISSIONS)).min(1, V.required).default([...DEFAULT_DEALER_PERMISSIONS]),
+    notes: optionalText(1000),
+    expiresInHours: z.number().int().min(1).max(720).default(72),
+  })
+  .strict();
+export type CreateDealerInvitationInput = z.input<typeof createDealerInvitationSchema>;
+
+export const getInvitationByTokenSchema = z.object({ token: invitationTokenSchema }).strict();
+
+export const acceptInvitationSchema = z
+  .object({
+    token: invitationTokenSchema,
+    displayName: requiredText(2, 80).optional(),
+  })
+  .strict();
+
+export const revokeInvitationRecordSchema = z
+  .object({
+    invitationId: idSchema,
+    reason: optionalText(300),
+  })
+  .strict();
+
+export const regenerateInvitationSchema = z
+  .object({
+    invitationId: idSchema,
+    expiresInHours: z.number().int().min(1).max(720).default(72),
+  })
+  .strict();
+
+export const listInvitationsSchema = z
+  .object({
+    role: z.enum(INVITATION_ROLES).optional(),
+    status: z.enum(INVITATION_STATUSES).optional(),
+    limit: z.number().int().min(1).max(200).default(100),
+  })
+  .strict();
+
 export const updateMyProfileSchema = z.object({
   displayName: requiredText(2, 80).optional(),
   preferredLocale: localeSchema.optional(),
@@ -604,7 +751,7 @@ export const optOutSchema = z.object({ phone: e164Schema, action: z.enum(["opt_o
 export const businessProfileSchema = z.object({
   businessName: requiredText(2, 80),
   legalName: optionalText(120),
-  /** Editable because the shop occupies Shop No. 10 / 11 — shown exactly as entered. */
+  /** Editable in Admin Settings and hidden publicly until explicitly confirmed. */
   shopNumber: optionalText(40),
   shopNumberConfirmed: z.boolean().optional(),
   tagline: optionalText(120),
@@ -651,7 +798,7 @@ export const settingsUpdateSchema = z.object({
   tax: z.object({ gstRateBps: z.number().int().min(0).max(5000), pricesIncludeTax: z.boolean(), taxLabel: requiredText(2, 20) }).optional(),
   warranty: z.object({ defaultDays: z.number().int().min(0).max(730), terms: optionalText(2000) }).optional(),
   payments: z.object({ allowAdvance: z.boolean(), methods: z.array(z.enum(PAYMENT_METHODS)).min(1) }).optional(),
-  attendance: z.object({ shiftStart: timeOfDaySchema, graceMinutes: z.number().int().min(0).max(120) }).optional(),
+  attendance: z.object({ shiftStart: timeOfDaySchema, graceMinutes: z.number().int().min(0).max(120), shiftEnd: timeOfDaySchema.optional() }).optional(),
   automation: z.record(z.enum(NOTIFICATION_EVENTS), z.boolean()).optional(),
   invoiceTerms: optionalText(2000),
 });
@@ -672,7 +819,16 @@ export const refurbishedListingSchema = z.object({
   conditionNotes: optionalText(500),
   pricePaise: z.number().int().min(100, V.invalidAmount).max(100_000_000, V.invalidAmount),
   warrantyMonths: z.number().int().min(0).max(36),
-  images: z.array(z.string().regex(/^refurbished\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/)).max(8).default([]),
+  images: z
+    .array(
+      z
+        .string()
+        .trim()
+        .max(1000)
+        .refine((v) => /^refurbished\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || isSafeMediaReference(v), V.invalidOption),
+    )
+    .max(8)
+    .default([]),
   status: z.enum(REFURBISHED_STATUSES).default("available"),
 });
 
@@ -721,8 +877,18 @@ export const upsertMediaItemSchema = z
     title: requiredText(2, 120),
     caption: optionalText(500),
     instagramUrl: z.string().trim().max(400).optional().transform((v) => (v ? v : undefined)),
-    storagePath: z.string().trim().max(400).regex(/^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/).optional(),
-    thumbnailPath: z.string().trim().max(400).regex(/^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/).optional(),
+    storagePath: z
+      .string()
+      .trim()
+      .max(1000)
+      .refine((v) => /^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || isSafeMediaReference(v), V.invalidOption)
+      .optional(),
+    thumbnailPath: z
+      .string()
+      .trim()
+      .max(1000)
+      .refine((v) => /^gallery\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || isSafeMediaReference(v), V.invalidOption)
+      .optional(),
     displayOrder: z.number().int().min(0).max(9999).default(0),
     active: z.boolean().default(true),
   })
@@ -751,6 +917,205 @@ export const createExpenseSchema = z.object({
 });
 
 export const deleteExpenseSchema = z.object({ expenseId: idSchema, reason: requiredText(3, 300) });
+
+/* ---------------------------- dealer laptop sales --------------------------- */
+
+const optNum = (min: number, max: number, int = false) => {
+  const base = int ? z.number({ error: V.invalidOption }).int(V.invalidOption) : z.number({ error: V.invalidOption });
+  return base.min(min, V.invalidOption).max(max, V.invalidOption).nullish().transform((v) => v ?? null);
+};
+const optStr = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, V.tooLong)
+    .nullish()
+    .transform((v) => (v ? v : null));
+
+/** Technical specifications — all optional, because dealers must never be pushed to invent them. */
+export const productSpecificationsSchema = z.object({
+  processorBrand: optStr(40),
+  processorModel: optStr(80),
+  processorGeneration: optStr(40),
+  ramGb: optNum(1, 256, true),
+  ramType: optStr(30),
+  storageType: z.enum(PRODUCT_STORAGE_TYPES, { error: V.invalidOption }).nullish().transform((v) => v ?? null),
+  storageGb: optNum(16, 16384, true),
+  graphics: optStr(80),
+  graphicsMemoryGb: optNum(0, 64, true),
+  displaySizeInches: optNum(10, 20),
+  displayResolution: optStr(40),
+  operatingSystem: optStr(60),
+  batteryCondition: optStr(120),
+  keyboardLayout: optStr(40),
+  colour: optStr(40),
+  weightKg: optNum(0.5, 6),
+});
+
+/** Ids are generated by the dealer's browser (Firestore auto-id style) so images can be uploaded before the first save. */
+export const productIdSchema = z.string().trim().regex(/^[A-Za-z0-9]{20,28}$/, V.invalidOption);
+/** A listing photo: an HTTPS URL from the media provider (or a legacy object path) inside dealers/{id}/products/{listing}/. */
+export const productImagePathSchema = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine((v) => isSafeMediaReference(v) && /(^|\/)dealers\/[A-Za-z0-9_-]+\/products\/[A-Za-z0-9]{20,28}\/[^/]+$/.test(v.split("?")[0] ?? ""), V.invalidOption);
+/** ₹1 to ₹1 crore, in paise. */
+const productPaise = z.number({ error: V.invalidAmount }).int(V.invalidAmount).min(100, V.invalidAmount).max(1_000_000_000, V.invalidAmount);
+
+export const saveDealerProductSchema = z
+  .object({
+    productId: productIdSchema,
+    title: requiredText(5, 120),
+    brand: z.enum(PRODUCT_BRANDS, { error: V.invalidOption }),
+    model: requiredText(1, 80),
+    category: z.enum(PRODUCT_CATEGORIES, { error: V.invalidOption }),
+    condition: z.enum(PRODUCT_CONDITIONS, { error: V.invalidOption }),
+    shortDescription: requiredText(10, 200),
+    description: requiredText(20, 4000),
+    specifications: productSpecificationsSchema,
+    pricePaise: productPaise,
+    originalPricePaise: productPaise.nullish().transform((v) => v ?? null),
+    priceNegotiable: z.boolean().default(false),
+    offerDescription: optStr(300),
+    images: z.array(productImagePathSchema).max(MAX_PRODUCT_IMAGES, V.tooLong).default([]),
+    availability: z.enum(["available", "unavailable"], { error: V.invalidOption }).default("available"),
+    quantity: z.number({ error: V.invalidQuantity }).int(V.invalidQuantity).min(1, V.invalidQuantity).max(999, V.invalidQuantity).default(1),
+    warranty: z.object({
+      available: z.boolean().default(false),
+      durationMonths: optNum(1, 60, true),
+      description: optStr(500),
+    }),
+    returnPolicy: optStr(500),
+  })
+  .superRefine((d, ctx) => {
+    if (d.originalPricePaise !== null && d.originalPricePaise <= d.pricePaise) {
+      ctx.addIssue({ code: "custom", path: ["originalPricePaise"], message: V.originalPriceNotHigher });
+    }
+    if (d.warranty.available && !d.warranty.durationMonths) {
+      ctx.addIssue({ code: "custom", path: ["warranty", "durationMonths"], message: V.warrantyDurationRequired });
+    }
+    if (new Set(d.images).size !== d.images.length) ctx.addIssue({ code: "custom", path: ["images"], message: V.invalidOption });
+  });
+export type SaveDealerProductInput = z.input<typeof saveDealerProductSchema>;
+
+export const dealerProductRefSchema = z.object({ productId: productIdSchema });
+export const duplicateDealerProductSchema = z.object({ productId: productIdSchema, newProductId: productIdSchema });
+export const archiveDealerProductSchema = z.object({ productId: productIdSchema, reason: optStr(500) });
+
+export const reviewDealerProductSchema = z
+  .object({
+    productId: productIdSchema,
+    action: z.enum(["approve", "reject", "request_changes"], { error: V.invalidOption }),
+    reason: optStr(1000),
+    publish: z.boolean().default(true),
+  })
+  .refine((d) => d.action === "approve" || (d.reason !== null && d.reason.length >= 5), { path: ["reason"], message: V.reasonRequired });
+
+export const dealerProductPublicationSchema = z
+  .object({ productId: productIdSchema, publish: z.boolean(), reason: optStr(500) })
+  .refine((d) => d.publish || (d.reason !== null && d.reason.length >= 5), { path: ["reason"], message: V.reasonRequired });
+
+export const dealerProductAvailabilitySchema = z.object({ productId: productIdSchema, availability: z.enum(PRODUCT_AVAILABILITY, { error: V.invalidOption }) });
+
+export const PUBLIC_PRODUCT_SORTS = ["latest", "price_asc", "price_desc", "relevant"] as const;
+export const listPublicProductsSchema = z.object({
+  q: optStr(80),
+  category: z.enum(PRODUCT_CATEGORIES).nullish().transform((v) => v ?? null),
+  brand: z.enum(PRODUCT_BRANDS).nullish().transform((v) => v ?? null),
+  condition: z.enum(PRODUCT_CONDITIONS).nullish().transform((v) => v ?? null),
+  minRamGb: optNum(1, 256, true),
+  minStorageGb: optNum(16, 16384, true),
+  processor: optStr(40),
+  minPricePaise: z.number().int().min(0).max(1_000_000_000).nullish().transform((v) => v ?? null),
+  maxPricePaise: z.number().int().min(0).max(1_000_000_000).nullish().transform((v) => v ?? null),
+  sort: z.enum(PUBLIC_PRODUCT_SORTS).default("latest"),
+  page: z.number().int().min(1).max(500).default(1),
+  pageSize: z.number().int().min(6).max(48).default(12),
+});
+export type ListPublicProductsInput = z.input<typeof listPublicProductsSchema>;
+
+export const productSlugSchema = z.object({ slug: z.string().trim().min(3).max(140).regex(/^[a-z0-9-]+$/, V.invalidOption) });
+
+export const recordProductEventSchema = z.object({
+  productId: productIdSchema,
+  type: z.enum(PRODUCT_EVENT_TYPES),
+  /** Random per-browser id kept in localStorage; used only for de-duplication. */
+  visitorId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
+});
+
+export const submitProductEnquirySchema = z.object({
+  productId: productIdSchema,
+  customerName: requiredText(2, 80),
+  customerPhone: indianMobileSchema,
+  message: requiredText(5, 1000),
+  preferredContactMethod: z.enum(CONTACT_METHODS, { error: V.invalidOption }).default("whatsapp"),
+  /** Honeypot: real browsers leave it empty. */
+  website: z.string().max(200).optional(),
+  clientRequestId: requestIdSchema,
+});
+export type SubmitProductEnquiryInput = z.input<typeof submitProductEnquirySchema>;
+
+export const updateProductEnquirySchema = z
+  .object({
+    enquiryId: idSchema,
+    status: z.enum(PRODUCT_ENQUIRY_STATUSES, { error: V.invalidOption }).optional(),
+    note: optStr(1000),
+    /** YYYY-MM-DD, or null to clear. */
+    followUpDate: dateKeySchema.nullish(),
+  })
+  .refine((d) => d.status !== undefined || d.note !== null || d.followUpDate !== undefined, { message: V.nothingToUpdate, path: ["_root"] });
+
+/* ---------------------------- staff money entries --------------------------- */
+
+export const recordStaffTransactionSchema = z
+  .object({
+    type: z.enum(STAFF_TXN_TYPES, { error: V.invalidOption }),
+    amountPaise: positivePaiseSchema,
+    method: z.enum(PAYMENT_METHODS, { error: V.invalidOption }),
+    /** Required for money received from a customer; optional for hand-overs. */
+    serviceId: idSchema.optional(),
+    /** YYYY-MM-DDTHH:mm in India time; defaults to now. */
+    occurredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, V.invalidDate).optional(),
+    note: optionalText(300),
+    clientRequestId: requestIdSchema,
+  })
+  .refine((d) => d.type !== "RECEIVED_FROM_CUSTOMER" || !!d.serviceId, { path: ["serviceId"], message: V.required });
+
+export const reviewStaffTransactionSchema = z
+  .object({ transactionId: idSchema, decision: z.enum(["verify", "reject"]), note: optionalText(300) })
+  .refine((d) => d.decision === "verify" || (d.note?.length ?? 0) >= 5, { path: ["note"], message: V.reasonRequired });
+
+/* ------------------------------ customer reviews ---------------------------- */
+
+export const submitCustomerReviewSchema = z.object({
+  name: requiredText(2, 60),
+  rating: z.number({ error: V.required }).int().min(1, V.invalidOption).max(5, V.invalidOption),
+  message: requiredText(10, 1000),
+  /** Honeypot: people leave it empty. */
+  website: z.string().max(200).optional(),
+  clientRequestId: requestIdSchema,
+});
+export const moderateCustomerReviewSchema = z.object({ reviewId: idSchema, status: z.enum(CUSTOMER_REVIEW_STATUSES) });
+
+/* ------------------------------------ blog ---------------------------------- */
+
+export const blogSlugSchema = z.string().trim().min(3).max(90).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, V.invalidOption);
+export const saveBlogPostSchema = z.object({
+  postId: idSchema.optional(),
+  title: requiredText(5, 140),
+  slug: blogSlugSchema,
+  excerpt: requiredText(20, 300),
+  content: requiredText(100, 50_000),
+  coverImage: storagePathSchema.nullish().transform((v) => v ?? null),
+  coverAlt: optionalText(160),
+  category: z.enum(BLOG_CATEGORIES, { error: V.invalidOption }),
+  tags: z.array(z.string().trim().toLowerCase().min(2).max(30)).max(10).default([]),
+  seoTitle: optionalText(70),
+  seoDescription: optionalText(170),
+});
+export const blogPostRefSchema = z.object({ postId: idSchema });
+export const setBlogPostStatusSchema = z.object({ postId: idSchema, status: z.enum(BLOG_STATUSES) });
 
 /** Flatten Zod issues into `{ "a.b": ["validation.required"] }`. */
 export function toFieldErrors(error: z.ZodError): Record<string, string[]> {

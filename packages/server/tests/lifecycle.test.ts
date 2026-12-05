@@ -1,6 +1,6 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { beforeAll, describe, expect, it } from "vitest";
-import { adminAuth, bootstrapFirstAdmin, db, processWhatsAppWebhook, rebuildDashboardAggregates, sweepNotificationJobs } from "../src/index";
+import { adminAuth, autoCloseAttendance, bootstrapFirstAdmin, db, getInvoicePdf, processWhatsAppWebhook, rebuildDashboardAggregates, sha256, sweepNotificationJobs } from "../src/index";
 import { call, expectError, installFakeWhatsApp, nextWorkingDay, resetEmulators, rid, signInWithGoogle, signInWithPassword, signInWithPhone, type FakeWhatsApp } from "./helpers";
 
 const ADMIN = { email: "owner@rajeshlaptops.test", password: "Owner-pass-2026", displayName: "Rajesh" };
@@ -83,6 +83,25 @@ describe("complete customer journey: booking → delivery", () => {
     expect(wa.sent.some((m) => m.name === "lsc_booking_received")).toBe(true);
   });
 
+  it("concurrent customers can never overbook a slot, and availability reflects real bookings", async () => {
+    const day = nextWorkingDay(3);
+    const before = await call<{ slots: { slot: string; available: number }[]; fullyBooked: boolean }>(null, "getSlotAvailability", { date: day });
+    const capacity = before.slots.find((s) => s.slot === "16:00")!.available;
+    expect(capacity).toBeGreaterThan(0);
+    const attempts = capacity + 2;
+    const results = await Promise.allSettled(
+      Array.from({ length: attempts }, (_, i) =>
+        call(null, "createBooking", { name: `Racer ${i}`, phone: `90000${String(20000 + i)}`, brand: "HP", model: "15s", problemCategory: "battery", description: "Battery drains very quickly after a full charge.", preferredDate: day, preferredSlot: "16:00", preferredLocale: "en", whatsappConsent: false, termsAccepted: true, clientRequestId: rid() }),
+      ),
+    );
+    const won = results.filter((r) => r.status === "fulfilled").length;
+    expect(won).toBe(capacity);
+    for (const r of results) if (r.status === "rejected") expect(String((r.reason as { rule?: string }).rule ?? r.reason)).toMatch(/SLOT_FULL/);
+    const after = await call<{ slots: { slot: string; available: number }[] }>(null, "getSlotAvailability", { date: day });
+    expect(after.slots.find((s) => s.slot === "16:00")!.available).toBe(0);
+    await expectError(call(null, "getSlotAvailability", { date: "2026-02-31" }), "VALIDATION_FAILED", "INVALID_DATE");
+  });
+
   it("admin confirms and converts the booking into a service job", async () => {
     await call(adminToken, "confirmBooking", { bookingId });
     const conv = await call<{ serviceId: string; code: string }>(adminToken, "convertBookingToService", { bookingId });
@@ -115,8 +134,9 @@ describe("complete customer journey: booking → delivery", () => {
   });
 
   let estimateId: string;
-  it("staff publishes an estimate with GST computed in paise", async () => {
-    const res = await call<{ estimateId: string; totalPaise: number; version: number }>(staffToken, "publishEstimate", {
+  let approvalToken: string;
+  it("staff publishes an estimate with GST computed in paise and generates a hashed single-use approval token", async () => {
+    const res = await call<{ estimateId: string; totalPaise: number; version: number; approvalPath: string; approvalExpiresAt: string }>(staffToken, "publishEstimate", {
       serviceId,
       lines: [
         { type: "part", description: "Display cable", quantity: 1, unitPricePaise: 120000 },
@@ -128,7 +148,15 @@ describe("complete customer journey: booking → delivery", () => {
     // (1200 + 500 − 100) × 1.18 = 1888.00
     expect(res.totalPaise).toBe(188800);
     expect(res.version).toBe(1);
+    expect(res.approvalPath).toMatch(/^\/approve\/[A-Za-z0-9_-]{43,}$/);
+    expect(res.approvalExpiresAt).toBeTruthy();
     estimateId = res.estimateId;
+    approvalToken = res.approvalPath.split("/").pop()!;
+    const tokenDoc = await db().collection(COLLECTIONS.estimateApprovalTokens).doc(sha256(approvalToken)).get();
+    expect(tokenDoc.exists).toBe(true);
+    expect(tokenDoc.get("tokenHash")).toBe(sha256(approvalToken));
+    expect(tokenDoc.get("usedAt")).toBeNull();
+    expect(tokenDoc.get("revokedAt")).toBeNull();
     expect((await jobOf(serviceId)).status).toBe("AWAITING_CUSTOMER_APPROVAL");
   });
 
@@ -142,7 +170,7 @@ describe("complete customer journey: booking → delivery", () => {
     await expectError(call(customerToken, "getVerifiedService", { repairId: "RLR-7K4M-9P2X" }), "NOT_FOUND");
   });
 
-  it("unpredictable Repair ID tracking shows customer-safe status and approves the exact estimate version without OTP or login", async () => {
+  it("Repair ID tracking is strictly read-only and single-use approval token approves the estimate atomically", async () => {
     const repairId = (await jobOf(serviceId)).repairId as string;
     expect(repairId).toMatch(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
     const view = await call<{ repairId: string; status: string; estimates: { id: string; awaitingDecision: boolean; totalPaise: number }[]; timeline: unknown[] }>(null, "trackByRepairId", { repairId });
@@ -150,18 +178,28 @@ describe("complete customer journey: booking → delivery", () => {
     expect(view.status).toBe("AWAITING_CUSTOMER_APPROVAL");
     expect(view.estimates.find((e) => e.id === estimateId)?.awaitingDecision).toBe(true);
     expect(view.timeline.length).toBeGreaterThan(0);
-    await expectError(call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 2, decision: "approve" }), "CONFLICT", "VERSION_MISMATCH");
-    await call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 1, decision: "approve" });
+
+    // Repair-ID-only estimate approval command is permanently removed
+    await expectError(call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 1, decision: "approve" }), "NOT_FOUND");
+
+    // Token preview returns customer-safe estimate view
+    const preview = await call<{ state: string; repairId: string | null; estimate: { totalPaise: number } | null }>(null, "getEstimateByApprovalToken", { token: approvalToken });
+    expect(preview).toMatchObject({ state: "VALID", repairId, estimate: { totalPaise: 188800 } });
+
+    // Token approves atomically and cannot be reused
+    await call(null, "decideEstimateByToken", { token: approvalToken, decision: "approve", note: "Please go ahead" });
     const job = await jobOf(serviceId);
     expect(job.status).toBe("REPAIR_PENDING");
     expect(job.finance.chargesTotalPaise).toBe(188800);
     expect(job.approvedEstimateVersion).toBe(1);
-    await expectError(call(null, "decideEstimateByRepairId", { repairId, estimateId, version: 1, decision: "reject" }), "CONFLICT", "ESTIMATE_NOT_PENDING");
+    await expectError(call(null, "decideEstimateByToken", { token: approvalToken, decision: "reject" }), "CONFLICT", "TOKEN_USED");
   });
 
-  it("unknown Repair IDs return NOT_FOUND", async () => {
+  it("unknown Repair IDs and unknown approval tokens return NOT_FOUND or INVALID", async () => {
     await expectError(call(null, "trackByRepairId", { repairId: "RLR-AAAA-BBBB" }), "NOT_FOUND");
-    await expectError(call(null, "decideEstimateByRepairId", { repairId: "RLR-AAAA-BBBB", estimateId, version: 1, decision: "reject" }), "NOT_FOUND");
+    const invalid = await call<{ state: string }>(null, "getEstimateByApprovalToken", { token: "0".repeat(64) });
+    expect(invalid.state).toBe("INVALID");
+    await expectError(call(null, "decideEstimateByToken", { token: "0".repeat(64), decision: "reject" }), "NOT_FOUND");
   });
 
   it("repair with parts consumption updates stock transactionally", async () => {
@@ -197,12 +235,13 @@ describe("complete customer journey: booking → delivery", () => {
     expect(job.status).toBe("PAID");
   });
 
-  it("generates a unique invoice with a stored PDF", async () => {
+  it("generates a unique invoice and renders the PDF deterministically without Firebase Storage", async () => {
     const inv = await call<{ invoiceId: string; code: string }>(adminToken, "generateInvoice", { serviceId });
     expect(inv.code).toMatch(/^INV-\d{4}-000001$/);
     const doc = (await db().collection(COLLECTIONS.invoices).doc(inv.invoiceId).get()).data()!;
-    expect(doc).toMatchObject({ totalPaise: 188800, paidPaise: 188800, balancePaise: 0 });
-    expect(doc.pdfPath).toMatch(/^invoices\//);
+    expect(doc).toMatchObject({ totalPaise: 188800, paidPaise: 188800, balancePaise: 0, pdfPath: null });
+    const pdf = await getInvoicePdf(inv.invoiceId);
+    expect(pdf.bytes.byteLength).toBeGreaterThan(100);
     expect(await call(adminToken, "generateInvoice", { serviceId })).toMatchObject({ duplicate: true });
   });
 
@@ -247,6 +286,48 @@ describe("complete customer journey: booking → delivery", () => {
     expect(rebuilt.servicesByStatus.WARRANTY_ACTIVE).toBe(1);
     expect(rebuilt.bookingsByStatus.COMPLETED).toBe(live.bookingsByStatus.COMPLETED);
     expect(rebuilt.outstandingPaise).toBe(live.outstandingPaise);
+  });
+});
+
+describe("attendance automatic checkout at 22:00 IST", () => {
+  it("closes open sessions at the shift end (not at run time), marks them automatic, and is idempotent", async () => {
+    const ref = db().collection(COLLECTIONS.attendance).doc("staffX_2026-12-01");
+    await ref.set({ id: ref.id, staffId: "staffX", staffName: "Staff X", date: "2026-12-01", checkInAt: new Date("2026-12-01T04:45:00Z"), checkOutAt: null, workedMinutes: 0, late: true, corrected: false, verification: "photo_blink", checkInPhotoUrl: null, checkOutMethod: null });
+    const first = await autoCloseAttendance(new Date("2026-12-03T10:00:00Z"));
+    expect(first.dates).toContain("2026-12-01");
+    const after = (await ref.get()).data()!;
+    expect(after.checkOutMethod).toBe("auto");
+    // 22:00 IST = 16:30 UTC; worked = 10:15 → 22:00 IST = 705 minutes
+    expect((after.checkOutAt as { toDate(): Date }).toDate().toISOString()).toBe("2026-12-01T16:30:00.000Z");
+    expect(after.workedMinutes).toBe(705);
+    const second = await autoCloseAttendance(new Date("2026-12-03T10:00:00Z"));
+    expect(second.dates).not.toContain("2026-12-01");
+  });
+
+  it("does not close today's session before 22:00 IST", async () => {
+    const ref = db().collection(COLLECTIONS.attendance).doc("staffY_2026-12-02");
+    await ref.set({ id: ref.id, staffId: "staffY", staffName: "Staff Y", date: "2026-12-02", checkInAt: new Date("2026-12-02T05:00:00Z"), checkOutAt: null, workedMinutes: 0, late: false, corrected: false });
+    await autoCloseAttendance(new Date("2026-12-02T15:00:00Z")); // 20:30 IST
+    expect((await ref.get()).get("checkOutAt")).toBeNull();
+    await autoCloseAttendance(new Date("2026-12-02T16:40:00Z")); // 22:10 IST
+    expect((await ref.get()).get("checkOutMethod")).toBe("auto");
+  });
+});
+
+describe("WhatsApp automatic setup", () => {
+  it("submits every built-in template to Meta once, then picks up approvals by itself", async () => {
+    const first = await call<{ submitted: number; total: number; failed: unknown[] }>(adminToken, "autoSetupWhatsApp");
+    expect(first.failed).toEqual([]);
+    expect(first.total).toBeGreaterThanOrEqual(72);
+    // Running again never resubmits.
+    const before = wa.templates.length;
+    const again = await call<{ submitted: number }>(adminToken, "autoSetupWhatsApp");
+    expect(again.submitted).toBe(0);
+    expect(wa.templates.length).toBe(before);
+    // Meta approves everything -> the next run marks them approved.
+    for (const t of wa.templates) t.status = "APPROVED";
+    const synced = await call<{ approved: number; total: number }>(adminToken, "autoSetupWhatsApp");
+    expect(synced.approved).toBe(synced.total);
   });
 });
 

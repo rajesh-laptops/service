@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/sync-reviews",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/attendance-auto-close",
+      "schedule": "45 16 * * *"
     }
   ]
 }

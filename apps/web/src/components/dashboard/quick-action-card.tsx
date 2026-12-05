@@ -26,7 +26,7 @@ export function QuickActionCard({
         className,
       )}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-primary/15 bg-primary-soft text-primary-soft-foreground transition-colors duration-150 group-hover:border-brand-accent/25 group-hover:bg-brand-accent-soft group-hover:text-brand-accent-soft-foreground">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-primary/15 bg-primary-soft text-primary-soft-foreground transition-colors duration-150 group-hover:border-primary/25 group-hover:bg-primary-soft group-hover:text-primary-soft-foreground">
         <Icon className="size-[18px]" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
@@ -34,7 +34,7 @@ export function QuickActionCard({
         <span className="block truncate text-xs text-muted-foreground">{description}</span>
       </span>
       <ChevronRightIcon
-        className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-accent"
+        className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
         aria-hidden="true"
       />
     </Link>

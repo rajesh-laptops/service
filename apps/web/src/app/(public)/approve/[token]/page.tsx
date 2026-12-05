@@ -1,28 +1,13 @@
-import type { Metadata } from "next";
-import { EstimateApprovalClient } from "@/features/public/estimate-approval";
-import { PageHero, Section } from "@/features/public/section";
-import { getServerTranslator } from "@/lib/i18n/server";
+import { approvalLinkPath, isAdminConfigured } from "@lsc/server";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerTranslator();
-  return {
-    title: t("approve.title"),
-    robots: { index: false, follow: false },
-  };
-}
+export const metadata = { robots: { index: false, follow: false } };
 
-export default async function EstimateApprovalPage({ params }: { params: Promise<{ token: string }> }) {
-  const { t } = await getServerTranslator();
+/** Older WhatsApp messages linked to /approve/<token>; approvals now happen on the tracking page. */
+export default async function ApproveRedirect({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-
-  return (
-    <>
-      <PageHero eyebrow={t("track.estimate")} title={t("approve.title")} description={t("approve.subtitle")} />
-      <Section className="max-w-2xl pt-10 sm:pt-12">
-        <EstimateApprovalClient token={decodeURIComponent(token)} />
-      </Section>
-    </>
-  );
+  const target = isAdminConfigured() ? await approvalLinkPath(decodeURIComponent(token)).catch(() => "/track") : "/track";
+  redirect(target);
 }
