@@ -18,7 +18,7 @@ export function LocalBusinessJsonLd({ profile }: { profile: PublicProfile | null
   const sameAs = [info.youtubeUrl, info.facebookUrl].filter((u): u is string => Boolean(u));
   const data: Record<string, unknown> = {
     "@context": "https://schema.org",
-    "@type": ["LocalBusiness", "ElectronicsStore"],
+    "@type": ["LocalBusiness", "ComputerRepair", "ElectronicsStore"],
     name: info.businessName,
     url: SITE_URL,
     image: `${SITE_URL}/images/hero-chip-level-lab.jpg`,
@@ -34,6 +34,11 @@ export function LocalBusinessJsonLd({ profile }: { profile: PublicProfile | null
       addressRegion: info.state,
       postalCode: info.pincode,
       addressCountry: "IN",
+    },
+    geo: {
+      "@type": "GeoCoordinates",
+      latitude: info.coordinates.latitude,
+      longitude: info.coordinates.longitude,
     },
     openingHoursSpecification: info.workingHours
       .filter((h) => h.open)

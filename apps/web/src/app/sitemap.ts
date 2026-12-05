@@ -16,6 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/laptops",
     ...Object.values(PRODUCT_CATEGORY_SLUGS).map((s) => `/laptops/${s}`),
     "/refurbished",
+    "/gallery",
     "/reviews",
     "/blog",
     "/slot",

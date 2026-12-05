@@ -774,7 +774,7 @@ export const HOME_FAQS: readonly ServiceFaq[] = [
   {
     question: "What are your opening hours?",
     answer:
-      "We are open Monday to Sunday from 9:00 AM to 9:00 PM (IST). You can walk in directly or book a preferred drop-off slot online.",
+      "We are open Monday to Sunday from 10:00 AM to 10:00 PM (IST). You can walk in directly or book a preferred drop-off slot online.",
   },
   {
     question: "Do I need to create an account to book or track my laptop repair?",

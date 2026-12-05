@@ -54,12 +54,13 @@ export default async function RefurbishedPage() {
       </PageHero>
 
       <Section>
-        <div className="grid items-center gap-8 rounded-2xl border border-border bg-card p-6 shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
+        <div className="grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
           <RefurbishedShowcaseImage
             src="/images/service-refurbished-laptops.jpg"
             alt="Quality-checked refurbished business laptops"
+            className="h-full min-h-[260px] rounded-none border-0"
           />
-          <div className="space-y-4">
+          <div className="flex flex-col justify-center space-y-4 p-6 sm:p-8">
             <h2 className="text-xl font-semibold text-foreground">{t("publicRefurbished.showcaseTitle")}</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">{t("publicRefurbished.showcaseBody")}</p>
             <div className="flex flex-wrap gap-3 pt-1">

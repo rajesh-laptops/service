@@ -9,7 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lsc/constants": "workspace:*"
+    "@lsc/constants": "*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

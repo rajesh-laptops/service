@@ -9,8 +9,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lsc/constants": "workspace:*",
-    "@lsc/shared-types": "workspace:*"
+    "@lsc/constants": "*",
+    "@lsc/shared-types": "*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -4,7 +4,7 @@ import { uniquePhone } from "./helpers";
 test.describe("public website", () => {
   test("landing page leads to booking", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Your laptop, repaired");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Expert Laptop");
     await page.getByTestId("hero-book").click();
     await expect(page).toHaveURL(/\/slot$/);
     await expect(page.getByTestId("slot-picker")).toBeVisible();
@@ -12,7 +12,7 @@ test.describe("public website", () => {
 
   test("services and legal pages render", async ({ page }) => {
     await page.goto("/services");
-    await expect(page.getByRole("heading", { name: "Data recovery" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Data Recovery/i })).toBeVisible();
     await page.goto("/privacy");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy policy");
     await page.goto("/terms");
@@ -23,7 +23,7 @@ test.describe("public website", () => {
     await page.goto("/");
     await page.getByTestId("language-switcher").click();
     await page.getByTestId("locale-te").click();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("మీ ల్యాప్‌టాప్");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("ల్యాప్‌టాప్");
   });
 
   test("books a slot end to end", async ({ page }) => {

@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { resolveBusinessInfo } from "@/config/business";
+import { CustomerReviewForm, LiveCustomerReviewList } from "@/features/public/customer-reviews";
 import { ReviewsExplorer, Stars } from "@/features/public/reviews";
 import { PageHero, Section } from "@/features/public/section";
 import { getServerTranslator } from "@/lib/i18n/server";
-import { CustomerReviewForm, CustomerReviewList } from "@/features/public/customer-reviews";
 import { loadCustomerReviews, loadPublicReviews } from "@/lib/public/content";
 import { loadPublicProfile } from "@/lib/public/profile";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerTranslator();
@@ -35,11 +37,11 @@ export default async function ReviewsPage() {
         <ReviewsExplorer reviews={data.reviews} mapUrl={info.mapUrl} />
       </Section>
       <Section tinted>
-        <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+        <div className="grid gap-8 lg:grid-cols-[1.35fr_1fr]">
           <div>
             <h2 className="text-xl font-semibold">{t("customerReviews.sectionTitle")}</h2>
             <p className="mt-1 mb-5 text-sm text-muted-foreground">{t("customerReviews.sectionNote")}</p>
-            <CustomerReviewList reviews={websiteReviews} />
+            <LiveCustomerReviewList initialReviews={websiteReviews} />
           </div>
           <CustomerReviewForm />
         </div>

@@ -10,6 +10,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppProviders } from "@/components/providers/app-providers";
+import { BUSINESS_DEFAULTS } from "@/config/business";
 import { SITE_URL } from "@/features/public/seo";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/config";
@@ -26,6 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
     appleWebApp: { capable: true, title: t("app.shortName"), statusBarStyle: "default" },
     formatDetection: { telephone: false },
     metadataBase: new URL(SITE_URL),
+    alternates: { canonical: "/" },
     keywords: [
       "laptop repair Karimnagar",
       "chip level laptop repair Karimnagar",
@@ -54,6 +56,12 @@ export async function generateMetadata(): Promise<Metadata> {
       title,
       description,
       images: ["/images/hero-chip-level-lab.jpg"],
+    },
+    other: {
+      "geo.region": "IN-TG",
+      "geo.placename": "Karimnagar, Telangana",
+      "geo.position": `${BUSINESS_DEFAULTS.coordinates.latitude};${BUSINESS_DEFAULTS.coordinates.longitude}`,
+      ICBM: BUSINESS_DEFAULTS.coordinatesLabel,
     },
     robots: { index: true, follow: true },
     icons: { apple: "/apple-touch-icon.png" },

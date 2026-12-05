@@ -1,17 +1,16 @@
 "use client";
 
 import {
-  ArrowRightIcon,
   ClockIcon,
   ExternalLinkIcon,
   FacebookIcon,
-  LaptopIcon,
+  LogInIcon,
   MailIcon,
   MapPinIcon,
   MenuIcon,
   MessageCircleIcon,
   PhoneIcon,
-  ShieldCheckIcon,
+  StarIcon,
   XIcon,
   YoutubeIcon,
 } from "lucide-react";
@@ -28,7 +27,7 @@ import type { PublicProfile } from "@/lib/public/profile";
 import { PORTAL_HOME } from "@/lib/session/constants";
 import { cn } from "@/lib/utils";
 
-// Laptops, Refurbished, Gallery and Blog stay reachable from the footer.
+// Laptops, Refurbished, Gallery and Blog stay reachable from the 3-line menu & footer.
 const NAV_LINKS = [
   { href: "/", key: "site.nav.home" },
   { href: "/services", key: "site.nav.services" },
@@ -43,17 +42,50 @@ export function SiteLogo({ inverted = false }: { inverted?: boolean }) {
   return (
     <Link
       href="/"
-      className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground shadow-xs transition-transform duration-150 group-hover:scale-[1.03]">
-        <LaptopIcon className="size-[18px]" aria-hidden="true" />
+      <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[linear-gradient(135deg,#0A84FF_0%,#0875E1_55%,#102447_100%)] text-white shadow-[0_6px_16px_-4px_rgb(8_117_225/0.45)] ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-[1.04]">
+        <svg viewBox="0 0 36 36" fill="none" className="size-6" aria-hidden="true">
+          <rect x="6.5" y="7.5" width="23" height="15" rx="2.2" stroke="currentColor" strokeWidth="1.95" />
+          <rect x="14.5" y="11.5" width="7" height="7" rx="1.3" fill="#F59E0B" stroke="#ffffff" strokeWidth="1.15" />
+          <path
+            d="M16.5 9.7V11.5M19.5 9.7V11.5M16.5 18.5V20.3M19.5 18.5V20.3M12.7 13.5H14.5M12.7 16.5H14.5M21.5 13.5H23.3M21.5 16.5H23.3"
+            stroke="#93C5FD"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+          <path d="M4 25H32L30.2 27.6H5.8L4 25Z" fill="currentColor" />
+        </svg>
       </span>
       <span className="flex min-w-0 flex-col leading-none">
-        <span className={cn("truncate text-sm font-semibold tracking-tight min-[380px]:text-[15px]", inverted ? "text-white" : "text-foreground")}>
-          {BUSINESS_DEFAULTS.name}
+        <span className="flex items-center gap-1.5">
+          <span
+            className={cn(
+              "truncate text-sm font-bold tracking-tight min-[380px]:text-[15px]",
+              inverted ? "text-white" : "text-navy dark:text-foreground",
+            )}
+          >
+            {BUSINESS_DEFAULTS.name}
+          </span>
+          <span
+            className={cn(
+              "hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-tight sm:inline-flex",
+              inverted
+                ? "bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/35"
+                : "bg-amber-50 text-amber-700 ring-1 ring-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/30",
+            )}
+          >
+            <StarIcon className="size-2.5 shrink-0 fill-amber-400 text-amber-500" aria-hidden="true" />
+            <span>4.9</span>
+          </span>
         </span>
-        <span className={cn("mt-0.5 text-[11px] font-medium", inverted ? "text-sidebar-muted" : "text-muted-foreground")}>
-          Karimnagar
+        <span
+          className={cn(
+            "mt-1 text-[11px] font-medium tracking-wide",
+            inverted ? "text-white/65" : "text-muted-foreground",
+          )}
+        >
+          Chip-Level Lab · Karimnagar
         </span>
       </span>
     </Link>
@@ -112,73 +144,89 @@ export function SiteHeader() {
             );
           })}
         </nav>
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <LanguageSwitcher compact />
           <span className="hidden min-[400px]:inline-flex"><ThemeSwitcher /></span>
-          {account ? (
-            <Button asChild variant="ghost" size="sm" className="hidden whitespace-nowrap sm:inline-flex">
-              <Link href={account.href}>{account.label}</Link>
-            </Button>
-          ) : null}
-          {account ? null : (
-            <Button asChild className="press-effect hidden whitespace-nowrap rounded-full px-4 sm:inline-flex" data-testid="header-admin-login">
-              <Link href="/login"><ShieldCheckIcon /> {t("site.nav.adminLogin")} <ArrowRightIcon className="size-3.5" /></Link>
-            </Button>
-          )}
           <Button
             variant="ghost"
             size="icon"
-            className="size-11 xl:hidden"
+            className="size-10 rounded-xl border border-border/70 bg-surface-subtle/50 hover:bg-primary-soft/60"
             aria-label={t("site.nav.menu")}
             aria-expanded={open}
+            data-testid="header-menu-toggle"
             onClick={() => setOpen((o) => !o)}
           >
-            {open ? <XIcon /> : <MenuIcon />}
+            {open ? <XIcon className="size-5" /> : <MenuIcon className="size-5" />}
           </Button>
         </div>
       </div>
 
       {open ? (
-        <nav className="animate-tab-enter max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background px-4 pb-5 sm:px-6 xl:hidden" aria-label={t("site.nav.label")}>
-          {NAV_LINKS.map((l) => {
-            const active = l.href === "/" ? pathname === "/" : pathname === l.href || pathname.startsWith(`${l.href}/`);
-            return (
+        <nav
+          className="animate-tab-enter max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background/98 px-4 pb-5 shadow-lg backdrop-blur-md sm:px-6"
+          aria-label={t("site.nav.label")}
+        >
+          <div className="mx-auto max-w-7xl">
+            <div className="grid sm:grid-cols-2 xl:grid-cols-4 xl:gap-x-6 xl:pt-2">
+              {NAV_LINKS.map((l) => {
+                const active = l.href === "/" ? pathname === "/" : pathname === l.href || pathname.startsWith(`${l.href}/`);
+                return (
+                  <Link
+                    key={l.href}
+                    href={l.href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setOpenOn(null)}
+                    className={cn(
+                      "block border-b border-border/70 py-3 text-sm font-medium transition-colors",
+                      active ? "text-primary font-semibold" : "text-foreground hover:text-primary",
+                    )}
+                  >
+                    {t(l.key)}
+                  </Link>
+                );
+              })}
               <Link
-                key={l.href}
-                href={l.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "block border-b border-border py-3 text-sm font-medium transition-colors",
-                  active ? "text-primary" : "text-foreground",
-                )}
+                href="/laptops"
+                onClick={() => setOpenOn(null)}
+                className="block border-b border-border/70 py-3 text-sm font-medium text-foreground transition-colors hover:text-primary"
               >
-                {t(l.key)}
+                {t("site.nav.laptops")}
               </Link>
-            );
-          })}
-          <div className="mt-4 flex items-center justify-between min-[400px]:hidden">
-            <span className="text-sm text-muted-foreground">{t("shell.theme")}</span>
-            <ThemeSwitcher />
+            </div>
+            <div className="mt-4 flex items-center justify-between min-[400px]:hidden">
+              <span className="text-sm text-muted-foreground">{t("shell.theme")}</span>
+              <ThemeSwitcher />
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <a href={telHref(BUSINESS_DEFAULTS.phones[0])}>
+                    <PhoneIcon className="size-3.5" /> {t("site.footer.callNow")}
+                  </a>
+                </Button>
+                <Button asChild variant="accent" size="sm">
+                  <Link href="/slot" onClick={() => setOpenOn(null)}>{t("site.bookSlot")}</Link>
+                </Button>
+              </div>
+              {account ? (
+                <Button asChild variant="outline" size="sm" className="h-8 rounded-lg px-3 text-xs font-semibold">
+                  <Link href={account.href} onClick={() => setOpenOn(null)}>{account.label}</Link>
+                </Button>
+              ) : (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="h-8 rounded-lg px-3.5 text-xs font-semibold"
+                  data-testid="mobile-admin-login"
+                >
+                  <Link href="/login" onClick={() => setOpenOn(null)}>
+                    <LogInIcon className="size-3.5" /> {t("site.nav.adminLogin")}
+                  </Link>
+                </Button>
+              )}
+            </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <Button asChild variant="outline">
-              <a href={telHref(BUSINESS_DEFAULTS.phones[0])}>
-                <PhoneIcon /> {t("site.footer.callNow")}
-              </a>
-            </Button>
-            <Button asChild variant="accent">
-              <Link href="/slot">{t("site.bookSlot")}</Link>
-            </Button>
-          </div>
-          {account ? (
-            <Button asChild variant="ghost" className="mt-2 w-full">
-              <Link href={account.href}>{account.label}</Link>
-            </Button>
-          ) : (
-            <Button asChild className="mt-2 w-full" data-testid="mobile-admin-login">
-              <Link href="/login"><ShieldCheckIcon /> {t("site.nav.adminLogin")}</Link>
-            </Button>
-          )}
         </nav>
       ) : null}
     </header>
@@ -204,9 +252,6 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
                 <a href={info.mapUrl} target="_blank" rel="noreferrer" className="transition-colors hover:text-white">
                   {info.fullAddress}
                 </a>
-                {!info.shopNumberConfirmed ? (
-                  <p className="mt-0.5 text-xs text-warning">Shop No. 10 / 11 — confirm exact shop number in Admin Settings.</p>
-                ) : null}
               </div>
             </li>
             <li className="flex gap-2.5">

@@ -47,8 +47,17 @@ const nextConfig: NextConfig = {
   },
   // The customer booking page is now "Slot" at /slot. Keep old links and search results working
   // (query strings such as ?category= and ?brand= are forwarded automatically).
+  // Canonicalize www.laptoprefix.in -> https://laptoprefix.in.
   async redirects() {
-    return [{ source: "/book-repair", destination: "/slot", permanent: true }];
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.laptoprefix.in" }],
+        destination: "https://laptoprefix.in/:path*",
+        permanent: true,
+      },
+      { source: "/book-repair", destination: "/slot", permanent: true },
+    ];
   },
 };
 

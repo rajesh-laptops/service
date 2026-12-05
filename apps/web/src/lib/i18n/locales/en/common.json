@@ -544,7 +544,7 @@
       "blog": "Blog",
       "home": "Home",
       "bookRepair": "Book a Repair",
-      "adminLogin": "Admin Login"
+      "adminLogin": "Login"
     },
     "footer": {
       "blurb": "Laptop repair with clear estimates, live tracking and updates on WhatsApp.",
@@ -552,7 +552,7 @@
       "account": "Account",
       "popularServices": "Popular services",
       "portalsLegal": "Portals & legal",
-      "adminLogin": "Admin login",
+      "adminLogin": "Login",
       "staffLogin": "Staff login",
       "dealerLogin": "Dealer login",
       "callNow": "Call now"
@@ -2049,7 +2049,7 @@
     }
   },
   "homeHero": {
-    "locationLine": "Mukarampura, Karimnagar · Open Mon–Sun, 9 AM – 9 PM",
+    "locationLine": "Mukarampura, Karimnagar · Open Mon–Sun, 10 AM – 10 PM",
     "headline": "Expert Laptop Repair & Chip-Level Service in Karimnagar",
     "intro": "Rajesh Laptop Repairs delivers component-level motherboard diagnostics, screen and battery replacements, SSD & RAM upgrades, and MacBook servicing for Dell, HP, Lenovo, ASUS, Acer, MSI, and Apple laptops—with transparent estimates before work begins.",
     "bookRepair": "Book a Slot",
@@ -2064,8 +2064,8 @@
     "brandsTitle": "Supported Laptop Brands in Karimnagar",
     "processEyebrow": "Step-by-Step Repair Workflow",
     "processTitle": "How Your Laptop Repair Works",
-    "reviewsEyebrow": "Google Customer Reviews",
-    "reviewsTitle": "Authentic Feedback from Karimnagar Customers",
+    "reviewsEyebrow": "Reviews",
+    "reviewsTitle": "Customer Reviews",
     "refurbishedEyebrow": "Refurbished Laptops & Accessories",
     "refurbishedTitle": "Quality-Checked Laptops, Chargers & Upgrades",
     "aboutEyebrow": "About Rajesh Laptop Repairs",
@@ -2217,7 +2217,7 @@
   },
   "homePage": {
     "statDaysTitle": "All 7 Days",
-    "statDaysSub": "9 AM – 9 PM IST",
+    "statDaysSub": "10 AM – 10 PM IST",
     "statBrandsTitle": "7 Major Brands",
     "statBrandsSub": "Windows & MacBook",
     "statNoAccountTitle": "No Account Needed",
@@ -2229,7 +2229,7 @@
     "highlight3Title": "Service ID Tracking",
     "highlight3Body": "Check live repair milestones, review estimates, and download invoices online using your Service ID—no signup needed.",
     "highlight4Title": "Open 7 Days in Karimnagar",
-    "highlight4Body": "Visit our Mukarampura workshop Monday through Sunday, 9:00 AM to 9:00 PM IST, or book a slot in advance.",
+    "highlight4Body": "Visit our Mukarampura workshop Monday through Sunday, 10:00 AM to 10:00 PM IST, or book a slot in advance.",
     "servicesDesc": "From dead motherboards and Power IC faults to cracked screens, swollen batteries, hinges, cooling, SSD/RAM upgrades, and MacBook servicing.",
     "viewDetails": "View details",
     "brandsDesc": "Select your brand to see common faults we diagnose and repair at our Karimnagar service center.",
@@ -2263,7 +2263,7 @@
     "faqDesc": "Straightforward answers about booking, diagnostics, estimates, tracking, and visiting our Karimnagar shop.",
     "locationDesc": "Ground Floor, Sai Shikara Plaza, Vemulawada Road, beside Jafri Masjid Lane, near Geetha Bhavan, Mukarampura, Karimnagar – 505001.",
     "ctaHeading": "Need Fast, Honest Laptop Diagnosis Today?",
-    "ctaBody": "Book a repair drop-off slot online, send us your laptop model on WhatsApp, or call any of our three Karimnagar support numbers between 9:00 AM and 9:00 PM.",
+    "ctaBody": "Book a repair drop-off slot online, send us your laptop model on WhatsApp, or call any of our three Karimnagar support numbers between 10:00 AM and 10:00 PM.",
     "bookRepairSlot": "Book a Slot",
     "sendEnquiry": "Send Online Enquiry"
   },
@@ -2785,7 +2785,12 @@
       "PENDING": "Waiting",
       "APPROVED": "Approved",
       "REJECTED": "Rejected"
-    }
+    },
+    "livePreview": "Live Review Preview",
+    "previewHint": "See how your review will appear as you type.",
+    "previewNamePlaceholder": "Your Name",
+    "previewMsgPlaceholder": "Your review message will appear here as you type...",
+    "realtimeNote": "Approved website reviews refresh automatically in real time."
   },
   "blog": {
     "eyebrow": "Blog",
@@ -2859,11 +2864,12 @@
     "desc": "Get your laptop repaired quickly with professional care and complete transparency.",
     "book": "Book a Repair",
     "track": "Track Repair",
-    "googleRating": "Google Rating",
-    "googleReviews": "Google Reviews",
-    "trustSupport": "Trusted Support",
-    "trustSupportSub": "Call or WhatsApp us",
+    "googleRating": "Trusted 4.9★ Stars",
+    "googleReviews": "4.9★ Google Rating",
+    "trustSupport": "Professional Service",
+    "trustSupportSub": "Chip-Level Experts",
     "trustFast": "Fast Service",
+    "trustFastSub": "Professional & Fast",
     "allBrands": "All Brands Supported",
     "servicesEyebrow": "Our Services",
     "servicesTitle": "Complete Laptop Care Under One Roof",
@@ -2873,44 +2879,72 @@
     "ctaTitle": "Keep Your Laptop in Perfect Working Condition",
     "svc": {
       "power": {
-        "name": "No Power / Chip Level",
-        "desc": "Motherboard and power faults fixed at component level."
+        "name": "Chip-Level Motherboard",
+        "desc": "Precision BGA, IC and component-level motherboard repairs."
+      },
+      "noPower": {
+        "name": "Laptop Not Powering On",
+        "desc": "Dead laptop diagnosis, short-circuit and power rail recovery."
       },
       "charging": {
         "name": "Charging / DC Jack",
-        "desc": "Charging ports, DC jacks and power issues."
+        "desc": "Charging ports, Type-C PD and DC jack replacements."
+      },
+      "powerIc": {
+        "name": "Power IC Diagnosis",
+        "desc": "PMIC, MOSFET and voltage regulator troubleshooting."
       },
       "screen": {
         "name": "Screen Replacement",
-        "desc": "Cracked, dim or flickering displays replaced."
+        "desc": "Cracked, dim or flickering FHD, IPS and OLED panels replaced."
       },
       "battery": {
         "name": "Battery Replacement",
-        "desc": "Quality batteries for longer backup."
+        "desc": "High-capacity batteries tested for healthy cycle life."
+      },
+      "hinge": {
+        "name": "Hinge & Body Fabrication",
+        "desc": "Broken hinges, brass inserts and body panels restored."
       },
       "fan": {
-        "name": "Fan & Thermal",
-        "desc": "Overheating, noisy fans and thermal paste."
+        "name": "Cooling Fan & Overheating",
+        "desc": "Overheating fixes and quiet cooling fan replacements."
+      },
+      "thermal": {
+        "name": "Thermal Paste & Servicing",
+        "desc": "High-grade thermal compound and deep internal dust cleaning."
       },
       "keyboard": {
         "name": "Keyboard Replacement",
-        "desc": "Dead keys and damaged keyboards replaced."
+        "desc": "Backlit and standard keyboards replaced with precision."
       },
       "storage": {
-        "name": "SSD & RAM",
-        "desc": "Faster SSDs and memory upgrades."
+        "name": "NVMe SSD Upgrades",
+        "desc": "Blazing-fast NVMe SSD upgrades with clean OS migration."
       },
-      "hinge": {
-        "name": "Hinge & Body",
-        "desc": "Broken hinges and body panels repaired."
+      "ram": {
+        "name": "RAM Memory Upgrades",
+        "desc": "DDR4 and DDR5 dual-channel memory upgrades for multitasking."
+      },
+      "software": {
+        "name": "OS & Software Tuning",
+        "desc": "Windows setup, driver optimization and performance tuning."
       },
       "data": {
         "name": "Data Recovery",
-        "desc": "Help recovering files from failed drives."
+        "desc": "Safe recovery of critical files from damaged or unbootable drives."
       },
-      "software": {
-        "name": "Software Support",
-        "desc": "Windows install, slowness and software issues."
+      "macbook": {
+        "name": "MacBook Specialist Repair",
+        "desc": "MacBook Air & Pro logic board, display and battery service."
+      },
+      "adapters": {
+        "name": "Adapters & Chargers",
+        "desc": "Tested laptop power adapters and USB-C PD chargers."
+      },
+      "refurbished": {
+        "name": "Refurbished Laptops",
+        "desc": "Certified, multi-point tested refurbished business laptops."
       }
     }
   }

@@ -178,3 +178,57 @@ describe("Attendance check-in evidence", () => {
     expect(checkInSchema.safeParse({ verification: "photo_blink" }).success).toBe(false);
   });
 });
+
+describe("Centralized business configuration, coordinates & SEO structured data", () => {
+  it("enforces https://laptoprefix.in, Asia/Kolkata, 10:00–22:00 every day, and exact coordinates 18.436719, 79.123160", async () => {
+    const { BUSINESS_DEFAULTS, resolveBusinessInfo } = await import("@/config/business");
+    expect(BUSINESS_DEFAULTS.website).toBe("https://laptoprefix.in");
+    expect(BUSINESS_DEFAULTS.timezone).toBe("Asia/Kolkata");
+    expect(BUSINESS_DEFAULTS.coordinates).toEqual({ latitude: 18.436719, longitude: 79.12316 });
+    expect(BUSINESS_DEFAULTS.coordinatesLabel).toBe("18.436719, 79.123160");
+    expect(BUSINESS_DEFAULTS.hoursLabel).toBe("Monday – Sunday, 10:00 AM – 10:00 PM (IST)");
+    expect(BUSINESS_DEFAULTS.workingHours).toHaveLength(7);
+    for (const entry of BUSINESS_DEFAULTS.workingHours) {
+      expect(entry.open).toBe(true);
+      expect(entry.from).toBe("10:00");
+      expect(entry.to).toBe("22:00");
+    }
+
+    const info = resolveBusinessInfo(null);
+    expect(info.coordinates).toEqual({ latitude: 18.436719, longitude: 79.12316 });
+    expect(info.mapUrl).toContain("18.436719,79.123160");
+    expect(info.directionsUrl).toContain("18.436719,79.123160");
+  });
+
+  it("embeds exact coordinates in mapEmbedSrc, VisitUs, and LocalBusinessJsonLd", async () => {
+    const { mapEmbedSrc, VisitUs } = await import("@/features/public/business");
+    const { LocalBusinessJsonLd } = await import("@/features/public/seo");
+    expect(mapEmbedSrc(null)).toBe("https://www.google.com/maps?q=18.436719,79.123160&z=17&output=embed");
+
+    const { container } = renderWithProviders(
+      <>
+        <LocalBusinessJsonLd profile={null} />
+        <VisitUs profile={null} />
+      </>,
+    );
+    expect(screen.getByTestId("business-coordinates")).toHaveTextContent("18.436719, 79.123160");
+    expect(screen.getByTestId("directions-button")).toHaveAttribute("href", expect.stringContaining("18.436719,79.123160"));
+    expect(screen.getByTestId("map-embed")).toHaveAttribute("src", "https://www.google.com/maps?q=18.436719,79.123160&z=17&output=embed");
+
+    const ldScript = container.querySelector('script[type="application/ld+json"]');
+    expect(ldScript).not.toBeNull();
+    const jsonLd = JSON.parse(ldScript!.textContent || "{}");
+    expect(jsonLd.url).toBe("https://laptoprefix.in");
+    expect(jsonLd.geo).toEqual({
+      "@type": "GeoCoordinates",
+      latitude: 18.436719,
+      longitude: 79.12316,
+    });
+    expect(jsonLd.openingHoursSpecification).toHaveLength(7);
+    for (const spec of jsonLd.openingHoursSpecification) {
+      expect(spec.opens).toBe("10:00");
+      expect(spec.closes).toBe("22:00");
+    }
+  });
+});
+

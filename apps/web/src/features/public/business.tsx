@@ -1,16 +1,20 @@
 "use client";
 
 import {
+  ArrowRightIcon,
   BadgeCheckIcon,
+  CheckCircle2Icon,
   ClockIcon,
   ExternalLinkIcon,
   FacebookIcon,
   LaptopIcon,
+  LayoutGridIcon,
   MapPinIcon,
   MessageCircleIcon,
   NavigationIcon,
   PhoneIcon,
   ShieldCheckIcon,
+  WrenchIcon,
   YoutubeIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -34,27 +38,210 @@ import { cn } from "@/lib/utils";
 
 export { prettyPhone, telHref, waHref };
 
-/** Embed URL: the owner's "Embed a map" link, or a keyless Google Maps embed of the verified Karimnagar address. */
+/** Embed URL: the owner's "Embed a map" link, or a keyless Google Maps embed pinned to verified GPS coordinates (18.436719, 79.123160). */
 export function mapEmbedSrc(p: PublicProfile | null): string {
   const info = resolveBusinessInfo(p);
   if (info.mapEmbedUrl) return info.mapEmbedUrl;
-  return `https://www.google.com/maps?q=${encodeURIComponent(`${info.businessName}, ${info.fullAddress}`)}&output=embed`;
+  return `https://www.google.com/maps?q=${info.coordinates.latitude},${info.coordinates.longitude}&z=17&output=embed`;
 }
 
 export function BrandsStrip() {
   const { t } = useI18n();
+  const [selectedSlug, setSelectedSlug] = useState<string>(BRANDS_CATALOG[0]?.slug ?? "dell");
+  const [showAllDetails, setShowAllDetails] = useState(false);
+
+  const selected = BRANDS_CATALOG.find((b) => b.slug === selectedSlug) ?? BRANDS_CATALOG[0];
+  if (!selected) return null;
+
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7" aria-label={t("home.brandsTitle")}>
-      {BRANDS_CATALOG.map((b) => (
-        <Link
-          key={b.slug}
-          href={`/brands/${b.slug}`}
-          className="card-interactive group flex flex-col items-center justify-center rounded-xl border border-border bg-card px-4 py-4 text-center hover:border-primary/40"
+    <div className="space-y-6" aria-label={t("home.brandsTitle")} data-testid="brands-preview-section">
+      {/* Brand selector grid */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7" role="tablist" aria-label="Laptop brands">
+        {BRANDS_CATALOG.map((b) => {
+          const active = !showAllDetails && b.slug === selected.slug;
+          return (
+            <button
+              key={b.slug}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setSelectedSlug(b.slug);
+                setShowAllDetails(false);
+              }}
+              className={cn(
+                "card-interactive group flex flex-col items-center justify-center rounded-xl border px-3 py-4 text-center transition-all",
+                active
+                  ? "border-primary bg-primary-soft/65 shadow-sm ring-1 ring-primary/25"
+                  : "border-border bg-card hover:border-primary/40",
+              )}
+              data-testid={`brand-tab-${b.slug}`}
+            >
+              <span
+                className={cn(
+                  "text-base font-semibold tracking-tight transition-colors",
+                  active ? "text-primary" : "text-foreground group-hover:text-primary",
+                )}
+              >
+                {b.slug === "apple-macbook" ? (
+                  <>
+                    <span>Apple </span>
+                    <span>MacBook</span>
+                  </>
+                ) : (
+                  b.name
+                )}
+              </span>
+              <span className="mt-1 text-[11px] font-medium text-muted-foreground">
+                {active ? "Previewing" : "Preview details"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Mode switcher bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-medium text-muted-foreground">
+          {showAllDetails
+            ? `Showing full service details for all ${BRANDS_CATALOG.length} supported brands`
+            : `Select any brand above to preview supported models and repairs, or view all ${BRANDS_CATALOG.length} at once.`}
+        </p>
+        <Button
+          type="button"
+          variant={showAllDetails ? "default" : "outline"}
+          size="sm"
+          className="rounded-full"
+          onClick={() => setShowAllDetails((v) => !v)}
+          data-testid="brands-toggle-all"
         >
-          <span className="text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">{b.name}</span>
-          <span className="mt-1 text-[11px] text-muted-foreground">View service</span>
-        </Link>
-      ))}
+          <LayoutGridIcon className="size-3.5" />
+          {showAllDetails ? "Single Brand Preview" : "Preview All 7 Brands"}
+        </Button>
+      </div>
+
+      {/* Preview content: single interactive card OR all 7 brands grid */}
+      {showAllDetails ? (
+        <div className="animate-tab-enter grid gap-5 md:grid-cols-2 lg:grid-cols-3" data-testid="brands-all-details">
+          {BRANDS_CATALOG.map((brand) => (
+            <article
+              key={brand.slug}
+              className="liquid-card card-interactive flex flex-col overflow-hidden rounded-2xl border border-border"
+            >
+              <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
+                {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
+                <img
+                  src={brand.image}
+                  alt={`${brand.name} laptop repair service`}
+                  loading="lazy"
+                  decoding="async"
+                  className="block size-full object-cover transition-transform duration-500 hover:scale-105"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy/75 via-navy/10 to-transparent"
+                />
+                <div className="absolute inset-x-4 bottom-3 flex items-center justify-between gap-2 text-white">
+                  <span className="text-lg font-bold tracking-tight">{brand.name}</span>
+                  <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium backdrop-blur-xs">
+                    {brand.commonRepairs.length} core services
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-1 flex-col p-5">
+                <p className="text-xs font-semibold text-primary">{brand.series}</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{brand.summary}</p>
+                <ul className="mt-4 space-y-1.5">
+                  {brand.commonRepairs.map((repair) => (
+                    <li key={repair} className="flex items-start gap-2 text-xs text-foreground">
+                      <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      <span>{repair}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-auto flex flex-wrap gap-2 border-t border-border/70 pt-4">
+                  <Button asChild size="sm" variant="accent">
+                    <Link href={`/slot?brand=${encodeURIComponent(brand.bookingBrand)}`}>Book {brand.name}</Link>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/brands/${brand.slug}`}>
+                      Full details <ArrowRightIcon className="size-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div
+          key={selected.slug}
+          role="tabpanel"
+          className="animate-tab-enter grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.9fr_1.1fr]"
+          data-testid="brand-detail-preview"
+        >
+          <div className="group relative min-h-[240px] overflow-hidden bg-muted">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
+            <img
+              src={selected.image}
+              alt={`${selected.name} laptop repair workshop preview`}
+              loading="lazy"
+              decoding="async"
+              className="block size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy/70 via-transparent to-transparent"
+            />
+            <div className="absolute inset-x-4 bottom-4 flex items-center justify-between gap-2 text-white">
+              <div className="flex items-center gap-2">
+                <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-white">
+                  <WrenchIcon className="size-4" aria-hidden="true" />
+                </span>
+                <span className="text-sm font-bold">{selected.name} Specialist Lab</span>
+              </div>
+              <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-xs">
+                Multi-Point Bench Test
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-center p-6 sm:p-8">
+            <p className="text-xs font-semibold tracking-wider text-primary uppercase">
+              Supported Models · {selected.series}
+            </p>
+            <h3 className="mt-1.5 text-2xl font-bold tracking-tight text-foreground">
+              {selected.name} Repair &amp; Upgrade Service
+            </h3>
+            <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{selected.summary}</p>
+
+            <ul className="mt-5 grid gap-2 sm:grid-cols-2">
+              {selected.commonRepairs.map((repair) => (
+                <li
+                  key={repair}
+                  className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/35 px-3 py-2 text-xs font-medium text-foreground"
+                >
+                  <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span>{repair}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button asChild variant="accent" className="press-effect">
+                <Link href={`/slot?brand=${encodeURIComponent(selected.bookingBrand)}`}>
+                  Book {selected.name} Repair <ArrowRightIcon className="size-4" />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="press-effect">
+                <Link href={`/brands/${selected.slug}`}>
+                  View {selected.name} Page <ArrowRightIcon className="size-4" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -80,7 +267,7 @@ export function ContactActions({ profile, className }: { profile: PublicProfile 
         </a>
       </Button>
       <Button asChild size="lg" variant="outline">
-        <a href={info.mapUrl} target="_blank" rel="noreferrer" data-testid="directions-button">
+        <a href={info.directionsUrl} target="_blank" rel="noreferrer" data-testid="directions-button">
           <NavigationIcon /> {t("visit.directions")}
         </a>
       </Button>
@@ -117,13 +304,12 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
           <MapPinIcon className="mt-0.5 size-5 shrink-0 text-primary" />
           <address className="not-italic text-sm">
             <p className="leading-relaxed text-foreground">{info.fullAddress}</p>
-            {info.shopNumberConfirmed && info.shopNumber ? (
-              <p className="mt-1 text-xs font-medium text-muted-foreground">Shop No.: {info.shopNumber}</p>
-            ) : (
-              <p className="mt-1.5 rounded-md bg-warning-soft px-2.5 py-1.5 text-xs text-warning-soft-foreground">
-                Shop No. 10 / 11 — pending confirmation (editable in Admin → Settings).
-              </p>
-            )}
+            <p className="mt-1 font-mono text-xs text-muted-foreground" data-testid="business-coordinates">
+              GPS: {info.coordinatesLabel}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-primary">
+              {info.shopNumberConfirmed && info.shopNumber ? `Shop No. ${info.shopNumber}` : "Shop No. 10 & 11"}
+            </p>
           </address>
         </div>
 
@@ -143,7 +329,7 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
         <div className="flex gap-3">
           <ClockIcon className="mt-0.5 size-5 shrink-0 text-primary" />
           <div className="flex-1 text-sm">
-            <p className="font-medium text-foreground">Monday – Sunday, 9:00 AM – 9:00 PM (IST)</p>
+            <p className="font-medium text-foreground">{info.hoursLabel}</p>
             <details className="mt-1.5 text-xs text-muted-foreground">
               <summary className="cursor-pointer font-medium text-primary hover:underline">View day-by-day hours</summary>
               <ul className="mt-2 grid gap-1 border-t border-border pt-2">

@@ -237,7 +237,7 @@ export function SetupScreen({
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <span className="text-muted-foreground">{t("setup.hoursLabel")}</span>
-                  <p className="font-semibold text-foreground">Mon–Sun, 9 AM–9 PM</p>
+                  <p className="font-semibold text-foreground">Mon–Sun, 10 AM–10 PM</p>
                 </div>
               </div>
 

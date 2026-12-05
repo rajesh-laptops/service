@@ -56,6 +56,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   getSlotAvailability: { schema: z.object({ date: z.string().nullish().transform((v) => v ?? undefined) }), access: { kind: "public" }, handler: bookings.getSlotAvailability as never },
   listPublicRefurbished: { schema: empty, access: { kind: "public" }, handler: refurbished.listPublicRefurbished as never },
   listPublicReviews: { schema: empty, access: { kind: "public" }, handler: reviews.listPublicReviews as never },
+  listApprovedCustomerReviews: { schema: empty, access: { kind: "public" }, handler: (() => website.listApprovedCustomerReviews()) as never },
   listPublicMedia: { schema: empty, access: { kind: "public" }, handler: media.listPublicMedia as never },
   trackByRepairId: { schema: S.trackRepairIdSchema, access: { kind: "public" }, handler: pub.trackByRepairId as never },
   decideEstimateByRepairId: { schema: S.repairIdDecisionSchema, access: { kind: "public" }, handler: pub.decideEstimateByRepairId as never },

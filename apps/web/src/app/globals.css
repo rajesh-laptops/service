@@ -422,12 +422,19 @@
 
 @utility card-interactive {
   transition:
-    transform 180ms var(--ease-premium),
-    box-shadow 180ms var(--ease-premium),
-    border-color 180ms var(--ease-premium);
+    transform 220ms var(--ease-premium),
+    box-shadow 220ms var(--ease-premium),
+    border-color 220ms var(--ease-premium);
   &:hover {
-    transform: translateY(-2px);
+    transform: translateY(-3px);
     box-shadow: var(--shadow-card-hover);
-    border-color: color-mix(in oklab, var(--primary) 30%, var(--border));
+    border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+  }
+}
+
+@utility img-zoom-hover {
+  transition: transform 500ms var(--ease-premium);
+  &:hover {
+    transform: scale(1.04);
   }
 }
