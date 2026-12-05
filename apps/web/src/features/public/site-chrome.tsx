@@ -323,6 +323,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
         <div>
           <p className="text-sm font-semibold text-white">{t("site.footer.popularServices")}</p>
           <ul className="mt-4 space-y-2.5 text-sm">
+            <li><Link href="/laptop-repair-karimnagar" className="font-medium text-white/90 transition-colors hover:text-white">Laptop Repair in Karimnagar</Link></li>
             <li><Link href="/services/chip-level-motherboard-repair" className="transition-colors hover:text-white">Chip-Level Motherboard</Link></li>
             <li><Link href="/services/laptop-not-powering-on" className="transition-colors hover:text-white">Laptop Not Powering On</Link></li>
             <li><Link href="/services/laptop-screen-replacement" className="transition-colors hover:text-white">Screen Replacement</Link></li>

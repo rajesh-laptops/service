@@ -11,6 +11,7 @@ import { loadPublicProfile } from "@/lib/public/profile";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/about" },
   title: "About Rajesh Laptop Repairs — Karimnagar",
   description:
     "Learn about Rajesh Laptop Repairs in Mukarampura, Karimnagar: specialist laptop servicing, chip-level motherboard diagnostics, multi-brand repairs, and transparent customer service.",

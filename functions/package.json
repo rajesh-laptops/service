@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "serve": "npm run build && firebase emulators:start --only functions",
+    "serve": "pnpm run build && firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {
@@ -18,7 +18,7 @@
     "firebase-functions": "^7.0.0"
   },
   "devDependencies": {
-    "@lsc/server": "*",
+    "@lsc/server": "workspace:*",
     "@types/node": "^22.19.0",
     "esbuild": "^0.25.12",
     "typescript": "~5.9.3"

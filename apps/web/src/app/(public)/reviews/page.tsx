@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerTranslator();
-  return { title: t("reviews.title"), description: t("reviews.pageDescription") };
+  return { alternates: { canonical: "/reviews" }, title: t("reviews.title"), description: t("reviews.pageDescription") };
 }
 
 export default async function ReviewsPage() {

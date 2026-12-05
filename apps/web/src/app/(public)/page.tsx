@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import {
   ArrowRightIcon,
   BatteryChargingIcon,
@@ -92,6 +93,10 @@ const LAB_SHOWCASE_IMAGES = [
     href: "/services/ssd-hdd-upgrades",
   },
 ] as const;
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default async function HomePage() {
   const [{ t }, profile, refurbished, reviewsData, websiteReviews] = await Promise.all([

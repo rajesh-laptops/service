@@ -14,6 +14,7 @@ import { loadPublicProfile } from "@/lib/public/profile";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/refurbished" },
   title: "Refurbished Laptops & Accessories in Karimnagar",
   description:
     "Quality-checked refurbished laptops, original-spec laptop chargers, SSD/RAM upgrades, and accessories at Rajesh Laptop Repairs, Karimnagar.",

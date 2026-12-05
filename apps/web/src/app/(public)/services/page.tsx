@@ -12,6 +12,7 @@ import { loadPublicProfile } from "@/lib/public/profile";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/services" },
   title: "Laptop Repair Services in Karimnagar",
   description:
     "Explore all 17 laptop repair services at Rajesh Laptop Repairs, Karimnagar: chip-level motherboard repair, no-power diagnosis, screens, batteries, hinges, fans, keyboards, SSD/RAM upgrades, and MacBook repair.",

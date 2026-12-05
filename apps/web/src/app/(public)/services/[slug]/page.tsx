@@ -20,6 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const service = findServiceBySlug(slug);
   if (!service) return { title: "Service Not Found" };
   return {
+    alternates: { canonical: `/services/${slug}` },
     title: `${service.title} in Karimnagar`,
     description: `${service.summary} Visit ${BUSINESS_DEFAULTS.name}, Karimnagar for transparent diagnostics and repair.`,
     openGraph: {

@@ -17,6 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const brand = findBrandBySlug(slug);
   if (!brand) return { title: "Brand Not Found" };
   return {
+    alternates: { canonical: `/brands/${slug}` },
     title: `${brand.name} Laptop Repair in Karimnagar`,
     description: `${brand.summary} Visit ${BUSINESS_DEFAULTS.name}, Karimnagar.`,
   };

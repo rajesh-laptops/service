@@ -5,8 +5,7 @@ import { getServerTranslator } from "@/lib/i18n/server";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerTranslator();
-  return { title: t("booking.title"), alternates: { canonical: "/slot" } };
+  return { title: "Book a Laptop Repair Slot in Karimnagar", description: "Book a laptop repair drop-off slot online at Rajesh Laptop Repairs, Karimnagar. Choose a date and time; open daily 10 AM–10 PM.", alternates: { canonical: "/slot" } };
 }
 
 export default async function SlotPage({

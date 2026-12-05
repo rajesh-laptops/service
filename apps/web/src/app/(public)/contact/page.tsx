@@ -6,8 +6,7 @@ import { getServerTranslator } from "@/lib/i18n/server";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerTranslator();
-  return { title: t("site.nav.contact") };
+  return { alternates: { canonical: "/contact" }, title: "Contact Laptop Service Center in Karimnagar", description: "Call, WhatsApp or visit Rajesh Laptop Repairs, Sai Shikara Plaza, Mukarampura, Karimnagar. Open daily 10 AM–10 PM. Directions, phone numbers and enquiry form." };
 }
 
 export default async function ContactPage() {

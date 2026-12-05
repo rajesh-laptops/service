@@ -1,3 +1,4 @@
+import { SERVICES_CATALOG } from "@/config/services-catalog";
 import { BUSINESS_DEFAULTS, resolveBusinessInfo } from "@/config/business";
 import type { ServiceCatalogItem, ServiceFaq } from "@/config/services-catalog";
 import type { PublicProfile } from "@/lib/public/profile";
@@ -18,15 +19,32 @@ export function LocalBusinessJsonLd({ profile }: { profile: PublicProfile | null
   const sameAs = [info.youtubeUrl, info.facebookUrl].filter((u): u is string => Boolean(u));
   const data: Record<string, unknown> = {
     "@context": "https://schema.org",
-    "@type": ["LocalBusiness", "ComputerRepair", "ElectronicsStore"],
+    "@type": ["LocalBusiness", "ElectronicsStore"],
+    "@id": `${SITE_URL}/#business`,
     name: info.businessName,
+    alternateName: ["LAPTOPREFIX", "Rajesh Laptop Repair", "Rajesh Laptop Service Center Karimnagar"],
     url: SITE_URL,
-    image: `${SITE_URL}/images/hero-chip-level-lab.jpg`,
+    logo: `${SITE_URL}/icons/icon-512.png`,
+    image: [`${SITE_URL}/images/hero-chip-level-lab.jpg`, `${SITE_URL}/images/service-screen-display.jpg`],
     hasMap: info.mapUrl,
     telephone: info.phones[0],
-    areaServed: { "@type": "City", name: "Karimnagar, Telangana, India" },
+    contactPoint: info.phones.map((phone) => ({ "@type": "ContactPoint", telephone: phone, contactType: "customer service", areaServed: "IN", availableLanguage: ["en", "te", "hi"] })),
+    priceRange: "₹₹",
+    currenciesAccepted: "INR",
+    paymentAccepted: "Cash, UPI, Card",
+    areaServed: [
+      { "@type": "City", name: "Karimnagar" },
+      { "@type": "AdministrativeArea", name: "Karimnagar district" },
+      { "@type": "State", name: "Telangana" },
+    ],
     description:
-      "Expert laptop repair and chip-level motherboard service in Karimnagar, Telangana for Dell, HP, Lenovo, ASUS, Acer, MSI, and Apple MacBook laptops.",
+      "Laptop repair and service center in Karimnagar, Telangana: chip-level motherboard repair, screen, battery, keyboard, charging port, SSD and RAM service for Dell, HP, Lenovo, ASUS, Acer, MSI and Apple MacBook.",
+    knowsAbout: ["Laptop repair", "Chip-level motherboard repair", "Laptop screen replacement", "Laptop battery replacement", "MacBook repair", "Data recovery"],
+    hasOfferCatalog: {
+      "@type": "OfferCatalog",
+      name: "Laptop repair services",
+      itemListElement: SERVICES_CATALOG.map((svc) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: svc.title, url: `${SITE_URL}/services/${svc.slug}` } })),
+    },
     address: {
       "@type": "PostalAddress",
       streetAddress: info.streetAddress,
@@ -53,6 +71,12 @@ export function LocalBusinessJsonLd({ profile }: { profile: PublicProfile | null
   if (info.email) data.email = info.email;
   if (sameAs.length) data.sameAs = sameAs;
 
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
+}
+
+/** Site name for Google results ("LAPTOPREFIX" instead of the bare domain). */
+export function WebSiteJsonLd() {
+  const data = { "@context": "https://schema.org", "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: "LAPTOPREFIX — Rajesh Laptop Repairs", alternateName: ["LAPTOPREFIX", "Rajesh Laptop Repairs"], url: SITE_URL, inLanguage: ["en-IN", "te-IN", "hi-IN"], publisher: { "@id": `${SITE_URL}/#business` } };
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
 }
 

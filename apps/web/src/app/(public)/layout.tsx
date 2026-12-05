@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { FloatingWhatsApp } from "@/features/public/business";
-import { LocalBusinessJsonLd } from "@/features/public/seo";
+import { LocalBusinessJsonLd, WebSiteJsonLd } from "@/features/public/seo";
 import { SiteFooter, SiteHeader } from "@/features/public/site-chrome";
 import { loadPublicProfile } from "@/lib/public/profile";
 
@@ -10,6 +10,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <LocalBusinessJsonLd profile={profile} />
+      <WebSiteJsonLd />
       <SiteHeader />
       <main className="flex-1">{children}</main>
       <SiteFooter profile={profile} />

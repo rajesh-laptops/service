@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 9;
 
 export const metadata: Metadata = {
-  title: "Laptop Care & Repair Blog",
+  title: "Laptop Care & Repair Tips Blog — Karimnagar",
   description: "Practical laptop maintenance, troubleshooting and upgrade advice from the technicians at Rajesh Laptop Repairs, Karimnagar.",
   alternates: { canonical: "/blog" },
 };
