@@ -5,7 +5,7 @@ import { conversationActionSchema, optOutSchema, retryWhatsAppSchema, sendWhatsA
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { writeAuditNow } from "../audit";
 import { actorOf, SYSTEM_ACTOR, type CommandContext } from "../context";
-import { deterministicId, sha256 } from "../crypto";
+import { deterministicId, publicSiteBaseUrl, sha256 } from "../crypto";
 import { AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
 import { readWhatsAppConfig, isSendConfigured, whatsappPublicStatus } from "./config";
@@ -218,6 +218,8 @@ export interface WhatsAppAutoSetupResult {
   submitted: number;
   alreadyInMeta: number;
   failed: { template: string; error: string }[];
+  /** "connected" | "already_verified" | "skipped" (no META_APP_ID) | error text */
+  webhook: string;
   approved: number;
   pending: number;
   rejected: number;
@@ -309,7 +311,16 @@ export async function autoSetupWhatsApp(ctx: CommandContext | null): Promise<Wha
   }
   if (syncWrites) await sync.commit();
 
-  const result: WhatsAppAutoSetupResult = { installed, refreshed, submitted, alreadyInMeta, failed, ...counts, total: after.size };
+  // 4. Webhook: register the callback with Meta automatically when META_APP_ID is set.
+  let webhook = "skipped";
+  const hook = await webhookStateRef().get();
+  if (hook.get("verified")) webhook = "already_verified";
+  else if (readWhatsAppConfig().appId) {
+    const r = await provider.connectWebhook(`${publicSiteBaseUrl()}/api/whatsapp/webhook`);
+    webhook = r.ok ? "connected" : (r.error ?? "failed").slice(0, 300);
+  }
+
+  const result: WhatsAppAutoSetupResult = { installed, refreshed, submitted, alreadyInMeta, failed, webhook, ...counts, total: after.size };
   await autoSetupStateRef().set({ lastRunAt: FieldValue.serverTimestamp(), lastResult: { ...result, failed: failed.slice(0, 20) } }, { merge: true });
   await writeAuditNow({
     action: "whatsapp.auto_setup",
@@ -469,7 +480,7 @@ export async function getWhatsAppStatus() {
       rejected: tpl.docs.filter((d) => d.get("approvalStatus") === "REJECTED").length,
       notSubmitted: tpl.docs.filter((d) => d.get("approvalStatus") === "NOT_SUBMITTED").length,
     },
-    autoSetup: { lastRunAt: setup.get("lastRunAt")?.toDate?.().toISOString() ?? null, failed: (setup.get("lastResult.failed") as { template: string; error: string }[] | undefined) ?? [] },
+    autoSetup: { lastRunAt: setup.get("lastRunAt")?.toDate?.().toISOString() ?? null, webhook: (setup.get("lastResult.webhook") as string | undefined) ?? null, failed: (setup.get("lastResult.failed") as { template: string; error: string }[] | undefined) ?? [] },
     checkedAt: new Date().toISOString(),
   };
 }

@@ -1789,7 +1789,9 @@
       "pending": "Meta కోసం వేచి ఉన్నవి",
       "notSubmitted": "పంపనివి",
       "rejected": "తిరస్కరించబడినవి",
-      "lastRun": "చివరి తనిఖీ {when}"
+      "lastRun": "చివరి తనిఖీ {when}",
+      "webhookOk": "వెబ్‌హుక్ Metaతో కనెక్ట్ అయింది.",
+      "webhookFailed": "వెబ్‌హుక్ ఇంకా కనెక్ట్ కాలేదు: {reason}"
     }
   },
   "inbox": {

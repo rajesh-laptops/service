@@ -1789,7 +1789,9 @@
       "pending": "Waiting for Meta",
       "notSubmitted": "Not submitted",
       "rejected": "Rejected",
-      "lastRun": "Last checked {when}"
+      "lastRun": "Last checked {when}",
+      "webhookOk": "Webhook connected with Meta.",
+      "webhookFailed": "Webhook not connected yet: {reason}"
     }
   },
   "inbox": {

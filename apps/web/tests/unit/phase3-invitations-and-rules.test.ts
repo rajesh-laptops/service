@@ -231,7 +231,7 @@ describe("Phase 3: Complete Firestore security rules static coverage audit", () 
     process.env.PUBLIC_SITE_URL = "https://rajeshlaptoprepairs.in/";
     expect(trackingUrlFor("RLR-7K4M-9P2X", tok)).toBe(`https://rajeshlaptoprepairs.in/track?id=RLR-7K4M-9P2X&approvalToken=${tok}`);
     process.env.PUBLIC_SITE_URL = "javascript:alert(1)";
-    expect(trackingUrlFor("RLR-7K4M-9P2X")).toMatch(/^https:\/\/rajeshlaptoprepairs\.co\.in\/track\?/);
+    expect(trackingUrlFor("RLR-7K4M-9P2X")).toMatch(/^https:\/\/laptoprefix\.in\/track\?/);
     if (prev === undefined) delete process.env.PUBLIC_SITE_URL;
     else process.env.PUBLIC_SITE_URL = prev;
 

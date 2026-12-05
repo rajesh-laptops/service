@@ -6,6 +6,8 @@ export interface WhatsAppConfig {
   businessAccountId: string | null;
   verifyToken: string | null;
   appSecret: string | null;
+  /** Meta App ID (optional): lets the app register its own webhook with Meta. */
+  appId: string | null;
   apiVersion: string;
 }
 
@@ -18,6 +20,7 @@ export function readWhatsAppConfig(env: Record<string, string | undefined> = pro
     businessAccountId: v("META_WHATSAPP_BUSINESS_ACCOUNT_ID", "WHATSAPP_BUSINESS_ACCOUNT_ID"),
     verifyToken: v("META_WHATSAPP_VERIFY_TOKEN", "WHATSAPP_WEBHOOK_VERIFY_TOKEN"),
     appSecret: v("META_WHATSAPP_APP_SECRET", "WHATSAPP_APP_SECRET"),
+    appId: v("META_APP_ID", "WHATSAPP_APP_ID"),
     apiVersion: v("META_GRAPH_API_VERSION", "WHATSAPP_API_VERSION") ?? DEFAULT_GRAPH_API_VERSION,
   };
 }
@@ -36,6 +39,7 @@ export function whatsappPublicStatus(c: WhatsAppConfig = readWhatsAppConfig()) {
     hasAccessToken: !!c.accessToken,
     hasAppSecret: !!c.appSecret,
     hasVerifyToken: !!c.verifyToken,
+    hasAppId: !!c.appId,
     phoneNumberIdMasked: mask(c.phoneNumberId),
     businessAccountIdMasked: mask(c.businessAccountId),
     apiVersion: c.apiVersion,

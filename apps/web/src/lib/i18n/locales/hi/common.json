@@ -1789,7 +1789,9 @@
       "pending": "Meta की प्रतीक्षा में",
       "notSubmitted": "नहीं भेजे गए",
       "rejected": "अस्वीकृत",
-      "lastRun": "आख़िरी जाँच {when}"
+      "lastRun": "आख़िरी जाँच {when}",
+      "webhookOk": "वेबहुक Meta से जुड़ गया है।",
+      "webhookFailed": "वेबहुक अभी नहीं जुड़ा: {reason}"
     }
   },
   "inbox": {

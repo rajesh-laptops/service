@@ -16,7 +16,7 @@ export const BUSINESS_DEFAULTS = {
   name: "Rajesh Laptop Repairs",
   category: "Laptop Repair & Computer Repair Services",
   locationLabel: "Karimnagar, Telangana, India",
-  website: "https://rajeshlaptoprepairs.co.in",
+  website: "https://laptoprefix.in",
   streetAddress: "Ground Floor, Sai Shikara Plaza, Vemulawada Road, beside Jafri Masjid Lane, near Geetha Bhavan, Mukarampura",
   landmark: "beside Jafri Masjid Lane, near Geetha Bhavan",
   city: "Karimnagar",

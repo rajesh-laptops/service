@@ -257,9 +257,9 @@ const SAMPLE_VALUES: Record<string, string> = {
   designation: "Technician",
   update_summary: "Display replaced, now testing",
   business_name: "Rajesh Laptop Repairs",
-  tracking_url: "https://rajeshlaptoprepairs.in/track?id=RLR-7K3M-9P2Q",
-  approval_url: "https://rajeshlaptoprepairs.in/track?id=RLR-7K3M-9P2Q",
-  invitation_link: "https://rajeshlaptoprepairs.in/invite?token=sample",
+  tracking_url: "https://laptoprefix.in/track?id=RLR-7K3M-9P2Q",
+  approval_url: "https://laptoprefix.in/track?id=RLR-7K3M-9P2Q",
+  invitation_link: "https://laptoprefix.in/invite?token=sample",
 };
 
 export function sampleValueFor(variable: string): string {

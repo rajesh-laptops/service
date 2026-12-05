@@ -58,3 +58,37 @@ describe("MetaCloudProvider.createTemplate", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+describe("MetaCloudProvider.connectWebhook", () => {
+  const full = { ...(config as object), appId: "999", verifyToken: "verify-me" } as never;
+
+  it("registers the callback with the app token, then subscribes the WhatsApp account", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    const r = await new MetaCloudProvider(full, fetchImpl as never).connectWebhook("https://laptoprefix.in/api/whatsapp/webhook");
+    expect(r).toEqual({ ok: true });
+    const [subUrl, subInit] = fetchImpl.mock.calls[0]!;
+    expect(subUrl).toBe("https://graph.facebook.com/v21.0/999/subscriptions");
+    const form = new URLSearchParams(subInit.body as string);
+    expect(form.get("object")).toBe("whatsapp_business_account");
+    expect(form.get("callback_url")).toBe("https://laptoprefix.in/api/whatsapp/webhook");
+    expect(form.get("verify_token")).toBe("verify-me");
+    expect(form.get("fields")).toBe("messages");
+    expect(form.get("access_token")).toBe("999|s");
+    const [wabaUrl, wabaInit] = fetchImpl.mock.calls[1]!;
+    expect(wabaUrl).toBe("https://graph.facebook.com/v21.0/222/subscribed_apps");
+    expect(wabaInit.headers.Authorization).toBe("Bearer token");
+  });
+
+  it("does nothing without META_APP_ID", async () => {
+    const fetchImpl = vi.fn();
+    const r = await new MetaCloudProvider(config, fetchImpl as never).connectWebhook("https://x/api/whatsapp/webhook");
+    expect(r.ok).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("reports Meta's reason when verification fails", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "(#2200) Callback verification failed" } }), { status: 400 }));
+    const r = await new MetaCloudProvider(full, fetchImpl as never).connectWebhook("https://x/api/whatsapp/webhook");
+    expect(r).toEqual({ ok: false, error: "(#2200) Callback verification failed" });
+  });
+});

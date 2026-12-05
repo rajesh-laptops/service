@@ -40,7 +40,7 @@ interface WaStatus {
   apiVersion: string;
   webhook: { verified: boolean; verifiedAt: string | null; lastEventAt: string | null };
   templates: { total: number; approved: number; pending?: number; rejected?: number; notSubmitted?: number };
-  autoSetup?: { lastRunAt: string | null; failed: { template: string; error: string }[] };
+  autoSetup?: { lastRunAt: string | null; webhook?: string | null; failed: { template: string; error: string }[] };
   checkedAt: string;
 }
 
@@ -185,6 +185,11 @@ function AutoSetupCard({ status, onDone }: { status: WaStatus | null; onDone: ()
             <StatCard label={t("whatsapp.auto.notSubmitted")} value={tp.notSubmitted ?? 0} icon={SendIcon} tone="navy" />
             <StatCard label={t("whatsapp.auto.rejected")} value={tp.rejected ?? 0} icon={AlertOctagonIcon} tone="amber" />
           </div>
+          {status.autoSetup?.webhook && status.autoSetup.webhook !== "skipped" ? (
+            <p className={cn("text-xs", ["connected", "already_verified"].includes(status.autoSetup.webhook) ? "text-success" : "text-destructive")}>
+              {["connected", "already_verified"].includes(status.autoSetup.webhook) ? t("whatsapp.auto.webhookOk") : t("whatsapp.auto.webhookFailed", { reason: status.autoSetup.webhook })}
+            </p>
+          ) : null}
           {status.autoSetup?.lastRunAt ? <p className="text-xs text-muted-foreground">{t("whatsapp.auto.lastRun", { when: formatRelative(new Date(status.autoSetup.lastRunAt), locale) })}</p> : null}
           {failed.length ? (
             <ul className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive" role="alert">

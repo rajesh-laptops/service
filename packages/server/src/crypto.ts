@@ -28,7 +28,7 @@ export function generateRepairId(): string {
   return `RLR-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
 }
 
-const DEFAULT_PUBLIC_SITE_URL = "https://rajeshlaptoprepairs.co.in";
+const DEFAULT_PUBLIC_SITE_URL = "https://laptoprefix.in";
 
 export function publicSiteBaseUrl(): string {
   const rawBase =
