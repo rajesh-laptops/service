@@ -1305,7 +1305,45 @@
     "none": "No attendance records.",
     "requestLeave": "Request leave",
     "shiftStart": "Shift start",
-    "loadFailed": "Could not load today's attendance. Refresh the page; if it continues, ask the admin to publish the latest Firestore rules."
+    "loadFailed": "Could not load today's attendance. Refresh the page; if it continues, ask the admin to publish the latest Firestore rules.",
+    "workingHours": "10:00 AM – 10:00 PM",
+    "autoCheckout": "Automatic",
+    "autoCheckoutNote": "Open sessions are closed automatically at 10:00 PM and marked as automatic check-out.",
+    "verification": {
+      "photo_blink": "Checked in with live selfie (blink verified)",
+      "photo": "Checked in with selfie (no blink check)",
+      "none": "Checked in without photo — flagged for admin review"
+    },
+    "camera": {
+      "title": "Staff check-in",
+      "description": "Look at the camera and blink once. Only this photo is saved; no face recognition is used.",
+      "preview": "Camera preview",
+      "starting": "Starting camera…",
+      "loading": "Preparing the blink check…",
+      "blinkNow": "Look at the camera and blink once",
+      "noFace": "Move your face into the frame",
+      "oneFace": "Only one person should be in the frame",
+      "blinkUnavailable": "Blink check is unavailable on this device. Take a selfie to continue.",
+      "capture": "Take photo",
+      "liveVerified": "Blink verified",
+      "readyVerified": "Live selfie captured. Check in now.",
+      "readyPhotoOnly": "Selfie captured (without blink check). Check in now.",
+      "retake": "Retake",
+      "submitting": "Checking you in…",
+      "noCamera": "Camera is not available. Allow camera access in your browser, or check in without a photo.",
+      "tryAgain": "Try camera again",
+      "withoutPhoto": "Check in without photo",
+      "withoutPhotoNote": "Check-ins without a photo are flagged for the admin to review.",
+      "uploadFailed": "Could not upload the photo. Check your connection and try again."
+    },
+    "viewPhoto": "View {name}'s check-in photo",
+    "notCheckedIn": "Not checked in",
+    "notCheckedInHint": "Active staff with no attendance record on this date (approved leave excluded). Use Correct attendance to fix a missed check-in.",
+    "badge": {
+      "blink": "Blink verified",
+      "photo": "Photo only",
+      "noPhoto": "No photo — review"
+    }
   },
   "leave": {
     "pending": "Pending",

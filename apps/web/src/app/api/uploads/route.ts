@@ -62,6 +62,12 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
     if (can("inventory.manage")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload refurbished listing media.");
   }
+  // Attendance check-in photo: a staff member (or admin) may only upload their own, for one IST date.
+  if (clean.startsWith("attendance/")) {
+    const parts = clean.split("/");
+    if ((caller.role === "staff" || caller.role === "admin") && parts.length === 3 && parts[1] === caller.uid && /^\d{4}-\d{2}-\d{2}$/.test(parts[2] ?? "")) return;
+    throw new AppError("FORBIDDEN", "You can only upload your own attendance photo.");
+  }
   if (clean.startsWith("customers/")) {
     if (can("services.create") || can("services.update")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload service job attachments.");

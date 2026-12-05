@@ -1,9 +1,9 @@
 import { computeAttendance, parseClock } from "@lsc/business-rules";
 import { COLLECTIONS } from "@lsc/constants";
-import { attendanceCorrectionSchema, leaveDecisionSchema, leaveRequestSchema, type z } from "@lsc/validation";
+import { attendanceCorrectionSchema, checkInSchema, leaveDecisionSchema, leaveRequestSchema, type z } from "@lsc/validation";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { writeAudit } from "../audit";
-import { actorOf, type CommandContext } from "../context";
+import { writeAudit, writeAuditNow } from "../audit";
+import { actorOf, SYSTEM_ACTOR, type CommandContext } from "../context";
 import { AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
 import { getSettings } from "../settings";
@@ -17,19 +17,40 @@ function staffOnly(ctx: CommandContext) {
   return c;
 }
 
-/** Check-in uses the server clock (never the device clock). One record per staff per business day. */
-export async function checkIn(ctx: CommandContext) {
+const SHIFT_END_DEFAULT = "22:00";
+
+/**
+ * Check-in uses the server clock (never the device clock). One record per staff per business day.
+ * Evidence: the selfie URL must be this staff member's own attendance upload for today. Blink
+ * liveness is checked on the device and recorded as such; it is not identity proof (the signed-in
+ * account is). Check-in without a photo is allowed (camera problems) but flagged for admin review.
+ */
+export async function checkIn(ctx: CommandContext, input: z.output<typeof checkInSchema> = {}) {
   const c = staffOnly(ctx);
   const settings = await getSettings();
   const now = new Date();
   const date = businessDateKey(now);
+  const shiftEnd = parseClock(settings.attendance.shiftEnd ?? SHIFT_END_DEFAULT);
+  if (businessMinuteOfDay(now) >= shiftEnd) {
+    throw new AppError("BUSINESS_RULE", `Working hours ended at ${settings.attendance.shiftEnd ?? SHIFT_END_DEFAULT}. Check-in is closed for today.`, { rule: "AFTER_HOURS" });
+  }
+  const photoUrl = input?.photoUrl ?? null;
+  if (photoUrl && !photoUrl.includes(`attendance/${c.uid}/${date}`)) {
+    throw new AppError("VALIDATION_FAILED", "The check-in photo must be taken today on this account.", { rule: "PHOTO_MISMATCH" });
+  }
+  const verification = photoUrl ? (input?.blinkVerified ? "photo_blink" : "photo") : "none";
   const ref = attendance().doc(`${c.uid}_${date}`);
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (snap.exists && snap.get("checkInAt")) throw new AppError("CONFLICT", "You have already checked in today.", { rule: "ALREADY_CHECKED_IN" });
     const { late } = computeAttendance(businessMinuteOfDay(now), null, parseClock(settings.attendance.shiftStart), settings.attendance.graceMinutes);
-    tx.set(ref, { id: ref.id, staffId: c.uid, staffName: c.displayName, date, checkInAt: Timestamp.fromDate(now), checkOutAt: null, workedMinutes: 0, late, corrected: false, updatedAt: FieldValue.serverTimestamp() });
-    return { date, late };
+    tx.set(ref, {
+      id: ref.id, staffId: c.uid, staffName: c.displayName, date,
+      checkInAt: Timestamp.fromDate(now), checkOutAt: null, workedMinutes: 0, late, corrected: false,
+      verification, checkInPhotoUrl: photoUrl, checkOutMethod: null,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { date, late, verification };
   });
 }
 
@@ -41,12 +62,52 @@ export async function checkOut(ctx: CommandContext) {
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists || !snap.get("checkInAt")) throw new AppError("BUSINESS_RULE", "Check in before checking out.", { rule: "NOT_CHECKED_IN" });
-    if (snap.get("checkOutAt")) throw new AppError("CONFLICT", "You have already checked out today.", { rule: "ALREADY_CHECKED_OUT" });
+    if (snap.get("checkOutAt")) {
+      const auto = snap.get("checkOutMethod") === "auto";
+      throw new AppError("CONFLICT", auto ? "Today's session was closed automatically at the end of working hours." : "You have already checked out today.", { rule: auto ? "AUTO_CHECKED_OUT" : "ALREADY_CHECKED_OUT" });
+    }
     const inAt = (snap.get("checkInAt") as Timestamp).toDate();
     const worked = Math.max(0, Math.round((now.getTime() - inAt.getTime()) / 60000));
-    tx.update(ref, { checkOutAt: Timestamp.fromDate(now), workedMinutes: worked, updatedAt: FieldValue.serverTimestamp() });
+    tx.update(ref, { checkOutAt: Timestamp.fromDate(now), workedMinutes: worked, checkOutMethod: "staff", updatedAt: FieldValue.serverTimestamp() });
     return { date, workedMinutes: worked };
   });
+}
+
+/**
+ * Scheduled close at the end of working hours (default 22:00 IST). Every session still open on
+ * `asOf`'s date or earlier is closed at that day's shift end — never at the time the job happens to
+ * run — and recorded as an automatic checkout, separate from staff and admin checkouts.
+ * Idempotent: each record is updated in its own transaction only while checkOutAt is still empty.
+ */
+export async function autoCloseAttendance(asOf: Date = new Date()): Promise<{ closed: number; dates: string[] }> {
+  const settings = await getSettings();
+  const shiftEnd = settings.attendance.shiftEnd ?? SHIFT_END_DEFAULT;
+  const today = businessDateKey(asOf);
+  const todayClosed = businessMinuteOfDay(asOf) >= parseClock(shiftEnd);
+  const open = await attendance().where("checkOutAt", "==", null).limit(500).get();
+  let closed = 0;
+  const dates = new Set<string>();
+  for (const d of open.docs) {
+    const date = d.get("date") as string;
+    if (date > today || (date === today && !todayClosed)) continue;
+    const closeAt = istInstant(date, shiftEnd);
+    const did = await db().runTransaction(async (tx) => {
+      const snap = await tx.get(d.ref);
+      if (!snap.exists || snap.get("checkOutAt") || !snap.get("checkInAt")) return false;
+      const inAt = (snap.get("checkInAt") as Timestamp).toDate();
+      const worked = Math.max(0, Math.round((closeAt.getTime() - inAt.getTime()) / 60000));
+      tx.update(d.ref, { checkOutAt: Timestamp.fromDate(closeAt), workedMinutes: worked, checkOutMethod: "auto", updatedAt: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (did) {
+      closed++;
+      dates.add(date);
+    }
+  }
+  if (closed) {
+    await writeAuditNow({ action: "attendance.auto_checkout", actor: SYSTEM_ACTOR, targetType: "attendance", targetId: null, summary: `${closed} open attendance session(s) closed automatically at ${shiftEnd} IST`, requestId: "system" });
+  }
+  return { closed, dates: [...dates].sort() };
 }
 
 /** Admin correction with mandatory reason; previous values are preserved in the audit log. */
@@ -74,6 +135,9 @@ export async function correctAttendance(ctx: CommandContext, input: z.output<typ
       workedMinutes,
       late,
       corrected: true,
+      verification: (before.get("verification") as string | undefined) ?? "none",
+      checkInPhotoUrl: (before.get("checkInPhotoUrl") as string | undefined) ?? null,
+      checkOutMethod: input.checkOut ? "admin" : null,
       updatedAt: FieldValue.serverTimestamp(),
     };
     tx.set(ref, data);

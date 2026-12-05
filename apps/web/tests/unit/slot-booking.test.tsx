@@ -163,3 +163,18 @@ describe("Error toasts show the specific server reason", () => {
     expect(apiErrorText(t, { code: "CONFLICT", message: "" })).toBe("generic:errors.CONFLICT");
   });
 });
+
+describe("Attendance check-in evidence", () => {
+  it("accepts an empty check-in (camera unavailable) and a selfie with a blink flag", async () => {
+    const { checkInSchema } = await import("@lsc/validation");
+    expect(checkInSchema.parse(undefined)).toEqual({});
+    expect(checkInSchema.parse({ photoUrl: "https://media.example.test/attendance/u1/2026-12-05/a.jpg", blinkVerified: true }).blinkVerified).toBe(true);
+  });
+
+  it("rejects unsafe photo references and unknown fields (no client-supplied times or status)", async () => {
+    const { checkInSchema } = await import("@lsc/validation");
+    expect(checkInSchema.safeParse({ photoUrl: "javascript:alert(1)" }).success).toBe(false);
+    expect(checkInSchema.safeParse({ checkInAt: "09:00" }).success).toBe(false);
+    expect(checkInSchema.safeParse({ verification: "photo_blink" }).success).toBe(false);
+  });
+});

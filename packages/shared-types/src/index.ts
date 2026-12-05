@@ -613,6 +613,12 @@ export interface AttendanceDoc {
   late: boolean;
   corrected: boolean;
   updatedAt: TimestampLike;
+  /** How check-in was verified: live selfie + blink, selfie only, or no camera (flagged for admin review). */
+  verification?: "photo_blink" | "photo" | "none";
+  /** Check-in selfie (minimum evidence; no biometric template is stored). */
+  checkInPhotoUrl?: string | null;
+  /** Who ended the session: the staff member, the 10 PM automatic close, or an admin correction. */
+  checkOutMethod?: "staff" | "auto" | "admin" | null;
 }
 
 export interface LeaveRequestDoc extends Audited {
@@ -759,7 +765,7 @@ export interface BusinessSettingsDoc {
   tax: { gstRateBps: number; pricesIncludeTax: boolean; taxLabel: string };
   warranty: { defaultDays: number; terms: string | null };
   payments: { allowAdvance: boolean; methods: PaymentMethod[] };
-  attendance: { shiftStart: string; graceMinutes: number };
+  attendance: { shiftStart: string; graceMinutes: number; shiftEnd?: string };
   automation: Partial<Record<NotificationEvent, boolean>>;
   invoiceTerms: string | null;
   onboardingCompleted?: boolean;

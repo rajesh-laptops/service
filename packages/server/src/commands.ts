@@ -186,7 +186,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   createSupplier: { schema: S.supplierSchema, access: staff("inventory.manage"), handler: inventory.createSupplier as never },
 
   // ---- attendance ----
-  checkIn: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
+  checkIn: { schema: S.checkInSchema, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
   checkOut: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkOut as never },
   correctAttendance: { schema: S.attendanceCorrectionSchema, access: staff("attendance.manage"), handler: attendance.correctAttendance as never },
   requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },

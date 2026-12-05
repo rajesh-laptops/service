@@ -1,6 +1,6 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { beforeAll, describe, expect, it } from "vitest";
-import { adminAuth, bootstrapFirstAdmin, db, getInvoicePdf, processWhatsAppWebhook, rebuildDashboardAggregates, sha256, sweepNotificationJobs } from "../src/index";
+import { adminAuth, autoCloseAttendance, bootstrapFirstAdmin, db, getInvoicePdf, processWhatsAppWebhook, rebuildDashboardAggregates, sha256, sweepNotificationJobs } from "../src/index";
 import { call, expectError, installFakeWhatsApp, nextWorkingDay, resetEmulators, rid, signInWithGoogle, signInWithPassword, signInWithPhone, type FakeWhatsApp } from "./helpers";
 
 const ADMIN = { email: "owner@rajeshlaptops.test", password: "Owner-pass-2026", displayName: "Rajesh" };
@@ -286,6 +286,31 @@ describe("complete customer journey: booking → delivery", () => {
     expect(rebuilt.servicesByStatus.WARRANTY_ACTIVE).toBe(1);
     expect(rebuilt.bookingsByStatus.COMPLETED).toBe(live.bookingsByStatus.COMPLETED);
     expect(rebuilt.outstandingPaise).toBe(live.outstandingPaise);
+  });
+});
+
+describe("attendance automatic checkout at 22:00 IST", () => {
+  it("closes open sessions at the shift end (not at run time), marks them automatic, and is idempotent", async () => {
+    const ref = db().collection(COLLECTIONS.attendance).doc("staffX_2026-12-01");
+    await ref.set({ id: ref.id, staffId: "staffX", staffName: "Staff X", date: "2026-12-01", checkInAt: new Date("2026-12-01T04:45:00Z"), checkOutAt: null, workedMinutes: 0, late: true, corrected: false, verification: "photo_blink", checkInPhotoUrl: null, checkOutMethod: null });
+    const first = await autoCloseAttendance(new Date("2026-12-03T10:00:00Z"));
+    expect(first.dates).toContain("2026-12-01");
+    const after = (await ref.get()).data()!;
+    expect(after.checkOutMethod).toBe("auto");
+    // 22:00 IST = 16:30 UTC; worked = 10:15 → 22:00 IST = 705 minutes
+    expect((after.checkOutAt as { toDate(): Date }).toDate().toISOString()).toBe("2026-12-01T16:30:00.000Z");
+    expect(after.workedMinutes).toBe(705);
+    const second = await autoCloseAttendance(new Date("2026-12-03T10:00:00Z"));
+    expect(second.dates).not.toContain("2026-12-01");
+  });
+
+  it("does not close today's session before 22:00 IST", async () => {
+    const ref = db().collection(COLLECTIONS.attendance).doc("staffY_2026-12-02");
+    await ref.set({ id: ref.id, staffId: "staffY", staffName: "Staff Y", date: "2026-12-02", checkInAt: new Date("2026-12-02T05:00:00Z"), checkOutAt: null, workedMinutes: 0, late: false, corrected: false });
+    await autoCloseAttendance(new Date("2026-12-02T15:00:00Z")); // 20:30 IST
+    expect((await ref.get()).get("checkOutAt")).toBeNull();
+    await autoCloseAttendance(new Date("2026-12-02T16:40:00Z")); // 22:10 IST
+    expect((await ref.get()).get("checkOutMethod")).toBe("auto");
   });
 });
 

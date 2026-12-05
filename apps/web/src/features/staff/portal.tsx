@@ -6,6 +6,10 @@ import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import {
   AlertTriangleIcon,
+  CameraIcon,
+  CheckCircle2Icon,
+  ClockIcon,
+  ScanFaceIcon,
   ArrowRightIcon,
   HistoryIcon,
   UserCircleIcon,
@@ -14,7 +18,6 @@ import {
   ClipboardListIcon,
   IdCardIcon,
   Loader2Icon,
-  LogInIcon,
   LogOutIcon,
   PackageIcon,
   UserCheckIcon,
@@ -30,12 +33,14 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { ThemeSwitcher } from "@/components/navigation/theme-switcher";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ServicesTable, WalkInDialog } from "@/features/admin/operations";
 import { useCommand } from "@/hooks/use-command";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
+import { AttendanceCheckInDialog } from "@/features/staff/attendance-camera";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, greetingKeyFor, hourInBusinessTimezone, toBusinessDateKey } from "@/lib/utils/format";
@@ -81,6 +86,7 @@ function AttendanceCard() {
   const { profile } = useAuth();
   const today = toBusinessDateKey(new Date());
   const rec = useLiveDoc<AttendanceDoc>(profile ? `attendance/${profile.uid}_${today}` : null, [profile?.uid, today]);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const a = rec.data;
   // Never offer Check in / Check out until today's record has actually loaded: offering it on a failed
   // or pending read lets staff press it twice and hit "already checked in".
@@ -97,20 +103,38 @@ function AttendanceCard() {
     );
   }
   return (
-    <Card>
-      <CardHeader><CardTitle>{t("attendance.today")}</CardTitle></CardHeader>
-      <CardContent className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-sm">
-          <p>
-            {t("attendance.checkIn")}: <span className="font-semibold tabular-nums">{time(a?.checkInAt)}</span>
-            {a?.late ? <Badge tone="warning" className="ml-2">{t("attendance.late")}</Badge> : null}
-          </p>
-          <p>{t("attendance.checkOut")}: <span className="font-semibold tabular-nums">{time(a?.checkOutAt)}</span></p>
+    <Card data-testid="attendance-card">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><ScanFaceIcon className="size-5 text-primary" aria-hidden="true" /> {t("attendance.today")}</CardTitle>
+        <Badge tone="outline" className="gap-1 tabular-nums"><ClockIcon className="size-3.5" aria-hidden="true" /> {t("attendance.workingHours")}</Badge>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="rounded-xl bg-muted px-3 py-2.5">
+            <p className="text-xs text-muted-foreground">{t("attendance.checkIn")}</p>
+            <p className="font-semibold tabular-nums">{time(a?.checkInAt)}</p>
+            {a?.late ? <Badge tone="warning" className="mt-1">{t("attendance.late")}</Badge> : null}
+          </div>
+          <div className="rounded-xl bg-muted px-3 py-2.5">
+            <p className="text-xs text-muted-foreground">{t("attendance.checkOut")}</p>
+            <p className="font-semibold tabular-nums">{time(a?.checkOutAt)}</p>
+            {a?.checkOutMethod === "auto" ? <Badge tone="neutral" className="mt-1">{t("attendance.autoCheckout")}</Badge> : null}
+          </div>
         </div>
-        <div className="flex gap-2">
-          {!a?.checkInAt ? <CommandButton command="checkIn" input={{}} label={<><LogInIcon /> {t("attendance.checkInNow")}</>} success={t("attendance.checkedIn")} testId="check-in" /> : null}
+        {a?.checkInAt ? (
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {a.verification === "photo_blink" ? <CheckCircle2Icon className="size-3.5 text-success" aria-hidden="true" /> : <AlertTriangleIcon className="size-3.5 text-warning" aria-hidden="true" />}
+            {t(`attendance.verification.${a.verification ?? "none"}` as never)}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {!a?.checkInAt ? (
+            <Button className="press-effect" onClick={() => setCameraOpen(true)} data-testid="check-in"><CameraIcon /> {t("attendance.checkInNow")}</Button>
+          ) : null}
           {a?.checkInAt && !a.checkOutAt ? <CommandButton command="checkOut" input={{}} label={<><LogOutIcon /> {t("attendance.checkOutNow")}</>} success={t("attendance.checkedOut")} testId="check-out" /> : null}
         </div>
+        <p className="text-xs text-muted-foreground">{t("attendance.autoCheckoutNote")}</p>
+        <AttendanceCheckInDialog open={cameraOpen} onOpenChange={setCameraOpen} />
       </CardContent>
     </Card>
   );

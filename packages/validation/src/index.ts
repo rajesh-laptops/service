@@ -524,6 +524,15 @@ export const supplierSchema = z.object({ name: requiredText(2, 100), phone: indi
 
 /* -------------------------------- attendance -------------------------------- */
 
+/** Staff check-in evidence. Blink liveness is checked on the device; it never proves identity (the signed-in account does). */
+export const checkInSchema = z
+  .object({
+    photoUrl: z.string().trim().max(2048).refine(isSafeMediaReference, V.invalidOption).optional(),
+    blinkVerified: z.boolean().optional(),
+  })
+  .strict()
+  .default({});
+
 export const attendanceCorrectionSchema = z.object({
   staffId: idSchema,
   date: dateKeySchema,
@@ -789,7 +798,7 @@ export const settingsUpdateSchema = z.object({
   tax: z.object({ gstRateBps: z.number().int().min(0).max(5000), pricesIncludeTax: z.boolean(), taxLabel: requiredText(2, 20) }).optional(),
   warranty: z.object({ defaultDays: z.number().int().min(0).max(730), terms: optionalText(2000) }).optional(),
   payments: z.object({ allowAdvance: z.boolean(), methods: z.array(z.enum(PAYMENT_METHODS)).min(1) }).optional(),
-  attendance: z.object({ shiftStart: timeOfDaySchema, graceMinutes: z.number().int().min(0).max(120) }).optional(),
+  attendance: z.object({ shiftStart: timeOfDaySchema, graceMinutes: z.number().int().min(0).max(120), shiftEnd: timeOfDaySchema.optional() }).optional(),
   automation: z.record(z.enum(NOTIFICATION_EVENTS), z.boolean()).optional(),
   invoiceTerms: optionalText(2000),
 });
