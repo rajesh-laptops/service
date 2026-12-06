@@ -1,4 +1,5 @@
 import { getAppSecret, getVerifyToken, markWebhookVerified, processWhatsAppWebhook, verifyMetaSignature, verifySubscription } from "@lsc/server";
+import { createHash } from "node:crypto";
 import { createLogger } from "@/lib/logging";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,19 @@ export async function GET(req: Request) {
   const params = Object.fromEntries(new URL(req.url).searchParams.entries());
   const challenge = verifySubscription(params, getVerifyToken());
   if (challenge === null) {
-    log.warn("verify.rejected");
+    // Diagnostics without exposing secrets: lengths and an 8-char SHA-256 fingerprint of each token.
+    const fp = (v: string | null | undefined) => (v ? createHash("sha256").update(v).digest("hex").slice(0, 8) : null);
+    const expected = getVerifyToken();
+    const received = typeof params["hub.verify_token"] === "string" ? params["hub.verify_token"] : null;
+    log.warn("verify.rejected", {
+      mode: params["hub.mode"] ?? null,
+      hasChallenge: typeof params["hub.challenge"] === "string",
+      tokenConfigured: !!expected,
+      receivedLength: received?.length ?? 0,
+      expectedLength: expected?.length ?? 0,
+      receivedFingerprint: fp(received),
+      expectedFingerprint: fp(expected),
+    });
     return new Response("Forbidden", { status: 403 });
   }
   await markWebhookVerified().catch((error) => log.error("verify.persist_failed", { error }));

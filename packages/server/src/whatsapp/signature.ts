@@ -13,7 +13,8 @@ export function verifyMetaSignature(rawBody: Buffer | string, header: string | n
 /** GET verification handshake: returns the challenge to echo, or null to reject. */
 export function verifySubscription(params: Record<string, unknown>, verifyToken: string | null | undefined): string | null {
   const mode = params["hub.mode"];
-  const token = params["hub.verify_token"];
+  const rawToken = params["hub.verify_token"];
+  const token = typeof rawToken === "string" ? rawToken.trim() : rawToken;
   const challenge = params["hub.challenge"];
   if (mode !== "subscribe" || !verifyToken || typeof token !== "string" || typeof challenge !== "string") return null;
   const received = Buffer.from(token, "utf8");
