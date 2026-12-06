@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./errors": "./src/errors.ts",
-    "./reviews/parse": "./src/reviews/parse.ts"
+    "./reviews/parse": "./src/reviews/parse.ts",
+    "./whatsapp/defaults": "./src/whatsapp/defaults.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -282,6 +282,7 @@
     "invalidDate": "Enter a valid date.",
     "invalidOption": "Select a valid option.",
     "invalidTimeRange": "Closing time must be after opening time.",
+    "checkOutAfterCheckIn": "Check-out time must be later than check-in time (use 24-hour or PM for evening times).",
     "consentRequired": "Please accept to continue.",
     "dateInPast": "Choose today or a future date.",
     "descriptionLength": "Describe the problem in 10 to 1000 characters.",
@@ -917,6 +918,7 @@
     "subtitle": "Sign in with your account email and password."
   },
   "dashboard": {
+    "allClear": "All clear",
     "title": "Dashboard",
     "subtitle": "Here's what is happening at your service center today.",
     "greetingLine": "{greeting}, {name}",
@@ -1846,6 +1848,23 @@
       "lastRun": "Last checked {when}",
       "webhookOk": "Webhook connected with Meta.",
       "webhookFailed": "Webhook not connected yet: {reason}"
+    },
+    "preview": {
+      "title": "Live message preview",
+      "hintConnected": "Every WhatsApp message, live, exactly as the customer sees it.",
+      "hintOffline": "WhatsApp is not connected yet. Messages are queued and shown here exactly as customers will receive them; they go out once Meta is connected.",
+      "queued": "Queued",
+      "sent": "Sent",
+      "failed": "Failed",
+      "total": "Messages",
+      "last200": "Latest 200",
+      "waiting": "Waiting for WhatsApp connection",
+      "sendingNow": "Sending automatically",
+      "empty": "No messages yet. Pick an event to preview its message:",
+      "sampleLabel": "Preview message for",
+      "phone": "WhatsApp preview",
+      "business": "Business account",
+      "sample": "Sample"
     }
   },
   "inbox": {

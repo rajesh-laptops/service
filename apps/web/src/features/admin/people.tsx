@@ -8,6 +8,7 @@ import { CopyIcon, KeyRoundIcon, MailIcon, StoreIcon, UserCheckIcon, UserCogIcon
 import { useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
+import type { FieldDef } from "@/components/app/schema-form";
 import { LiveTable } from "@/components/app/live-table";
 import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
@@ -779,15 +780,18 @@ export function AdminAttendance() {
   const onLeave = new Set((leaves.data ?? []).filter((l) => l.status === "approved" && l.from <= date && l.to >= date).map((l) => l.staffId));
   const missing = (staff.data ?? []).filter((s) => s.status === "active" && !present.has(s.id) && !onLeave.has(s.id));
   const time = (ts: { toDate(): Date } | null) => (ts ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(ts.toDate()) : "—");
+  /** 24-hour HH:MM in IST, used to prefill the correction form with the recorded times. */
+  const hhmm = (ts: { toDate(): Date } | null | undefined) => (ts ? new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(ts.toDate()) : undefined);
+  const correctionFields: FieldDef[] = [
+    { name: "staffId", label: t("nav.items.staff"), type: "select", required: true, options: (staff.data ?? []).map((s) => ({ value: s.id, label: s.name })) },
+    { name: "date", label: t("fields.date"), type: "date", required: true },
+    { name: "checkIn", label: t("attendance.checkIn"), type: "time", required: true },
+    { name: "checkOut", label: t("attendance.checkOut"), type: "time" },
+    { name: "reason", label: t("common.reason"), type: "text", required: true },
+  ];
   return (
     <PortalPage title={t("nav.items.attendance")} description={t("attendance.description")} actions={
-      <ActionDialog command="correctAttendance" title={t("attendance.correct")} description={t("attendance.correctHint")} triggerLabel={t("attendance.correct")} triggerVariant="outline" schema={S.attendanceCorrectionSchema} success={t("common.saved")} initial={{ date }} fields={[
-        { name: "staffId", label: t("nav.items.staff"), type: "select", required: true, options: (staff.data ?? []).map((s) => ({ value: s.id, label: s.name })) },
-        { name: "date", label: t("fields.date"), type: "date", required: true },
-        { name: "checkIn", label: t("attendance.checkIn"), type: "time", required: true },
-        { name: "checkOut", label: t("attendance.checkOut"), type: "time" },
-        { name: "reason", label: t("common.reason"), type: "text", required: true },
-      ]} />
+      canManage ? <ActionDialog command="correctAttendance" title={t("attendance.correct")} description={t("attendance.correctHint")} triggerLabel={t("attendance.correct")} triggerVariant="outline" schema={S.attendanceCorrectionSchema} success={t("common.saved")} initial={{ date }} fields={correctionFields} /> : undefined
     }>
       <div className="flex items-center gap-2"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-44" aria-label={t("fields.date")} /></div>
       <div className="grid gap-4 xl:grid-cols-2">
@@ -812,6 +816,9 @@ export function AdminAttendance() {
                     {a.checkOutMethod === "auto" ? <Badge tone="outline">{t("attendance.autoCheckout")}</Badge> : null}
                     {a.corrected ? <Badge tone="outline">{t("attendance.corrected")}</Badge> : null}
                   </span>
+                  {canManage ? (
+                    <ActionDialog command="correctAttendance" title={t("attendance.correct")} description={t("attendance.correctHint")} triggerLabel={t("common.edit")} triggerVariant="ghost" triggerSize="sm" schema={S.attendanceCorrectionSchema} success={t("common.saved")} initial={{ staffId: a.staffId, date: a.date, checkIn: hhmm(a.checkInAt), checkOut: hhmm(a.checkOutAt) }} fields={correctionFields} />
+                  ) : null}
                 </li>
               ))}</ul>
             )}

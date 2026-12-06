@@ -114,7 +114,7 @@ export async function autoCloseAttendance(asOf: Date = new Date()): Promise<{ cl
 export async function correctAttendance(ctx: CommandContext, input: z.output<typeof attendanceCorrectionSchema>) {
   const c = ctx.caller!;
   if (c.role !== "admin" && !(c.role === "staff" && c.permissions.includes("attendance.manage"))) throw forbidden();
-  if (input.checkOut && input.checkOut <= input.checkIn) throw new AppError("VALIDATION_FAILED", "Check-out must be after check-in.");
+  if (input.checkOut && input.checkOut <= input.checkIn) throw new AppError("VALIDATION_FAILED", `Check-out (${input.checkOut}) must be later than check-in (${input.checkIn}). Choose PM for evening times.`, { expose: true });
   const settings = await getSettings();
   const actor = actorOf(ctx);
   const ref = attendance().doc(`${input.staffId}_${input.date}`);

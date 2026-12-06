@@ -296,6 +296,29 @@
   }
 }
 
+@keyframes count-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+
 @keyframes scan-line {
   0% {
     top: 8%;
@@ -403,6 +426,34 @@
 
 @utility animate-card-enter {
   animation: card-enter 240ms var(--ease-premium) both;
+}
+
+@utility animate-count-in {
+  animation: count-in 360ms var(--ease-premium) both;
+}
+
+/* Children fade up one after another (cards in a grid, list rows). */
+@utility stagger-children {
+  & > * {
+    animation: card-enter 320ms var(--ease-premium) both;
+  }
+  & > *:nth-child(2) { animation-delay: 40ms; }
+  & > *:nth-child(3) { animation-delay: 80ms; }
+  & > *:nth-child(4) { animation-delay: 120ms; }
+  & > *:nth-child(5) { animation-delay: 160ms; }
+  & > *:nth-child(6) { animation-delay: 200ms; }
+  & > *:nth-child(7) { animation-delay: 240ms; }
+  & > *:nth-child(n + 8) { animation-delay: 280ms; }
+}
+
+/* Small green "live" dot for real-time panels. */
+@utility live-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--success);
+  animation: live-pulse 2s ease-in-out infinite;
 }
 
 @utility animate-float-soft {

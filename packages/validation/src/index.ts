@@ -64,6 +64,7 @@ export const V = {
   invalidDate: "validation.invalidDate",
   invalidOption: "validation.invalidOption",
   invalidTimeRange: "validation.invalidTimeRange",
+  checkOutAfterCheckIn: "validation.checkOutAfterCheckIn",
   invalidAmount: "validation.invalidAmount",
   invalidQuantity: "validation.invalidQuantity",
   consentRequired: "validation.consentRequired",
@@ -550,7 +551,7 @@ export const attendanceCorrectionSchema = z.object({
   checkIn: timeOfDaySchema,
   checkOut: timeOfDaySchema.optional(),
   reason: requiredText(5, 300),
-});
+}).refine((d) => !d.checkOut || d.checkOut > d.checkIn, { message: V.checkOutAfterCheckIn, path: ["checkOut"] });
 export const leaveRequestSchema = z
   .object({ from: dateKeySchema, to: dateKeySchema, reason: requiredText(3, 300) })
   .refine((d) => d.from <= d.to, { message: V.invalidTimeRange, path: ["to"] });

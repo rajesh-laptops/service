@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
 import { PortalPage } from "@/components/app/page";
+import { WhatsAppLivePreview } from "@/features/admin/whatsapp-preview";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { JobStatusBadge, MessageStatusBadge, StatusBadge, TemplateStatusBadge } from "@/components/feedback/status-badge";
@@ -86,8 +87,9 @@ export function AdminWhatsAppCenter() {
   const state = status?.state ?? "not_configured";
   return (
     <PortalPage title={t("nav.items.whatsapp")} description={t("whatsapp.description")} actions={<Button variant="outline" onClick={() => void reload()}><RefreshCwIcon /> {t("common.refresh")}</Button>}>
+      <WhatsAppLivePreview jobs={jobs} connected={state === "connected"} />
       <AutoSetupCard status={status} onDone={() => void reload()} />
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="stagger-children grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={t("whatsapp.stats.sent")} value={out.length} icon={SendIcon} tone="blue" hint={t("whatsapp.last30")} />
         <StatCard label={t("whatsapp.stats.delivered")} value={count("delivered") + count("read")} icon={CheckCircle2Icon} tone="navy" />
         <StatCard label={t("whatsapp.stats.read")} value={count("read")} icon={MessageCircleIcon} tone="green" />

@@ -18,7 +18,7 @@ import {
   WrenchIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/features/auth/auth-provider";
+import { runCommand } from "@/lib/api/client";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,7 @@ const MINI_TONE: Record<StatTone, string> = {
 
 export function AdminDashboard() {
   const { t, locale } = useI18n();
-  const { profile } = useAuth();
+  const { profile, getToken } = useAuth();
   const ready = !!profile;
   const has = (p: string) =>
     profile?.role === "admin" || (profile?.role === "staff" && profile.permissions.includes(p as never));
@@ -85,6 +86,19 @@ export function AdminDashboard() {
     [ready],
     100,
   );
+
+  // Counters are rebuilt nightly; if they were never built (new project) or are stale, an admin's
+  // visit rebuilds them once so the dashboard always shows real numbers instead of 0, 0, 0.
+  const rebuildRequested = useRef(false);
+  useEffect(() => {
+    if (profile?.role !== "admin" || summary.status !== "success" || rebuildRequested.current) return;
+    const rebuiltAt = (summary.data as { rebuiltAt?: { toDate(): Date } } | null)?.rebuiltAt?.toDate?.();
+    if (summary.data && rebuiltAt && Date.now() - rebuiltAt.getTime() < 6 * 3_600_000) return;
+    rebuildRequested.current = true;
+    void (async () => {
+      await runCommand("rebuildDashboardAggregates", {}, await getToken()).catch(() => null);
+    })();
+  }, [profile?.role, summary.status, summary.data, getToken]);
 
   const s = summary.data;
   const sb = s?.servicesByStatus;
@@ -144,6 +158,9 @@ export function AdminDashboard() {
     { id: "ready", label: t("dashboard.stats.ready"), value: sum(sb, ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"]), icon: PackageCheckIcon, tone: "green" as const, href: "/admin/services" },
   ];
 
+  // Work waiting for someone comes first; empty queues follow, dimmed, as "all clear".
+  const sortedOperationalCards = [...operationalCards].sort((a, b) => Number(b.value > 0) - Number(a.value > 0));
+
   const activeStaffCount = (staff.data ?? []).filter((x) => x.status === "active").length;
 
   return (
@@ -166,7 +183,7 @@ export function AdminDashboard() {
       }
     >
       {/* Tier 1: Primary Financial Overview */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={t("dashboard.revenue")}>
+      <section className="stagger-children grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={t("dashboard.revenue")}>
         <StatCard
           label={t("dashboard.stats.todayRevenue")}
           value={<Money paise={(todayRevenue?.collectedPaise ?? 0) - (todayRevenue?.refundedPaise ?? 0)} />}
@@ -197,15 +214,16 @@ export function AdminDashboard() {
       {/* Tier 2: Compact Operations & Repair Pipeline Matrix */}
       <section aria-label={t("dashboard.title")}>
         <Card className="overflow-hidden">
-          <div className="grid grid-cols-2 divide-x divide-y divide-border sm:grid-cols-4">
-            {operationalCards.map((c) => {
+          <div className="stagger-children grid grid-cols-2 divide-x divide-y divide-border sm:grid-cols-4">
+            {sortedOperationalCards.map((c) => {
               const Icon = c.icon;
+              const clear = summary.status !== "loading" && c.value === 0;
               return (
                 <Link
                   key={c.id}
                   href={c.href}
                   data-testid={`stat-${c.id}`}
-                  className="flex flex-col justify-between gap-2.5 p-4 transition-colors duration-150 hover:bg-muted/35 focus-visible:bg-muted/45 focus-visible:outline-none"
+                  className={cn("flex flex-col justify-between gap-2.5 p-4 transition-colors duration-150 hover:bg-muted/35 focus-visible:bg-muted/45 focus-visible:outline-none", clear && "opacity-70")}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="line-clamp-2 text-xs font-medium text-muted-foreground">
@@ -220,12 +238,18 @@ export function AdminDashboard() {
                       <Icon className="size-3.5" aria-hidden="true" />
                     </span>
                   </div>
-                  <p
-                    className="text-2xl leading-none font-semibold tracking-tight tabular-nums"
-                    data-slot="stat-value"
-                  >
-                    {summary.status === "loading" ? "…" : c.value}
-                  </p>
+                  {clear ? (
+                    <p className="text-sm font-medium text-success" data-slot="stat-value" data-value="0">
+                      {t("dashboard.allClear")}
+                    </p>
+                  ) : (
+                    <p
+                      className="animate-count-in text-2xl leading-none font-semibold tracking-tight tabular-nums"
+                      data-slot="stat-value"
+                    >
+                      {summary.status === "loading" ? <span className="inline-block h-6 w-10 animate-pulse rounded bg-muted" /> : c.value}
+                    </p>
+                  )}
                 </Link>
               );
             })}

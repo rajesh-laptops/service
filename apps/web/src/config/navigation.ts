@@ -79,8 +79,8 @@ const i = (id: string, href: string, icon: LucideIcon, permission?: Permission, 
 });
 
 /**
- * WhatsApp screens are hidden from navigation until the WhatsApp integration is switched on
- * (set NEXT_PUBLIC_WHATSAPP_ENABLED=true in Vercel). The pages and server code are unchanged.
+ * The WhatsApp dashboard and templates are always shown. Inbox and automation stay hidden until the
+ * Meta integration is switched on (set NEXT_PUBLIC_WHATSAPP_ENABLED=true in Vercel).
  */
 export const WHATSAPP_ENABLED = process.env.NEXT_PUBLIC_WHATSAPP_ENABLED === "true";
 
@@ -89,6 +89,13 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
   admin: [
     g("main", [
       i("dashboard", "/admin/dashboard", LayoutDashboardIcon, "dashboard.view"),
+      // WhatsApp dashboard: live preview of every customer message, even before Meta is connected.
+      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view", [
+        i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
+        ...(WHATSAPP_ENABLED
+          ? [i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"), i("automation", "/admin/automation", BotIcon, "whatsapp.manage")]
+          : []),
+      ]),
       i("allRepairs", "/admin/services", ClipboardListIcon, "services.viewAll", [
         i("estimates", "/admin/estimates", FileTextIcon, "services.viewAll"),
         i("repairTracking", "/admin/tracking", SearchCheckIcon, "services.viewAll"),
@@ -127,14 +134,6 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
         i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
         i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),
         i("integrationStatus", "/admin/system", ActivityIcon, "settings.manage"),
-        ...(WHATSAPP_ENABLED
-          ? [
-              i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
-              i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"),
-              i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
-              i("automation", "/admin/automation", BotIcon, "whatsapp.manage"),
-            ]
-          : []),
       ]),
     ]),
   ],
