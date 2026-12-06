@@ -1337,6 +1337,7 @@
       "uploadFailed": "Could not upload the photo. Check your connection and try again."
     },
     "viewPhoto": "View {name}'s check-in photo",
+    "photoExpired": "Photo deleted after 30 days",
     "notCheckedIn": "Not checked in",
     "notCheckedInHint": "Active staff with no attendance record on this date (approved leave excluded). Use Correct attendance to fix a missed check-in.",
     "badge": {

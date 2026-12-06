@@ -6,6 +6,10 @@ rules_version = '2';
 //  * Uploads: authenticated, active accounts only, scoped to their own folders,
 //    images ≤ 10 MB (audio ≤ 15 MB for dealer voice notes), allowed content types only.
 //  * Invoices are server-generated and downloaded through an authorized API route only.
+//  * The app uploads through /api/uploads with the Admin SDK (rules do not apply to it); these
+//    rules guard any direct browser access. Private files (attendance, customers, dealer
+//    submissions) have no download token and are viewed only via /api/media signed URLs.
+//  * Attendance selfies are deleted after 30 days by a bucket lifecycle rule (storage-lifecycle.json).
 // =============================================================================
 service firebase.storage {
   match /b/{bucket}/o {
@@ -74,7 +78,7 @@ service firebase.storage {
 
     // Attendance selfies: written only by the server (/api/uploads) — staff read their own, admins read all.
     match /attendance/{uid}/{date}/{fileName} {
-      allow read: if (active() && request.auth.uid == uid) || staffCan('staff.manage');
+      allow read: if (active() && request.auth.uid == uid) || staffCan('attendance.manage') || staffCan('staff.manage');
       allow write: if false;
     }
 

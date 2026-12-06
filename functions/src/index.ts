@@ -9,6 +9,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
 import {
   enqueueApprovalReminders,
+  ensureMediaLifecycle,
   getAppSecret,
   getVerifyToken,
   markWebhookVerified,
@@ -93,6 +94,13 @@ export const syncReviews = onSchedule({ schedule: "15 6 * * *", timeZone: "Asia/
   } catch (error) {
     logger.warn("reviews.sync_skipped", { error: error instanceof Error ? error.message : String(error) });
   }
+});
+
+/** Daily: keep the Firebase Storage rule that deletes attendance selfies after 30 days. */
+export const storageMaintenance = onSchedule({ schedule: "45 3 * * *", timeZone: "Asia/Kolkata" }, async () => {
+  const r = await ensureMediaLifecycle();
+  if (r.ok) logger.info("storage.lifecycle", r);
+  else logger.warn("storage.lifecycle_failed", r);
 });
 
 /** Liveness probe for monitoring. */

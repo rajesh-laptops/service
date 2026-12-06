@@ -160,6 +160,17 @@ export function isSafeMediaReference(value: string): boolean {
   const authority = slashIdx === -1 ? value.slice(8) : value.slice(8, slashIdx);
   return !authority.includes("@");
 }
+/** Object path inside a media reference: decodes Firebase download URLs ("/o/dealers%2F…") so folder checks work. */
+export function mediaObjectPath(value: string): string {
+  const base = value.split("?")[0] ?? "";
+  try {
+    const decoded = decodeURIComponent(base);
+    const fb = /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/(.+)$/.exec(decoded);
+    return fb ? fb[1]! : decoded;
+  } catch {
+    return base;
+  }
+}
 /** Media reference: either a legacy relative object path or a validated HTTPS URL from a configured media provider. */
 export const storagePathSchema = z
   .string()
@@ -959,7 +970,7 @@ export const productImagePathSchema = z
   .string()
   .trim()
   .max(1000)
-  .refine((v) => isSafeMediaReference(v) && /(^|\/)dealers\/[A-Za-z0-9_-]+\/products\/[A-Za-z0-9]{20,28}\/[^/]+$/.test(v.split("?")[0] ?? ""), V.invalidOption);
+  .refine((v) => isSafeMediaReference(v) && /(^|\/)dealers\/[A-Za-z0-9_-]+\/products\/[A-Za-z0-9]{20,28}\/[^/]+$/.test(mediaObjectPath(v)), V.invalidOption);
 /** ₹1 to ₹1 crore, in paise. */
 const productPaise = z.number({ error: V.invalidAmount }).int(V.invalidAmount).min(100, V.invalidAmount).max(1_000_000_000, V.invalidAmount);
 

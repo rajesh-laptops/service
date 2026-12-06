@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash, createHmac } from "node:crypto";
-import { AppError } from "@lsc/server";
+import { AppError, isAdminConfigured, mediaBucketName, uploadMediaObject } from "@lsc/server";
 
-export type MediaStorageProvider = "cloudinary" | "r2" | "vercel_blob" | "none";
+export type MediaStorageProvider = "firebase" | "cloudinary" | "r2" | "vercel_blob" | "none";
 
 export interface MediaStorageStatus {
   configured: boolean;
@@ -19,9 +19,11 @@ const VERCEL_BLOB_KEYS = ["BLOB_READ_WRITE_TOKEN"] as const;
 
 function resolveProvider(env: Env): MediaStorageProvider {
   const explicit = env.MEDIA_STORAGE_PROVIDER?.trim().toLowerCase();
-  if (explicit === "cloudinary" || explicit === "r2" || explicit === "vercel_blob" || explicit === "none") {
+  if (explicit === "firebase" || explicit === "cloudinary" || explicit === "r2" || explicit === "vercel_blob" || explicit === "none") {
     return explicit;
   }
+  // Default: Firebase Storage whenever a bucket is configured.
+  if (mediaBucketName(env)) return "firebase";
   if (CLOUDINARY_KEYS.some((k) => Boolean(env[k]?.trim()))) return "cloudinary";
   if (R2_KEYS.some((k) => Boolean(env[k]?.trim()))) return "r2";
   if (VERCEL_BLOB_KEYS.some((k) => Boolean(env[k]?.trim()))) return "vercel_blob";
@@ -36,8 +38,17 @@ export function getMediaStorageStatus(env: Env = process.env): MediaStorageStatu
       configured: false,
       provider: "none",
       missing: ["MEDIA_STORAGE_PROVIDER"],
-      message: "Media uploads are disabled because no external storage provider (Cloudinary, Cloudflare R2, or Vercel Blob) is configured.",
+      message: "Media uploads are disabled because no storage is configured (set FIREBASE_STORAGE_BUCKET for Firebase Storage).",
     };
+  }
+  if (provider === "firebase") {
+    const missing = [
+      ...(mediaBucketName(env) ? [] : ["FIREBASE_STORAGE_BUCKET"]),
+      ...(isAdminConfigured(env) ? [] : ["FIREBASE_SERVICE_ACCOUNT_JSON"]),
+    ];
+    return missing.length > 0
+      ? { configured: false, provider, missing, message: `Firebase Storage is missing: ${missing.join(", ")}.` }
+      : { configured: true, provider, missing: [], message: "Media storage is configured (Firebase Storage)." };
   }
   const required = provider === "cloudinary" ? CLOUDINARY_KEYS : provider === "r2" ? R2_KEYS : VERCEL_BLOB_KEYS;
   const missing = required.filter((k) => !env[k]?.trim());
@@ -188,7 +199,7 @@ async function uploadToR2(
   return { url: `${publicBaseUrl}/${key}`, key, provider: "r2" };
 }
 
-/** Upload validated bytes to the configured external provider. Never calls Firebase Storage. */
+/** Upload validated bytes to the configured provider (Firebase Storage by default). */
 export async function uploadToConfiguredProvider(
   bytes: Buffer,
   opts: { contentType: string; folder: string; filename: string },
@@ -198,6 +209,7 @@ export async function uploadToConfiguredProvider(
   if (!status.configured || status.provider === "none") {
     throw new AppError("NOT_CONFIGURED", status.message);
   }
+  if (status.provider === "firebase") return { ...(await uploadMediaObject(bytes, opts, env)), provider: "firebase" };
   if (status.provider === "cloudinary") return uploadToCloudinary(bytes, opts, env);
   if (status.provider === "vercel_blob") return uploadToVercelBlob(bytes, opts, env);
   return uploadToR2(bytes, opts, env);

@@ -24,6 +24,7 @@ export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";
 export { parseReviewsText, reviewFingerprint, type ParsedReview } from "./reviews/parse";
 export { cleanupExpiredRateLimits } from "./ratelimit";
+export { uploadMediaObject, signedMediaUrl, ensureMediaLifecycle, isPrivateMediaPath, mediaBucketName, publicDownloadUrl, MEDIA_ROUTE_PREFIX, ATTENDANCE_RETENTION_DAYS, PRIVATE_MEDIA_PREFIXES } from "./media-storage";
 export { computeApprovalTokenExpiry, DEFAULT_APPROVAL_TOKEN_TTL_HOURS } from "./modules/services";
 export {
   computeEffectiveInvitationStatus,

@@ -112,7 +112,18 @@ export async function saveDealerProduct(ctx: CommandContext, input: z.output<typ
   const actor = actorOf(ctx);
   // Every photo must live in this dealer's own folder for this listing (object path or provider URL).
   const folder = `dealers/${did}/products/${input.productId}/`;
-  const inFolder = (ref: string) => ref.startsWith(folder) || (ref.startsWith("https://") && (ref.split("?")[0] ?? "").includes(`/${folder}`));
+  const inFolder = (ref: string) => {
+    if (ref.startsWith(folder)) return true;
+    if (!ref.startsWith("https://")) return false;
+    const base = ref.split("?")[0] ?? "";
+    let decoded = base;
+    try {
+      decoded = decodeURIComponent(base); // Firebase download URLs encode "/" in the object path as %2F.
+    } catch {
+      return false;
+    }
+    return decoded.includes(`/${folder}`);
+  };
   if (input.images.some((path) => !inFolder(path))) {
     throw new AppError("VALIDATION_FAILED", "Images must be uploaded to this listing's own folder.", { fieldErrors: { images: ["validation.invalidOption"] } });
   }

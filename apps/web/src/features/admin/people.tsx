@@ -798,10 +798,7 @@ export function AdminAttendance() {
               <ul className="divide-y divide-border">{(day.data ?? []).map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm" data-testid="attendance-row">
                   {a.checkInPhotoUrl ? (
-                    <a href={a.checkInPhotoUrl} target="_blank" rel="noreferrer" className="shrink-0" aria-label={t("attendance.viewPhoto", { name: a.staffName })}>
-                      {/* eslint-disable-next-line @next/next/no-img-element -- remote check-in selfie */}
-                      <img src={a.checkInPhotoUrl} alt="" className="size-10 rounded-full border border-border object-cover" loading="lazy" />
-                    </a>
+                    <SelfieThumb url={a.checkInPhotoUrl} label={t("attendance.viewPhoto", { name: a.staffName })} expiredLabel={t("attendance.photoExpired")} />
                   ) : (
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><UserCheckIcon className="size-4" aria-hidden="true" /></span>
                   )}
@@ -858,5 +855,23 @@ export function AdminAttendance() {
         </CardContent>
       </Card>
     </PortalPage>
+  );
+}
+
+/** Check-in selfie thumbnail. Selfies are auto-deleted after 30 days, so a missing file shows a placeholder. */
+function SelfieThumb({ url, label, expiredLabel }: { url: string; label: string; expiredLabel: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span title={expiredLabel} aria-label={expiredLabel} className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <UserCheckIcon className="size-4" aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="shrink-0" aria-label={label}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- private check-in selfie served via /api/media */}
+      <img src={url} alt="" className="size-10 rounded-full border border-border object-cover" loading="lazy" onError={() => setFailed(true)} />
+    </a>
   );
 }
