@@ -13,7 +13,10 @@ export interface WhatsAppConfig {
 
 /** Secrets are read from server environment / Secret Manager only — never from Firestore or the browser. */
 export function readWhatsAppConfig(env: Record<string, string | undefined> = process.env): WhatsAppConfig {
-  const v = (a: string, b: string) => (env[a] || env[b] || "").trim() || null;
+  // Values copied from Meta's pages often carry invisible characters (bidi isolates such as U+2069,
+  // zero-width spaces, BOM). Strip them so IDs and tokens are exactly what Meta expects.
+  const clean = (x: string) => x.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "").trim();
+  const v = (a: string, b: string) => clean(env[a] || env[b] || "") || null;
   return {
     accessToken: v("META_WHATSAPP_ACCESS_TOKEN", "WHATSAPP_ACCESS_TOKEN"),
     phoneNumberId: v("META_WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_PHONE_NUMBER_ID"),
