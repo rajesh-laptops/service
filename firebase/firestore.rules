@@ -134,9 +134,8 @@ service cloud.firestore {
 
     function dealerCan(p) {
       let id = dealerId();
-      let d = id != '__none__' && exists(dealerProfilePath(id)) ? get(dealerProfilePath(id)).data : null;
-      return d != null
-        && d.get('status', '') == 'active'
+      let d = id != '__none__' && exists(dealerProfilePath(id)) ? get(dealerProfilePath(id)).data : {};
+      return d.get('status', '') == 'active'
         && (!('dealerPermissions' in d) || p in d.get('dealerPermissions', []));
     }
 
@@ -144,9 +143,8 @@ service cloud.firestore {
       let id = dealerId();
       let d = id != '__none__' && targetDealerId != null && targetDealerId == id && exists(dealerProfilePath(id))
         ? get(dealerProfilePath(id)).data
-        : null;
-      return d != null
-        && d.get('status', '') == 'active'
+        : {};
+      return d.get('status', '') == 'active'
         && (!('dealerPermissions' in d) || p in d.get('dealerPermissions', []));
     }
 

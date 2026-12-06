@@ -13,6 +13,8 @@ await build({
   target: "node22",
   format: "cjs",
   sourcemap: true,
+  minify: true,
+  legalComments: "none",
   external: ["firebase-admin", "firebase-functions"],
   alias: { "@lsc/server": fileURLToPath(new URL("../packages/server/src/index.ts", import.meta.url)) },
   logLevel: "info",
