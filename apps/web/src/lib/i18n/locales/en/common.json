@@ -1559,6 +1559,17 @@
       "refund": "Refund recorded",
       "tested": "Testing recorded",
       "updated": "Updated"
+    },
+    "progress": {
+      "received": "Received",
+      "diagnosis": "Diagnosis",
+      "estimate": "Estimate",
+      "repair": "Repair",
+      "testing": "Testing",
+      "ready": "Ready",
+      "delivered": "Delivered",
+      "onHold": "On hold — continue from the step shown",
+      "stopped": "Stopped — this repair was cancelled or the estimate was declined"
     }
   },
   "payments": {

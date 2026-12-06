@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { VoiceNoteDialog } from "@/features/services/voice-note-dialog";
 import { Money } from "@/components/app/money";
+import { RepairProgress } from "@/features/services/repair-progress";
 import { Timeline } from "@/components/app/timeline";
 import { DetailList } from "@/components/dialogs/detail-drawer";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -526,7 +527,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
       <Button asChild variant="ghost" size="sm" className="-ml-2 self-start">
         <Link href={backHref}><ArrowLeftIcon /> {t("common.back")}</Link>
       </Button>
-      <Card className="p-5">
+      <Card className="animate-card-enter p-4 sm:p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -552,11 +553,14 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
               </span>
             </p>
           </div>
-          <dl className="grid grid-cols-3 gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-right text-sm">
+          {has("payments.view") ? <dl className="grid grid-cols-3 gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-right text-sm">
             <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.charges")}</dt><dd className="mt-0.5 font-semibold tabular-nums"><Money paise={j.finance.chargesTotalPaise} /></dd></div>
             <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.paid")}</dt><dd className="mt-0.5 font-semibold text-success tabular-nums"><Money paise={j.finance.netPaidPaise} /></dd></div>
             <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.balance")}</dt><dd className={`mt-0.5 font-semibold tabular-nums ${j.finance.chargesTotalPaise - j.finance.netPaidPaise > 0 ? "text-primary-soft-foreground" : ""}`} data-testid="job-balance"><Money paise={Math.max(0, j.finance.chargesTotalPaise - j.finance.netPaidPaise)} /></dd></div>
-          </dl>
+          </dl> : null}
+        </div>
+        <div className="mt-5">
+          <RepairProgress status={j.status} holdFromStatus={j.holdFromStatus ?? null} />
         </div>
         <div className="mt-4 border-t border-border pt-4">
           <JobActions job={j} staff={staff.data ?? []} items={items.data ?? []} gstBps={gstBps} onApprovalLink={setApprovalLink} />
@@ -578,6 +582,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           <Card>
             <CardContent>
               {intake.data ? (
+                <>
                 <DetailList items={[
                   { label: t("intake.device"), value: t(`intake.conditions.${intake.data.deviceCondition}` as TranslationKey) },
                   { label: t("intake.screen"), value: t(`intake.conditions.${intake.data.screenCondition}` as TranslationKey) },
@@ -589,8 +594,18 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
                   { label: t("intake.water"), value: intake.data.waterDamageIndicators ? t("common.yes") : t("common.no") },
                   { label: t("intake.reportedIssue"), value: intake.data.customerReportedIssue },
                   { label: t("intake.receivedBy"), value: `${intake.data.receivedBy} · ${intake.data.receivedAt ? formatDateTime(intake.data.receivedAt.toDate(), locale) : ""}` },
-                  { label: t("intake.photos"), value: String(intake.data.photos?.length ?? 0) },
                 ]} />
+                {intake.data.photos?.length ? (
+                  <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {intake.data.photos.map((src) => (
+                      <a key={src} href={src} target="_blank" rel="noreferrer" className="overflow-hidden rounded-lg border border-border">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- intake photo (private URLs are served via /api/media) */}
+                        <img src={src} alt={t("intake.photos")} loading="lazy" className="img-zoom-hover aspect-square w-full object-cover" />
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+                </>
               ) : (
                 <EmptyState size="compact" icon={ClipboardIcon} title={t("intake.pending")} />
               )}
