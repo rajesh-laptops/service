@@ -1,3 +1,4 @@
+import "@/lib/storage/bucket-default";
 import { AppError, isPrivateMediaPath, signedMediaUrl } from "@lsc/server";
 import { handleError, newRequestId } from "@/lib/api/server";
 import { getSession } from "@/lib/session/server";

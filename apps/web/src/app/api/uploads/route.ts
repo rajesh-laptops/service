@@ -1,3 +1,4 @@
+import "@/lib/storage/bucket-default";
 import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES } from "@lsc/constants";
 import { AppError, isActiveDealerWithPermission, loadCaller, verifyIdTokenStrict, type Caller } from "@lsc/server";
 import { bearer, handleError, newRequestId, ok } from "@/lib/api/server";

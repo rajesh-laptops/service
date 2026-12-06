@@ -1,3 +1,4 @@
+import "@/lib/storage/bucket-default";
 import { autoCloseAttendance, autoSetupWhatsAppIfDue, cleanupExpiredRateLimits, ensureMediaLifecycle, mediaBucketName, sweepNotificationJobs } from "@lsc/server";
 import { handleError, newRequestId, ok } from "@/lib/api/server";
 import { verifyCronAuth } from "@/lib/cron/auth";
