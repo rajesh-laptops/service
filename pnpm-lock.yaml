@@ -170,9 +170,6 @@ importers:
         specifier: ^7.0.0
         version: 7.4.0(firebase-admin@13.10.0(@firebase/app-compat@0.5.18)(@firebase/app@0.16.2))
     devDependencies:
-      '@lsc/server':
-        specifier: workspace:*
-        version: link:../packages/server
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.7
