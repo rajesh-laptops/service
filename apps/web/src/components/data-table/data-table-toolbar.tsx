@@ -5,7 +5,6 @@ import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n/provider";
-import { ColumnVisibilityMenu } from "./column-visibility";
 
 export interface DataTableToolbarProps<TData> {
   table?: Table<TData>;
@@ -17,7 +16,7 @@ export interface DataTableToolbarProps<TData> {
 }
 
 export function DataTableToolbar<TData>({
-  table,
+  table: _table,
   children,
   isFiltered,
   onReset,
@@ -43,7 +42,6 @@ export function DataTableToolbar<TData>({
       </div>
       <div className="flex items-center gap-2">
         {actions}
-        {table ? <ColumnVisibilityMenu table={table} /> : null}
       </div>
     </div>
   );

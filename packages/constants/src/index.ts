@@ -59,6 +59,7 @@ export const DEFAULT_STAFF_PERMISSIONS: readonly Permission[] = [
   "dashboard.view",
   "bookings.view",
   "services.view",
+  "services.create",
   "services.update",
   "diagnosis.create",
   "estimates.create",

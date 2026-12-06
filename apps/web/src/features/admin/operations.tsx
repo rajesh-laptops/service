@@ -7,12 +7,12 @@ import { orderBy, where } from "firebase/firestore";
 import { CalendarCheck2Icon, ChevronLeftIcon, ChevronRightIcon, ClipboardListIcon, FileTextIcon, LaptopIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
 import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
-import { DetailDrawer, DetailList, DetailSection } from "@/components/dialogs/detail-drawer";
+import { DetailList, DetailSection } from "@/components/dialogs/detail-drawer";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { BookingStatusBadge, EstimateStatusBadge, ServiceStatusBadge } from "@/components/feedback/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +46,31 @@ export function useOptions() {
 
 /* ================================ bookings ================================= */
 
-function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | null; onClose: () => void }) {
+/** Full booking page: every detail on one screen (no half-page drawer), with the actions on top. */
+export function AdminBookingDetail({ bookingId }: { bookingId: string }) {
+  const { t, locale } = useI18n();
+  const { ready } = useReady();
+  const doc = useLiveDoc<BookingDoc>(ready ? `bookings/${bookingId}` : null, [ready, bookingId]);
+  if (!doc.data) {
+    return (
+      <PortalPage title={t("nav.items.bookings")}>
+        <Card><EmptyState icon={CalendarCheck2Icon} title={doc.status === "loading" ? t("common.loading") : t("errors.recordNotFoundTitle")} /></Card>
+      </PortalPage>
+    );
+  }
+  const b = doc.data;
+  return (
+    <PortalPage
+      title={`${b.customerName} · ${b.code}`}
+      description={`${formatDate(`${b.preferredDate}T12:00:00+05:30`, locale)} · ${b.preferredSlot}`}
+      actions={<Button asChild variant="ghost"><Link href="/admin/bookings"><ChevronLeftIcon /> {t("common.back")}</Link></Button>}
+    >
+      <BookingDetailBody booking={b} />
+    </PortalPage>
+  );
+}
+
+function BookingDetailBody({ booking }: { booking: WithId<BookingDoc> }) {
   const { t } = useI18n();
   const { ready, has } = useReady();
   const o = useOptions();
@@ -54,12 +78,12 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
   const canReadStaff = canEdit || has("services.assign") || has("staff.view");
   const events = useLiveCollection<{ message: string; actor: { name: string }; at?: { toDate(): Date }; internal: boolean }>(ready && booking ? `bookings/${booking.id}/events` : null, [orderBy("at", "asc")], [ready, booking?.id]);
   const staff = useLiveCollection<StaffProfile>(ready && booking && canReadStaff ? "staffProfiles" : null, [], [ready, !!booking, canReadStaff]);
-  if (!booking) return null;
   const b = booking;
   const staffOptions = (staff.data ?? []).filter((s) => s.status === "active").map((s) => ({ value: s.id, label: s.name }));
   const open = ["NEW", "CONFIRMED", "RESCHEDULED", "RESCHEDULE_REQUESTED"].includes(b.status);
   return (
-    <DetailDrawer open onOpenChange={(v) => !v && onClose()} title={`${b.code} · ${b.customerName}`} description={`${b.preferredDate} · ${b.preferredSlot}`} testId="booking-drawer">
+    <div className="space-y-4" data-testid="booking-detail">
+      <Card className="animate-card-enter"><CardContent className="flex flex-wrap items-center gap-3 p-4">
       <BookingStatusBadge status={b.status} />
       {canEdit ? (
         <div className="flex flex-wrap gap-2" data-testid="booking-actions">
@@ -85,6 +109,9 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
       {b.serviceId ? (
         <Button asChild variant="outline" size="sm"><Link href={`/admin/services/${b.serviceId}`}>{t("bookings.openService", { code: b.serviceCode ?? "" })}</Link></Button>
       ) : null}
+      </CardContent></Card>
+      <div className="stagger-children grid gap-4 lg:grid-cols-2">
+      <Card><CardContent className="p-4 sm:p-5">
       <DetailSection title={t("bookings.customer")}>
         <DetailList items={[
           { label: t("track.repairId"), value: <span className="font-mono font-semibold">{b.repairId ?? "—"}</span> },
@@ -95,6 +122,8 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
           { label: t("fields.whatsappConsent"), value: b.whatsappConsent ? t("common.yes") : t("common.no") },
         ]} />
       </DetailSection>
+      </CardContent></Card>
+      <Card><CardContent className="p-4 sm:p-5">
       <DetailSection title={t("bookings.laptop")}>
         <DetailList items={[
           { label: t("fields.laptop"), value: `${b.laptop.brand} ${b.laptop.model}` },
@@ -102,9 +131,22 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
           { label: t("fields.category"), value: t(`categories.${b.problemCategory}`) },
           { label: t("fields.description"), value: b.description },
           { label: t("common.notes"), value: b.notes ?? "—" },
-          { label: t("bookings.photos"), value: String(b.images?.length ?? 0) },
+          { label: t("fields.appointment"), value: `${b.preferredDate} · ${b.preferredSlot}` },
         ]} />
+        {b.images?.length ? (
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {b.images.map((src) => (
+              <a key={src} href={src} target="_blank" rel="noreferrer" className="overflow-hidden rounded-lg border border-border">
+                {/* eslint-disable-next-line @next/next/no-img-element -- customer-uploaded photo */}
+                <img src={src} alt="" loading="lazy" className="img-zoom-hover aspect-square w-full object-cover" />
+              </a>
+            ))}
+          </div>
+        ) : null}
       </DetailSection>
+      </CardContent></Card>
+      </div>
+      <Card><CardContent className="p-4 sm:p-5">
       <DetailSection title={t("bookings.history")}>
         <ul className="space-y-2">
           {(events.data ?? []).map((e) => (
@@ -115,7 +157,8 @@ function BookingDrawer({ booking, onClose }: { booking: WithId<BookingDoc> | nul
           ))}
         </ul>
       </DetailSection>
-    </DetailDrawer>
+      </CardContent></Card>
+    </div>
   );
 }
 
@@ -123,9 +166,13 @@ export function AdminBookings() {
   const { t, locale } = useI18n();
   const { ready } = useReady();
   const params = useSearchParams();
+  const router = useRouter();
   const state = useLiveCollection<BookingDoc>(ready ? "bookings" : null, [orderBy("createdAt", "desc")], [ready]);
-  const [selectedId, setSelectedId] = useState<string | null>(params.get("id"));
-  const selected = (state.data ?? []).find((b) => b.id === selectedId) ?? null;
+  // Old links (?id= / ?open=) open the full booking page.
+  const legacyId = params.get("id") ?? params.get("open");
+  useEffect(() => {
+    if (legacyId) router.replace(`/admin/bookings/${legacyId}`);
+  }, [legacyId, router]);
   return (
     <PortalPage title={t("nav.items.bookings")} description={t("bookings.description")} actions={<Button asChild><Link href="/slot">{t("bookings.newBooking")}</Link></Button>}>
       <LiveTable
@@ -136,7 +183,7 @@ export function AdminBookings() {
         searchText={(b) => `${b.code} ${b.repairId ?? ""} ${b.customerName} ${b.customerPhone} ${b.laptop.brand} ${b.laptop.model}`}
         searchPlaceholder={t("bookings.search")}
         statusFilter={{ label: t("common.status"), options: BOOKING_STATUSES.map((s) => ({ value: s, label: t(`status.booking.${s}`) })), get: (b) => b.status }}
-        onRowClick={(b) => setSelectedId(b.id)}
+        onRowClick={(b) => router.push(`/admin/bookings/${b.id}`)}
         empty={{ icon: CalendarCheck2Icon, title: t("bookings.empty") }}
         columns={[
           {
@@ -159,7 +206,6 @@ export function AdminBookings() {
           { id: "created", header: t("fields.created"), cell: (b) => (b.createdAt ? formatDate(b.createdAt.toDate(), locale) : ""), value: (b) => b.createdAt?.toMillis?.() ?? 0, sortable: true },
         ]}
       />
-      <BookingDrawer booking={selected} onClose={() => setSelectedId(null)} />
     </PortalPage>
   );
 }
@@ -284,7 +330,7 @@ export function ServicesTable({ constraints, deps, basePath, title, description,
 export function AdminServices() {
   const { t } = useI18n();
   const { has } = useReady();
-  return <ServicesTable constraints={[orderBy("updatedAt", "desc")]} deps={[]} basePath="/admin/services" title={t("nav.items.services")} description={t("services.description")} actions={has("services.create") ? <WalkInDialog /> : null} />;
+  return <ServicesTable constraints={[orderBy("updatedAt", "desc")]} deps={[]} basePath="/admin/services" title={t("nav.items.services")} description={t("services.description")} actions={has("services.create") ? <Button asChild data-testid="walk-in"><Link href="/admin/services/new">{t("register.button")}</Link></Button> : null} />;
 }
 
 /* ================================ customers ================================ */
@@ -330,7 +376,7 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
   const p = c.data;
   return (
     <PortalPage title={p.name} description={`${p.code} · ${formatPhone(p.phone)}`} actions={<>
-      {has("services.create") ? <WalkInDialog triggerLabel={t("customers.repairLaptop")} customer={{ name: p.name, phone: p.phone, email: p.email ?? null, preferredLocale: p.preferredLocale, whatsappConsent: p.whatsapp?.consent === "granted" && !p.whatsapp?.optedOut }} /> : null}
+      {has("services.create") ? <Button asChild><Link href={`/admin/services/new?${new URLSearchParams({ name: p.name, phone: p.phone, ...(p.email ? { email: p.email } : {}), lang: p.preferredLocale }).toString()}`}>{t("customers.repairLaptop")}</Link></Button> : null}
       {has("whatsapp.manage") ? (
       <CommandButton command="handleWhatsAppOptOut" input={{ phone: p.phone, action: p.whatsapp?.optedOut ? "opt_in" : "opt_out", source: "admin" }} label={p.whatsapp?.optedOut ? t("customers.optIn") : t("customers.optOut")} success={t("common.saved")} confirm={t("customers.consentConfirm")} />
     ) : null}
@@ -401,14 +447,24 @@ export function AdminCalendar() {
   const bookings = useLiveCollection<BookingDoc>(ready ? "bookings" : null, [where("preferredDate", ">=", first), where("preferredDate", "<=", last), orderBy("preferredDate")], [ready, month]);
   const services = useLiveCollection<ServiceJobDoc>(ready ? "serviceJobs" : null, [where("status", "in", ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"])], [ready]);
   const [view, setView] = useState<"bookings" | "collection">("bookings");
-  const startWeekday = (new Date(`${first}T12:00:00+05:30`).getUTCDay() + 6) % 7;
-  const cells = Array.from({ length: startWeekday + daysInMonth }, (_, i) => (i < startWeekday ? null : `${month}-${String(i - startWeekday + 1).padStart(2, "0")}`));
   const shift = (d: number) => {
     const dt = new Date(Date.UTC(y!, m! - 1 + d, 1));
     setMonth(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`);
   };
   const today = toBusinessDateKey(new Date());
   const readyJobs = services.data ?? [];
+  const days = Array.from({ length: daysInMonth }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+  const byDay = useMemo(() => {
+    const map = new Map<string, BookingDoc[]>();
+    for (const b of bookings.data ?? []) {
+      if (["CUSTOMER_CANCELLED", "REJECTED"].includes(b.status)) continue;
+      map.set(b.preferredDate, [...(map.get(b.preferredDate) ?? []), b]);
+    }
+    return map;
+  }, [bookings.data]);
+  const [pickedDay, setSelectedDay] = useState<string | null>(null);
+  const selectedDay = pickedDay && pickedDay.startsWith(month) ? pickedDay : today.startsWith(month) ? today : first;
+  const dayItems = [...(byDay.get(selectedDay) ?? [])].sort((a, b) => a.preferredSlot.localeCompare(b.preferredSlot));
   return (
     <PortalPage title={t("nav.items.calendar")} description={t("calendar.description")} actions={
       <div className="flex gap-1">
@@ -438,22 +494,50 @@ export function AdminCalendar() {
               <Button variant="outline" size="icon-sm" aria-label={t("common.next")} onClick={() => shift(1)}><ChevronRightIcon /></Button>
             </div>
           </div>
-          <div className="overflow-x-auto">
-            <div className="grid min-w-[720px] grid-cols-7">
-              {["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => <div key={d} className="border-b border-border p-2 text-center text-xs font-medium text-muted-foreground">{t(`weekdays.${d}` as TranslationKey)}</div>)}
-              {cells.map((day, idx) => {
-                const items = day ? (bookings.data ?? []).filter((b) => b.preferredDate === day && !["CUSTOMER_CANCELLED", "REJECTED"].includes(b.status)) : [];
-                return (
-                  <div key={idx} className={cn("min-h-24 border-r border-b border-border p-1.5 [&:nth-child(7n)]:border-r-0", !day && "bg-muted/40")}>
-                    {day ? <span className={cn("mb-1 inline-flex size-6 items-center justify-center rounded-full text-xs", day === today ? "bg-primary font-semibold text-white" : "text-muted-foreground")}>{Number(day.slice(8))}</span> : null}
-                    <ul className="space-y-1">
-                      {items.slice(0, 4).map((b) => <li key={b.id} className="truncate rounded bg-primary-soft px-1.5 py-0.5 text-[11px]" title={`${b.preferredSlot} ${b.customerName}`}><span className="font-medium">{b.preferredSlot}</span> {b.customerName}</li>)}
-                      {items.length > 4 ? <li className="px-1.5 text-[11px] text-muted-foreground">+{items.length - 4}</li> : null}
-                    </ul>
-                  </div>
-                );
-              })}
-            </div>
+          {/* Horizontal day cards: swipe on a phone, the busy days stand out. */}
+          <div className="scrollbar-thin flex snap-x gap-2 overflow-x-auto px-4 py-3" data-testid="calendar-days">
+            {days.map((day) => {
+              const count = byDay.get(day)?.length ?? 0;
+              const active = day === selectedDay;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  ref={day === selectedDay ? (el) => el?.scrollIntoView({ block: "nearest", inline: "center" }) : undefined}
+                  onClick={() => setSelectedDay(day)}
+                  className={cn(
+                    "press-effect flex w-16 shrink-0 snap-start flex-col items-center gap-0.5 rounded-xl border px-2 py-2.5 transition-colors",
+                    active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-border bg-card hover:border-primary/40",
+                    day === today && !active && "border-primary/60",
+                  )}
+                >
+                  <span className={cn("text-[11px] font-medium uppercase", active ? "text-white/80" : "text-muted-foreground")}>{formatDate(`${day}T12:00:00+05:30`, locale, { weekday: "short", day: undefined, month: undefined, year: undefined })}</span>
+                  <span className="text-lg leading-none font-semibold tabular-nums">{Number(day.slice(8))}</span>
+                  <span className={cn("mt-0.5 h-4 min-w-4 rounded-full px-1 text-[10px] leading-4 font-semibold tabular-nums", count ? (active ? "bg-white/25" : "bg-primary-soft text-primary-soft-foreground") : "opacity-0")}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="border-t border-border p-4">
+            <p className="mb-3 text-sm font-semibold">{formatDate(`${selectedDay}T12:00:00+05:30`, locale, { weekday: "long", day: "numeric", month: "long", year: undefined })}</p>
+            {dayItems.length === 0 ? <EmptyState size="compact" icon={CalendarCheck2Icon} title={t("calendar.noBookingsDay")} /> : (
+              <ul className="stagger-children grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {dayItems.map((b) => (
+                  <li key={b.id}>
+                    <Link href={`/admin/bookings/${b.id}`} className="card-interactive flex items-center gap-3 rounded-xl border border-border bg-card p-3">
+                      <span className="flex h-11 w-16 shrink-0 flex-col items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground">
+                        <span className="text-[11px] font-semibold">{b.preferredSlot}</span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{b.customerName}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{b.laptop?.brand} {b.laptop?.model} · {formatPhone(b.customerPhone)}</span>
+                      </span>
+                      <BookingStatusBadge status={b.status} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </Card>
       )}

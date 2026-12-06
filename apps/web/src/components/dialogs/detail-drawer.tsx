@@ -24,7 +24,7 @@ export interface DetailDrawerProps {
   testId?: string;
 }
 
-/** Right-hand details panel (full-screen on phones). */
+/** Details open as a full page (not a half-screen panel), with the content centred for easy reading. */
 export function DetailDrawer({
   open,
   onOpenChange,
@@ -41,16 +41,16 @@ export function DetailDrawer({
       <SheetContent
         side="right"
         closeLabel={t("common.close")}
-        className={cn("sm:max-w-lg", className)}
+        className={cn("w-full max-w-none sm:max-w-none", className)}
         data-testid={testId}
       >
-        <SheetHeader>
+        <SheetHeader className="mx-auto w-full max-w-3xl border-b-0 sm:px-6">
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription className={description ? undefined : "sr-only"}>
             {description ?? title}
           </SheetDescription>
         </SheetHeader>
-        <SheetBody className="space-y-6">{children}</SheetBody>
+        <SheetBody><div className="mx-auto w-full max-w-3xl space-y-6">{children}</div></SheetBody>
         {footer ? <SheetFooter>{footer}</SheetFooter> : null}
       </SheetContent>
     </Sheet>

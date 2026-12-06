@@ -444,10 +444,10 @@
     "dealer": "डीलर"
   },
   "consent": {
-    "granted": "सहमति दी",
-    "revoked": "वापस ली",
-    "unknown": "पूछा नहीं गया",
-    "optedOut": "बंद किया"
+    "granted": "अपडेट मिलते हैं",
+    "revoked": "अपडेट नहीं",
+    "unknown": "पूछा नहीं",
+    "optedOut": "अपडेट बंद किए"
   },
   "weekdays": {
     "0": "रवि",
@@ -997,15 +997,16 @@
     "description": "दिन के अनुसार बुकिंग और पिकअप।",
     "bookings": "बुकिंग",
     "collection": "ले जाने के लिए तैयार",
-    "noCollections": "ले जाने के लिए कुछ भी प्रतीक्षा में नहीं।"
+    "noCollections": "ले जाने के लिए कुछ भी प्रतीक्षा में नहीं।",
+    "noBookingsDay": "इस दिन कोई बुकिंग नहीं।"
   },
   "customers": {
     "description": "ग्राहक प्रोफ़ाइल, संपर्क पसंद और सर्विस इतिहास।",
     "consentConfirm": "पुष्टि करें कि ग्राहक WhatsApp अपडेट के लिए सहमत है।",
     "contact": "संपर्क",
     "empty": "अभी कोई ग्राहक नहीं।",
-    "optIn": "सहमति दर्ज करें",
-    "optOut": "असहमति दर्ज करें",
+    "optIn": "WhatsApp अपडेट चालू करें",
+    "optOut": "WhatsApp अपडेट बंद करें",
     "portalAccount": "पोर्टल खाता",
     "profile": "प्रोफ़ाइल",
     "search": "ग्राहक खोजें",
@@ -1815,7 +1816,7 @@
     "recipient": "प्राप्तकर्ता",
     "retried": "पुनः प्रयास के लिए कतार में",
     "retry": "पुनः प्रयास करें",
-    "secretsNote": "सर्वर पर META_WHATSAPP_* सीक्रेट सेट करें। टोकन कभी ब्राउज़र में पेस्ट न करें।",
+    "secretsNote": "WhatsApp कुंजियाँ सर्वर (Vercel) पर सुरक्षित रहती हैं। ये ब्राउज़र में कभी नहीं दिखतीं।",
     "stats": {
       "delivered": "पहुँचे",
       "failed": "विफल",
@@ -2969,5 +2970,30 @@
         "desc": "प्रमाणित और मल्टी-पॉइंट टेस्टेड रिफ़र्बिश्ड लैपटॉप।"
       }
     }
+  },
+  "notificationsPage": {
+    "all": "सभी",
+    "unread": "अपठित",
+    "allRead": "सब देख लिया।",
+    "unreadCount": "{n} अपठित"
+  },
+  "register": {
+    "title": "लैपटॉप दर्ज करें",
+    "description": "ग्राहक और लैपटॉप की जानकारी भरें। रिपेयर बनकर खुल जाएगा।",
+    "customerSection": "ग्राहक की जानकारी",
+    "customerHint": "मोबाइल नंबर से पुराना ग्राहक अपने आप मिल जाता है।",
+    "emailOptional": "ईमेल (वैकल्पिक)",
+    "whatsappUpdates": "रिपेयर अपडेट WhatsApp पर भेजें",
+    "laptopSection": "लैपटॉप की जानकारी",
+    "modelPlaceholder": "जैसे Inspiron 15 3520",
+    "serialOptional": "सीरियल नंबर (वैकल्पिक)",
+    "problemSection": "समस्या क्या है?",
+    "problemDescription": "ग्राहक के शब्दों में समस्या",
+    "problemPlaceholder": "जैसे पानी गिरने के बाद चालू नहीं हो रहा",
+    "conditionSection": "जल्दी कंडीशन जाँच",
+    "conditionHint": "लैपटॉप लेने से पहले उसकी हालत लिखें।",
+    "assignSection": "टेक्नीशियन",
+    "submit": "लैपटॉप दर्ज करें",
+    "button": "लैपटॉप दर्ज करें"
   }
 }

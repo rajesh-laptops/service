@@ -444,10 +444,10 @@
     "dealer": "Dealer"
   },
   "consent": {
-    "granted": "Opted in",
-    "revoked": "Revoked",
+    "granted": "Gets updates",
+    "revoked": "No updates",
     "unknown": "Not asked",
-    "optedOut": "Opted out"
+    "optedOut": "Stopped updates"
   },
   "weekdays": {
     "0": "Sun",
@@ -997,15 +997,16 @@
     "description": "Bookings and collections by day.",
     "bookings": "Bookings",
     "collection": "Ready for collection",
-    "noCollections": "Nothing waiting for collection."
+    "noCollections": "Nothing waiting for collection.",
+    "noBookingsDay": "No bookings on this day."
   },
   "customers": {
     "description": "Customer profiles, contact preferences and service history.",
     "consentConfirm": "Confirm the customer agreed to receive WhatsApp updates.",
     "contact": "Contact",
     "empty": "No customers yet.",
-    "optIn": "Record opt-in",
-    "optOut": "Record opt-out",
+    "optIn": "Turn on WhatsApp updates",
+    "optOut": "Stop WhatsApp updates",
     "portalAccount": "Portal account",
     "profile": "Profile",
     "search": "Search customers",
@@ -1815,7 +1816,7 @@
     "recipient": "Recipient",
     "retried": "Queued for retry",
     "retry": "Retry",
-    "secretsNote": "Set META_WHATSAPP_* secrets on the server. Never paste tokens into the browser.",
+    "secretsNote": "WhatsApp keys are kept safely on the server (Vercel). They never appear in the browser.",
     "stats": {
       "delivered": "Delivered",
       "failed": "Failed",
@@ -2969,5 +2970,30 @@
         "desc": "Certified, multi-point tested refurbished business laptops."
       }
     }
+  },
+  "notificationsPage": {
+    "all": "All",
+    "unread": "Unread",
+    "allRead": "You're all caught up.",
+    "unreadCount": "{n} unread"
+  },
+  "register": {
+    "title": "Register a laptop",
+    "description": "Enter the customer and laptop details. The repair is created and opened for you.",
+    "customerSection": "Customer details",
+    "customerHint": "An existing customer is found automatically by mobile number.",
+    "emailOptional": "Email (optional)",
+    "whatsappUpdates": "Send repair updates on WhatsApp",
+    "laptopSection": "Laptop details",
+    "modelPlaceholder": "e.g. Inspiron 15 3520",
+    "serialOptional": "Serial number (optional)",
+    "problemSection": "What's the problem?",
+    "problemDescription": "Problem in the customer's words",
+    "problemPlaceholder": "e.g. Not switching on after water spill",
+    "conditionSection": "Quick condition check",
+    "conditionHint": "Note the laptop's condition before you take it.",
+    "assignSection": "Technician",
+    "submit": "Register laptop",
+    "button": "Register a laptop"
   }
 }

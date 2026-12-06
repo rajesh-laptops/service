@@ -15,7 +15,7 @@ import { VoiceRecorder } from "@/components/app/voice-recorder";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
-export type FieldType = "text" | "textarea" | "email" | "phone" | "number" | "money" | "date" | "time" | "select" | "switch" | "checkbox" | "files" | "voice" | "password";
+export type FieldType = "heading" | "text" | "textarea" | "email" | "phone" | "number" | "money" | "date" | "time" | "select" | "switch" | "checkbox" | "files" | "voice" | "password";
 
 export interface FieldDef {
   name: string; // dotted paths build nested objects, e.g. "laptop.brand"
@@ -50,6 +50,7 @@ function setPath(obj: Values, path: string, value: unknown) {
 export function toInput(fields: FieldDef[], values: Values, extra: Values = {}): Values {
   const out: Values = structuredClone(extra);
   for (const f of fields) {
+    if (f.type === "heading") continue;
     const raw = values[f.name];
     let v: unknown = raw;
     if (f.type === "money") v = raw === "" || raw === undefined ? undefined : Math.round(Number(raw) * 100);
@@ -162,6 +163,15 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
   return (
     <form onSubmit={submit} noValidate className={cn("grid gap-4", columns === 2 && "sm:grid-cols-2", className)} data-testid={testId}>
       {fields.map((f) => {
+        if (f.type === "heading") {
+          return (
+            <div key={f.name} className={cn("pt-3 first:pt-0", columns === 2 && "sm:col-span-2")}>
+              <h3 className="text-sm font-semibold text-foreground">{f.label}</h3>
+              {f.description ? <p className="mt-0.5 text-xs text-muted-foreground">{f.description}</p> : null}
+              <div className="mt-2 h-px bg-border" />
+            </div>
+          );
+        }
         const id = `${formId}-${f.name}`;
         const err = tm(errors[f.name] || undefined);
         const common = { id, "aria-invalid": !!err || undefined, "aria-describedby": err ? `${id}-err` : undefined };

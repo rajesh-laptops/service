@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { LiveState } from "@/lib/data/firestore-hooks";
+import { useAuth } from "@/features/auth/auth-provider";
 import { useTranslation } from "@/lib/i18n/provider";
 import { downloadCsv } from "@/lib/utils/csv";
 
@@ -41,7 +42,18 @@ export function LiveTable<T extends { id: string }>({ state, columns, searchText
   const t = useTranslation();
   const [query, setQuery] = useState("");
   const [statuses, setStatuses] = useState<string[]>([]);
+  const { profile } = useAuth();
   const all = useMemo(() => state.data ?? [], [state.data]);
+  // Keep screens simple: search/filter only appear once a list is long enough to need them,
+  // filters only offer statuses that actually exist in the data, and CSV export is admin-only.
+  const isFiltered = !!query || statuses.length > 0;
+  const showControls = all.length >= 8 || isFiltered;
+  const filterOptions = useMemo(() => {
+    if (!statusFilter) return [];
+    const present = new Set(all.map((r) => statusFilter.get(r)));
+    return statusFilter.options.filter((o) => present.has(o.value));
+  }, [all, statusFilter]);
+  const showCsv = !!csvName && profile?.role === "admin" && all.length > 0;
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return all.filter((r) => (!statuses.length || !statusFilter || statuses.includes(statusFilter.get(r))) && (!q || !searchText || searchText(r).toLowerCase().includes(q)));
@@ -76,27 +88,29 @@ export function LiveTable<T extends { id: string }>({ state, columns, searchText
     );
   return (
     <Card className="overflow-hidden" data-testid={testId}>
-      <DataTableToolbar
-        table={table}
-        isFiltered={!!query || statuses.length > 0}
-        onReset={() => {
-          setQuery("");
-          setStatuses([]);
-        }}
-        actions={
-          <>
-            {actions}
-            {csvName ? (
-              <Button variant="outline" size="sm" className="h-9" onClick={exportCsv} disabled={!filtered.length}>
-                <DownloadIcon /> <span className="hidden sm:inline">{t("common.exportCsv")}</span>
-              </Button>
-            ) : null}
-          </>
-        }
-      >
-        {searchText ? <SearchInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder ?? t("common.search")} className="sm:max-w-sm" data-testid="table-search" /> : null}
-        {statusFilter ? <FilterDropdown label={statusFilter.label} options={statusFilter.options} selected={statuses} onChange={setStatuses} testId="status-filter" /> : null}
-      </DataTableToolbar>
+      {showControls || actions || showCsv ? (
+        <DataTableToolbar
+          table={table}
+          isFiltered={isFiltered}
+          onReset={() => {
+            setQuery("");
+            setStatuses([]);
+          }}
+          actions={
+            <>
+              {actions}
+              {showCsv ? (
+                <Button variant="outline" size="sm" className="hidden h-9 sm:inline-flex" onClick={exportCsv} disabled={!filtered.length}>
+                  <DownloadIcon /> {t("common.exportCsv")}
+                </Button>
+              ) : null}
+            </>
+          }
+        >
+          {searchText && showControls ? <SearchInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder ?? t("common.search")} className="sm:max-w-sm" data-testid="table-search" /> : null}
+          {statusFilter && showControls && filterOptions.length > 1 ? <FilterDropdown label={statusFilter.label} options={filterOptions} selected={statuses} onChange={setStatuses} testId="status-filter" /> : null}
+        </DataTableToolbar>
+      ) : null}
       <DataTable
         table={table}
         loading={state.status === "loading"}

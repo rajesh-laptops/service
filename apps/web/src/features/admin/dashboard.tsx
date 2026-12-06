@@ -177,7 +177,7 @@ export function AdminDashboard() {
             <Link href="/admin/bookings">{t("nav.items.bookings")}</Link>
           </Button>
           <Button asChild>
-            <Link href="/admin/services?walkIn=1">{t("services.registerWalkIn")}</Link>
+            <Link href="/admin/services/new">{t("register.button")}</Link>
           </Button>
         </>
       }

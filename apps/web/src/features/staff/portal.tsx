@@ -20,6 +20,7 @@ import {
   Loader2Icon,
   LogOutIcon,
   PackageIcon,
+  PlusIcon,
   UserCheckIcon,
   WrenchIcon,
 } from "lucide-react";
@@ -36,7 +37,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/features/auth/auth-provider";
-import { ServicesTable, WalkInDialog } from "@/features/admin/operations";
+import { ServicesTable } from "@/features/admin/operations";
 import { useCommand } from "@/hooks/use-command";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
@@ -179,7 +180,7 @@ export function StaffDashboard() {
     <PortalPage
       title={t("dashboard.greetingLine", { greeting, name: firstName })}
       description={t("staffPortal.todayLine")}
-      actions={canCreateService ? <WalkInDialog basePath="/staff/job-details" triggerLabel={t("staffPortal.addNewLaptop")} /> : null}
+      actions={canCreateService ? <Button asChild data-testid="walk-in"><Link href="/staff/repair/new"><PlusIcon /> {t("register.button")}</Link></Button> : null}
     >
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Badge tone="outline" className="gap-1.5">
@@ -209,6 +210,21 @@ export function StaffDashboard() {
           </span>
         </span>
         <ArrowRightIcon className="size-6 shrink-0 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
+      </Link>
+
+      <Link
+        href="/staff/repair/new"
+        data-testid="staff-register-laptop"
+        className="press-effect liquid-card card-interactive flex items-center justify-between gap-4 rounded-2xl px-5 py-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:px-7"
+      >
+        <span className="flex items-center gap-4">
+          <span className="flex size-11 items-center justify-center rounded-xl bg-success-soft text-success-soft-foreground"><PlusIcon className="size-5" aria-hidden="true" /></span>
+          <span>
+            <span className="block text-base font-semibold text-navy dark:text-foreground">{t("register.button")}</span>
+            <span className="block text-sm text-muted-foreground">{t("register.description")}</span>
+          </span>
+        </span>
+        <ArrowRightIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </Link>
 
       {/* Quick actions */}
@@ -319,7 +335,7 @@ export function StaffJobs({ queue }: { queue?: keyof typeof STAFF_QUEUES }) {
       title={queue ? t(titles[queue]) : t("nav.items.myJobs")}
       description={queue === "history" ? t("staffPortal.historyHint") : queue ? t(`staffPortal.queues.${queue}`) : t("staffPortal.myJobsHint")}
       statuses={queue ? STAFF_QUEUES[queue] : undefined}
-      actions={queue === "parts" ? <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href="/staff/my-jobs"><PackageIcon className="size-4" />{t("nav.items.myJobs")}</Link> : null}
+      actions={queue === "active" ? <Button asChild><Link href="/staff/repair/new"><PlusIcon /> {t("register.button")}</Link></Button> : queue === "parts" ? <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href="/staff/my-jobs"><PackageIcon className="size-4" />{t("nav.items.myJobs")}</Link> : null}
     />
   );
 }
