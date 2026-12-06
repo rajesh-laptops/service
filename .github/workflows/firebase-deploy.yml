@@ -1,0 +1,54 @@
+# Deploys Firebase (Firestore rules + indexes, Storage rules, Realtime Database rules, and the
+# non-WhatsApp Cloud Functions) to project rajesh-laptop-service.
+#
+# Runs automatically when firebase/** or functions/** changes on the production branch, and can be
+# started by hand from GitHub → Actions → "Firebase deploy" → Run workflow.
+#
+# One-time setup — GitHub → repo Settings → Secrets and variables → Actions → New repository secret:
+#   FIREBASE_SERVICE_ACCOUNT  = the full service-account JSON
+#   (Firebase console → Project settings → Service accounts → Generate new private key)
+# The service account needs the roles: Firebase Admin, Cloud Functions Admin, Service Account User,
+# Cloud Build Editor, Artifact Registry Administrator (Google Cloud console → IAM).
+name: Firebase deploy
+
+on:
+  push:
+    branches: [feat/platform-completion]
+    paths: ["firebase/**", "functions/**", "firebase.json", "packages/server/**"]
+  workflow_dispatch:
+    inputs:
+      functions:
+        description: "Also deploy Cloud Functions (needs the Blaze plan)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GOOGLE_APPLICATION_CREDENTIALS: ${{ github.workspace }}/.gcp-sa.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Write service account
+        run: printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Deploy rules and indexes
+        run: pnpm exec firebase deploy --only firestore:rules,firestore:indexes,storage,database --project rajesh-laptop-service --non-interactive --force
+      - name: Deploy Cloud Functions (WhatsApp functions stay off until Meta is set up)
+        if: github.event_name == 'push' || inputs.functions
+        run: pnpm exec firebase deploy --only functions:storageMaintenance,functions:rebuildAggregates,functions:approvalReminders,functions:health --project rajesh-laptop-service --non-interactive --force
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$GOOGLE_APPLICATION_CREDENTIALS"

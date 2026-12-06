@@ -207,7 +207,8 @@
     "changeTheme": "Change theme",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "themeSystem": "System"
+    "themeSystem": "System",
+    "markAllRead": "Mark all read"
   },
   "setup": {
     "title": "Initialize Administrator & Business Profile",
@@ -1009,7 +1010,8 @@
     "profile": "Profile",
     "search": "Search customers",
     "services": "Services",
-    "totalPaid": "Total paid"
+    "totalPaid": "Total paid",
+    "repairLaptop": "Repair a laptop"
   },
   "staff": {
     "description": "Technicians, front-desk staff and managers.",

@@ -13,6 +13,7 @@ export function ToastProvider() {
     <Toaster
       theme={resolvedTheme}
       position="bottom-right"
+      mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
       closeButton
       richColors
       toastOptions={{

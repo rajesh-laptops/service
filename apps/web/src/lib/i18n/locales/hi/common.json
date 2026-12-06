@@ -207,7 +207,8 @@
     "changeTheme": "थीम बदलें",
     "themeLight": "लाइट",
     "themeDark": "डार्क",
-    "themeSystem": "सिस्टम"
+    "themeSystem": "सिस्टम",
+    "markAllRead": "सभी पढ़ा हुआ करें"
   },
   "setup": {
     "title": "एडमिनिस्ट्रेटर और व्यवसाय प्रोफ़ाइल प्रारंभ करें",
@@ -1009,7 +1010,8 @@
     "profile": "प्रोफ़ाइल",
     "search": "ग्राहक खोजें",
     "services": "सर्विस",
-    "totalPaid": "कुल भुगतान"
+    "totalPaid": "कुल भुगतान",
+    "repairLaptop": "लैपटॉप रिपेयर दर्ज करें"
   },
   "staff": {
     "description": "टेक्नीशियन, फ़्रंट-डेस्क स्टाफ़ और मैनेजर।",

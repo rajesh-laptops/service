@@ -170,10 +170,15 @@ export function WalkInDialog({
   defaultOpen = false,
   basePath = "/admin/services",
   triggerLabel,
+  customer,
+  triggerVariant,
 }: {
   defaultOpen?: boolean;
   basePath?: string;
   triggerLabel?: string;
+  /** Prefill an existing customer (matched by phone on the server, so the repair links to them). */
+  customer?: { name: string; phone: string; email?: string | null; preferredLocale?: string; whatsappConsent?: boolean };
+  triggerVariant?: "default" | "outline" | "ghost" | "secondary";
 }) {
   const { t } = useI18n();
   const router = useRouter();
@@ -201,7 +206,8 @@ export function WalkInDialog({
         setRequestId(makeRequestId());
         router.push(`${basePath}/${d.serviceId}`);
       }}
-      initial={{ "customer.preferredLocale": "en", "intake.deviceCondition": "good", "intake.screenCondition": "good", "intake.bodyCondition": "good", "intake.keyboardCondition": "good", "intake.powerCondition": "powers_on" }}
+      triggerVariant={triggerVariant}
+      initial={{ ...(customer ? { "customer.name": customer.name, "customer.phone": customer.phone, ...(customer.email ? { "customer.email": customer.email } : {}), "customer.whatsappConsent": !!customer.whatsappConsent } : {}), "customer.preferredLocale": customer?.preferredLocale ?? "en", "intake.deviceCondition": "good", "intake.screenCondition": "good", "intake.bodyCondition": "good", "intake.keyboardCondition": "good", "intake.powerCondition": "powers_on" }}
       fields={[
         { name: "customer.name", label: t("fields.customerName"), type: "text", required: true },
         { name: "customer.phone", label: t("fields.mobile"), type: "phone", required: true },
@@ -323,9 +329,12 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
   if (!c.data) return <PortalPage title={t("customers.profile")}><Card><EmptyState icon={UsersIcon} title={c.status === "loading" ? t("common.loading") : t("errors.recordNotFoundTitle")} /></Card></PortalPage>;
   const p = c.data;
   return (
-    <PortalPage title={p.name} description={`${p.code} · ${formatPhone(p.phone)}`} actions={has("whatsapp.manage") ? (
+    <PortalPage title={p.name} description={`${p.code} · ${formatPhone(p.phone)}`} actions={<>
+      {has("services.create") ? <WalkInDialog triggerLabel={t("customers.repairLaptop")} customer={{ name: p.name, phone: p.phone, email: p.email ?? null, preferredLocale: p.preferredLocale, whatsappConsent: p.whatsapp?.consent === "granted" && !p.whatsapp?.optedOut }} /> : null}
+      {has("whatsapp.manage") ? (
       <CommandButton command="handleWhatsAppOptOut" input={{ phone: p.phone, action: p.whatsapp?.optedOut ? "opt_in" : "opt_out", source: "admin" }} label={p.whatsapp?.optedOut ? t("customers.optIn") : t("customers.optOut")} success={t("common.saved")} confirm={t("customers.consentConfirm")} />
-    ) : null}>
+    ) : null}
+    </>}>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader><CardTitle>{t("customers.contact")}</CardTitle></CardHeader>

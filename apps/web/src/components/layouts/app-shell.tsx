@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { AppSidebar, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from "@/components/navigation/app-sidebar";
 import { AppTopbar } from "@/components/navigation/app-topbar";
 import { MobileNavigation } from "@/components/navigation/mobile-navigation";
+import { MobileTabBar } from "@/components/navigation/mobile-tab-bar";
 import { filterNavForPermissions, NAVIGATION, type Portal } from "@/config/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useTranslation } from "@/lib/i18n/provider";
@@ -24,10 +25,11 @@ function ShellFrame({ children }: { children: ReactNode }) {
       <MobileNavigation />
       <div className="flex min-h-dvh min-w-0 flex-col transition-[padding] duration-200 ease-out lg:pl-(--sidebar-width)">
         <AppTopbar />
-        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] outline-none lg:pb-0">
           {children}
         </main>
       </div>
+      <MobileTabBar />
       <ConfirmDialog open={signOutOpen} onOpenChange={setSignOutOpen} title={t("shell.signOutConfirm")} description={t("shell.signOutDescription")} confirmLabel={t("shell.signOut")} cancelLabel={t("common.cancel")} onConfirm={() => void signOut()} />
     </div>
   );
