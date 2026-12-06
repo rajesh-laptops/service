@@ -76,7 +76,7 @@ export function LocalBusinessJsonLd({ profile }: { profile: PublicProfile | null
 
 /** Site name for Google results ("LAPTOPREFIX" instead of the bare domain). */
 export function WebSiteJsonLd() {
-  const data = { "@context": "https://schema.org", "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: "LAPTOPREFIX — Rajesh Laptop Repairs", alternateName: ["LAPTOPREFIX", "Rajesh Laptop Repairs"], url: SITE_URL, inLanguage: ["en-IN", "te-IN", "hi-IN"], publisher: { "@id": `${SITE_URL}/#business` } };
+  const data = { "@context": "https://schema.org", "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: "Rajesh Laptop Repairs", alternateName: ["Rajesh Laptop Repair", "LAPTOPREFIX", "laptoprefix.in"], url: SITE_URL, inLanguage: ["en-IN", "te-IN", "hi-IN"], publisher: { "@id": `${SITE_URL}/#business` } };
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
 }
 

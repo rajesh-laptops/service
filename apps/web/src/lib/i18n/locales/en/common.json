@@ -1867,7 +1867,13 @@
       "sampleLabel": "Preview message for",
       "phone": "WhatsApp preview",
       "business": "Business account",
-      "sample": "Sample"
+      "sample": "Sample",
+      "tabChat": "Conversations",
+      "tabQueue": "Queue",
+      "noChat": "No WhatsApp messages yet. Customer messages and the updates we send appear here live.",
+      "fromUs": "Rajesh Laptop Repairs",
+      "fromCustomer": "Customer",
+      "chatHint": "Live: every message customers send and every update we send, with delivery ticks. Tap a number to reply in the Inbox."
     }
   },
   "inbox": {

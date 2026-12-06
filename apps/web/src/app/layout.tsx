@@ -17,7 +17,7 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme/config";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerTranslator();
-  const title = "Laptop Repair & Service Center in Karimnagar | Rajesh Laptop Repairs";
+  const title = "Rajesh Laptop Repairs | Laptop Repair & Service Center in Karimnagar";
   const description =
     "Trusted laptop repair and service center in Karimnagar, Telangana. Chip-level motherboard, screen, battery, keyboard and SSD repairs for all brands. Open daily 10 AM–10 PM.";
   return {

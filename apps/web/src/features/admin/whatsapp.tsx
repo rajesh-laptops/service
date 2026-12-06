@@ -87,7 +87,7 @@ export function AdminWhatsAppCenter() {
   const state = status?.state ?? "not_configured";
   return (
     <PortalPage title={t("nav.items.whatsapp")} description={t("whatsapp.description")} actions={<Button variant="outline" onClick={() => void reload()}><RefreshCwIcon /> {t("common.refresh")}</Button>}>
-      <WhatsAppLivePreview jobs={jobs} connected={state === "connected"} />
+      <WhatsAppLivePreview jobs={jobs} messages={messages} connected={state === "connected"} />
       <AutoSetupCard status={status} onDone={() => void reload()} />
       <section className="stagger-children grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={t("whatsapp.stats.sent")} value={out.length} icon={SendIcon} tone="blue" hint={t("whatsapp.last30")} />
@@ -214,7 +214,7 @@ export function AdminInbox() {
   const staff = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [], [ready]);
   const [filter, setFilter] = useState<"all" | "unread" | "open" | "resolved">("all");
   const [q, setQ] = useState("");
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("c") : null));
   const list = (convs.data ?? []).filter((c) => (filter === "all" || (filter === "unread" ? c.unreadCount > 0 : c.status === filter)) && `${c.phone} ${c.customerName ?? ""} ${c.lastMessagePreview ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   const active = (convs.data ?? []).find((c) => c.id === activeId) ?? null;
   const thread = useLiveCollection<WhatsAppMessageDoc>(ready && activeId ? "whatsappMessages" : null, [where("conversationId", "==", activeId ?? "-"), orderBy("createdAt", "asc")], [ready, activeId], 500);

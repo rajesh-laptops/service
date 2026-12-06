@@ -11,7 +11,7 @@ import {
   type Table as TanstackTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { useState, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { DEFAULT_PAGE_SIZE } from "@lsc/constants";
 import { LoadingSkeleton } from "@/components/feedback/loading-skeleton";
 import {
@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { Pagination } from "./pagination";
 import type { DataTableColumnMeta } from "./types";
@@ -95,9 +96,63 @@ export function DataTable<TData>({
   caption,
   testId,
 }: DataTableProps<TData>) {
+  const phone = useMediaQuery("(max-width: 767px)");
   if (loading) return <LoadingSkeleton variant="table" className="p-4" />;
   if (!hasData) return <>{emptyState}</>;
   const rows = table.getRowModel().rows;
+
+  // Phones: each row becomes a card (first column is the heading, the rest are label/value lines),
+  // so nothing scrolls sideways.
+  if (phone) {
+    return (
+      <div data-testid={testId}>
+        {rows.length === 0 ? (
+          noResults
+        ) : (
+          <ul className="stagger-children divide-y divide-border">
+            {rows.map((row) => {
+              const [first, ...rest] = row.getVisibleCells();
+              return (
+                <li key={row.id}>
+                  <div
+                    {...(onRowClick
+                      ? {
+                          role: "button",
+                          tabIndex: 0,
+                          onClick: () => onRowClick(row.original),
+                          onKeyDown: (e: KeyboardEvent) => {
+                            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                              e.preventDefault();
+                              onRowClick(row.original);
+                            }
+                          },
+                        }
+                      : {})}
+                    data-testid="data-card"
+                    className={cn("block w-full px-4 py-3.5 text-left", onRowClick && "cursor-pointer transition-colors active:bg-muted/60")}
+                  >
+                    {first ? <div className="mb-2 text-sm font-semibold">{flexRender(first.column.columnDef.cell, first.getContext())}</div> : null}
+                    <dl className="grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px]">
+                      {rest.map((cell) => {
+                        const meta = cell.column.columnDef.meta as DataTableColumnMeta | undefined;
+                        return (
+                          <div key={cell.id} className="contents">
+                            <dt className="truncate text-muted-foreground">{meta?.label ?? cell.column.id}</dt>
+                            <dd className="min-w-0 break-words">{flexRender(cell.column.columnDef.cell, cell.getContext())}</dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <Pagination table={table} />
+      </div>
+    );
+  }
 
   return (
     <div data-testid={testId}>
