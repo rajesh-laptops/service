@@ -36,7 +36,7 @@ export default async function GalleryPage() {
         description={t("gallery.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild variant="accent" size="lg">
+          <Button asChild size="lg">
             <Link href="/slot">
               <CalendarCheck2Icon className="size-4" /> {t("site.bookSlot")}
             </Link>

@@ -30,7 +30,7 @@ export default async function ServicesPage() {
         description={t("servicesPage.description")}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild variant="accent" size="lg">
+          <Button asChild size="lg">
             <Link href="/slot">
               {t("servicesPage.bookSlot")} <ArrowRightIcon className="size-4" />
             </Link>

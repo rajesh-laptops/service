@@ -204,7 +204,7 @@ export function GoogleReviewsNotice({ mapUrl }: { mapUrl?: string | null }) {
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap gap-2.5">
-        <Button asChild variant="accent">
+        <Button asChild>
           <Link href="/reviews#review-preview">
             <MessageSquareQuoteIcon className="size-4" /> Preview &amp; Write Review
           </Link>

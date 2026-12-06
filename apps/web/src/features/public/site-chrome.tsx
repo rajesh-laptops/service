@@ -204,7 +204,7 @@ export function SiteHeader() {
                     <PhoneIcon className="size-3.5" /> {t("site.footer.callNow")}
                   </a>
                 </Button>
-                <Button asChild variant="accent" size="sm">
+                <Button asChild size="sm">
                   <Link href="/slot" onClick={() => setOpenOn(null)}>{t("site.bookSlot")}</Link>
                 </Button>
               </div>

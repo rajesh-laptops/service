@@ -88,7 +88,7 @@ export default async function KarimnagarLandingPage() {
         description={`${info.businessName} (LAPTOPREFIX) repairs laptops of every brand in Mukarampura, Karimnagar — from chip-level motherboard faults to screens, batteries and upgrades. Open daily 10 AM – 10 PM.`}
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild size="lg" variant="accent" className="rounded-full px-6">
+          <Button asChild size="lg" className="rounded-full px-6">
             <Link href="/slot">Book a Repair <ArrowRightIcon className="size-4" /></Link>
           </Button>
           <Button asChild size="lg" variant="outline" className="rounded-full px-6">

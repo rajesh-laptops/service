@@ -40,7 +40,7 @@ export default async function AboutPage() {
               {t("aboutPage.storyP2")}
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
-              <Button asChild variant="accent">
+              <Button asChild>
                 <Link href="/slot">
                   {t("aboutPage.bookSlot")} <ArrowRightIcon className="size-4" />
                 </Link>

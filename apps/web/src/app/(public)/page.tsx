@@ -130,7 +130,7 @@ export default async function HomePage() {
           <div>
             <h1 className="text-[2.35rem] leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
               <span className="block text-navy dark:text-foreground">{t("homeV2.title1")}</span>
-              <span className="block text-brand-accent">{t("homeV2.title2")}</span>
+              <span className="block bg-[linear-gradient(100deg,#0875e1_0%,#0756bd_60%,#4f46e5_100%)] bg-clip-text text-transparent">{t("homeV2.title2")}</span>
             </h1>
             <p className="mt-4 text-xl font-semibold text-navy-2 sm:text-2xl dark:text-foreground/90">
               {t("homeV2.tagline")}
@@ -144,8 +144,7 @@ export default async function HomePage() {
               <Button
                 asChild
                 size="lg"
-                variant="accent"
-                className="press-effect h-12 rounded-full px-6 shadow-sm"
+                className="press-effect h-12 rounded-full px-6 shadow-[0_10px_24px_-12px_rgb(8_117_225/0.8)]"
                 data-testid="hero-book"
               >
                 <Link href="/slot">
@@ -609,7 +608,7 @@ export default async function HomePage() {
             <p className="mt-2 text-sm text-white/75">{t("homePage.ctaBody")}</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Button asChild size="lg" variant="accent" className="press-effect rounded-full px-6">
+            <Button asChild size="lg" className="press-effect rounded-full px-6">
               <Link href="/slot">
                 <LaptopIcon className="size-4" /> {t("homeV2.book")}
               </Link>

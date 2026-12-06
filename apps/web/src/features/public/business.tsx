@@ -160,7 +160,7 @@ export function BrandsStrip() {
                   ))}
                 </ul>
                 <div className="mt-auto flex flex-wrap gap-2 border-t border-border/70 pt-4">
-                  <Button asChild size="sm" variant="accent">
+                  <Button asChild size="sm">
                     <Link href={`/slot?brand=${encodeURIComponent(brand.bookingBrand)}`}>Book {brand.name}</Link>
                   </Button>
                   <Button asChild size="sm" variant="outline">
@@ -228,7 +228,7 @@ export function BrandsStrip() {
             </ul>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button asChild variant="accent" className="press-effect">
+              <Button asChild className="press-effect">
                 <Link href={`/slot?brand=${encodeURIComponent(selected.bookingBrand)}`}>
                   Book {selected.name} Repair <ArrowRightIcon className="size-4" />
                 </Link>
