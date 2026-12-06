@@ -50,12 +50,8 @@ const nextConfig: NextConfig = {
   // Canonicalize www.laptoprefix.in -> https://laptoprefix.in.
   async redirects() {
     return [
-      {
-        source: "/:path*",
-        has: [{ type: "host", value: "www.laptoprefix.in" }],
-        destination: "https://laptoprefix.in/:path*",
-        permanent: true,
-      },
+      // www ↔ apex is handled ONLY in Vercel → Settings → Domains (apex primary, www redirects to it).
+      // A host redirect here as well created an infinite loop when Vercel redirected the other way.
       { source: "/book-repair", destination: "/slot", permanent: true },
     ];
   },

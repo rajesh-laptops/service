@@ -72,6 +72,12 @@ service firebase.storage {
       allow create: if staffCan('settings.manage') && (isImage() || isVideo()) && noOverwrite();
     }
 
+    // Attendance selfies: written only by the server (/api/uploads) — staff read their own, admins read all.
+    match /attendance/{uid}/{date}/{fileName} {
+      allow read: if (active() && request.auth.uid == uid) || staffCan('staff.manage');
+      allow write: if false;
+    }
+
     // Invoices: server only.
     match /invoices/{invoiceId}/{fileName} {
       allow read, write: if false;
