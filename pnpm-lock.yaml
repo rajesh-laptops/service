@@ -75,6 +75,9 @@ importers:
       firebase-admin:
         specifier: ^13.6.0
         version: 13.10.0(@firebase/app-compat@0.5.18)(@firebase/app@0.16.2)
+      gsap:
+        specifier: 3.12.5
+        version: 3.12.5
       lucide-react:
         specifier: ^0.555.0
         version: 0.555.0(react@19.3.1)
@@ -105,6 +108,9 @@ importers:
       tailwind-merge:
         specifier: ^3.4.0
         version: 3.7.1
+      three:
+        specifier: 0.128.0
+        version: 0.128.0
       zod:
         specifier: ^4.1.12
         version: 4.6.7
@@ -4366,6 +4372,9 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
+  gsap@3.12.5:
+    resolution: {integrity: sha512-srBfnk4n+Oe/ZnMIOXt3gT605BX9x5+rh/prT2F1SsNJsU1XuMiP0E2aptW481OnonOGACZWBqseH5Z7csHxhQ==}
+
   gtoken@7.1.0:
     resolution: {integrity: sha512-pCcEwRi+TKpMlxAQObHDQ56KawURgyAf6jtIY046fJ5tIv3zDe/LEIubckAO8fj6JnAxLdmWkUfNyulQ2iKdEw==}
     engines: {node: '>=14.0.0'}
@@ -6162,6 +6171,9 @@ packages:
 
   thenify@3.3.1:
     resolution: {integrity: sha512-RVZSIV5IG10Hk3enotrhvz0T9em6cyHBLkH/YAZuKqd8hRkKhSfCGIcP2KUY0EPxndzANBmNllzWPwak+bheSw==}
+
+  three@0.128.0:
+    resolution: {integrity: sha512-i0ap/E+OaSfzw7bD1TtYnPo3VEplkl70WX5fZqZnfZsE3k3aSFudqrrC9ldFZfYFkn1zwDmBcdGfiIm/hnbyZA==}
 
   tiny-invariant@1.3.3:
     resolution: {integrity: sha512-+FbBPE1o9QAYvviau/qC5SE3caw21q3xkvWKBtja5vgqOWIHHJ3ioaq1VPfn/Szqctz2bU/oYeKd9/z5BL+PVg==}
@@ -11218,6 +11230,8 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
+  gsap@3.12.5: {}
+
   gtoken@7.1.0:
     dependencies:
       gaxios: 6.7.1
@@ -13222,6 +13236,8 @@ snapshots:
   thenify@3.3.1:
     dependencies:
       any-promise: 1.3.0
+
+  three@0.128.0: {}
 
   tiny-invariant@1.3.3: {}
 

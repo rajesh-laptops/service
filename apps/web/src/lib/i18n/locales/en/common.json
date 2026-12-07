@@ -3046,5 +3046,11 @@
     "history": "Payment history",
     "noPayments": "No payments recorded yet.",
     "allPayments": "All payments"
+  },
+  "intro": {
+    "label": "Rajesh Laptop Repairs opening animation",
+    "skip": "Skip intro",
+    "brandTitle": "Rajesh Laptop Repairs",
+    "brandDesc": "Chip-level laptop repair in Karimnagar — diagnosed under the microscope, fixed by hand, tested before it goes home."
   }
 }

@@ -1,3 +1,4 @@
+import { INTRO_GATE_SCRIPT } from "@/features/public/laptop-intro/gate";
 import "@fontsource-variable/inter";
 import "@fontsource/noto-sans-telugu/400.css";
 import "@fontsource/noto-sans-telugu/500.css";
@@ -95,6 +96,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: INTRO_GATE_SCRIPT }} />
         <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
       </head>
       <body className="min-h-dvh font-sans">

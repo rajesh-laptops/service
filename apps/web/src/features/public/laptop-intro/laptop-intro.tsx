@@ -1,0 +1,140 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "@/lib/i18n/provider";
+
+import { INTRO_SEEN_KEY } from "./gate";
+
+const BRAND_MS = 1400;
+const FADE_MS = 600;
+/** Hard stop so the landing page is never held hostage by a slow device. */
+const FAILSAFE_MS = 11000;
+
+type Phase = "brand" | "laptop" | "leaving" | "done";
+type Controller = { dispose: () => void };
+
+/**
+ * Landing-page opening: logo reveal, then the dark 3D laptop teardown,
+ * reassembly and power-on, then a fade into the page underneath.
+ * The page itself is fully server-rendered behind the overlay, so SEO and
+ * content are unaffected; three.js/gsap load only when the intro actually plays.
+ */
+export function LaptopIntro() {
+  const { t } = useI18n();
+  const [phase, setPhase] = useState<Phase>("brand");
+  const [progress, setProgress] = useState(0);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const labelsRef = useRef<HTMLDivElement>(null);
+  const controllerRef = useRef<Controller | null>(null);
+  const finishedRef = useRef(false);
+
+  const finish = useCallback(() => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setPhase("leaving");
+    document.documentElement.classList.remove("lr-intro-lock");
+    window.setTimeout(() => {
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+      setPhase("done");
+    }, FADE_MS);
+  }, []);
+
+  useEffect(() => {
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
+      sessionStorage.setItem(INTRO_SEEN_KEY, "1");
+    } catch {
+      /* storage blocked: just play it */
+    }
+    if (seen) {
+      finishedRef.current = true;
+      document.documentElement.classList.remove("lr-intro-lock");
+      const t0 = window.setTimeout(() => setPhase("done"), 0);
+      return () => window.clearTimeout(t0);
+    }
+    document.documentElement.classList.add("lr-intro-lock");
+
+    let cancelled = false;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const failsafe = window.setTimeout(finish, FAILSAFE_MS);
+    // Start fetching the 3D code while the logo animates.
+    const scenePromise = reduceMotion ? null : import("./scene");
+
+    const brandTimer = window.setTimeout(async () => {
+      if (cancelled || finishedRef.current) return;
+      if (!scenePromise) return finish();
+      try {
+        const scene = await scenePromise;
+        if (cancelled || finishedRef.current) return;
+        if (!scene.supportsWebGL() || !stageRef.current || !labelsRef.current) return finish();
+        controllerRef.current = scene.startLaptopIntro(stageRef.current, labelsRef.current, {
+          onProgress: (p: number) => setProgress(p),
+          onReveal: () => finish(),
+          onComplete: () => finish(),
+        });
+        setPhase("laptop");
+      } catch {
+        finish();
+      }
+    }, reduceMotion ? 900 : BRAND_MS);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") finish();
+    };
+    window.addEventListener("keydown", onKey);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(failsafe);
+      window.clearTimeout(brandTimer);
+      window.removeEventListener("keydown", onKey);
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+      document.documentElement.classList.remove("lr-intro-lock");
+    };
+  }, [finish]);
+
+  if (phase === "done") return null;
+
+  return (
+    <div
+      id="lr-intro"
+      className="lr-intro"
+      data-state={phase === "leaving" ? "leaving" : "playing"}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("intro.label")}
+      suppressHydrationWarning
+    >
+      <div ref={stageRef} className="lr-intro-stage" aria-hidden="true" />
+      <div ref={labelsRef} className="lr-intro-labels" aria-hidden="true" />
+
+      <div className="lr-intro-brand" data-gone={phase !== "brand"} aria-hidden={phase !== "brand"}>
+        <div className="lr-intro-sweep" aria-hidden="true" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- local static brand asset, must paint instantly */}
+        <img
+          src="/brand/logo.webp"
+          width={960}
+          height={640}
+          alt="Rajesh Laptop Repairs"
+          fetchPriority="high"
+          decoding="async"
+        />
+      </div>
+
+      <button
+        type="button"
+        onClick={finish}
+        className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10 rounded-full border border-navy/15 bg-white/85 px-4 py-2 text-sm font-semibold text-navy shadow-sm backdrop-blur-md transition hover:bg-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+      >
+        {t("intro.skip")}
+      </button>
+
+      {phase === "laptop" ? (
+        <div className="lr-intro-bar" style={{ width: `${Math.round(progress * 100)}%` }} aria-hidden="true" />
+      ) : null}
+    </div>
+  );
+}

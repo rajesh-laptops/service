@@ -35,6 +35,7 @@ import { FaqAccordion } from "@/features/public/faq-accordion";
 import { RefurbishedShowcaseImage } from "@/features/public/refurbished-hero-image";
 import { LiveHomeReviewsSection, Stars } from "@/features/public/reviews";
 import { Section, SectionHeading } from "@/features/public/section";
+import { LandingIntro } from "@/features/public/laptop-intro";
 import { FaqJsonLd } from "@/features/public/seo";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
@@ -114,6 +115,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <LandingIntro />
       <FaqJsonLd faqs={HOME_FAQS} />
 
       {/* 1. HERO */}
@@ -556,16 +558,28 @@ export default async function HomePage() {
               </Button>
             </div>
           </div>
-          <div className="group relative min-h-[260px] overflow-hidden rounded-2xl shadow-card ring-1 ring-border">
-            {/* eslint-disable-next-line @next/next/no-img-element -- local static generated asset */}
+          <figure
+            data-reveal
+            className="group relative flex min-h-[260px] flex-col items-center justify-center overflow-hidden rounded-2xl bg-white p-4 shadow-card ring-1 ring-border sm:p-6"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-10 top-1/2 h-40 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(11,46,131,0.10),rgba(244,119,33,0.06)_50%,transparent_72%)] blur-2xl"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element -- local static brand asset */}
             <img
-              src="/images/hero-chip-level-lab.jpg"
-              alt="Precision chip-level motherboard diagnostic lab at Rajesh Laptop Repairs"
+              src="/brand/logo.webp"
+              width={960}
+              height={640}
+              alt="Rajesh Laptop Repairs — chip-level laptop repair, Karimnagar"
               loading="lazy"
               decoding="async"
-              className="block size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+              className="relative block h-auto w-full max-w-[560px] object-contain transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
             />
-          </div>
+            <figcaption className="relative mt-2 text-center text-sm font-medium text-slate-600">
+              {t("intro.brandDesc")}
+            </figcaption>
+          </figure>
         </div>
       </Section>
 
