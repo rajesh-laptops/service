@@ -7,8 +7,8 @@ import { INTRO_SEEN_KEY } from "./gate";
 
 const BRAND_MS = 1400;
 const FADE_MS = 600;
-/** Hard stop so the landing page is never held hostage by a slow device. */
-const FAILSAFE_MS = 11000;
+/** Hard stop: the landing page always opens by ~7 s (6.4 s + fade), even on slow devices. */
+const FAILSAFE_MS = 6400;
 
 type Phase = "brand" | "laptop" | "leaving" | "done";
 type Controller = { dispose: () => void };
@@ -58,7 +58,10 @@ export function LaptopIntro() {
 
     let cancelled = false;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const failsafe = window.setTimeout(finish, FAILSAFE_MS);
+    // Timers count from navigation start (the logo is painted by the server HTML),
+    // so slow hydration never stretches the total past ~7 s.
+    const elapsed = performance.now();
+    const failsafe = window.setTimeout(finish, Math.max(0, FAILSAFE_MS - elapsed));
     // Start fetching the 3D code while the logo animates.
     const scenePromise = reduceMotion ? null : import("./scene");
 
@@ -78,7 +81,7 @@ export function LaptopIntro() {
       } catch {
         finish();
       }
-    }, reduceMotion ? 900 : BRAND_MS);
+    }, Math.max(300, (reduceMotion ? 900 : BRAND_MS) - elapsed));
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") finish();
