@@ -568,7 +568,8 @@ html.lr-intro-lock, html.lr-intro-lock body { overflow: hidden; }
   background: linear-gradient(90deg, transparent, #0b2e83 35%, #f47721 75%, transparent);
   animation: lr-sweep 0.5s ease-out 0.05s both;
 }
-.lr-intro-bar { position: absolute; left: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #0b2e83, #f47721); transition: width 0.15s linear; }
+.lr-intro-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #0b2e83, #f47721); transform: scaleX(0); transform-origin: left; opacity: 0; transition: opacity 0.2s; }
+.lr-intro-bar[data-on="true"] { opacity: 1; }
 @keyframes lr-logo-in { 72% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes lr-aura { from { opacity: 0; transform: scale(0.72); } to { opacity: 1; transform: scale(1.06); } }
 @keyframes lr-sweep { to { transform: scaleX(1); opacity: 0; } }

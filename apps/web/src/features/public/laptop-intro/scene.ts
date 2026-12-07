@@ -411,11 +411,11 @@ const animLib = gsap;
 
         const isMobile = window.innerWidth < 768;
         const renderer = new THREE.WebGLRenderer({
-          antialias: true,
+          antialias: !isMobile, // MSAA is the biggest per-frame cost on phones
           alpha: true,
           powerPreference: 'high-performance'
         });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5));
         renderer.setSize(container.clientWidth, container.clientHeight);
         renderer.outputEncoding = THREE.sRGBEncoding;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1406,6 +1406,11 @@ const animLib = gsap;
           dispose,
           pause: () => masterTL.pause(),
           play: () => masterTL.play(),
+          /** Fit the remaining sequence (up to the page reveal at 19.35 s timeline time) into `seconds`. */
+          fitTo: (seconds) => {
+            const remaining = Math.max(0.1, 19.35 - masterTL.time());
+            masterTL.timeScale(Math.max(3.5, Math.min(9, remaining / Math.max(0.5, seconds))));
+          },
           paused: () => masterTL.paused(),
         };
       }

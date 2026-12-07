@@ -7,13 +7,25 @@ import { INTRO_SEEN_KEY } from "./gate";
 
 const BRAND_MS = 1000;
 const FADE_MS = 500;
-/** Hard stop: the landing page always opens by ~5.5 s (5 s + fade), even on slow devices. */
-const FAILSAFE_MS = 5000;
+/** Hard stop: the landing page always opens by ~6 s (5.6 s + fade), even on slow devices. */
+const FAILSAFE_MS = 5600;
 /** If the device can't get the 3D ready by this point, skip it and open the page. */
-const MAX_LOGO_MS = 2500;
+const MAX_LOGO_MS = 3200;
 
 type Phase = "brand" | "laptop" | "leaving" | "done";
-type Controller = { dispose: () => void; play: () => void };
+
+function shouldPlay(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (sessionStorage.getItem(INTRO_SEEN_KEY) === "1") return false;
+  } catch {
+    /* storage blocked */
+  }
+  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+/** Kick off the 3D download the moment this module loads, well before React hydrates. */
+const earlyScene = shouldPlay() ? import("./scene") : null;
+type Controller = { dispose: () => void; play: () => void; fitTo: (seconds: number) => void };
 
 /**
  * Landing-page opening: logo reveal, then the dark 3D laptop teardown,
@@ -24,7 +36,7 @@ type Controller = { dispose: () => void; play: () => void };
 export function LaptopIntro() {
   const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>("brand");
-  const [progress, setProgress] = useState(0);
+  const barRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<Controller | null>(null);
@@ -71,16 +83,20 @@ export function LaptopIntro() {
     const playWhenBothReady = () => {
       if (cancelled || finishedRef.current || !sceneReady || !logoDone) return;
       setPhase("laptop");
+      const left = (FAILSAFE_MS - performance.now()) / 1000 - 0.15;
+      controllerRef.current?.fitTo(Math.max(2.4, Math.min(3.6, left)));
       controllerRef.current?.play();
     };
     if (!reduceMotion) {
-      import("./scene")
+      (earlyScene ?? import("./scene"))
         .then((scene) => {
           if (cancelled || finishedRef.current) return;
           if (!scene.supportsWebGL() || !stageRef.current || !labelsRef.current) return finish();
           controllerRef.current = scene.startLaptopIntro(stageRef.current, labelsRef.current, {
             startPaused: true,
-            onProgress: (p: number) => setProgress(p),
+            onProgress: (p: number) => {
+              if (barRef.current) barRef.current.style.transform = `scaleX(${p})`;
+            },
             onReveal: () => finish(),
             onComplete: () => finish(),
           });
@@ -155,9 +171,7 @@ export function LaptopIntro() {
         {t("intro.skip")}
       </button>
 
-      {phase === "laptop" ? (
-        <div className="lr-intro-bar" style={{ width: `${Math.round(progress * 100)}%` }} aria-hidden="true" />
-      ) : null}
+      <div ref={barRef} className="lr-intro-bar" data-on={phase === "laptop"} aria-hidden="true" />
     </div>
   );
 }
