@@ -801,13 +801,16 @@ export function AdminAttendance() {
                     <span className="block text-xs text-muted-foreground tabular-nums">{time(a.checkInAt)} – {time(a.checkOutAt)} · {Math.floor(a.workedMinutes / 60)}h {a.workedMinutes % 60}m</span>
                   </span>
                   <span className="flex flex-wrap gap-1">
-                    {a.verification === "photo_blink" ? <Badge tone="success">{t("attendance.badge.blink")}</Badge> : a.verification === "photo" ? <Badge tone="neutral">{t("attendance.badge.photo")}</Badge> : a.checkInAt && !a.corrected ? <Badge tone="danger">{t("attendance.badge.noPhoto")}</Badge> : null}
+                    {a.checkInMethod === "auto" && !a.corrected ? <Badge tone="warning" title={t("attendance.autoCheckinHint")}>{t("attendance.autoCheckin")}</Badge> : a.verification === "photo_blink" ? <Badge tone="success">{t("attendance.badge.blink")}</Badge> : a.verification === "photo" ? <Badge tone="neutral">{t("attendance.badge.photo")}</Badge> : a.checkInAt && !a.corrected ? <Badge tone="danger">{t("attendance.badge.noPhoto")}</Badge> : null}
                     {a.late ? <Badge tone="warning">{t("attendance.late")}</Badge> : null}
                     {a.checkOutMethod === "auto" ? <Badge tone="outline">{t("attendance.autoCheckout")}</Badge> : null}
                     {a.corrected ? <Badge tone="outline">{t("attendance.corrected")}</Badge> : null}
                   </span>
                   {canManage ? (
-                    <ActionDialog command="correctAttendance" title={t("attendance.correct")} description={t("attendance.correctHint")} triggerLabel={t("common.edit")} triggerVariant="ghost" triggerSize="sm" schema={S.attendanceCorrectionSchema} success={t("common.saved")} initial={{ staffId: a.staffId, date: a.date, checkIn: hhmm(a.checkInAt), checkOut: hhmm(a.checkOutAt) }} fields={correctionFields} />
+                    <span className="flex gap-1">
+                      <ActionDialog command="correctAttendance" title={t("attendance.correct")} description={t("attendance.correctHint")} triggerLabel={t("common.edit")} triggerVariant="ghost" triggerSize="sm" schema={S.attendanceCorrectionSchema} success={t("common.saved")} initial={{ staffId: a.staffId, date: a.date, checkIn: hhmm(a.checkInAt), checkOut: hhmm(a.checkOutAt) }} fields={correctionFields} />
+                      <ActionDialog command="markAttendanceAbsent" title={t("attendance.markAbsent")} description={t("attendance.markAbsentHint", { name: a.staffName })} triggerLabel={t("attendance.markAbsent")} triggerVariant="ghost" triggerSize="sm" schema={S.attendanceAbsentSchema} extra={{ staffId: a.staffId, date: a.date }} success={t("common.saved")} fields={[{ name: "reason", label: t("common.reason"), type: "text", required: true }]} />
+                    </span>
                   ) : null}
                 </li>
               ))}</ul>

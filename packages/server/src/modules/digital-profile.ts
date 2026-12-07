@@ -1,0 +1,111 @@
+import type { saveDigitalProfileSchema, z } from "@lsc/validation";
+import { COLLECTIONS } from "@lsc/constants";
+import { FieldValue } from "firebase-admin/firestore";
+import { writeAudit } from "../audit";
+import { actorOf, type CommandContext } from "../context";
+import { AppError, forbidden } from "../errors";
+import { db } from "../firebase";
+
+/**
+ * Digital profiles (laptoprefix.in/<username>) for admin, staff and dealer accounts.
+ *
+ * - The public document `digitalProfiles/{username}` contains ONLY what the person chose to show:
+ *   hidden phone/WhatsApp/email are never written there, so they can't leak.
+ * - Usernames are unique (the username is the document id, claimed in a transaction) and a
+ *   person can only edit their own profile; changing username releases the old one.
+ */
+const profiles = () => db().collection("digitalProfiles");
+const ROLES = new Set(["admin", "staff", "dealer"]);
+
+export interface PublicDigitalProfile {
+  username: string;
+  displayName: string;
+  designation: string | null;
+  company: string | null;
+  about: string | null;
+  photoUrl: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  website: string | null;
+  role: string;
+}
+
+export async function getMyDigitalProfile(ctx: CommandContext) {
+  const c = ctx.caller!;
+  if (!ROLES.has(c.role)) throw forbidden();
+  const user = await db().collection(COLLECTIONS.users).doc(c.uid).get();
+  const username = (user.get("digitalProfile.username") as string | undefined) ?? null;
+  const draft = (user.get("digitalProfile") as Record<string, unknown> | undefined) ?? null;
+  return { username, profile: draft, suggestion: suggestUsername(c.displayName ?? c.email ?? "member") };
+}
+
+function suggestUsername(name: string) {
+  return (
+    name
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 24) || "member"
+  );
+}
+
+export async function saveDigitalProfile(ctx: CommandContext, input: z.output<typeof saveDigitalProfileSchema>) {
+  const c = ctx.caller!;
+  if (!ROLES.has(c.role)) throw forbidden();
+  if (input.photoUrl && !input.photoUrl.includes(`profiles/${c.uid}/`)) throw new AppError("VALIDATION_FAILED", "Upload the profile photo from this page.", { expose: true });
+  const actor = actorOf(ctx);
+  const userRef = db().collection(COLLECTIONS.users).doc(c.uid);
+  const newRef = profiles().doc(input.username);
+  return db().runTransaction(async (tx) => {
+    const [user, taken] = await Promise.all([tx.get(userRef), tx.get(newRef)]);
+    if (taken.exists && taken.get("uid") !== c.uid) throw new AppError("CONFLICT", "That username is already taken. Please choose another.", { rule: "USERNAME_TAKEN", expose: true, fieldErrors: { username: ["That username is already taken."] } });
+    const oldUsername = (user.get("digitalProfile.username") as string | undefined) ?? null;
+    const pub: PublicDigitalProfile & { uid: string; published: boolean; updatedAt: FieldValue } = {
+      uid: c.uid,
+      username: input.username,
+      role: c.role,
+      displayName: input.displayName,
+      designation: input.designation || null,
+      company: input.company || null,
+      about: input.about || null,
+      photoUrl: input.photoUrl || null,
+      // Only fields the person chose to show are ever written to the public document.
+      phone: input.showPhone && input.phone ? input.phone : null,
+      whatsapp: input.showWhatsapp && input.whatsapp ? input.whatsapp : null,
+      email: input.showEmail && input.email ? input.email : null,
+      website: input.website || null,
+      published: input.published,
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    tx.set(newRef, pub);
+    if (oldUsername && oldUsername !== input.username) tx.delete(profiles().doc(oldUsername));
+    // The private copy (all values + visibility choices) lives on the user's own record.
+    tx.set(userRef, { digitalProfile: { ...input, updatedAt: FieldValue.serverTimestamp() } }, { merge: true });
+    writeAudit(tx, { action: "digitalProfile.save", actor, targetType: "user", targetId: c.uid, summary: `Digital profile saved (${input.username}${input.published ? "" : ", hidden"})`, before: oldUsername ? { username: oldUsername } : null, after: { username: input.username, published: input.published }, requestId: ctx.requestId });
+    return { username: input.username, published: input.published };
+  });
+}
+
+/** Public lookup for /<username>. Returns null when missing or hidden. */
+export async function getPublicDigitalProfile(username: string): Promise<PublicDigitalProfile | null> {
+  const u = username.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/.test(u)) return null;
+  const snap = await profiles().doc(u).get();
+  if (!snap.exists || snap.get("published") !== true) return null;
+  const d = snap.data()!;
+  return {
+    username: u,
+    displayName: d.displayName,
+    designation: d.designation ?? null,
+    company: d.company ?? null,
+    about: d.about ?? null,
+    photoUrl: d.photoUrl ?? null,
+    phone: d.phone ?? null,
+    whatsapp: d.whatsapp ?? null,
+    email: d.email ?? null,
+    website: d.website ?? null,
+    role: d.role,
+  };
+}

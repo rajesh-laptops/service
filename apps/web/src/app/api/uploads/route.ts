@@ -14,6 +14,20 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/hei
 const AUDIO_TYPES = new Set(["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/x-m4a"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 
+/** Real image type from the first bytes (JPEG, PNG, WebP, HEIC/HEIF), or null. */
+function sniffImage(b: Buffer): string | null {
+  if (b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  if (b.toString("ascii", 4, 8) === "ftyp") {
+    const brand = b.toString("ascii", 8, 12);
+    if (/^(heic|heix|hevc|hevx|heim|heis)$/.test(brand)) return "image/heic";
+    if (/^(mif1|msf1)$/.test(brand)) return "image/heif";
+  }
+  return null;
+}
+
 async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
   const clean = folder.replace(/^\/+|\/+$/g, "");
   if (!clean || clean.includes("..") || !/^[A-Za-z0-9_/-]{3,200}$/.test(clean)) {
@@ -70,6 +84,12 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
     if ((caller.role === "staff" || caller.role === "admin") && parts.length === 3 && parts[1] === caller.uid && /^\d{4}-\d{2}-\d{2}$/.test(parts[2] ?? "")) return;
     throw new AppError("FORBIDDEN", "You can only upload your own attendance photo.");
   }
+  // Digital-profile photo: each admin/staff/dealer only into their own public folder.
+  if (clean.startsWith("profiles/")) {
+    const parts = clean.split("/");
+    if (parts.length === 2 && parts[1] === caller.uid && ["admin", "staff", "dealer"].includes(caller.role)) return;
+    throw new AppError("FORBIDDEN", "You can only upload your own profile photo.");
+  }
   // Laptop photos for a repair (condition, damage, progress, components, completed):
   // admin/staff who work on repairs, or the dealer who owns that repair.
   if (clean.startsWith("repairs/")) {
@@ -125,16 +145,19 @@ export async function POST(req: Request) {
 
     const allowed = kind === "audio" ? AUDIO_TYPES : kind === "video" ? VIDEO_TYPES : IMAGE_TYPES;
     const maxBytes = kind === "audio" ? MAX_AUDIO_BYTES : kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-    if (!allowed.has(file.type)) {
-      throw new AppError("VALIDATION_FAILED", `Unsupported file type (${file.type || "unknown"}).`);
-    }
     if (file.size <= 0 || file.size > maxBytes) {
-      throw new AppError("VALIDATION_FAILED", `File size must be between 1 byte and ${Math.round(maxBytes / (1024 * 1024))} MB.`);
+      throw new AppError("VALIDATION_FAILED", `File size must be between 1 byte and ${Math.round(maxBytes / (1024 * 1024))} MB.`, { expose: true });
+    }
+    const bytes = Buffer.from(await file.arrayBuffer());
+    // Trust the file's content, not the browser's label: phone cameras often send "", "image/jpg"
+    // or "application/octet-stream" for a perfectly normal photo.
+    const contentType = kind === "image" ? sniffImage(bytes) : file.type;
+    if (!contentType || !allowed.has(contentType)) {
+      throw new AppError("VALIDATION_FAILED", kind === "image" ? "This file isn't a supported photo. Use JPG, PNG, WebP or HEIC." : `Unsupported file type (${file.type || "unknown"}).`, { expose: true });
     }
 
-    const bytes = Buffer.from(await file.arrayBuffer());
     const uploaded = await uploadToConfiguredProvider(bytes, {
-      contentType: file.type,
+      contentType,
       folder,
       filename: file.name || `upload.${kind === "audio" ? "webm" : kind === "video" ? "mp4" : "jpg"}`,
     });

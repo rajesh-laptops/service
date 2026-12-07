@@ -172,7 +172,7 @@ describe("complete customer journey: booking → delivery", () => {
 
   it("Repair ID tracking is strictly read-only and single-use approval token approves the estimate atomically", async () => {
     const repairId = (await jobOf(serviceId)).repairId as string;
-    expect(repairId).toMatch(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    expect(repairId).toMatch(/^RLR-\d{4,}$/);
     const view = await call<{ repairId: string; status: string; estimates: { id: string; awaitingDecision: boolean; totalPaise: number }[]; timeline: unknown[] }>(null, "trackByRepairId", { repairId });
     expect(view.repairId).toBe(repairId);
     expect(view.status).toBe("AWAITING_CUSTOMER_APPROVAL");

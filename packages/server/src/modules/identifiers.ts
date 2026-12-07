@@ -1,6 +1,7 @@
+import { isServiceActive } from "@lsc/business-rules";
 import { COLLECTIONS } from "@lsc/constants";
 import type { z } from "@lsc/validation";
-import type { updateRepairIdentifiersSchema } from "@lsc/validation";
+import type { deleteServiceJobSchema, updateRepairIdentifiersSchema } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
@@ -87,5 +88,34 @@ export async function updateRepairIdentifiers(ctx: CommandContext, input: z.outp
       requestId: ctx.requestId,
     });
     return { serviceId: job.id, repairId: newRepairId ?? oldRepairId, laptopId: newLaptopId === undefined ? oldLaptopId : newLaptopId, updatedReferences: (bookings?.size ?? 0) + (tokens?.size ?? 0) + (money?.size ?? 0) };
+  });
+}
+
+/**
+ * Admin: remove a repair/laptop record that was added by mistake. Soft delete — the record, its
+ * Repair ID (never reused), photos and history stay for the audit trail, but it disappears from
+ * every list, dashboard queue and customer tracking. Blocked once any money was recorded or an
+ * invoice exists, so finance records always stay consistent (cancel/close the repair instead).
+ */
+export async function deleteServiceJob(ctx: CommandContext, input: z.output<typeof deleteServiceJobSchema>) {
+  const c = ctx.caller!;
+  if (c.role !== "admin") throw forbidden("Only an admin can delete a repair record.");
+  const actor = actorOf(ctx);
+  const ref = db().collection(COLLECTIONS.serviceJobs).doc(input.serviceId);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("deleted")) throw notFound("Repair");
+    const paid = Number(snap.get("finance.netPaidPaise") ?? 0);
+    const charges = Number(snap.get("finance.chargesTotalPaise") ?? 0);
+    if (paid !== 0 || snap.get("finance.invoiceId")) {
+      throw new AppError("BUSINESS_RULE", "This repair has payments or an invoice, so it can't be deleted. Cancel or close it instead.", { rule: "HAS_FINANCE", expose: true });
+    }
+    const techId = snap.get("assignedTechnicianId") as string | null;
+    tx.update(ref, { deleted: true, deletedAt: FieldValue.serverTimestamp(), deletedBy: actor, deleteReason: input.reason, updatedAt: FieldValue.serverTimestamp() });
+    if (techId && isServiceActive(snap.get("status"))) tx.set(db().collection(COLLECTIONS.staffProfiles).doc(techId), { activeJobs: FieldValue.increment(-1) }, { merge: true });
+    const job = { id: ref.id, code: snap.get("code") as string, customerId: snap.get("customerId") as string, dealerId: (snap.get("dealerId") as string | null) ?? null };
+    addTimeline(tx, job, { type: "note", message: `Repair record deleted by ${actor.name}. Reason: ${input.reason}`, visibility: "internal", actor });
+    writeAudit(tx, { action: "service.delete", actor, targetType: "service", targetId: ref.id, summary: `Deleted repair ${job.code} (${snap.get("repairId") ?? "no Repair ID"})`, before: { status: snap.get("status"), repairId: snap.get("repairId") ?? null, chargesPaise: charges }, after: { deleted: true }, reason: input.reason, requestId: ctx.requestId });
+    return { serviceId: ref.id, deleted: true };
   });
 }

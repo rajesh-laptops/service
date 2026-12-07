@@ -33,7 +33,8 @@ import type { TranslationKey } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime, formatLongDate } from "@/lib/utils/format";
 
-const REPAIR_ID_RE = /^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+// RLR-0001 (current), RLR-XXXX-XXXX (earlier) or an ID set by the shop.
+const REPAIR_ID_RE = /^(RLR-\d{4,7}|RLR-[A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9][A-Z0-9-]{2,23}[A-Z0-9])$/;
 const APPROVAL_TOKEN_RE = /^[A-Za-z0-9_-]{24,128}$/;
 
 /** Derive real workflow progress percentage (0-100) strictly from actual status without inventing states. */
@@ -106,7 +107,7 @@ export function QuickTrack() {
             setRepairId(e.target.value.toUpperCase());
             setError(false);
           }}
-          placeholder="RLR-7K4M-9P2X"
+          placeholder="RLR-0001"
           autoComplete="off"
           spellCheck={false}
           className="h-11 font-mono tracking-wider"
@@ -340,7 +341,7 @@ export function TrackRepair({
               id="track-repair-id"
               value={repairId}
               onChange={(e) => setRepairId(e.target.value.toUpperCase())}
-              placeholder="RLR-7K4M-9P2X"
+              placeholder="RLR-0001"
               autoComplete="off"
               spellCheck={false}
               className="h-11 font-mono tracking-wider"

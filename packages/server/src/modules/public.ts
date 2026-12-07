@@ -51,7 +51,9 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
   const c = db();
   const jobSnap = await c.collection(COLLECTIONS.serviceJobs).where("repairId", "==", input.repairId).limit(1).get();
   // A Repair ID changed by staff keeps working for links and messages already sent.
-  const jobDoc = jobSnap.docs[0] ?? (await c.collection(COLLECTIONS.serviceJobs).where("previousRepairIds", "array-contains", input.repairId).limit(1).get()).docs[0];
+  const found = jobSnap.docs[0] ?? (await c.collection(COLLECTIONS.serviceJobs).where("previousRepairIds", "array-contains", input.repairId).limit(1).get()).docs[0];
+  // Records an admin deleted (added by mistake) are not trackable.
+  const jobDoc = found && !found.get("deleted") ? found : undefined;
   if (jobDoc) {
     const job = { ...(jobDoc.data() as ServiceJobDoc), id: jobDoc.id };
     if (job.dealerId) {

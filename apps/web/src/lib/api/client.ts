@@ -46,13 +46,21 @@ export async function runCommand<T>(
   idToken?: string | null,
   options?: { timeoutMs?: number; signal?: AbortSignal },
 ): Promise<ApiResponse<T>> {
-  return apiRequest<T>(`/api/commands/${encodeURIComponent(name)}`, {
-    method: "POST",
-    json: input,
-    headers: idToken ? { Authorization: `Bearer ${idToken}` } : undefined,
-    timeoutMs: options?.timeoutMs,
-    signal: options?.signal,
-  });
+  const send = () =>
+    apiRequest<T>(`/api/commands/${encodeURIComponent(name)}`, {
+      method: "POST",
+      json: input,
+      headers: idToken ? { Authorization: `Bearer ${idToken}` } : undefined,
+      timeoutMs: options?.timeoutMs ?? 25_000,
+      signal: options?.signal,
+    });
+  const res = await send();
+  // Saves that carry a clientRequestId are idempotent on the server (the same id always maps to
+  // the same record), so a dropped connection or timeout is retried once automatically instead of
+  // showing an error for a save that actually succeeded — and never creates a duplicate.
+  const idempotent = !!input && typeof input === "object" && typeof (input as { clientRequestId?: unknown }).clientRequestId === "string";
+  if (!res.ok && idempotent && !options?.signal?.aborted && (res.error.rule === "TIMEOUT" || res.error.rule === "NETWORK")) return send();
+  return res;
 }
 
 export function newRequestId(): string {

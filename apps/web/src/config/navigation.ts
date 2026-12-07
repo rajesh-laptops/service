@@ -1,5 +1,6 @@
 import {
   ActivityIcon,
+  QrCodeIcon,
   BarChart3Icon,
   BellRingIcon,
   BotIcon,
@@ -135,6 +136,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
         i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
         i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),
         i("integrationStatus", "/admin/system", ActivityIcon, "settings.manage"),
+        i("digitalProfile", "/admin/digital-profile", QrCodeIcon, "settings.manage"),
       ]),
     ]),
   ],
@@ -154,7 +156,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("myHistory", "/staff/history", HistoryIcon),
       i("payments", "/staff/payments", IndianRupeeIcon, "payments.create"),
       i("attendance", "/staff/attendance", UserCheckIcon),
-      i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon)]),
+      i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon), i("digitalProfile", "/staff/digital-profile", QrCodeIcon)]),
     ]),
   ],
   dealer: [
@@ -175,7 +177,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       ]),
       i("serviceRequests", "/dealer/submit-laptop", SendIcon),
       i("repairHistory", "/dealer/submissions", WrenchIcon),
-      i("profile", "/dealer/profile", UserCircleIcon),
+      i("profile", "/dealer/profile", UserCircleIcon, undefined, [i("digitalProfile", "/dealer/digital-profile", QrCodeIcon)]),
     ]),
   ],
 };

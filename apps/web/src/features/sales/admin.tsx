@@ -1,10 +1,11 @@
 "use client";
 
 import type { DealerProfile, ProductEnquiryDoc } from "@lsc/shared-types";
-import { dealerProductPublicationSchema, reviewDealerProductSchema } from "@lsc/validation";
+import { dealerProductPublicationSchema, deleteDealerProductSchema, reviewDealerProductSchema } from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
-import { ArrowLeftIcon, CheckIcon, EyeOffIcon, GlobeIcon, MessageSquareWarningIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, EyeOffIcon, GlobeIcon, MessageSquareWarningIcon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ActionDialog } from "@/components/app/action-dialog";
 import { PortalPage } from "@/components/app/page";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -52,6 +53,7 @@ export function AdminLaptopsPending() {
 
 function ReviewActions({ p }: { p: ProductRow }) {
   const { t } = useI18n();
+  const router = useRouter();
   const reasonField = { name: "reason", label: t("sales.actions.reason"), type: "textarea" as const, required: true, description: t("sales.actions.reasonRejectHint") };
   return (
     <div className="flex flex-wrap gap-2">
@@ -69,6 +71,9 @@ function ReviewActions({ p }: { p: ProductRow }) {
         <ActionDialog command="setDealerProductPublication" schema={dealerProductPublicationSchema} title={t("sales.actions.unpublishTitle")} triggerLabel={<><EyeOffIcon /> {t("sales.actions.unpublish")}</>} triggerVariant="outline" extra={{ productId: p.id, publish: false }} fields={[reasonField]} submitLabel={t("sales.actions.unpublish")} success={t("sales.actions.done")} />
       ) : null}
       <ProductActions product={p} portal="admin" variant="buttons" />
+      {p.availability !== "sold" ? (
+        <ActionDialog command="deleteDealerProduct" schema={deleteDealerProductSchema} title={t("sales.actions.deleteTitle")} description={t("sales.actions.deleteBody")} triggerLabel={<><Trash2Icon /> {t("sales.actions.delete")}</>} triggerVariant="destructive" triggerTestId="delete-listing" extra={{ productId: p.id }} fields={[{ name: "reason", label: t("sales.actions.reason"), type: "textarea", required: true }]} submitLabel={t("sales.actions.delete")} success={t("sales.actions.deleted")} onDone={() => router.push("/admin/laptops")} />
+      ) : null}
     </div>
   );
 }

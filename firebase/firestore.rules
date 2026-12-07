@@ -464,6 +464,13 @@ service cloud.firestore {
 
     // ---------------- notifications, settings, enquiries & audit ----------------
 
+    // Digital profiles (laptoprefix.in/<username>): only published ones are readable; only the
+    // server writes them (it stores just the fields the owner chose to make public).
+    match /digitalProfiles/{username} {
+      allow read: if resource.data.published == true;
+      allow write: if false;
+    }
+
     // Web push device tokens: server-only (Admin SDK). Never readable or writable by clients.
     match /pushTokens/{id} {
       allow read, write: if false;

@@ -2,7 +2,6 @@ import { formatBusinessId } from "@lsc/business-rules";
 import { COLLECTIONS } from "@lsc/constants";
 import type { BusinessSettingsDoc } from "@lsc/shared-types";
 import { FieldValue, type Transaction } from "firebase-admin/firestore";
-import { generateRepairId } from "./crypto";
 import { AppError } from "./errors";
 import { db } from "./firebase";
 import { businessYear } from "./time";
@@ -27,27 +26,37 @@ export async function reserveNumber(tx: Transaction, kind: NumberedKind, prefix:
   };
 }
 
+/** Repair IDs: RLR-0001, RLR-0002 … (at least 4 digits; RLR-10000 after RLR-9999). */
+export function formatRepairId(n: number): string {
+  return `RLR-${String(n).padStart(4, "0")}`;
+}
+
 /**
- * Transactionally reserves an unpredictable, globally unique Repair ID (RLR-XXXX-XXXX)
- * in the server-only `repairIds` index so two concurrent bookings or jobs can never collide.
+ * Transactionally reserves the next sequential Repair ID (RLR-0001, RLR-0002, …).
+ * A single counter document serialises concurrent bookings/jobs (Firestore retries contending
+ * transactions), and the server-only `repairIds` index guarantees uniqueness even if an ID was
+ * set by hand. Earlier IDs (RLR-XXXX-XXXX) stay valid — nothing is renumbered.
  * MUST be called in the read phase of a transaction; call `commit(targetId)` in the write phase.
+ * Customer tracking never relies on the ID alone (a signed link or the mobile number is required),
+ * so sequential IDs are safe to share.
  */
-export async function reserveUniqueRepairId(tx: Transaction, kind: "booking" | "service" = "booking", maxAttempts = 8) {
+export async function reserveUniqueRepairId(tx: Transaction, kind: "booking" | "service" = "booking", maxAttempts = 25) {
   const col = db().collection(COLLECTIONS.repairIds);
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const candidate = generateRepairId();
+  const counterRef = db().collection(COLLECTIONS.idCounters).doc("repairId");
+  const counter = await tx.get(counterRef);
+  let next = ((counter.data()?.value as number | undefined) ?? 0) + 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt++, next++) {
+    const candidate = formatRepairId(next);
     const ref = col.doc(candidate);
     const snap = await tx.get(ref);
     if (!snap.exists) {
+      const value = next;
       return {
         repairId: candidate,
-        commit: (targetId: string) =>
-          tx.create(ref, {
-            repairId: candidate,
-            kind,
-            targetId,
-            createdAt: FieldValue.serverTimestamp(),
-          }),
+        commit: (targetId: string) => {
+          tx.set(counterRef, { kind: "repairId", value, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+          tx.create(ref, { repairId: candidate, kind, targetId, createdAt: FieldValue.serverTimestamp() });
+        },
       };
     }
   }

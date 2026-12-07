@@ -8,7 +8,9 @@ import { onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
 import {
+  autoCheckInAttendance,
   deliverPushForNotification,
+  sendAttendanceReminders,
   enqueueApprovalReminders,
   ensureMediaLifecycle,
   getAppSecret,
@@ -75,6 +77,16 @@ export const onNotificationJobCreated = onDocumentCreated({ document: "notificat
 export const onInAppNotificationCreated = onDocumentCreated({ document: "notifications/{id}", retry: false }, async (event) => {
   const outcome = await deliverPushForNotification(event.params.id);
   logger.info("push.delivered", { id: event.params.id, ...outcome });
+});
+
+/** 10:00 IST daily: check-in reminder to staff (Sundays, holidays and configured weekly offs are skipped inside). */
+export const attendanceReminder = onSchedule({ schedule: "0 10 * * *", timeZone: "Asia/Kolkata" }, async () => {
+  logger.info("attendance.reminder", await sendAttendanceReminders());
+});
+
+/** 11:00 IST daily (working days only, checked inside): automatic attendance for staff who haven't checked in (no duplicates). */
+export const attendanceAutoCheckIn = onSchedule({ schedule: "0 11 * * *", timeZone: "Asia/Kolkata" }, async () => {
+  logger.info("attendance.auto_checkin", await autoCheckInAttendance());
 });
 
 /** Retries failed jobs with backoff and recovers jobs whose processing lease expired. */

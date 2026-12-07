@@ -7,6 +7,7 @@ import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import { ArrowLeftIcon, CalendarClockIcon, ClipboardIcon, CopyIcon, FileDownIcon, Link2Icon, PlusIcon, ShieldOffIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
@@ -366,6 +367,7 @@ function JobActions({
   onApprovalLink: (link: { path: string; expiresAt?: string | null }) => void;
 }) {
   const { t } = useI18n();
+  const router = useRouter();
   const { has, isAdmin } = usePerms();
   const s = job.status;
   const outstanding = Math.max(0, job.finance.chargesTotalPaise - job.finance.netPaidPaise);
@@ -464,6 +466,9 @@ function JobActions({
         ]} />
       ) : null}
       {has("services.update") ? <VoiceNoteDialog job={job} /> : null}
+      {isAdmin ? (
+        <ActionDialog command="deleteServiceJob" title={t("jobDelete.title")} description={t("jobDelete.body")} triggerLabel={t("jobDelete.button")} triggerVariant="ghost" triggerTestId="action-delete-job" schema={S.deleteServiceJobSchema} extra={{ serviceId: job.id }} success={t("jobDelete.done")} onDone={() => router.push("/admin/services")} fields={[{ name: "reason", label: t("common.reason"), type: "text", required: true }]} />
+      ) : null}
       {has("services.update") || has("services.create") ? (
         <ActionDialog command="updateRepairIdentifiers" title={t("ids.title")} description={t("ids.hint")} triggerLabel={t("ids.button")} triggerVariant="ghost" triggerTestId="action-edit-ids" schema={S.updateRepairIdentifiersSchema} extra={{ serviceId: job.id }} success={t("ids.saved")} initial={{ repairId: job.repairId ?? "", laptopId: job.laptopId ?? "" }} fields={[
           { name: "repairId", label: t("ids.repairId"), type: "text", description: t("ids.repairIdHint") },

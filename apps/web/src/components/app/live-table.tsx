@@ -2,7 +2,7 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { DownloadIcon, SearchXIcon, type LucideIcon } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { DataTable, DataTableColumnHeader, DataTableToolbar, FilterDropdown, SearchInput, useDataTable, type DataTableColumnMeta } from "@/components/data-table";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -41,6 +41,12 @@ export interface LiveTableProps<T extends { id: string }> {
 export function LiveTable<T extends { id: string }>({ state, columns, searchText, searchPlaceholder, statusFilter, onRowClick, empty, actions, csvName, initialSort, testId }: LiveTableProps<T>) {
   const t = useTranslation();
   const [query, setQuery] = useState("");
+  // Debounced so typing stays smooth on big lists; results still come from the live data.
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const h = setTimeout(() => setDebouncedQuery(query), 150);
+    return () => clearTimeout(h);
+  }, [query]);
   const [statuses, setStatuses] = useState<string[]>([]);
   const { profile } = useAuth();
   const all = useMemo(() => state.data ?? [], [state.data]);
@@ -48,6 +54,8 @@ export function LiveTable<T extends { id: string }>({ state, columns, searchText
   // filters only offer statuses that actually exist in the data, and CSV export is admin-only.
   const isFiltered = !!query || statuses.length > 0;
   const showControls = all.length >= 8 || isFiltered;
+  // Search is always offered on lists that support it (find a laptop by name, IDs, customer or phone).
+  const showSearch = !!searchText && (all.length > 0 || isFiltered);
   const filterOptions = useMemo(() => {
     if (!statusFilter) return [];
     const present = new Set(all.map((r) => statusFilter.get(r)));
@@ -55,9 +63,17 @@ export function LiveTable<T extends { id: string }>({ state, columns, searchText
   }, [all, statusFilter]);
   const showCsv = !!csvName && profile?.role === "admin" && all.length > 0;
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return all.filter((r) => (!statuses.length || !statusFilter || statuses.includes(statusFilter.get(r))) && (!q || !searchText || searchText(r).toLowerCase().includes(q)));
-  }, [all, query, statuses, statusFilter, searchText]);
+    const q = debouncedQuery.trim().toLowerCase();
+    // Phone search ignores spaces/+91; every word must match somewhere (e.g. "dell 98765").
+    const words = q.split(/\s+/).filter(Boolean).map((w) => w.replace(/^\+?91(?=\d{10}$)/, ""));
+    return all.filter((r) => {
+      if (statuses.length && statusFilter && !statuses.includes(statusFilter.get(r))) return false;
+      if (!words.length || !searchText) return true;
+      const hay = searchText(r).toLowerCase();
+      const digits = hay.replace(/\D+/g, " ");
+      return words.every((w) => hay.includes(w) || (/^\d+$/.test(w) && digits.replace(/ /g, "").includes(w)));
+    });
+  }, [all, debouncedQuery, statuses, statusFilter, searchText]);
 
   const defs = useMemo<ColumnDef<T, unknown>[]>(
     () =>
@@ -88,7 +104,7 @@ export function LiveTable<T extends { id: string }>({ state, columns, searchText
     );
   return (
     <Card className="overflow-hidden" data-testid={testId}>
-      {showControls || actions || showCsv ? (
+      {showControls || showSearch || actions || showCsv ? (
         <DataTableToolbar
           table={table}
           isFiltered={isFiltered}
@@ -107,7 +123,7 @@ export function LiveTable<T extends { id: string }>({ state, columns, searchText
             </>
           }
         >
-          {searchText && showControls ? <SearchInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder ?? t("common.search")} className="sm:max-w-sm" data-testid="table-search" /> : null}
+          {showSearch ? <SearchInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder ?? t("common.search")} className="sm:max-w-sm" data-testid="table-search" /> : null}
           {statusFilter && showControls && filterOptions.length > 1 ? <FilterDropdown label={statusFilter.label} options={filterOptions} selected={statuses} onChange={setStatuses} testId="status-filter" /> : null}
         </DataTableToolbar>
       ) : null}

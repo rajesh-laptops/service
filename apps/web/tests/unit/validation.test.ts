@@ -72,10 +72,12 @@ describe("booking validation", () => {
 });
 
 describe("public forms, Repair ID tracking & secure approval tokens", () => {
-  it("normalizes unpredictable Repair IDs and rejects invalid or sequential IDs", () => {
+  it("normalizes sequential (RLR-0001) and older Repair IDs and rejects invalid ones", () => {
     const r = trackRepairIdSchema.safeParse({ repairId: " rlr-7k4m-9p2x " });
     expect(r.success && r.data.repairId).toBe("RLR-7K4M-9P2X");
-    expect(trackServiceSchema.safeParse({ repairId: "VAR-2026-000123" }).success).toBe(false);
+    const seq = trackRepairIdSchema.safeParse({ repairId: " rlr-0042 " });
+    expect(seq.success && seq.data.repairId).toBe("RLR-0042");
+    expect(trackServiceSchema.safeParse({ repairId: "../etc/passwd" }).success).toBe(false);
     expect(trackRepairIdSchema.safeParse({ repairId: "123" }).success).toBe(false);
   });
   it("validates 32-byte estimate approval tokens and rejects short or malformed tokens", () => {

@@ -654,6 +654,8 @@ export interface AttendanceDoc {
   checkInPhotoUrl?: string | null;
   /** Who ended the session: the staff member, the 10 PM automatic close, or an admin correction. */
   checkOutMethod?: "staff" | "auto" | "admin" | null;
+  /** "auto" = recorded by the 11:00 IST scheduled job (staff hadn't checked in); admin can correct. */
+  checkInMethod?: "staff" | "auto" | null;
 }
 
 export interface LeaveRequestDoc extends Audited {

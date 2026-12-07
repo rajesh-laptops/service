@@ -1,7 +1,7 @@
 "use client";
 
 import { EyeIcon, EyeOffIcon, ImagePlusIcon, Loader2Icon, MicIcon, XIcon } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
 import { FormError } from "@/components/forms/form-field";
 import { Button } from "@/components/ui/button";
@@ -88,7 +88,10 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
   const [values, setValues] = useState<Values>(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? (f.type === "files" || f.type === "voice" ? [] : f.type === "switch" || f.type === "checkbox" ? false : "")])));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  // Synchronous guard: a double click / Enter+click can't start a second save of the same form.
+  const inFlight = useRef(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [uploadPct, setUploadPct] = useState(0);
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
   const set = (name: string, v: unknown) => {
     setValues((p) => ({ ...p, [name]: v }));
@@ -104,6 +107,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (inFlight.current || uploading) return;
     if (beforeSubmit && !beforeSubmit()) return;
     const converted = toInput(fields, values, extra);
     const input = transform ? transform(converted) : converted;
@@ -122,6 +126,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
       return;
     }
     setBusy(true);
+    inFlight.current = true;
     try {
       const result = await onSubmit(input);
       if (result && typeof result === "object") {
@@ -140,6 +145,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
         }
       }
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
@@ -150,11 +156,15 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
     const bad = files.map((x) => validateUpload(x, f.accept ?? "image")).find(Boolean);
     if (bad) return setErrors((p) => ({ ...p, [f.name]: bad }));
     setUploading(f.name);
+    setUploadPct(0);
     try {
-      const paths = await uploadFiles(files, f.folder, f.accept === "audio" ? "audio" : "image");
-      set(f.name, [...((values[f.name] as string[]) ?? []), ...paths]);
-    } catch {
-      setErrors((p) => ({ ...p, [f.name]: "validation.uploadFailed" }));
+      const paths = await uploadFiles(files, f.folder, f.accept === "audio" ? "audio" : "image", (p) => setUploadPct(Math.round(p.fraction * 100)));
+      // Functional update: photos added while another upload finished are never dropped.
+      setValues((p) => ({ ...p, [f.name]: [...((p[f.name] as string[]) ?? []), ...paths] }));
+      setErrors((p) => ({ ...p, [f.name]: "", _form: "" }));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      setErrors((p) => ({ ...p, [f.name]: msg.startsWith("validation.") ? msg : msg || "validation.uploadFailed" }));
     } finally {
       setUploading(null);
     }
@@ -235,9 +245,9 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
               <div className="space-y-2">
                 <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-[color,background-color,border-color] duration-150 hover:border-primary/50 hover:bg-primary-soft/40 hover:text-foreground", uploading === f.name && "pointer-events-none opacity-60")}>
                   {uploading === f.name ? <Loader2Icon className="size-4 animate-spin" /> : f.accept === "audio" ? <MicIcon className="size-4" /> : <ImagePlusIcon className="size-4" />}
-                  {uploading === f.name ? t("common.uploading") : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
+                  {uploading === f.name ? `${t("common.uploading")} ${uploadPct}%` : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
                 </label>
-                <input id={id} type="file" className="sr-only" multiple={f.accept !== "audio"} accept={f.accept === "audio" ? "audio/*" : "image/*"} onChange={(e) => void onFiles(f, e.target.files)} />
+                <input id={id} type="file" className="sr-only" multiple={f.accept !== "audio"} accept={f.accept === "audio" ? "audio/*" : "image/*,.heic,.heif"} onChange={(e) => void onFiles(f, e.target.files)} />
                 {list.length ? (
                   <ul className="flex flex-wrap gap-2">
                     {list.map((p) => (

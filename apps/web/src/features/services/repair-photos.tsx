@@ -29,23 +29,6 @@ interface Pending {
   preview: string;
 }
 
-/** Downscale to ≤1920px JPEG so phone photos upload fast; falls back to the original file. */
-async function compress(file: File): Promise<File> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size < 1.5 * 1024 * 1024 && file.type === "image/jpeg") return file;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
-    return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
-  } catch {
-    return file; // e.g. HEIC on browsers that cannot decode it: upload as-is
-  }
-}
-
 /**
  * Laptop photos for one repair, live for everyone who can see it. Admin and staff (and the
  * owning dealer) can add photos by camera or from the device, preview and remove them before
@@ -147,6 +130,7 @@ function AddPhotosDialog({ serviceId, open, onOpenChange }: { serviceId: string;
   const [caption, setCaption] = useState("");
   const [pending, setPending] = useState<Pending[]>([]);
   const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [camera, setCamera] = useState<"off" | "starting" | "on" | "denied" | "unavailable">("off");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -215,8 +199,10 @@ function AddPhotosDialog({ serviceId, open, onOpenChange }: { serviceId: string;
     if (!pending.length) return;
     setSaving(true);
     try {
-      const files = await Promise.all(pending.map((p) => compress(p.file)));
-      const urls = await uploadFiles(files, `repairs/${serviceId}/photos`, "image");
+      setProgress(0);
+      // uploadFiles detects the real format (fixes "wrong format" from phone cameras), converts
+      // HEIC and optimises large photos before sending.
+      const urls = await uploadFiles(pending.map((p) => p.file), `repairs/${serviceId}/photos`, "image", (p) => setProgress(Math.round(p.fraction * 100)));
       const res = await runCommand("addServicePhotos", { serviceId, category, caption: caption.trim() || undefined, urls });
       if (!res.ok) throw new Error(res.error.message);
       toast.success(t("photos.saved", { count: String(urls.length) }));
@@ -264,7 +250,7 @@ function AddPhotosDialog({ serviceId, open, onOpenChange }: { serviceId: string;
               <Button type="button" variant="outline" className="press-effect h-14" onClick={() => fileRef.current?.click()}>
                 <ImagePlusIcon /> {t("photos.upload")}
               </Button>
-              <input ref={fileRef} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { add(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+              <input ref={fileRef} type="file" accept="image/*,.heic,.heif" multiple className="sr-only" onChange={(e) => { add(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
             </div>
           )}
           {camera === "denied" ? (
@@ -293,7 +279,7 @@ function AddPhotosDialog({ serviceId, open, onOpenChange }: { serviceId: string;
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
           <Button onClick={() => void save()} disabled={!pending.length || saving} className="press-effect" data-testid="save-photos">
-            {saving ? <Loader2Icon className="animate-spin" /> : null} {t("photos.save", { count: String(pending.length) })}
+            {saving ? <Loader2Icon className="animate-spin" /> : null} {saving ? `${t("common.uploading")} ${progress}%` : t("photos.save", { count: String(pending.length) })}
           </Button>
         </DialogFooter>
       </DialogContent>

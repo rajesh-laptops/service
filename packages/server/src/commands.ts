@@ -18,6 +18,7 @@ import * as website from "./modules/website";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
+import * as digitalProfile from "./modules/digital-profile";
 import * as identifiers from "./modules/identifiers";
 import * as photos from "./modules/photos";
 import * as invitations from "./modules/invitations";
@@ -85,6 +86,9 @@ export const COMMANDS: Record<string, CommandDef> = {
   markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
   addServicePhotos: { schema: S.addServicePhotosSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: photos.addServicePhotos as never },
   removeServicePhoto: { schema: S.removeServicePhotoSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: photos.removeServicePhoto as never },
+  getMyDigitalProfile: { schema: empty, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: digitalProfile.getMyDigitalProfile as never },
+  saveDigitalProfile: { schema: S.saveDigitalProfileSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: digitalProfile.saveDigitalProfile as never },
+  deleteServiceJob: { schema: S.deleteServiceJobSchema, access: { kind: "user", roles: ["admin"] }, handler: identifiers.deleteServiceJob as never },
   updateRepairIdentifiers: { schema: S.updateRepairIdentifiersSchema, access: { kind: "user", roles: ["admin", "staff"] }, handler: identifiers.updateRepairIdentifiers as never },
   registerPushToken: { schema: S.pushTokenSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.registerPushToken as never },
   unregisterPushToken: { schema: S.pushTokenRemoveSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.unregisterPushToken as never },
@@ -160,6 +164,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   submitDealerProduct: { schema: S.dealerProductRefSchema, access: { kind: "user", roles: ["dealer"] }, handler: sales.submitDealerProduct as never },
   duplicateDealerProduct: { schema: S.duplicateDealerProductSchema, access: { kind: "user", roles: ["dealer"] }, handler: sales.duplicateDealerProduct as never },
   setDealerProductAvailability: { schema: S.dealerProductAvailabilitySchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.setDealerProductAvailability as never },
+  deleteDealerProduct: { schema: S.deleteDealerProductSchema, access: { kind: "user", roles: ["admin", "staff"] }, handler: sales.deleteDealerProduct as never },
   archiveDealerProduct: { schema: S.archiveDealerProductSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: sales.archiveDealerProduct as never },
   reviewDealerProduct: { schema: S.reviewDealerProductSchema, access: staff("dealers.manage"), handler: sales.reviewDealerProduct as never },
   setDealerProductPublication: { schema: S.dealerProductPublicationSchema, access: staff("dealers.manage"), handler: sales.setDealerProductPublication as never },
@@ -203,6 +208,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   checkIn: { schema: S.checkInSchema, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
   checkOut: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkOut as never },
   setMyAvailability: { schema: S.setAvailabilitySchema, access: { kind: "user", roles: STAFF }, handler: assignment.setMyAvailability as never },
+  markAttendanceAbsent: { schema: S.attendanceAbsentSchema, access: { kind: "user", roles: ["admin", "staff"] }, handler: attendance.markAttendanceAbsent as never },
   correctAttendance: { schema: S.attendanceCorrectionSchema, access: staff("attendance.manage"), handler: attendance.correctAttendance as never },
   requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },
   decideLeave: { schema: S.leaveDecisionSchema, access: staff("attendance.manage"), handler: attendance.decideLeave as never },
@@ -301,26 +307,37 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 
   const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
   const result = await def.handler(ctx, parsed.data as never, token);
-  if (
-    opts.processNotifications !== false &&
-    ![
-      "trackByRepairId",
-      "getEstimateByApprovalToken",
-      "getInvitationByToken",
-      "listInvitations",
-      "getSlotAvailability",
-      "getBootstrapStatus",
-      "listPublicMedia",
-      "listPublicProducts",
-      "getPublicProduct",
-      "recordProductEvent",
-    ].includes(name)
-  ) {
-    await processRecentJobs(started).catch(() => undefined);
-  }
-  if (opts.processNotifications !== false && !["registerPushToken", "unregisterPushToken", "myPushDevices", "markNotificationRead"].includes(name)) {
-    // Web push for in-app notifications this command created (claimed per notification, never twice).
-    await push.deliverRecentPushes(started).catch(() => undefined);
-  }
+  // Callers that can't run work after responding (tests, scripts) deliver messages inline.
+  if (opts.processNotifications !== false) await runCommandSideEffects(name, started);
   return result;
+}
+
+/** Read-only / lookup commands never create notifications: skip the delivery sweep for them. */
+const NO_SIDE_EFFECTS = new Set<string>([
+  "trackByRepairId",
+  "getEstimateByApprovalToken",
+  "getInvitationByToken",
+  "listInvitations",
+  "getSlotAvailability",
+  "getBootstrapStatus",
+  "listPublicMedia",
+  "listPublicProducts",
+  "getPublicProduct",
+  "recordProductEvent",
+  "registerPushToken",
+  "unregisterPushToken",
+  "myPushDevices",
+  "markNotificationRead",
+  "getMyDigitalProfile",
+]);
+
+/**
+ * Deliver WhatsApp/push for everything a command just created. The HTTP gateway runs this AFTER
+ * the response is sent (Next.js `after`), so saving never waits on Meta/FCM network calls.
+ * Both steps are claim-based, so running them again (Cloud Function triggers) never duplicates.
+ */
+export async function runCommandSideEffects(name: string, sinceMs: number): Promise<void> {
+  if (NO_SIDE_EFFECTS.has(name)) return;
+  await processRecentJobs(sinceMs).catch(() => undefined);
+  await push.deliverRecentPushes(sinceMs).catch(() => undefined);
 }

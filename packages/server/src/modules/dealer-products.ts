@@ -23,6 +23,7 @@ import { COLLECTIONS, type ProductApprovalStatus, type ProductEventType } from "
 import type { Actor, DealerProductDoc, DealerProfile, ProductEnquiryDoc, PublicProduct } from "@lsc/shared-types";
 import type {
   archiveDealerProductSchema,
+  deleteDealerProductSchema,
   dealerProductAvailabilitySchema,
   dealerProductPublicationSchema,
   dealerProductRefSchema,
@@ -309,6 +310,27 @@ export async function archiveDealerProduct(ctx: CommandContext, input: z.output<
     }
     writeAudit(tx, { action: "dealerProduct.archive", actor, targetType: "dealerProduct", targetId: p.id, summary: p.title, before: { approvalStatus: p.approvalStatus }, after: { approvalStatus: "ARCHIVED" }, reason: input.reason, requestId: ctx.requestId });
     return { productId: p.id, approvalStatus: "ARCHIVED" };
+  });
+}
+
+/**
+ * Admin delete for a listing added by mistake. Soft delete: hidden everywhere (admin, dealer and the
+ * public site) but the document, its history and enquiries stay for the audit trail. Sold
+ * listings can't be deleted — their sale must stay on record (archive them instead).
+ */
+export async function deleteDealerProduct(ctx: CommandContext, input: z.output<typeof deleteDealerProductSchema>) {
+  const c = ctx.caller!;
+  if (c.role !== "admin" && !(c.role === "staff" && c.permissions.includes("dealers.manage"))) throw forbidden();
+  const actor = actorOf(ctx);
+  return db().runTransaction(async (tx) => {
+    const { ref, p } = await loadForCaller(tx, ctx, input.productId, true);
+    if ((p as ProductRow & { deleted?: boolean }).deleted) throw new AppError("NOT_FOUND", "This listing was already deleted.");
+    if (p.availability === "sold" || p.soldAt) throw new AppError("BUSINESS_RULE", "Sold laptops can't be deleted because the sale must stay on record. Archive it instead.", { rule: "SOLD_NOT_DELETABLE", expose: true });
+    const state = { approvalStatus: "ARCHIVED" as const, publicationStatus: "unpublished" as const, availability: p.availability };
+    tx.update(ref, { ...state, ...derived(state), deleted: true, deletedAt: FieldValue.serverTimestamp(), deletedBy: actor, deleteReason: input.reason, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    history(tx, ref, { action: "deleted", actor, fromStatus: p.approvalStatus, toStatus: "ARCHIVED", note: input.reason });
+    writeAudit(tx, { action: "dealerProduct.delete", actor, targetType: "dealerProduct", targetId: p.id, summary: `Deleted listing: ${p.title}`, before: { approvalStatus: p.approvalStatus, publicationStatus: p.publicationStatus }, after: { deleted: true }, reason: input.reason, requestId: ctx.requestId });
+    return { productId: p.id, deleted: true };
   });
 }
 

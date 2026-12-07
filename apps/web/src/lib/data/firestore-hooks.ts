@@ -70,6 +70,13 @@ function sortDocs<T>(rows: (T & { id: string })[], orders: OrderSpec[]): (T & { 
  * If a composite index is not yet built (`failed-precondition`), falls back to the filter-only
  * query (preserving all security-rule constraints) and sorts client-side.
  */
+/** Records an admin deleted (added by mistake) stay in the database for the audit trail but never appear in lists. */
+const SOFT_DELETED = new Set(["serviceJobs", "dealerProducts"]);
+function visibleRows<R>(path: string | null, rows: R[]): R[] {
+  const name = path?.split("/").at(-1) ?? "";
+  return SOFT_DELETED.has(name) ? rows.filter((r) => (r as { deleted?: boolean }).deleted !== true) : rows;
+}
+
 export function useLiveCollection<T = DocumentData>(path: string | null, constraints: QueryConstraint[], deps: readonly unknown[], max = 500): LiveState<(T & { id: string })[]> {
   const [state, setState] = useState<LiveState<(T & { id: string })[]>>({ status: "loading", data: undefined, error: undefined });
   useEffect(() => {
@@ -85,7 +92,7 @@ export function useLiveCollection<T = DocumentData>(path: string | null, constra
         q,
         (snap) => {
           if (!active) return;
-          setState({ status: "success", data: snap.docs.map((d) => ({ ...(d.data() as T), id: d.id })), error: undefined });
+          setState({ status: "success", data: visibleRows(path, snap.docs.map((d) => ({ ...(d.data() as T), id: d.id }))), error: undefined });
         },
         (error) => {
           if (!active) return;
@@ -98,7 +105,7 @@ export function useLiveCollection<T = DocumentData>(path: string | null, constra
               fallbackQuery,
               (snap) => {
                 if (!active) return;
-                const rows = snap.docs.map((d) => ({ ...(d.data() as T), id: d.id }));
+                const rows = visibleRows(path, snap.docs.map((d) => ({ ...(d.data() as T), id: d.id })));
                 setState({ status: "success", data: sortDocs(rows, orders), error: undefined });
               },
               (fallbackError) => {

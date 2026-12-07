@@ -175,7 +175,10 @@ export function useProductFilters(rows: ProductRow[] | undefined, initialStatus 
     let list = (rows ?? []).filter((p) => {
       if (status && p.approvalStatus !== status && !(status === "SOLD" && p.availability === "sold")) return false;
       if (category && p.category !== category) return false;
-      if (debounced && !`${p.title} ${p.brand} ${p.model} ${p.dealerName}`.toLowerCase().includes(debounced)) return false;
+      if (debounced) {
+        const hay = `${p.title} ${p.brand} ${p.model} ${p.dealerName} ${p.id} ${p.slug} ${p.category} ${p.condition}`.toLowerCase();
+        if (!debounced.split(/\s+/).every((w) => hay.includes(w))) return false;
+      }
       return true;
     });
     const by: Record<SortKey, (a: ProductRow, b: ProductRow) => number> = {

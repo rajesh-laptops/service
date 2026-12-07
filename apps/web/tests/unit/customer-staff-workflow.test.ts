@@ -10,7 +10,7 @@ import {
 } from "@lsc/business-rules";
 import {
   buildStaffInvitationEmail,
-  generateRepairId,
+  formatRepairId,
   getEmailProviderStatus,
   inviteUrlFor,
   sendTransactionalEmail,
@@ -21,12 +21,11 @@ import {
 import { describe, expect, it } from "vitest";
 
 describe("customer workflow helpers & repair IDs", () => {
-  it("generates unique, unpredictable RLR-XXXX-XXXX Repair IDs", () => {
-    const ids = new Set(Array.from({ length: 50 }, () => generateRepairId()));
-    expect(ids.size).toBe(50);
-    for (const id of ids) {
-      expect(id).toMatch(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
-    }
+  it("formats sequential Repair IDs from RLR-0001", () => {
+    expect(formatRepairId(1)).toBe("RLR-0001");
+    expect(formatRepairId(42)).toBe("RLR-0042");
+    expect(formatRepairId(9999)).toBe("RLR-9999");
+    expect(formatRepairId(10000)).toBe("RLR-10000");
   });
 
   it("builds safe tracking and invitation URLs", () => {

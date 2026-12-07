@@ -321,12 +321,15 @@ export const estimateDecisionSchema = z.object({
   /** Admin recording a decision given in person / by phone. */
   channel: z.enum(["portal", "in_person", "phone", "whatsapp"]).default("portal"),
 });
-/** Unpredictable Repair ID (RLR-XXXX-XXXX) used for customer tracking without OTP or accounts. */
+/**
+ * Repair ID used for customer tracking: sequential RLR-0001 (current format) or the earlier
+ * RLR-XXXX-XXXX, plus IDs an authorised user set by hand (letters, digits, dashes).
+ */
 export const repairIdSchema = z
   .string({ error: V.required })
   .trim()
   .toUpperCase()
-  .regex(/^RLR-[A-Z0-9]{4}-[A-Z0-9]{4}$/, "validation.invalidServiceId");
+  .regex(/^(RLR-\d{4,7}|RLR-[A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9][A-Z0-9-]{2,23}[A-Z0-9])$/, "validation.invalidServiceId");
 
 export const trackRepairIdSchema = z.object({
   repairId: repairIdSchema,
@@ -564,6 +567,7 @@ export const attendanceCorrectionSchema = z.object({
   checkOut: timeOfDaySchema.optional(),
   reason: requiredText(5, 300),
 }).refine((d) => !d.checkOut || d.checkOut > d.checkIn, { message: V.checkOutAfterCheckIn, path: ["checkOut"] });
+export const attendanceAbsentSchema = z.object({ staffId: idSchema, date: dateKeySchema, reason: requiredText(5, 300) });
 export const leaveRequestSchema = z
   .object({ from: dateKeySchema, to: dateKeySchema, reason: requiredText(3, 300) })
   .refine((d) => d.from <= d.to, { message: V.invalidTimeRange, path: ["to"] });
@@ -894,6 +898,40 @@ export const addServicePhotosSchema = z.object({
   urls: z.array(z.string().trim().min(10).max(500)).min(1).max(20),
 });
 export const removeServicePhotoSchema = z.object({ serviceId: idSchema, photoId: idSchema, reason: optionalText(200) });
+/* ------------------------------ digital profiles ---------------------------- */
+/** Words that are site pages/sections and can never be a profile username. */
+export const RESERVED_USERNAMES = [
+  "about", "admin", "api", "approve", "blog", "brands", "contact", "dealer", "dealers", "favicon", "forgot-password", "gallery",
+  "icons", "images", "intro", "invite", "laptop-repair-karimnagar", "laptops", "login", "logout", "manifest", "privacy", "profile",
+  "refurbished", "reviews", "robots", "services", "setup", "sitemap", "slot", "staff", "support", "sw", "terms", "track", "brand",
+  "help", "home", "index", "laptoprefix", "rajesh", "rajeshlaptoprepairs", "root", "settings", "static", "www", "_next",
+] as const;
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])$/, { message: "Use 3–30 letters, numbers, dots, dashes or underscores (start and end with a letter or number)." })
+  .refine((u) => !(RESERVED_USERNAMES as readonly string[]).includes(u), { message: "This username is reserved. Please choose another." });
+const optUrl = z.union([z.string().trim().url().max(200), z.literal("")]).optional();
+export const saveDigitalProfileSchema = z.object({
+  username: usernameSchema,
+  displayName: requiredText(2, 80),
+  designation: z.string().trim().max(80).optional(),
+  company: z.string().trim().max(100).optional(),
+  about: z.string().trim().max(400).optional(),
+  phone: z.union([indianMobileSchema, z.literal("")]).optional(),
+  whatsapp: z.union([indianMobileSchema, z.literal("")]).optional(),
+  email: z.union([z.string().trim().toLowerCase().email().max(120), z.literal("")]).optional(),
+  website: optUrl,
+  photoUrl: z.string().trim().max(500).regex(/^https:\/\//, "Upload the photo again.").optional().nullable(),
+  showPhone: z.boolean().default(true),
+  showWhatsapp: z.boolean().default(true),
+  showEmail: z.boolean().default(true),
+  published: z.boolean().default(true),
+});
+
+/** Admin: remove a repair created by mistake (soft delete; blocked once money was recorded). */
+export const deleteServiceJobSchema = z.object({ serviceId: idSchema, reason: requiredText(5, 300) });
 export const updateRepairIdentifiersSchema = z.object({
   serviceId: idSchema,
   repairId: businessIdentifier.optional(),
@@ -1059,6 +1097,8 @@ export type SaveDealerProductInput = z.input<typeof saveDealerProductSchema>;
 export const dealerProductRefSchema = z.object({ productId: productIdSchema });
 export const duplicateDealerProductSchema = z.object({ productId: productIdSchema, newProductId: productIdSchema });
 export const archiveDealerProductSchema = z.object({ productId: productIdSchema, reason: optStr(500) });
+/** Admin: remove a wrongly added listing (soft delete, kept for the audit trail). */
+export const deleteDealerProductSchema = z.object({ productId: productIdSchema, reason: z.string().trim().min(3).max(300) });
 
 export const reviewDealerProductSchema = z
   .object({

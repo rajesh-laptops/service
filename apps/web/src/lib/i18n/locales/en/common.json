@@ -181,7 +181,8 @@
       "repairLaptop": "Repair a Laptop",
       "myHistory": "My History",
       "serviceRequests": "Service Requests",
-      "repairHistory": "Repair History"
+      "repairHistory": "Repair History",
+      "digitalProfile": "Digital profile"
     }
   },
   "shell": {
@@ -752,7 +753,7 @@
     "googlePrivacy": "Sign in with the Gmail / Google account whose email you gave for this repair. We only check your email; no account is created.",
     "repairId": "Repair ID",
     "repairIdHint": "Use the unique Repair ID shown on your booking confirmation or service receipt (e.g. RLR-7K4M-9P2X).",
-    "invalidRepairId": "Enter a valid Repair ID in the format RLR-XXXX-XXXX.",
+    "invalidRepairId": "Enter a valid Repair ID in the format RLR-0001.",
     "privacyNote": "No account, Gmail sign-in, or SMS OTP required. Only customer-safe repair details are displayed here.",
     "referenceLabel": "Ref:",
     "scheduledSlot": "Scheduled slot: {date} at {slot}",
@@ -1363,7 +1364,12 @@
       "blink": "Blink verified",
       "photo": "Photo only",
       "noPhoto": "No photo — review"
-    }
+    },
+    "autoCheckin": "Auto 11:00",
+    "autoCheckinHint": "Recorded automatically at 11:00 AM because no check-in was made. Correct it if the person was absent or came at a different time.",
+    "markAbsent": "Mark absent",
+    "markAbsentHint": "Remove {name}'s attendance for this day (e.g. an automatic 11:00 record when they didn't come). Saved in the audit log.",
+    "autoCheckinStaff": "Your attendance was recorded automatically at 11:00 AM. Check in now with your selfie to record your real arrival time."
   },
   "leave": {
     "pending": "Pending",
@@ -2231,7 +2237,7 @@
     "openPublic": "Open public tracker",
     "recoveryTitle": "Lost Repair ID Recovery & Lookup",
     "recoveryHint": "Search by Repair ID, Booking/Service code, customer name, mobile number, or laptop model.",
-    "searchPlaceholder": "Search by RLR-XXXX-XXXX, phone number, name, or laptop…",
+    "searchPlaceholder": "Search by RLR-0001, phone number, name, or laptop…",
     "copyLink": "Copy track link",
     "noResults": "No matching records found."
   },
@@ -2588,7 +2594,11 @@
       "rejectTitle": "Reject this listing",
       "changesTitle": "Ask the dealer for changes",
       "unpublishTitle": "Unpublish this listing",
-      "done": "Done"
+      "done": "Done",
+      "delete": "Delete",
+      "deleteTitle": "Delete this listing?",
+      "deleteBody": "Use this for a laptop added by mistake. It disappears from the admin list, the dealer's list and the website. The record and its history are kept in the audit log. Sold laptops can't be deleted.",
+      "deleted": "Listing deleted"
     },
     "detail": {
       "status": "Listing status",
@@ -3111,7 +3121,7 @@
     "button": "Edit IDs",
     "saved": "IDs updated everywhere",
     "repairId": "Repair ID",
-    "repairIdHint": "Customer tracking ID, e.g. RLR-AB12-CD34",
+    "repairIdHint": "Customer tracking ID, e.g. RLR-0042",
     "laptopId": "Laptop ID",
     "laptopIdHint": "Your laptop tag / asset number (leave empty to clear)",
     "laptopShort": "Laptop"
@@ -3146,5 +3156,44 @@
       "completed": "Completed",
       "other": "Other"
     }
+  },
+  "jobDelete": {
+    "button": "Delete record",
+    "title": "Delete this repair record?",
+    "body": "Only for a laptop or repair added by mistake. It disappears from all lists, dashboards and customer tracking; the record, photos and history stay in the audit log and the Repair ID is never reused. Repairs with payments or an invoice can't be deleted.",
+    "done": "Repair record deleted"
+  },
+  "dprofile": {
+    "title": "Digital profile",
+    "hint": "Your shareable business card at laptoprefix.in/your-name — with QR code, call and WhatsApp buttons.",
+    "details": "Profile details",
+    "privacy": "Only the fields you switch on are shown publicly. Nobody else can edit your profile.",
+    "photo": "Upload photo",
+    "username": "Profile link",
+    "name": "Full name",
+    "designation": "Designation",
+    "company": "Company",
+    "websiteUrl": "Website (optional)",
+    "about": "About (optional)",
+    "phoneLabel": "Phone",
+    "whatsappLabel": "WhatsApp",
+    "emailLabel": "Email",
+    "showPublic": "Show on public profile",
+    "publish": "Profile is public",
+    "publishHint": "Turn off to hide the page without deleting it.",
+    "saved": "Digital profile saved",
+    "preview": "Live preview",
+    "open": "Open public page",
+    "call": "Call",
+    "whatsapp": "WhatsApp",
+    "email": "Email",
+    "website": "Website",
+    "saveContact": "Save contact",
+    "share": "Share",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "qr": "Profile QR code",
+    "downloadQr": "Download QR",
+    "notFound": "This profile doesn't exist or is not public."
   }
 }

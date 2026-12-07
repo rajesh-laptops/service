@@ -95,7 +95,10 @@ function makeUploadRequest(opts: {
   kind?: "image" | "audio" | "video";
 }): Request {
   const form = new FormData();
-  const file = new File([new Uint8Array([1, 2, 3, 4])], "photo.jpg", { type: opts.mime ?? "image/jpeg" });
+  const mime = opts.mime ?? "image/jpeg";
+  // Real JPEG magic bytes for image uploads: the route checks the file's content, not just its label.
+  const body = mime.startsWith("image/") ? new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]) : new TextEncoder().encode("alert(1)");
+  const file = new File([body], "photo.jpg", { type: mime });
   form.set("file", file);
   form.set("folder", opts.folder);
   form.set("kind", opts.kind ?? "image");

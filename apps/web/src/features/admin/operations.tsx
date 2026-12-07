@@ -315,7 +315,7 @@ export function ServicesTable({ constraints, deps, basePath, title, description,
         state={filtered}
         csvName="service-jobs"
         initialSort={{ id: "updated", desc: true }}
-        searchText={(j) => `${j.code} ${j.repairId ?? ""} ${j.customerName} ${j.customerPhone} ${j.laptop.brand} ${j.laptop.model} ${j.laptop.serialNumber ?? ""}`}
+        searchText={(j) => `${j.code} ${j.repairId ?? ""} ${(j.previousRepairIds ?? []).join(" ")} ${j.laptopId ?? ""} ${j.customerName} ${j.customerPhone} ${j.laptop.brand} ${j.laptop.model} ${j.laptop.serialNumber ?? ""}`}
         searchPlaceholder={t("services.search")}
         statusFilter={{ label: t("common.status"), options: (statuses ?? SERVICE_STATUSES).map((s) => ({ value: s, label: t(`status.service.${s}` as TranslationKey) })), get: (j) => j.status }}
         onRowClick={(j) => router.push(`${basePath}/${j.id}`)}

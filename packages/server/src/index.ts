@@ -1,4 +1,6 @@
-export { executeCommand, COMMANDS, type CommandName, type ExecuteOptions } from "./commands";
+export { formatRepairId } from "./ids";
+export { getPublicDigitalProfile, type PublicDigitalProfile } from "./modules/digital-profile";
+export { executeCommand, runCommandSideEffects, COMMANDS, type CommandName, type ExecuteOptions } from "./commands";
 export { AppError, isAppError, toAppError, statusForCode } from "./errors";
 export { db, adminAuth, getAdminApp, isAdminConfigured, diagnoseAdminConfig, resolveAdminCredentials, EMULATOR_PROJECT_ID } from "./firebase";
 export type { Caller, CommandContext } from "./context";
@@ -6,7 +8,7 @@ export { loadCaller, verifyIdTokenStrict, bootstrapFirstAdmin, getBootstrapStatu
 export { getInvoicePdf, getAuthorizedInvoicePdf } from "./modules/finance";
 export { isActiveDealerWithPermission } from "./modules/dealers";
 export { rebuildDashboardAggregates } from "./modules/reports";
-export { autoCloseAttendance } from "./modules/attendance";
+export { autoCheckInAttendance, autoCloseAttendance, sendAttendanceReminders } from "./modules/attendance";
 export { processNotificationJob, sweepNotificationJobs, enqueueApprovalReminders } from "./notifications/processor";
 export { deliverPushForNotification } from "./notifications/push";
 export { processWhatsAppWebhook, markWebhookVerified, getVerifyToken, getAppSecret, getWhatsAppStatus, selectApprovedTemplate, autoSetupWhatsApp, autoSetupWhatsAppIfDue, type WhatsAppAutoSetupResult } from "./whatsapp/service";
@@ -18,7 +20,7 @@ export { DEFAULT_SETTINGS, getSettings, mergeSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";
 export { approvalLinkPath } from "./modules/public";
 export { listPublicMedia } from "./modules/media";
-export { generateRepairId, inviteUrlFor, randomToken, sha256, trackingPathFor, trackingUrlFor } from "./crypto";
+export { inviteUrlFor, randomToken, sha256, trackingPathFor, trackingUrlFor } from "./crypto";
 export { buildStaffInvitationEmail, getEmailProviderStatus, sendTransactionalEmail } from "./email/service";
 export { listPublicRefurbished } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";

@@ -124,6 +124,7 @@ function AttendanceCard() {
             {a?.checkOutMethod === "auto" ? <Badge tone="neutral" className="mt-1">{t("attendance.autoCheckout")}</Badge> : null}
           </div>
         </div>
+        {a?.checkInMethod === "auto" && !a.checkOutAt ? <p className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-xs text-warning-soft-foreground">{t("attendance.autoCheckinStaff")}</p> : null}
         {a?.checkInAt ? (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {a.verification === "photo_blink" ? <CheckCircle2Icon className="size-3.5 text-success" aria-hidden="true" /> : <AlertTriangleIcon className="size-3.5 text-warning" aria-hidden="true" />}
@@ -131,7 +132,7 @@ function AttendanceCard() {
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          {!a?.checkInAt ? (
+          {!a?.checkInAt || (a.checkInMethod === "auto" && !a.checkOutAt) ? (
             <Button className="press-effect" onClick={() => setCameraOpen(true)} data-testid="check-in"><CameraIcon /> {t("attendance.checkInNow")}</Button>
           ) : null}
           {a?.checkInAt && !a.checkOutAt ? <CommandButton command="checkOut" input={{}} label={<><LogOutIcon /> {t("attendance.checkOutNow")}</>} success={t("attendance.checkedOut")} testId="check-out" /> : null}
