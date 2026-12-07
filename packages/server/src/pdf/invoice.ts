@@ -1,3 +1,4 @@
+import { BRAND_MARK_PNG_BASE64 } from "./brand-mark";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import type { InvoiceDoc } from "@lsc/shared-types";
 
@@ -63,7 +64,10 @@ export async function renderInvoicePdf(inv: InvoiceDoc & { business?: Record<str
   let y = 790;
 
   page.drawRectangle({ x: 0, y: 812, width: 595.28, height: 30, color: NAVY });
-  text(page, b.businessName ?? "Rajesh Laptop Repairs", L, y, bold, 18);
+  // Brand mark beside the business name.
+  const mark = await pdf.embedPng(Buffer.from(BRAND_MARK_PNG_BASE64, "base64")).catch(() => null);
+  if (mark) page.drawImage(mark, { x: L, y: y - 9, width: 30, height: 30 });
+  text(page, b.businessName ?? "Rajesh Laptop Repairs", mark ? L + 38 : L, y, bold, 18);
   rightText(page, "TAX INVOICE", R, y, bold, 14, BLUE);
   y -= 16;
   for (const line of [b.address && `${b.address}, ${b.city ?? ""} ${b.pincode ?? ""}`, b.phone && `Phone: ${b.phone}`, b.email && `Email: ${b.email}`, b.gstin && `GSTIN: ${b.gstin}`].filter(Boolean) as string[]) {

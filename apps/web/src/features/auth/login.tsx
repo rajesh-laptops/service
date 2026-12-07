@@ -60,9 +60,11 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         <div aria-hidden className="pointer-events-none absolute -bottom-28 -left-16 size-[22rem] rounded-full bg-[radial-gradient(circle,rgba(244,119,33,0.12),transparent_65%)]" />
         <div className="relative"><SiteLogo /></div>
         <div className="relative max-w-lg">
-          <div className="animate-float-soft overflow-hidden rounded-[1.5rem] border border-white/70 shadow-elevated dark:border-border">
-            {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
-            <img src="/images/service-screen-display.jpg" alt="" className="aspect-[16/10] w-full object-cover" />
+          <div className="animate-float-soft overflow-hidden rounded-[1.5rem] border border-white/70 bg-white p-4 shadow-elevated dark:border-border">
+            <picture>
+              <source srcSet="/brand/logo.webp" type="image/webp" />
+              <img src="/brand/logo.jpg" alt="Rajesh Laptop Repairs" width={720} height={480} className="aspect-[3/2] w-full object-contain" />
+            </picture>
           </div>
           <div className="mt-7 mb-3 h-1 w-10 rounded-full bg-primary" aria-hidden />
           <h2 className="text-3xl font-bold tracking-tight text-navy dark:text-foreground">{t("auth.panelTitle")}</h2>

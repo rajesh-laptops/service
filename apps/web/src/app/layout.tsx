@@ -55,13 +55,13 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       url: SITE_URL,
       locale: "en_IN",
-      images: [{ url: "/images/hero-chip-level-lab.jpg", width: 1408, height: 768, alt: "Rajesh Laptop Repairs — laptop repair and service center in Karimnagar" }],
+      images: [{ url: "/brand/og.jpg", width: 1200, height: 630, alt: "Rajesh Laptop Repairs — laptop repair and service center in Karimnagar" }],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: ["/images/hero-chip-level-lab.jpg"],
+      images: ["/brand/og.jpg"],
     },
     other: {
       "geo.region": "IN-TG",

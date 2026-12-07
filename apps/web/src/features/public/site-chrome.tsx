@@ -15,6 +15,7 @@ import {
   YoutubeIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { BrandMark, BrandWordmark } from "@/components/brand/brand-mark";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
@@ -44,29 +45,10 @@ export function SiteLogo({ inverted = false }: { inverted?: boolean }) {
       href="/"
       className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[linear-gradient(135deg,#0A84FF_0%,#0875E1_55%,#102447_100%)] text-white shadow-[0_6px_16px_-4px_rgb(8_117_225/0.45)] ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-[1.04]">
-        <svg viewBox="0 0 36 36" fill="none" className="size-6" aria-hidden="true">
-          <rect x="6.5" y="7.5" width="23" height="15" rx="2.2" stroke="currentColor" strokeWidth="1.95" />
-          <rect x="14.5" y="11.5" width="7" height="7" rx="1.3" fill="#F59E0B" stroke="#ffffff" strokeWidth="1.15" />
-          <path
-            d="M16.5 9.7V11.5M19.5 9.7V11.5M16.5 18.5V20.3M19.5 18.5V20.3M12.7 13.5H14.5M12.7 16.5H14.5M21.5 13.5H23.3M21.5 16.5H23.3"
-            stroke="#93C5FD"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-          />
-          <path d="M4 25H32L30.2 27.6H5.8L4 25Z" fill="currentColor" />
-        </svg>
-      </span>
+      <BrandMark size={40} />
       <span className="flex min-w-0 flex-col leading-none">
         <span className="flex items-center gap-1.5">
-          <span
-            className={cn(
-              "truncate text-sm font-bold tracking-tight min-[380px]:text-[15px]",
-              inverted ? "text-white" : "text-navy dark:text-foreground",
-            )}
-          >
-            {BUSINESS_DEFAULTS.name}
-          </span>
+          <BrandWordmark inverted={inverted} className="text-sm min-[380px]:text-[15px]" />
           <span
             className={cn(
               "hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-tight sm:inline-flex",

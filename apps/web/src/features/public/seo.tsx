@@ -24,7 +24,7 @@ export function LocalBusinessJsonLd({ profile }: { profile: PublicProfile | null
     name: info.businessName,
     alternateName: ["LAPTOPREFIX", "Rajesh Laptop Repair", "Rajesh Laptop Service Center Karimnagar"],
     url: SITE_URL,
-    logo: `${SITE_URL}/icons/icon-512.png`,
+    logo: `${SITE_URL}/brand/logo.jpg`,
     image: [`${SITE_URL}/images/hero-chip-level-lab.jpg`, `${SITE_URL}/images/service-screen-display.jpg`],
     hasMap: info.mapUrl,
     telephone: info.phones[0],
