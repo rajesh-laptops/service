@@ -870,6 +870,8 @@ export const reportSchema = z
 export const trackServiceSchema = trackRepairIdSchema;
 export const contactRequestSchema = z.object({ name: requiredText(2, 80), phone: indianMobileSchema, message: requiredText(10, 1000), clientRequestId: requestIdSchema });
 export const notificationReadSchema = z.object({ notificationId: idSchema });
+export const pushTokenSchema = z.object({ token: z.string().trim().min(20).max(4096), userAgent: z.string().trim().max(300).optional() });
+export const pushTokenRemoveSchema = z.object({ token: z.string().trim().min(20).max(4096) });
 
 /* ------------------------- initial admin bootstrap -------------------------- */
 

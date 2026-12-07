@@ -8,6 +8,7 @@ export { isActiveDealerWithPermission } from "./modules/dealers";
 export { rebuildDashboardAggregates } from "./modules/reports";
 export { autoCloseAttendance } from "./modules/attendance";
 export { processNotificationJob, sweepNotificationJobs, enqueueApprovalReminders } from "./notifications/processor";
+export { deliverPushForNotification } from "./notifications/push";
 export { processWhatsAppWebhook, markWebhookVerified, getVerifyToken, getAppSecret, getWhatsAppStatus, selectApprovedTemplate, autoSetupWhatsApp, autoSetupWhatsAppIfDue, type WhatsAppAutoSetupResult } from "./whatsapp/service";
 export { verifyMetaSignature, verifySubscription } from "./whatsapp/signature";
 export { setWhatsAppProvider, MetaCloudProvider, type WhatsAppProvider, type SendResult } from "./whatsapp/provider";

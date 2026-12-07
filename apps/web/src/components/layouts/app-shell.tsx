@@ -9,6 +9,7 @@ import { MobileNavigation } from "@/components/navigation/mobile-navigation";
 import { MobileTabBar } from "@/components/navigation/mobile-tab-bar";
 import { filterNavForPermissions, NAVIGATION, type Portal } from "@/config/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
+import { NotificationGate } from "@/features/notifications/notification-gate";
 import { useTranslation } from "@/lib/i18n/provider";
 import { ShellProvider, useShell } from "./shell-context";
 
@@ -25,6 +26,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
       <MobileNavigation />
       <div className="flex min-h-dvh min-w-0 flex-col transition-[padding] duration-200 ease-out lg:pl-(--sidebar-width)">
         <AppTopbar />
+        <NotificationGate />
         <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] outline-none lg:pb-0">
           {children}
         </main>

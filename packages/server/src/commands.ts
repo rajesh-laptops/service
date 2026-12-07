@@ -28,6 +28,7 @@ import * as refurbished from "./modules/refurbished";
 import * as users from "./modules/users";
 import * as reviews from "./reviews/service";
 import { processRecentJobs } from "./notifications/processor";
+import * as push from "./notifications/push";
 import * as wa from "./whatsapp/service";
 
 type Access =
@@ -80,6 +81,9 @@ export const COMMANDS: Record<string, CommandDef> = {
   acceptInvitation: { schema: S.acceptInvitationSchema, access: { kind: "token" }, handler: ((ctx: CommandContext, input: never, token: unknown) => invitations.acceptInvitation(ctx, input, token as never)) as never },
   updateMyProfile: { schema: S.updateMyProfileSchema, access: { kind: "user", roles: ANY }, handler: users.updateMyProfile as never },
   markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
+  registerPushToken: { schema: S.pushTokenSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.registerPushToken as never },
+  unregisterPushToken: { schema: S.pushTokenRemoveSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.unregisterPushToken as never },
+  myPushDevices: { schema: empty, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.myPushDevices as never },
 
   // ---- invitations (admin only) ----
   createStaffInvitation: { schema: S.createStaffInvitationSchema, access: admin, handler: invitations.createStaffInvitation as never },
@@ -308,6 +312,10 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
     ].includes(name)
   ) {
     await processRecentJobs(started).catch(() => undefined);
+  }
+  if (opts.processNotifications !== false && !["registerPushToken", "unregisterPushToken", "myPushDevices", "markNotificationRead"].includes(name)) {
+    // Web push for in-app notifications this command created (claimed per notification, never twice).
+    await push.deliverRecentPushes(started).catch(() => undefined);
   }
   return result;
 }

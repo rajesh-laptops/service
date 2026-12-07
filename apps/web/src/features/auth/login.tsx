@@ -1,6 +1,7 @@
 "use client";
 
 import { hardNavigate } from "@/lib/navigation/hard-navigate";
+import { requestNotificationPermission } from "@/lib/notifications/device";
 import { FirebaseError } from "firebase/app";
 import { browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { ArrowLeftIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon, Loader2Icon, MailIcon, ShieldAlertIcon } from "lucide-react";
@@ -132,6 +133,10 @@ export function LoginScreen() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    // Admin, staff and dealer accounts need notifications. Ask now, inside the sign-in tap,
+    // because browsers only show the permission prompt in response to a user action.
+    // (Customers never sign in, so they are never asked.)
+    if (EMAIL_RE.test(email.trim()) && password) void requestNotificationPermission();
     const v: typeof errors = {};
     if (!EMAIL_RE.test(email.trim())) v.email = t("validation.invalidEmail");
     if (!password) v.password = t("validation.required");

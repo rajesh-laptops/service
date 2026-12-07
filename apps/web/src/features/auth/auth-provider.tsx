@@ -8,6 +8,7 @@ import { runCommand } from "@/lib/api/client";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import { isFirebaseClientConfigured } from "@/lib/firebase/config";
 import { createLogger } from "@/lib/logging";
+import { disablePushForSignOut } from "@/lib/notifications/device";
 
 const log = createLogger("auth");
 
@@ -92,6 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadProfile]);
 
   const signOut = useCallback(async () => {
+    // Stop pushes to this device for the account that is signing out (needs the session, so first).
+    await disablePushForSignOut().catch(() => undefined);
     await fetch("/api/auth/session", { method: "DELETE" }).catch(() => undefined);
     if (configured) await fbSignOut(getFirebaseAuth());
     router.push("/login");

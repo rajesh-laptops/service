@@ -8,6 +8,7 @@ import { onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
 import {
+  deliverPushForNotification,
   enqueueApprovalReminders,
   ensureMediaLifecycle,
   getAppSecret,
@@ -64,6 +65,16 @@ export const onNotificationJobCreated = onDocumentCreated({ document: "notificat
   exposeParams();
   const outcome = await processNotificationJob(event.params.jobId);
   logger.info("notification.processed", { jobId: event.params.jobId, outcome });
+});
+
+/**
+ * Web push for in-app notifications (admin, staff, dealer devices). Catches notifications created
+ * outside the command API (webhooks, schedules). Claimed per notification, so it never duplicates
+ * the push the Next.js command path may already have sent.
+ */
+export const onInAppNotificationCreated = onDocumentCreated({ document: "notifications/{id}", retry: false }, async (event) => {
+  const outcome = await deliverPushForNotification(event.params.id);
+  logger.info("push.delivered", { id: event.params.id, ...outcome });
 });
 
 /** Retries failed jobs with backoff and recovers jobs whose processing lease expired. */

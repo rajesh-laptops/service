@@ -257,13 +257,24 @@
   }
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: 200% 0;
+@keyframes shimmer-sweep {
+  to {
+    transform: translateX(100%);
   }
-  100% {
-    background-position: -200% 0;
-  }
+}
+
+@keyframes bell-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-5deg); }
+  75% { transform: rotate(2deg); }
+}
+
+@keyframes live-ring {
+  from { transform: scale(1); opacity: 0.55; }
+  to { transform: scale(2.4); opacity: 0; }
 }
 
 @keyframes bar-grow {
@@ -306,16 +317,6 @@
     opacity: 1;
     transform: translateY(0);
     filter: blur(0);
-  }
-}
-
-@keyframes live-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 45%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 5px transparent;
   }
 }
 
@@ -403,14 +404,18 @@
 }
 
 @utility skeleton-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    var(--muted) 0%,
-    color-mix(in oklab, var(--foreground) 7%, var(--muted)) 50%,
-    var(--muted) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.6s ease-in-out infinite;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--background) 55%, transparent) 50%, transparent 100%);
+    animation: shimmer-sweep 1.5s var(--ease-premium) infinite;
+    will-change: transform;
+  }
 }
 
 /* Premium light "liquid" surface: white with a faint top highlight, thin border, soft depth. */
@@ -448,12 +453,26 @@
 
 /* Small green "live" dot for real-time panels. */
 @utility live-dot {
+  position: relative;
   display: inline-block;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 9999px;
   background: var(--success);
-  animation: live-pulse 2s ease-in-out infinite;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--success);
+    animation: live-ring 1.8s var(--ease-premium) infinite;
+  }
+}
+
+/* Bell wiggle when a new notification arrives (one shot). */
+@utility animate-bell-ring {
+  transform-origin: 50% 10%;
+  animation: bell-ring 900ms var(--ease-premium) both;
 }
 
 @utility animate-float-soft {
@@ -476,17 +495,24 @@
     transform 220ms var(--ease-premium),
     box-shadow 220ms var(--ease-premium),
     border-color 220ms var(--ease-premium);
-  &:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--shadow-card-hover);
-    border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-card-hover);
+      border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+    }
+  }
+  &:active {
+    transform: scale(0.985);
   }
 }
 
 @utility img-zoom-hover {
   transition: transform 500ms var(--ease-premium);
-  &:hover {
-    transform: scale(1.04);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      transform: scale(1.04);
+    }
   }
 }
 

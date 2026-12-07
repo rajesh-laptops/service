@@ -460,6 +460,11 @@ service cloud.firestore {
 
     // ---------------- notifications, settings, enquiries & audit ----------------
 
+    // Web push device tokens: server-only (Admin SDK). Never readable or writable by clients.
+    match /pushTokens/{id} {
+      allow read, write: if false;
+    }
+
     match /notifications/{id} {
       allow read: if (isActiveUser() && resource.data.recipientUid == uid())
         || (isAdmin() && resource.data.recipientRole == 'admin');
