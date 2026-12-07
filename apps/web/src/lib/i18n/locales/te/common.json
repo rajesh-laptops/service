@@ -1982,7 +1982,21 @@
     "syncNow": "ఇప్పుడే సింక్ చేయండి",
     "synced": "రివ్యూలు సింక్ అయ్యాయి",
     "text": "రివ్యూ",
-    "visibility": "వెబ్‌సైట్"
+    "visibility": "వెబ్‌సైట్",
+    "gbpConnected": "Google Business Profile కనెక్ట్ అయింది.",
+    "gbpNeedsClient": "ముందుగా Vercelలో GBP_CLIENT_ID, GBP_CLIENT_SECRET జోడించి మళ్లీ డిప్లాయ్ చేయండి.",
+    "gbpNeedsClientShort": "Client ID / secret లేదు",
+    "gbpConnectFailed": "Google కనెక్ట్ కాలేదు:",
+    "gbpNoLocations": "ఈ Google ఖాతాకు Business Profile లొకేషన్లు లేవు.",
+    "gbpLocationSaved": "రివ్యూలు {name} నుండి సింక్ అవుతాయి.",
+    "gbpDisconnected": "Google Business Profile డిస్‌కనెక్ట్ అయింది.",
+    "gbpChooseLocation": "కనెక్ట్ అయింది – లొకేషన్ ఎంచుకోండి",
+    "gbpConnect": "Google కనెక్ట్ చేయండి",
+    "gbpReconnect": "మళ్లీ కనెక్ట్ చేయండి",
+    "gbpPickLocation": "లొకేషన్ ఎంచుకోండి",
+    "gbpUseLocation": "ఇది ఉపయోగించు",
+    "gbpDisconnect": "డిస్‌కనెక్ట్",
+    "gbpSetupHint": "Google Cloud Console → APIs & Services → Credentialsలో OAuth client (Web application) సృష్టించి ఈ Redirect URI జోడించండి. Client ID, secretను Vercelలో GBP_CLIENT_ID, GBP_CLIENT_SECRETగా పెట్టండి:"
   },
   "refurbished": {
     "add": "లిస్టింగ్ జోడించండి",
@@ -3258,17 +3272,22 @@
     "composeTitle": "WhatsApp సందేశం",
     "template": "సందేశ టెంప్లేట్",
     "templates": {
-      "received": "స్వీకరించబడింది",
+      "received": "ల్యాప్‌టాప్ స్వీకరించబడింది",
       "repaired": "రిపేర్ పూర్తైంది",
       "ready": "తీసుకెళ్లడానికి సిద్ధం",
-      "delivered": "డెలివరీ అయింది"
+      "delivered": "డెలివరీ అయింది",
+      "diagnosis": "పరిశీలన పూర్తైంది",
+      "estimate": "అంచనా ఆమోదం",
+      "repairing": "రిపేర్ జరుగుతోంది",
+      "payment": "చెల్లింపు నిర్ధారణ",
+      "thank_you": "ధన్యవాదాలు"
     },
     "message": "సందేశం",
     "reset": "మార్పులు రద్దు",
     "editHint": "ఈ కస్టమర్ కోసం సందేశాన్ని మార్చవచ్చు. టెంప్లేట్‌లు WhatsApp పేజీలో మారుతాయి.",
-    "manualSend": "WhatsApp {phone}తో చాట్ తెరుస్తుంది. సందేశం చూసి WhatsAppలో Send నొక్కండి.",
+    "manualSend": "{phone}తో చాట్ తెరుచుకుంటుంది. సందేశం చూసి WhatsAppలో Send నొక్కండి.",
     "invalidPhone": "ఈ కస్టమర్ మొబైల్ నంబర్ సరైన 10 అంకెల భారతీయ నంబర్ కాదు. ముందుగా వివరాలు మార్చండి.",
-    "open": "WhatsApp తెరవండి",
+    "open": "WhatsApp యాప్",
     "send": "WhatsApp",
     "templatesTitle": "WhatsApp సందేశాలు",
     "templatesHint": "కస్టమర్లకు పంపే నాలుగు సందేశాలను మార్చండి. పేరు, Repair ID వంటివి స్వయంగా నిండుతాయి.",
@@ -3276,6 +3295,21 @@
     "placeholdersHint": "ఫీల్డ్‌ను చేర్చడానికి నొక్కండి. పంపేటప్పుడు రిపేర్ వివరాలతో మారుతుంది.",
     "templateTooShort": "ప్రతి సందేశం 10–1500 అక్షరాలు ఉండాలి.",
     "templatesSaved": "WhatsApp సందేశాలు సేవ్ అయ్యాయి",
-    "restoreDefault": "డిఫాల్ట్ పునరుద్ధరించు"
+    "restoreDefault": "డిఫాల్ట్ పునరుద్ధరించు",
+    "accountNote": "ఈ పరికరంలో లాగిన్ అయిన WhatsApp ఖాతా నుండి సందేశాలు వెళ్తాయి. షాప్ నంబర్ {number} నుండి పంపాలంటే ఆ ఖాతాతో WhatsApp (లేదా WhatsApp Web) తెరవండి.",
+    "copy": "సందేశం కాపీ",
+    "copied": "సందేశం కాపీ అయింది",
+    "copyFailed": "కాపీ కాలేదు — టెక్స్ట్ ఎంచుకుని కాపీ చేయండి",
+    "openWeb": "WhatsApp Web",
+    "previewAll": "అన్నీ ప్రివ్యూ",
+    "editOne": "మార్చు",
+    "reviewBadge": "Google రివ్యూ అడుగుతుంది"
+  },
+  "problems": {
+    "label": "సమస్యలు",
+    "search": "సమస్య వెతకండి (ఉదా. display, charging)",
+    "selected": "ఎంచుకున్న సమస్యలు",
+    "noMatch": "సరిపోయే సమస్య లేదు — కింది బాక్స్‌లో వివరించండి.",
+    "details": "ఇతర వివరాలు / కస్టమర్ మాటల్లో (ఐచ్ఛికం)"
   }
 }

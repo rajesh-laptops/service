@@ -2,7 +2,7 @@
 
 import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES } from "@lsc/constants";
 import type { ApiResponse } from "@lsc/shared-types";
-import { getFirebaseAuth } from "@/lib/firebase/client";
+import { currentIdToken } from "@/lib/firebase/client";
 import { prepareImage } from "./image-prep";
 
 const AUDIO_TYPES = ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/x-m4a"];
@@ -86,12 +86,7 @@ function postWithProgress(form: FormData, token: string | null, onProgress?: (lo
  * photos optimised) and progress is reported per byte.
  */
 export async function uploadFiles(files: File[], folder: string, kind: "image" | "audio" | "video" = "image", onProgress?: (p: UploadProgress) => void): Promise<string[]> {
-  let token: string | null = null;
-  try {
-    token = (await getFirebaseAuth().currentUser?.getIdToken()) ?? null;
-  } catch {
-    token = null;
-  }
+  const token = await currentIdToken();
   const prepared = kind === "image" ? await Promise.all(files.map((f) => prepareImage(f))) : files;
   const urls: string[] = [];
   for (const [i, file] of prepared.entries()) {

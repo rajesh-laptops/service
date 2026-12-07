@@ -1982,7 +1982,21 @@
     "syncNow": "Sync now",
     "synced": "Reviews synced",
     "text": "Review",
-    "visibility": "Website"
+    "visibility": "Website",
+    "gbpConnected": "Google Business Profile connected.",
+    "gbpNeedsClient": "Add GBP_CLIENT_ID and GBP_CLIENT_SECRET in Vercel first, then redeploy.",
+    "gbpNeedsClientShort": "Client ID / secret missing",
+    "gbpConnectFailed": "Could not connect Google:",
+    "gbpNoLocations": "No Business Profile locations found for this Google account.",
+    "gbpLocationSaved": "Reviews will sync from {name}.",
+    "gbpDisconnected": "Google Business Profile disconnected.",
+    "gbpChooseLocation": "Connected – choose a location",
+    "gbpConnect": "Connect Google",
+    "gbpReconnect": "Reconnect Google",
+    "gbpPickLocation": "Choose location",
+    "gbpUseLocation": "Use this",
+    "gbpDisconnect": "Disconnect",
+    "gbpSetupHint": "In Google Cloud Console → APIs & Services → Credentials, create an OAuth client (Web application) and add this Authorised redirect URI. Then put the client ID and secret in Vercel as GBP_CLIENT_ID and GBP_CLIENT_SECRET:"
   },
   "refurbished": {
     "add": "Add listing",
@@ -3258,17 +3272,22 @@
     "composeTitle": "WhatsApp message",
     "template": "Message template",
     "templates": {
-      "received": "Received",
-      "repaired": "Repaired",
+      "received": "Laptop received",
+      "repaired": "Repaired successfully",
       "ready": "Ready to collect",
-      "delivered": "Delivered"
+      "delivered": "Delivered successfully",
+      "diagnosis": "Diagnosis completed",
+      "estimate": "Estimate approval",
+      "repairing": "Repair in progress",
+      "payment": "Payment confirmation",
+      "thank_you": "Thank you"
     },
     "message": "Message",
     "reset": "Undo edits",
     "editHint": "You can change the text for this customer. Templates are edited on the WhatsApp page.",
-    "manualSend": "WhatsApp opens a chat with {phone}. Check the message and press Send in WhatsApp.",
+    "manualSend": "Opens a chat with {phone}. Check the message and press Send in WhatsApp.",
     "invalidPhone": "This customer's mobile number isn't a valid 10-digit Indian number. Fix it with Edit details first.",
-    "open": "Open WhatsApp",
+    "open": "WhatsApp app",
     "send": "WhatsApp",
     "templatesTitle": "WhatsApp messages",
     "templatesHint": "Edit the four messages you send to customers. Details like name and Repair ID are filled in automatically.",
@@ -3276,6 +3295,21 @@
     "placeholdersHint": "Tap a field to insert it. It is replaced with the repair's details when you send.",
     "templateTooShort": "Each message needs 10–1500 characters.",
     "templatesSaved": "WhatsApp messages saved",
-    "restoreDefault": "Restore default"
+    "restoreDefault": "Restore default",
+    "accountNote": "Messages are sent from the WhatsApp account logged in on this device. To send from the shop number {number}, open WhatsApp (or WhatsApp Web) logged in with that account.",
+    "copy": "Copy message",
+    "copied": "Message copied",
+    "copyFailed": "Couldn't copy — select the text and copy it",
+    "openWeb": "WhatsApp Web",
+    "previewAll": "Preview all",
+    "editOne": "Edit",
+    "reviewBadge": "Asks for Google review"
+  },
+  "problems": {
+    "label": "Problems",
+    "search": "Search problems (e.g. display, charging)",
+    "selected": "Selected problems",
+    "noMatch": "No matching problem — describe it in the box below.",
+    "details": "Other details / customer's words (optional)"
   }
 }

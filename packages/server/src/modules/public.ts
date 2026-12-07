@@ -1,4 +1,5 @@
 import { COLLECTIONS } from "@lsc/constants";
+import { problemLabel } from "@lsc/constants";
 import { COLLECTION_STATUSES, extractCustomerFirstName, maskIdentifier } from "@lsc/business-rules";
 import type { BookingDoc, EstimateApprovalTokenDoc, EstimateDoc, PublicRepairTrackingResult, ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
 import { contactRequestSchema, repairIdDecisionSchema, trackRepairIdSchema, z } from "@lsc/validation";
@@ -95,6 +96,7 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
       serialNumberMasked: safeMaskedSerial(job.laptop.serialNumber),
       problemCategory: job.problemCategory,
       problemDescription: job.problemDescription,
+      problems: (job.problems ?? []).map(problemLabel),
       bookingDate: bookingData ? (iso(bookingData.createdAt) ?? bookingData.preferredDate) : iso(job.createdAt),
       preferredDate: bookingData?.preferredDate ?? null,
       preferredSlot: bookingData?.preferredSlot ?? null,

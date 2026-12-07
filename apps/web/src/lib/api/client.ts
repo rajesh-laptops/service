@@ -39,22 +39,46 @@ export async function apiRequest<T>(
   }
 }
 
-/** Call a backend command, attaching the current user's ID token when signed in. */
+/**
+ * Supplies the signed-in user's Firebase ID token (registered once by the AuthProvider). It reads
+ * Firebase Auth directly — after Auth has finished restoring the session — so a request never goes
+ * out anonymous just because React state was mid-update. `force` refreshes an expired token.
+ */
+type TokenProvider = (force?: boolean) => Promise<string | null>;
+let tokenProvider: TokenProvider | null = null;
+export function setAuthTokenProvider(provider: TokenProvider | null) {
+  tokenProvider = provider;
+}
+
+/**
+ * Call a backend command. The current user's ID token is attached automatically when signed in
+ * (pass `null` to send a request explicitly without a token, e.g. public pages).
+ */
 export async function runCommand<T>(
   name: string,
   input: unknown = {},
   idToken?: string | null,
   options?: { timeoutMs?: number; signal?: AbortSignal },
 ): Promise<ApiResponse<T>> {
+  let token = idToken === undefined && tokenProvider ? await tokenProvider().catch(() => null) : (idToken ?? null);
   const send = () =>
     apiRequest<T>(`/api/commands/${encodeURIComponent(name)}`, {
       method: "POST",
       json: input,
-      headers: idToken ? { Authorization: `Bearer ${idToken}` } : undefined,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       timeoutMs: options?.timeoutMs ?? 25_000,
       signal: options?.signal,
     });
-  const res = await send();
+  let res = await send();
+  // Rejected as signed-out while a session exists (token expired or revoked-and-reissued): get a
+  // fresh token from Firebase once and repeat, instead of telling a signed-in person to sign in.
+  if (!res.ok && res.error.code === "UNAUTHENTICATED" && idToken !== null && tokenProvider && !options?.signal?.aborted) {
+    const fresh = await tokenProvider(true).catch(() => null);
+    if (fresh) {
+      token = fresh;
+      res = await send();
+    }
+  }
   // Saves that carry a clientRequestId are idempotent on the server (the same id always maps to
   // the same record), so a dropped connection or timeout is retried once automatically instead of
   // showing an error for a save that actually succeeded — and never creates a duplicate.

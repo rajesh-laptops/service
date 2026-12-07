@@ -439,10 +439,10 @@ export function TrackRepair({
               </div>
             ) : null}
 
-            {result.problemDescription ? (
+            {result.problems?.length || result.problemDescription ? (
               <div className="mt-4 rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2.5 text-sm">
                 <p className="text-xs font-medium text-muted-foreground">{t("track.reportedProblem")}</p>
-                <p className="mt-0.5 text-foreground" data-testid="track-problem">{result.problemDescription}</p>
+                <p className="mt-0.5 text-foreground" data-testid="track-problem">{[result.problems?.join(", "), result.problemDescription].filter(Boolean).join(" — ")}</p>
               </div>
             ) : null}
 

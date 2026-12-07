@@ -6,30 +6,64 @@ import type { ServiceStatus } from "@lsc/constants";
  * the owner reviews the message and presses Send. Nothing here sends a message by itself.
  */
 
-export const WA_TEMPLATE_KEYS = ["received", "repaired", "ready", "delivered"] as const;
+export const WA_TEMPLATE_KEYS = ["received", "diagnosis", "estimate", "repairing", "repaired", "ready", "payment", "delivered", "thank_you"] as const;
 export type WaTemplateKey = (typeof WA_TEMPLATE_KEYS)[number];
 
+/** Official Google review link for Rajesh Laptop Repairs. */
+export const GOOGLE_REVIEW_URL = "https://g.page/r/CXcojrqoYpdZEAE/review";
+/** The shop's official WhatsApp number (messages go out from whichever account is logged in on the device). */
+export const SHOP_WHATSAPP_NUMBER = "+91 91824 57516";
+
 /** Placeholders the owner can use in a template. */
-export const WA_PLACEHOLDERS = ["customerName", "repairId", "laptop", "problem", "estimate", "status", "shopName", "shopPhone", "shopAddress", "trackingLink"] as const;
+export const WA_PLACEHOLDERS = ["customerName", "repairId", "laptop", "problem", "estimate", "paidAmount", "balance", "status", "shopName", "shopPhone", "shopAddress", "trackingLink", "reviewLink"] as const;
 export type WaPlaceholder = (typeof WA_PLACEHOLDERS)[number];
 export type WaVariables = Record<WaPlaceholder, string>;
 
-const SIGNATURE = "{shopName}\n📞 {shopPhone}\n📍 {shopAddress}";
+const SIGNATURE = "Regards,\n*{shopName}*\n📞 {shopPhone}\n📍 {shopAddress}";
+/** Review request — used only once the repair is finished (payment, delivery, thank-you). */
+const REVIEW = "We hope you are happy with our service! Your feedback helps our business grow. Please share your valuable Google review:\n{reviewLink}";
 
 export const DEFAULT_WA_TEMPLATES: Record<WaTemplateKey, string> = {
-  received: `Hello {customerName},\n\nWe have received your laptop at {shopName}. Thank you for choosing us.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair: {trackingLink}\n\n${SIGNATURE}`,
-  repaired: `Hello {customerName},\n\nGood news! Your laptop has been repaired.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount:* {estimate}\n*Status:* {status}\n\nWe will message you as soon as it is ready to collect.\n\n${SIGNATURE}`,
-  ready: `Hello {customerName},\n\nYour laptop is *ready to collect*.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount:* {estimate}\n\nPlease bring your Repair ID when you visit.\n\n${SIGNATURE}`,
-  delivered: `Hello {customerName},\n\nYour laptop has been delivered. Thank you for choosing {shopName}!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Status:* {status}\n\nIf you face any issue, just reply to this chat or call us.\n\n${SIGNATURE}`,
+  received: `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have received your laptop for service.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair anytime: {trackingLink}\n\n${SIGNATURE}`,
+  diagnosis: `Dear {customerName},\n\nOur technician has completed the diagnosis of your laptop.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Findings:* {problem}\n*Estimated amount:* {estimate}\n\nWe will share the estimate for your approval shortly.\n\n${SIGNATURE}`,
+  estimate: `Dear {customerName},\n\nThe repair estimate for your laptop is ready.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Work required:* {problem}\n*Estimated amount:* {estimate}\n\nPlease reply *YES* to approve so we can start the repair, or call us for any questions.\nView details: {trackingLink}\n\n${SIGNATURE}`,
+  repairing: `Dear {customerName},\n\nThank you for your approval. Repair work on your laptop is now in progress.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Status:* {status}\n\nWe will update you as soon as it is completed.\n\n${SIGNATURE}`,
+  repaired: `Dear {customerName},\n\nGood news! Your laptop has been repaired successfully and has passed our quality checks.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount:* {estimate}\n\nWe will inform you once it is ready for collection.\n\n${SIGNATURE}`,
+  ready: `Dear {customerName},\n\nYour laptop is *ready to collect*.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount payable:* {balance}\n\nShop timings: 10:00 AM – 10:00 PM. Please mention your Repair ID at the counter.\n\n${SIGNATURE}`,
+  payment: `Dear {customerName},\n\nWe have received your payment. Thank you!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount paid:* {paidAmount}\n*Balance:* {balance}\n\n${REVIEW}\n\n${SIGNATURE}`,
+  delivered: `Dear {customerName},\n\nYour laptop has been delivered successfully. Thank you for trusting *{shopName}*!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n\nIf you face any issue, simply reply to this chat or call us.\n\n${REVIEW}\n\n${SIGNATURE}`,
+  thank_you: `Dear {customerName},\n\nThank you for choosing *{shopName}* for your laptop service (Repair ID {repairId}). It was a pleasure serving you.\n\n${REVIEW}\n\nThank you for choosing Rajesh Laptop Repairs!\n\n${SIGNATURE}`,
 };
 
+/** Templates that ask for a Google review (not every update — only once the job is finished). */
+export const WA_REVIEW_TEMPLATES: readonly WaTemplateKey[] = ["payment", "delivered", "thank_you"];
+
 export const WA_TEMPLATE_MAX = 1500;
+
+/** Shown instead of an empty value, so a message never reads "undefined" or has a blank field. */
+export const WA_FALLBACKS: WaVariables = {
+  customerName: "Customer",
+  repairId: "—",
+  laptop: "your laptop",
+  problem: "To be checked",
+  estimate: "To be confirmed",
+  paidAmount: "₹0",
+  balance: "To be confirmed",
+  status: "In progress",
+  shopName: "Rajesh Laptop Repairs",
+  shopPhone: SHOP_WHATSAPP_NUMBER,
+  shopAddress: "Karimnagar",
+  trackingLink: "https://laptoprefix.in/track",
+  reviewLink: GOOGLE_REVIEW_URL,
+};
 
 /** Fill `{placeholder}` tokens. Unknown tokens stay as typed so the owner can see the mistake in the preview. */
 export function renderWaTemplate(template: string, vars: Partial<WaVariables>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => {
-    const value = (vars as Record<string, string | undefined>)[key];
-    return value === undefined ? match : value;
+    const value = (vars as Record<string, string | undefined | null>)[key];
+    if (typeof value === "string" && value.trim() && value !== "undefined" && value !== "null") return value;
+    const fallback = (WA_FALLBACKS as Record<string, string>)[key];
+    return fallback ?? match;
   });
 }
 
@@ -162,13 +196,42 @@ export function customerStatusText(status: ServiceStatus): string {
   return STATUS_TEXT[repairBucketOf(status)];
 }
 
+const TEMPLATE_OF: Partial<Record<ServiceStatus, WaTemplateKey>> = {
+  DIAGNOSIS_PENDING: "received",
+  DIAGNOSIS_IN_PROGRESS: "received",
+  DIAGNOSIS_COMPLETED: "diagnosis",
+  ESTIMATE_PREPARED: "estimate",
+  AWAITING_CUSTOMER_APPROVAL: "estimate",
+  APPROVED: "repairing",
+  REPAIR_PENDING: "repairing",
+  REPAIR_IN_PROGRESS: "repairing",
+  PARTS_REQUIRED: "repairing",
+  PARTS_ORDERED: "repairing",
+  PARTS_RECEIVED: "repairing",
+  QUALITY_TESTING: "repairing",
+  TESTING_FAILED: "repairing",
+  REPAIR_COMPLETED: "repaired",
+  TESTING_PASSED: "repaired",
+  READY_FOR_COLLECTION: "ready",
+  PAYMENT_PENDING: "ready",
+  PARTIALLY_PAID: "payment",
+  PAID: "payment",
+  DELIVERED: "delivered",
+  WARRANTY_ACTIVE: "thank_you",
+  CLOSED: "thank_you",
+};
+
 /** Which template fits the repair's current status. */
 export function templateForStatus(status: ServiceStatus): WaTemplateKey {
-  const bucket = repairBucketOf(status);
-  if (bucket === "repaired") return "repaired";
-  if (bucket === "ready") return "ready";
-  if (bucket === "delivered") return "delivered";
-  return "received";
+  return TEMPLATE_OF[status] ?? "received";
+}
+
+/** Desktop: open WhatsApp Web directly (the browser must be logged in to the shop's WhatsApp). */
+export function buildWhatsAppWebLink(phone: string | null | undefined, message: string): string | null {
+  const digits = normalizeWaPhone(phone);
+  if (!digits) return null;
+  const text = message.trim();
+  return `https://web.whatsapp.com/send?phone=91${digits}${text ? `&text=${encodeURIComponent(text)}` : ""}`;
 }
 
 /** ₹ amount for messages, e.g. 150000 paise → "₹1,500". */

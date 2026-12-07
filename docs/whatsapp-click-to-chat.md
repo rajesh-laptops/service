@@ -18,9 +18,13 @@ The history records "WhatsApp opened … with the X message". It never claims a 
 
 ## Templates
 
-Admin → **WhatsApp** edits four messages: Received, Repaired, Ready to collect, Delivered. Placeholders filled per repair:
+Admin → **WhatsApp** edits nine messages: Laptop received, Diagnosis completed, Estimate approval, Repair in progress, Repaired successfully, Ready to collect, Payment confirmation, Delivered successfully and Thank you. **Preview all** shows every message side by side. Placeholders filled per repair:
 
-`{customerName} {repairId} {laptop} {problem} {estimate} {status} {shopName} {shopPhone} {shopAddress} {trackingLink}`
+`{customerName} {repairId} {laptop} {problem} {estimate} {paidAmount} {balance} {status} {shopName} {shopPhone} {shopAddress} {trackingLink} {reviewLink}`
+
+The Google review request (https://g.page/r/CXcojrqoYpdZEAE/review) is in Payment confirmation, Delivered and Thank you only, so customers aren't asked on every update. Empty values never print as blank or "undefined": a sensible fallback is used (e.g. "To be confirmed").
+
+**Which number sends:** WhatsApp sends from the account logged in on that phone or browser. Log in to the shop's WhatsApp (+91 91824 57516) on the devices staff use. Each message has **WhatsApp app** (wa.me, phone or desktop app), **WhatsApp Web** (web.whatsapp.com) and **Copy message** buttons.
 
 Shop name, phone and address come from Admin → Settings → Business profile. Templates are stored in `businessSettings/main.whatsappTemplates`; missing ones fall back to the built-in defaults.
 

@@ -1,8 +1,8 @@
 "use client";
 
-import { DEFAULT_WA_TEMPLATES, renderWaTemplate, WA_PLACEHOLDERS, WA_TEMPLATE_KEYS, type WaTemplateKey } from "@lsc/business-rules";
+import { DEFAULT_WA_TEMPLATES, GOOGLE_REVIEW_URL, renderWaTemplate, WA_PLACEHOLDERS, WA_REVIEW_TEMPLATES, WA_TEMPLATE_KEYS, type WaTemplateKey } from "@lsc/business-rules";
 import { saveWhatsAppTemplatesSchema } from "@lsc/validation";
-import { Loader2Icon, RotateCcwIcon } from "lucide-react";
+import { LayoutGridIcon, Loader2Icon, PencilIcon, RotateCcwIcon, StarIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { PortalPage } from "@/components/app/page";
@@ -21,8 +21,11 @@ const SAMPLE = {
   laptop: "HP Pavilion 15",
   problem: "Screen flickering and battery not charging",
   estimate: "₹2,500",
+  paidAmount: "₹2,500",
+  balance: "Nil (fully paid)",
   status: "Received",
   trackingLink: "https://laptoprefix.in/track?id=RLR-101",
+  reviewLink: GOOGLE_REVIEW_URL,
 };
 
 /** Owner edits the four WhatsApp Click-to-Chat templates with a live phone-style preview. */
@@ -33,6 +36,7 @@ export function WhatsAppTemplatesEditor() {
   const [key, setKey] = useState<WaTemplateKey>("received");
   const [draft, setDraft] = useState<Partial<Record<WaTemplateKey, string>>>({});
   const [saving, setSaving] = useState(false);
+  const [gallery, setGallery] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const canEdit = has("whatsapp.manage");
 
@@ -46,7 +50,8 @@ export function WhatsAppTemplatesEditor() {
   const saved = resolveTemplates(settings.data);
   const all = { ...saved, ...draft } as Record<WaTemplateKey, string>;
   const dirty = WA_TEMPLATE_KEYS.some((k) => draft[k] !== undefined && draft[k] !== saved[k]);
-  const preview = renderWaTemplate(all[key], { ...SAMPLE, ...shopVariables(settings.data) });
+  const sampleVars = { ...SAMPLE, ...shopVariables(settings.data) };
+  const preview = renderWaTemplate(all[key], sampleVars);
 
   const insert = (token: string) => {
     const el = area.current;
@@ -61,7 +66,7 @@ export function WhatsAppTemplatesEditor() {
   };
 
   const save = async () => {
-    const parsed = saveWhatsAppTemplatesSchema.safeParse(all);
+    const parsed = saveWhatsAppTemplatesSchema.safeParse(Object.fromEntries(WA_TEMPLATE_KEYS.filter((k) => draft[k] !== undefined).map((k) => [k, draft[k]])));
     if (!parsed.success) return toast.error(t("wa.templateTooShort"));
     setSaving(true);
     const res = await runCommand("saveWhatsAppTemplates", parsed.data);
@@ -76,11 +81,16 @@ export function WhatsAppTemplatesEditor() {
       title={t("wa.templatesTitle")}
       description={t("wa.templatesHint")}
       actions={
-        canEdit ? (
-          <Button onClick={() => void save()} disabled={!dirty || saving} className="press-effect" data-testid="wa-templates-save">
-            {saving ? <Loader2Icon className="animate-spin" /> : null} {t("common.saveChanges")}
+        <>
+          <Button variant="outline" onClick={() => setGallery((g) => !g)} data-testid="wa-preview-all">
+            {gallery ? <PencilIcon /> : <LayoutGridIcon />} {gallery ? t("wa.editOne") : t("wa.previewAll")}
           </Button>
-        ) : null
+          {canEdit ? (
+            <Button onClick={() => void save()} disabled={!dirty || saving} className="press-effect" data-testid="wa-templates-save">
+              {saving ? <Loader2Icon className="animate-spin" /> : null} {t("common.saveChanges")}
+            </Button>
+          ) : null}
+        </>
       }
     >
       <Card className="border-[#25D366]/30 bg-[#25D366]/5">
@@ -89,6 +99,22 @@ export function WhatsAppTemplatesEditor() {
           <p>{t("wa.howItWorks")}</p>
         </CardContent>
       </Card>
+      {gallery ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="wa-gallery">
+          {WA_TEMPLATE_KEYS.map((k) => (
+            <div key={k} className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold">{t(`wa.templates.${k}`)}</p>
+                <div className="flex items-center gap-1.5">
+                  {WA_REVIEW_TEMPLATES.includes(k) ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700"><StarIcon className="size-3" /> {t("wa.reviewBadge")}</span> : null}
+                  <Button variant="ghost" size="sm" onClick={() => { setKey(k); setGallery(false); }}><PencilIcon /> {t("wa.editOne")}</Button>
+                </div>
+              </div>
+              <ChatPreview text={renderWaTemplate(all[k], sampleVars)} name={SAMPLE.customerName} />
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,340px)]">
         <Card>
           <CardHeader>
@@ -98,7 +124,7 @@ export function WhatsAppTemplatesEditor() {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-muted p-1 sm:grid-cols-4" role="tablist">
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-3" role="tablist">
               {WA_TEMPLATE_KEYS.map((k) => (
                 <button
                   key={k}
@@ -137,6 +163,7 @@ export function WhatsAppTemplatesEditor() {
           <ChatPreview text={preview} name={SAMPLE.customerName} />
         </div>
       </div>
+      )}
     </PortalPage>
   );
 }

@@ -1,5 +1,6 @@
 import { canTransitionSubmission, dealerTxnEffect, validateDealerTxn } from "@lsc/business-rules";
 import { COLLECTIONS, type DealerPermission, type DealerTxnType, type SubmissionStatus } from "@lsc/constants";
+import { problemCategoryOf } from "@lsc/constants";
 import type { Actor, DealerProfile, DealerSubmissionDoc } from "@lsc/shared-types";
 import {
   convertSubmissionSchema,
@@ -287,7 +288,8 @@ export async function createDealerSubmission(ctx: CommandContext, input: z.outpu
       endCustomerName: input.endCustomerName,
       endCustomerPhone: input.endCustomerPhone,
       laptop: { brand: input.laptop.brand, model: input.laptop.model, serialNumber: input.laptop.serialNumber ?? null },
-      problemCategory: input.problemCategory,
+      problemCategory: input.problemCategory !== "other" ? input.problemCategory : (input.problems.map(problemCategoryOf).find(Boolean) ?? "other"),
+      problems: input.problems,
       description: input.description,
       physicalCondition: input.physicalCondition,
       accessories: input.accessories ?? null,

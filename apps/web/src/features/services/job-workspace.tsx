@@ -35,6 +35,7 @@ import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
+import { problemLabel } from "@lsc/constants";
 import { RepairPhotos } from "@/features/services/repair-photos";
 import { WhatsAppButton } from "@/features/repairs/whatsapp";
 
@@ -578,6 +579,12 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           <div className="flex shrink-0 flex-wrap gap-2">
             <WhatsAppButton job={j} serviceId={j.id} size="default" />
           </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="job-problems">
+          {(j.problems ?? []).map((k) => (
+            <span key={k} className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-medium text-primary">{problemLabel(k)}</span>
+          ))}
+          {j.problemDescription ? <span className="text-sm text-muted-foreground">{j.problemDescription}</span> : null}
         </div>
         <div className="mt-5">
           <RepairProgress status={j.status} holdFromStatus={j.holdFromStatus ?? null} />

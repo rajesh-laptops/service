@@ -3,7 +3,10 @@
 import { CUSTOMER_REVIEW_STATUSES } from "@lsc/constants";
 import type { CustomerReviewDoc, GoogleReviewDoc } from "@lsc/shared-types";
 import { orderBy } from "firebase/firestore";
-import { CloudDownloadIcon, FileTextIcon, RefreshCwIcon, StarIcon } from "lucide-react";
+import { CloudDownloadIcon, CopyIcon, FileTextIcon, LinkIcon, RefreshCwIcon, StarIcon, UnlinkIcon } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { CommandButton } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
@@ -21,6 +24,11 @@ import { formatDateTime } from "@/lib/utils/format";
 
 interface SyncStatus {
   configured: boolean;
+  clientConfigured: boolean;
+  connected: boolean;
+  source: "env" | "connected" | null;
+  locationTitle: string | null;
+  redirectUri: string;
   lastAttemptAt: string | null;
   lastSuccessAt: string | null;
   lastError: string | null;
@@ -29,7 +37,7 @@ interface SyncStatus {
 }
 
 export function AdminReviews() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { ready, has } = useReady();
   const { getToken } = useAuth();
   const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -51,17 +59,7 @@ export function AdminReviews() {
   return (
     <PortalPage title={t("nav.items.reviews")} description={t("adminReviews.description")}>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><CloudDownloadIcon className="size-5" /> {t("adminReviews.gbpTitle")}</CardTitle></CardHeader>
-          <CardContent className="space-y-3 text-sm" data-testid="review-sync-status">
-            <p>{t("adminReviews.connection")}: <Badge tone={status?.configured ? "success" : "warning"}>{status?.configured ? t("adminReviews.configured") : t("adminReviews.notConfigured")}</Badge></p>
-            <p className="text-muted-foreground">{t("adminReviews.lastSuccess")}: {status?.lastSuccessAt ? formatDateTime(status.lastSuccessAt, locale) : "—"}</p>
-            <p className="text-muted-foreground">{t("adminReviews.lastAttempt")}: {status?.lastAttemptAt ? formatDateTime(status.lastAttemptAt, locale) : "—"}</p>
-            {status?.lastError ? <p className="rounded-md bg-destructive-soft px-3 py-2 text-destructive-soft-foreground">{status.lastError}</p> : null}
-            {!status?.configured ? <p className="text-xs text-muted-foreground">{t("adminReviews.gbpHint")}</p> : null}
-            <CommandButton command="syncGoogleReviews" input={{}} label={<><RefreshCwIcon /> {t("adminReviews.syncNow")}</>} success={t("adminReviews.synced")} disabled={!status?.configured} onDone={refresh} />
-          </CardContent>
-        </Card>
+        <GbpCard status={status} onChange={refresh} />
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2"><FileTextIcon className="size-5" /> {t("adminReviews.historicalTitle")}</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -128,5 +126,107 @@ function WebsiteFeedback() {
         ]}
       />
     </section>
+  );
+}
+
+interface GbpLocationOption {
+  accountId: string;
+  accountName: string;
+  locationId: string;
+  title: string;
+  address: string | null;
+}
+
+/** Google Business Profile connection: OAuth connect, location choice, manual sync, status. */
+function GbpCard({ status, onChange }: { status: SyncStatus | null; onChange: () => void }) {
+  const { t, locale } = useI18n();
+  const params = useSearchParams();
+  const [locations, setLocations] = useState<GbpLocationOption[] | null>(null);
+  const [loadingLocations, setLoadingLocations] = useState(false);
+  const result = params?.get("gbp");
+  const reason = params?.get("reason");
+
+  useEffect(() => {
+    if (result === "connected") toast.success(t("adminReviews.gbpConnected"));
+    else if (result === "error") toast.error(reason === "client_not_configured" ? t("adminReviews.gbpNeedsClient") : `${t("adminReviews.gbpConnectFailed")} ${reason ?? ""}`);
+  }, [result, reason, t]);
+
+  const loadLocations = async () => {
+    setLoadingLocations(true);
+    const res = await runCommand<{ locations: GbpLocationOption[] }>("listGbpLocations");
+    setLoadingLocations(false);
+    if (!res.ok) return toast.error(res.error.message);
+    setLocations(res.data.locations);
+    if (!res.data.locations.length) toast.error(t("adminReviews.gbpNoLocations"));
+  };
+  const pick = async (l: GbpLocationOption) => {
+    const res = await runCommand("selectGbpLocation", { accountId: l.accountId, locationId: l.locationId });
+    if (!res.ok) return toast.error(res.error.message);
+    toast.success(t("adminReviews.gbpLocationSaved", { name: l.title }));
+    setLocations(null);
+    onChange();
+  };
+  const disconnect = async () => {
+    const res = await runCommand("disconnectGbp");
+    if (!res.ok) return toast.error(res.error.message);
+    toast.success(t("adminReviews.gbpDisconnected"));
+    onChange();
+  };
+
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><CloudDownloadIcon className="size-5" /> {t("adminReviews.gbpTitle")}</CardTitle></CardHeader>
+      <CardContent className="space-y-3 text-sm" data-testid="review-sync-status">
+        {!status ? (
+          <div className="skeleton-shimmer h-32 rounded-lg bg-muted" />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{t("adminReviews.connection")}:</span>
+              <Badge tone={status.configured ? "success" : status.connected ? "info" : "warning"}>
+                {status.configured ? t("adminReviews.configured") : status.connected ? t("adminReviews.gbpChooseLocation") : !status.clientConfigured ? t("adminReviews.gbpNeedsClientShort") : t("adminReviews.notConfigured")}
+              </Badge>
+              {status.locationTitle ? <span className="font-medium">{status.locationTitle}</span> : null}
+            </div>
+            <p className="text-muted-foreground">{t("adminReviews.lastSuccess")}: {status.lastSuccessAt ? formatDateTime(status.lastSuccessAt, locale) : "—"} · {t("adminReviews.lastAttempt")}: {status.lastAttemptAt ? formatDateTime(status.lastAttemptAt, locale) : "—"}</p>
+            {status.lastError ? <p className="rounded-md bg-destructive-soft px-3 py-2 text-destructive-soft-foreground">{status.lastError}</p> : null}
+            <div className="flex flex-wrap gap-2">
+              {status.clientConfigured && status.source !== "env" ? (
+                <Button asChild variant={status.connected ? "outline" : "default"} size="sm">
+                  {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full navigation to the OAuth redirect route */}
+                  <a href="/api/google/oauth/start" data-testid="gbp-connect"><LinkIcon /> {status.connected ? t("adminReviews.gbpReconnect") : t("adminReviews.gbpConnect")}</a>
+                </Button>
+              ) : null}
+              {status.connected ? (
+                <Button variant="outline" size="sm" onClick={() => void loadLocations()} disabled={loadingLocations}>{t("adminReviews.gbpPickLocation")}</Button>
+              ) : null}
+              <CommandButton command="syncGoogleReviews" input={{}} label={<><RefreshCwIcon /> {t("adminReviews.syncNow")}</>} success={t("adminReviews.synced")} disabled={!status.configured} onDone={onChange} />
+              {status.source === "connected" ? (
+                <Button variant="ghost" size="sm" onClick={() => void disconnect()}><UnlinkIcon /> {t("adminReviews.gbpDisconnect")}</Button>
+              ) : null}
+            </div>
+            {locations?.length ? (
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {locations.map((l) => (
+                  <li key={`${l.accountId}/${l.locationId}`} className="flex items-center justify-between gap-3 p-2.5">
+                    <span className="min-w-0"><span className="block truncate font-medium">{l.title}</span><span className="block truncate text-xs text-muted-foreground">{l.address ?? l.accountName}</span></span>
+                    <Button size="sm" onClick={() => void pick(l)}>{t("adminReviews.gbpUseLocation")}</Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {!status.clientConfigured ? (
+              <div className="space-y-1.5 rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+                <p>{t("adminReviews.gbpSetupHint")}</p>
+                <p className="flex items-center gap-2">
+                  <code className="rounded bg-muted px-1.5 py-0.5 break-all text-foreground">{status.redirectUri}</code>
+                  <button type="button" aria-label={t("dprofile.copy")} onClick={() => void navigator.clipboard?.writeText(status.redirectUri).then(() => toast.success(t("dprofile.copied")))}><CopyIcon className="size-3.5" /></button>
+                </p>
+              </div>
+            ) : null}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

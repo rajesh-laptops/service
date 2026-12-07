@@ -134,6 +134,85 @@ export const PROBLEM_CATEGORIES = [
 ] as const;
 export type ProblemCategory = (typeof PROBLEM_CATEGORIES)[number];
 
+/**
+ * Professional problem list for registration forms (multi-select). Each problem maps to the broader
+ * PROBLEM_CATEGORY used by reports. Labels are the wording shown to staff and in customer messages.
+ */
+export const PROBLEM_GROUPS = [
+  { key: "power", label: "Power & Motherboard", items: [
+    { key: "not_turning_on", label: "Laptop Not Turning On", category: "not_turning_on" },
+    { key: "no_power", label: "No Power", category: "not_turning_on" },
+    { key: "motherboard_issue", label: "Motherboard Issue", category: "motherboard" },
+    { key: "chip_level_repair", label: "Chip-Level Repair", category: "motherboard" },
+    { key: "short_circuit", label: "Short Circuit", category: "motherboard" },
+    { key: "bios_issue", label: "BIOS Issue", category: "motherboard" },
+  ] },
+  { key: "display", label: "Display", items: [
+    { key: "no_display", label: "No Display", category: "display" },
+    { key: "broken_screen", label: "Broken Screen", category: "display" },
+    { key: "flickering_display", label: "Flickering Display", category: "display" },
+    { key: "display_lines", label: "Display Lines", category: "display" },
+    { key: "backlight_issue", label: "Backlight Issue", category: "display" },
+  ] },
+  { key: "charging", label: "Charging & Battery", items: [
+    { key: "not_charging", label: "Not Charging", category: "charging" },
+    { key: "battery_not_working", label: "Battery Not Working", category: "battery" },
+    { key: "charging_port_issue", label: "Charging Port Issue", category: "charging" },
+    { key: "dc_jack_damaged", label: "DC Jack Damaged", category: "charging" },
+    { key: "adapter_issue", label: "Adapter Issue", category: "charging" },
+  ] },
+  { key: "keyboard", label: "Keyboard & Touchpad", items: [
+    { key: "keyboard_not_working", label: "Keyboard Not Working", category: "keyboard" },
+    { key: "some_keys_not_working", label: "Some Keys Not Working", category: "keyboard" },
+    { key: "touchpad_issue", label: "Touchpad Issue", category: "touchpad" },
+  ] },
+  { key: "cooling", label: "Cooling & Performance", items: [
+    { key: "overheating", label: "Overheating", category: "overheating" },
+    { key: "fan_noise", label: "Fan Noise", category: "overheating" },
+    { key: "fan_not_working", label: "Fan Not Working", category: "overheating" },
+    { key: "slow_performance", label: "Slow Performance", category: "slow_performance" },
+    { key: "hanging_issue", label: "Hanging Issue", category: "slow_performance" },
+  ] },
+  { key: "storage", label: "Storage & Memory", items: [
+    { key: "ssd_upgrade", label: "SSD Upgrade", category: "slow_performance" },
+    { key: "hdd_issue", label: "HDD Issue", category: "data_recovery" },
+    { key: "ram_upgrade", label: "RAM Upgrade", category: "slow_performance" },
+    { key: "storage_not_detected", label: "Storage Not Detected", category: "data_recovery" },
+  ] },
+  { key: "body", label: "Body & Hinges", items: [
+    { key: "hinge_damage", label: "Hinge Damage", category: "physical_damage" },
+    { key: "body_damage", label: "Body Damage", category: "physical_damage" },
+    { key: "screen_frame_damage", label: "Screen Frame Damage", category: "physical_damage" },
+  ] },
+  { key: "software", label: "Software", items: [
+    { key: "windows_installation", label: "Windows Installation", category: "software" },
+    { key: "os_issue", label: "Operating System Issue", category: "software" },
+    { key: "driver_issue", label: "Driver Issue", category: "software" },
+    { key: "virus_removal", label: "Virus Removal", category: "software" },
+    { key: "data_recovery", label: "Data Recovery", category: "data_recovery" },
+  ] },
+] as const satisfies readonly { key: string; label: string; items: readonly { key: string; label: string; category: ProblemCategory }[] }[];
+
+export type ProblemKey = (typeof PROBLEM_GROUPS)[number]["items"][number]["key"];
+export const PROBLEM_KEYS = PROBLEM_GROUPS.flatMap((g) => g.items.map((i) => i.key)) as unknown as readonly [ProblemKey, ...ProblemKey[]];
+const PROBLEM_INDEX = new Map<string, { label: string; category: ProblemCategory; group: string }>(
+  PROBLEM_GROUPS.flatMap((g) => g.items.map((i) => [i.key, { label: i.label, category: i.category, group: g.label }] as const)),
+);
+/** English label of a problem key (unknown keys are returned as-is). */
+export function problemLabel(key: string): string {
+  return PROBLEM_INDEX.get(key)?.label ?? key;
+}
+export function problemCategoryOf(key: string): ProblemCategory | null {
+  return PROBLEM_INDEX.get(key)?.category ?? null;
+}
+/** "No Display, Not Charging — screen cracked on left" (selected problems, then the free text). */
+export function problemSummary(problems: readonly string[] | null | undefined, description?: string | null): string {
+  const labels = (problems ?? []).map(problemLabel);
+  const text = description?.trim() ?? "";
+  if (labels.length && text) return `${labels.join(", ")} — ${text}`;
+  return labels.length ? labels.join(", ") : text;
+}
+
 export const TIME_SLOTS = ["10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"] as const;
 export type TimeSlot = (typeof TIME_SLOTS)[number];
 

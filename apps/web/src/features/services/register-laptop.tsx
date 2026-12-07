@@ -42,7 +42,8 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
     { name: "_laptop", label: t("register.laptopSection"), type: "heading" },
     { name: "laptop.brand", label: t("fields.brand"), type: "select", options: o.brands, required: true },
     { name: "laptop.model", label: t("fields.model"), type: "text", required: true, placeholder: t("register.modelPlaceholder") },
-    { name: "problemDescription", label: t("register.problemDescription"), type: "textarea", wide: true, placeholder: t("register.problemPlaceholder") },
+    { name: "problems", label: t("problems.label"), type: "problems", wide: true },
+    { name: "problemDescription", label: t("problems.details"), type: "textarea", wide: true, placeholder: t("register.problemPlaceholder") },
     { name: "estimatedAmountPaise", label: t("register.estimateOptional"), type: "money" },
     { name: "initialStage", label: t("register.status"), type: "select", options: stages, required: true },
     { name: "intake.chargerReceived", label: t("intake.charger"), type: "switch" },
@@ -71,6 +72,7 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
               "customer.name": params?.get("name") ?? "",
               "customer.phone": params?.get("phone") ?? "",
               initialStage: "received",
+              problems: [],
               "intake.chargerReceived": false,
               "intake.bagReceived": false,
             }}

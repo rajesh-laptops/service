@@ -2,7 +2,10 @@
 
 import {
   buildWhatsAppLink,
+  buildWhatsAppWebLink,
   customerStatusText,
+  GOOGLE_REVIEW_URL,
+  SHOP_WHATSAPP_NUMBER,
   DEFAULT_WA_TEMPLATES,
   formatRupees,
   normalizeWaPhone,
@@ -12,9 +15,10 @@ import {
   type WaTemplateKey,
   type WaVariables,
 } from "@lsc/business-rules";
-import { SETTINGS_DOC } from "@lsc/constants";
+import { problemSummary, SETTINGS_DOC } from "@lsc/constants";
 import type { BusinessSettingsDoc, ServiceJobDoc } from "@lsc/shared-types";
-import { CheckCheckIcon, RotateCcwIcon } from "lucide-react";
+import { CheckCheckIcon, CopyIcon, MonitorIcon, RotateCcwIcon, SmartphoneIcon } from "lucide-react";
+import { toast } from "sonner";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -59,18 +63,23 @@ export function shopVariables(settings: BusinessSettingsDoc | null | undefined) 
   };
 }
 
-type JobForMessage = Pick<ServiceJobDoc, "customerName" | "customerPhone" | "repairId" | "code" | "laptop" | "problemDescription" | "status" | "estimatedAmountPaise" | "finance">;
+type JobForMessage = Pick<ServiceJobDoc, "customerName" | "customerPhone" | "repairId" | "code" | "laptop" | "problemDescription" | "problems" | "status" | "estimatedAmountPaise" | "finance">;
 
 export function repairVariables(job: JobForMessage, settings: BusinessSettingsDoc | null | undefined): WaVariables {
   const repairId = job.repairId ?? job.code;
   const origin = typeof window !== "undefined" ? window.location.origin : BUSINESS_DEFAULTS.website;
-  const amount = job.finance?.chargesTotalPaise ? job.finance.chargesTotalPaise : job.estimatedAmountPaise;
+  const charges = job.finance?.chargesTotalPaise ?? 0;
+  const paid = job.finance?.netPaidPaise ?? 0;
+  const amount = charges ? charges : job.estimatedAmountPaise;
   return {
-    customerName: job.customerName,
+    customerName: job.customerName?.trim() || "Customer",
     repairId,
-    laptop: `${job.laptop.brand} ${job.laptop.model}`.trim(),
-    problem: job.problemDescription?.trim() || "To be checked",
+    laptop: `${job.laptop?.brand ?? ""} ${job.laptop?.model ?? ""}`.trim() || "your laptop",
+    problem: problemSummary(job.problems, job.problemDescription) || "To be checked",
     estimate: formatRupees(amount ?? null),
+    paidAmount: paid > 0 ? formatRupees(paid) : "₹0",
+    balance: charges ? (charges - paid > 0 ? formatRupees(charges - paid) : "Nil (fully paid)") : formatRupees(job.estimatedAmountPaise ?? null),
+    reviewLink: GOOGLE_REVIEW_URL,
     status: customerStatusText(job.status),
     trackingLink: `${origin}/track?id=${encodeURIComponent(repairId)}`,
     ...shopVariables(settings),
@@ -128,6 +137,9 @@ export function WhatsAppComposer({
   const vars = repairVariables(job, settings.data);
   const text = edited[key] ?? renderWaTemplate(templates[key], vars);
   const link = buildWhatsAppLink(job.customerPhone, text);
+  const webLink = buildWhatsAppWebLink(job.customerPhone, text);
+  // History entry only — WhatsApp opens; the person still has to press Send there.
+  const logOpened = () => void runCommand("logWhatsAppOpened", { serviceId, template: key });
 
   return (
     <Dialog
@@ -148,7 +160,7 @@ export function WhatsAppComposer({
         </DialogHeader>
         <div className="grid gap-4 md:grid-cols-[1fr_minmax(0,300px)]">
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-muted p-1 sm:grid-cols-4" role="tablist" aria-label={t("wa.template")}>
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-3" role="tablist" aria-label={t("wa.template")}>
               {WA_TEMPLATE_KEYS.map((k) => (
                 <button
                   key={k}
@@ -178,34 +190,41 @@ export function WhatsAppComposer({
           </div>
           <ChatPreview text={text} name={job.customerName} />
         </div>
-        <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-3 border-t border-border pt-4">
           <p className={cn("text-xs", link ? "text-muted-foreground" : "font-medium text-destructive")} data-testid="wa-phone-status">
             {link ? t("wa.manualSend", { phone: `+91 ${normalizeWaPhone(job.customerPhone)}` }) : t("wa.invalidPhone")}
           </p>
-          {link ? (
+          <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs text-foreground" data-testid="wa-account-note">{t("wa.accountNote", { number: SHOP_WHATSAPP_NUMBER })}</p>
+          <div className="grid gap-2 sm:grid-cols-[auto_1fr_1fr]">
             <Button
-              asChild
+              type="button"
+              variant="outline"
               size="lg"
-              className="press-effect h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b]"
-              data-testid="wa-open"
+              className="h-11"
+              data-testid="wa-copy"
+              onClick={() => void navigator.clipboard?.writeText(text).then(() => toast.success(t("wa.copied")), () => toast.error(t("wa.copyFailed")))}
             >
-              <a
-                href={link}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => {
-                  // History entry only — WhatsApp opens; the owner still has to press Send.
-                  void runCommand("logWhatsAppOpened", { serviceId, template: key });
-                }}
-              >
+              <CopyIcon /> {t("wa.copy")}
+            </Button>
+            {link ? (
+              <>
+                <Button asChild size="lg" className="press-effect h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b]" data-testid="wa-open">
+                  <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => logOpened()}>
+                    <SmartphoneIcon className="size-4" /> {t("wa.open")}
+                  </a>
+                </Button>
+                <Button asChild size="lg" variant="outline" className="press-effect h-11 border-[#25D366] text-[#128C7E] hover:bg-[#25D366]/10" data-testid="wa-web">
+                  <a href={webLink!} target="_blank" rel="noopener noreferrer" onClick={() => logOpened()}>
+                    <MonitorIcon className="size-4" /> {t("wa.openWeb")}
+                  </a>
+                </Button>
+              </>
+            ) : (
+              <Button size="lg" disabled className="h-11 sm:col-span-2" data-testid="wa-open">
                 <WhatsAppGlyph className="size-5" /> {t("wa.open")}
-              </a>
-            </Button>
-          ) : (
-            <Button size="lg" disabled className="h-11" data-testid="wa-open">
-              <WhatsAppGlyph className="size-5" /> {t("wa.open")}
-            </Button>
-          )}
+              </Button>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

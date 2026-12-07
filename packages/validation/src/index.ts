@@ -25,6 +25,7 @@ import {
   PAYMENT_METHODS,
   PERMISSIONS,
   PROBLEM_CATEGORIES,
+  PROBLEM_KEYS,
   SERVICE_STATUSES,
   SERVICE_TYPES,
   STAFF_DESIGNATIONS,
@@ -253,6 +254,9 @@ export type IntakeChecklistInput = z.input<typeof intakeChecklistSchema>;
 
 export const completeIntakeSchema = z.object({ serviceId: idSchema, intake: intakeChecklistSchema, serialNumber: optionalText(60) });
 
+/** Selected problems from the problem list (multi-select). */
+export const problemsSchema = z.array(z.enum(PROBLEM_KEYS, { error: V.invalidOption })).max(12).default([]);
+
 /** Walk-in intake: every check is optional so the counter flow stays quick ("not checked" by default). */
 export const walkInIntakeSchema = z.object({
   deviceCondition: condition.default("not_checked"),
@@ -278,6 +282,8 @@ export const createWalkInServiceSchema = z.object({
   customer: customerContactSchema,
   laptop: laptopSchema,
   problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }).default("other"),
+  /** Problems picked from the list (optional, multiple). */
+  problems: problemsSchema,
   /** Optional: the problem in the customer's words (can be added later). */
   problemDescription: z.string().trim().max(1500, V.tooLong).default(""),
   /** Optional estimated repair amount (paise) quoted at the counter. */
@@ -460,6 +466,7 @@ export const dealerSubmissionSchema = z.object({
   endCustomerPhone: indianMobileSchema,
   laptop: laptopSchema,
   problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }),
+  problems: problemsSchema,
   /** Optional: the problem in the customer's words. */
   description: z.string().trim().max(1500, V.tooLong).default(""),
   physicalCondition: requiredText(3, 500),
@@ -474,10 +481,11 @@ export const dealerSubmissionSchema = z.object({
 export type DealerSubmissionInput = z.input<typeof dealerSubmissionSchema>;
 /** Partial edit: fields that are not sent stay as they are (no defaults that could wipe saved data). */
 export const updateDealerSubmissionSchema = dealerSubmissionSchema
-  .omit({ clientRequestId: true, description: true, images: true, asDraft: true })
+  .omit({ clientRequestId: true, description: true, images: true, asDraft: true, problems: true })
   .partial()
   .extend({
     description: z.string().trim().max(1500, V.tooLong).optional(),
+    problems: z.array(z.enum(PROBLEM_KEYS, { error: V.invalidOption })).max(12).optional(),
     images: z.array(storagePathSchema).max(8).optional(),
     submissionId: idSchema,
     submit: z.boolean().default(false),
@@ -764,17 +772,20 @@ export const updateMyProfileSchema = z.object({
 /* ------------------------- WhatsApp Click-to-Chat -------------------------- */
 
 const waTemplateText = z.string().trim().min(10, V.tooShort).max(1500, V.tooLong);
-/** Owner edits the four Click-to-Chat message templates. Empty / missing keys keep the defaults. */
-export const saveWhatsAppTemplatesSchema = z.object({
-  received: waTemplateText,
-  repaired: waTemplateText,
-  ready: waTemplateText,
-  delivered: waTemplateText,
-});
+/** Keep in sync with WA_TEMPLATE_KEYS in @lsc/business-rules (checked by a unit test). */
+export const WA_TEMPLATE_KEY_VALUES = ["received", "diagnosis", "estimate", "repairing", "repaired", "ready", "payment", "delivered", "thank_you"] as const;
+/** Owner edits the WhatsApp Click-to-Chat templates. Missing keys keep the built-in defaults. */
+export const saveWhatsAppTemplatesSchema = z.object(Object.fromEntries(WA_TEMPLATE_KEY_VALUES.map((k) => [k, waTemplateText.optional()])) as Record<(typeof WA_TEMPLATE_KEY_VALUES)[number], z.ZodOptional<typeof waTemplateText>>);
 /** Activity history: the owner opened WhatsApp with a prefilled message (it is NOT a delivery receipt). */
 export const logWhatsAppOpenedSchema = z.object({
   serviceId: idSchema,
-  template: z.enum(["received", "repaired", "ready", "delivered"], { error: V.invalidOption }),
+  template: z.enum(WA_TEMPLATE_KEY_VALUES, { error: V.invalidOption }),
+});
+
+/** Admin picks which Google Business Profile location's reviews to sync. */
+export const selectGbpLocationSchema = z.object({
+  accountId: z.string().trim().regex(/^\d{1,40}$/, V.invalidOption),
+  locationId: z.string().trim().regex(/^\d{1,40}$/, V.invalidOption),
 });
 
 /* ------------------------------ simple repair flow ----------------------------- */
@@ -793,6 +804,7 @@ export const updateRepairDetailsSchema = z.object({
   customerPhone: indianMobileSchema,
   brand: requiredText(1, 40),
   model: requiredText(1, 80),
+  problems: z.array(z.enum(PROBLEM_KEYS, { error: V.invalidOption })).max(12).optional(),
   problemDescription: z.string().trim().max(1500, V.tooLong).default(""),
   estimatedAmountPaise: paiseSchema.nullable().optional(),
 });

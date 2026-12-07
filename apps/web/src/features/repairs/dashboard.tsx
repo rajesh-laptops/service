@@ -1,6 +1,7 @@
 "use client";
 
 import { REPAIR_STAGES, repairBucketOf, repairStageOf, templateForStatus, type RepairBucket, type RepairStage, type WaTemplateKey } from "@lsc/business-rules";
+import { problemSummary } from "@lsc/constants";
 import type { ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
@@ -40,10 +41,10 @@ const BUCKET_TONE: Record<RepairBucket, string> = {
 const digits = (s: string) => s.replace(/\D/g, "");
 
 /** Matches Repair ID, old IDs, Laptop ID, customer name, mobile (any format) and laptop brand/model. */
-export function matchesRepairSearch(j: Pick<Job, "repairId" | "code" | "previousRepairIds" | "laptopId" | "customerName" | "customerPhone" | "laptop" | "problemDescription">, query: string): boolean {
+export function matchesRepairSearch(j: Pick<Job, "repairId" | "code" | "previousRepairIds" | "laptopId" | "customerName" | "customerPhone" | "laptop" | "problemDescription" | "problems">, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const hay = `${j.repairId ?? ""} ${j.code} ${(j.previousRepairIds ?? []).join(" ")} ${j.laptopId ?? ""} ${j.customerName} ${j.laptop.brand} ${j.laptop.model} ${j.problemDescription}`.toLowerCase();
+  const hay = `${j.repairId ?? ""} ${j.code} ${(j.previousRepairIds ?? []).join(" ")} ${j.laptopId ?? ""} ${j.customerName} ${j.laptop.brand} ${j.laptop.model} ${problemSummary(j.problems, j.problemDescription)}`.toLowerCase();
   const phone = digits(j.customerPhone).slice(-10);
   // A number typed any way: "98765 43210", "+91 98765", "091-9876…".
   if (/^[\d\s+()-]+$/.test(q)) {
@@ -239,7 +240,7 @@ function RepairRow({ job, basePath, locale, canUpdate }: { job: Job; basePath: s
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{job.laptop.brand} {job.laptop.model}</p>
-            <p className="truncate text-xs text-muted-foreground">{job.problemDescription}</p>
+            <p className="truncate text-xs text-muted-foreground">{problemSummary(job.problems, job.problemDescription) || "—"}</p>
           </div>
         </Link>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -292,6 +293,7 @@ function EditRepairDialog({ job }: { job: Job }) {
         customerPhone: job.customerPhone,
         brand: job.laptop.brand,
         model: job.laptop.model,
+        problems: job.problems ?? [],
         problemDescription: job.problemDescription,
         estimatedAmountPaise: job.estimatedAmountPaise ? String(job.estimatedAmountPaise / 100) : "",
       }}
@@ -301,7 +303,8 @@ function EditRepairDialog({ job }: { job: Job }) {
         { name: "customerPhone", label: t("fields.mobile"), type: "phone", required: true },
         { name: "brand", label: t("fields.brand"), type: "text", required: true },
         { name: "model", label: t("fields.model"), type: "text", required: true },
-        { name: "problemDescription", label: t("register.problemDescription"), type: "textarea", wide: true },
+        { name: "problems", label: t("problems.label"), type: "problems", wide: true },
+        { name: "problemDescription", label: t("problems.details"), type: "textarea", wide: true },
         { name: "estimatedAmountPaise", label: t("register.estimateOptional"), type: "money" },
       ]}
     />

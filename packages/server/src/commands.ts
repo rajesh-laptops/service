@@ -22,6 +22,7 @@ import * as digitalProfile from "./modules/digital-profile";
 import * as identifiers from "./modules/identifiers";
 import * as photos from "./modules/photos";
 import * as repairFlow from "./modules/repair-flow";
+import * as gbp from "./reviews/gbp";
 import * as invitations from "./modules/invitations";
 import * as media from "./modules/media";
 import * as pub from "./modules/public";
@@ -197,6 +198,9 @@ export const COMMANDS: Record<string, CommandDef> = {
   importHistoricalReviews: { schema: empty, access: staff("settings.manage"), handler: reviews.importHistoricalReviews as never },
   syncGoogleReviews: { schema: empty, access: staff("settings.manage"), handler: ((ctx: CommandContext) => reviews.syncGoogleReviews(ctx)) as never },
   setReviewHidden: { schema: reviews.setReviewHiddenSchema, access: staff("settings.manage"), handler: reviews.setReviewHidden as never },
+  listGbpLocations: { schema: empty, access: staff("settings.manage"), handler: gbp.listGbpLocations as never },
+  selectGbpLocation: { schema: S.selectGbpLocationSchema, access: staff("settings.manage"), handler: gbp.selectGbpLocation as never },
+  disconnectGbp: { schema: empty, access: staff("settings.manage"), handler: gbp.disconnectGbp as never },
   getReviewSyncStatus: { schema: empty, access: staff("settings.manage"), handler: reviews.getReviewSyncStatus as never },
   upsertMediaItem: { schema: S.upsertMediaItemSchema, access: staff("settings.manage"), handler: media.upsertMediaItem as never },
   deleteMediaItem: { schema: S.deleteMediaItemSchema, access: staff("settings.manage"), handler: media.deleteMediaItem as never },
@@ -322,6 +326,8 @@ const NO_SIDE_EFFECTS = new Set<string>([
   "myPushDevices",
   "markNotificationRead",
   "getMyDigitalProfile",
+  "listGbpLocations",
+  "getReviewSyncStatus",
   "logWhatsAppOpened",
 ]);
 

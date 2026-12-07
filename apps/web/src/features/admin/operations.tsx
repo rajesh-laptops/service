@@ -1,6 +1,7 @@
 "use client";
 
 import { isServiceActive } from "@lsc/business-rules";
+import { problemSummary } from "@lsc/constants";
 import { BOOKING_STATUSES, ESTIMATE_STATUSES, LAPTOP_BRANDS, PROBLEM_CATEGORIES, SERVICE_STATUSES, SUPPORTED_LOCALES, TIME_SLOTS } from "@lsc/constants";
 import type { BookingDoc, CustomerProfile, EstimateDoc, InvoiceDoc, PaymentDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
@@ -264,7 +265,8 @@ export function WalkInDialog({
         { name: "laptop.model", label: t("fields.model"), type: "text", required: true },
         { name: "laptop.serialNumber", label: t("fields.serialNumber"), type: "text" },
         { name: "problemCategory", label: t("fields.category"), type: "select", options: o.categories, required: true },
-        { name: "problemDescription", label: t("fields.description"), type: "textarea", wide: true },
+        { name: "problems", label: t("problems.label"), type: "problems", wide: true },
+        { name: "problemDescription", label: t("problems.details"), type: "textarea", wide: true },
         { name: "intake.deviceCondition", label: t("intake.device"), type: "select", options: cond, required: true },
         { name: "intake.screenCondition", label: t("intake.screen"), type: "select", options: cond, required: true },
         { name: "intake.bodyCondition", label: t("intake.body"), type: "select", options: cond, required: true },
@@ -335,7 +337,7 @@ export function ServicesTable({ constraints, deps, basePath, title, description,
           },
           { id: "customer", header: t("fields.customer"), cell: (j) => <div><p className="font-medium">{j.customerName}</p><p className="text-xs text-muted-foreground">{formatPhone(j.customerPhone)}</p></div>, value: (j) => j.customerName, sortable: true },
           { id: "laptop", header: t("fields.laptop"), cell: (j) => `${j.laptop.brand} ${j.laptop.model}`, value: (j) => `${j.laptop.brand} ${j.laptop.model}` },
-          { id: "problem", header: t("fields.problem"), cell: (j) => <span className="block max-w-[220px] truncate">{j.problemDescription}</span>, value: (j) => j.problemDescription },
+          { id: "problem", header: t("fields.problem"), cell: (j) => <span className="block max-w-[220px] truncate">{problemSummary(j.problems, j.problemDescription) || "—"}</span>, value: (j) => problemSummary(j.problems, j.problemDescription) },
           { id: "tech", header: t("fields.technician"), cell: (j) => j.assignedTechnicianName ?? <span className="text-muted-foreground">{t("job.unassigned")}</span>, value: (j) => j.assignedTechnicianName ?? "", sortable: true },
           { id: "source", header: t("fields.source"), cell: (j) => t(`sources.${j.source.type}`), value: (j) => j.source.type },
           { id: "status", header: t("common.status"), cell: (j) => <ServiceStatusBadge status={j.status} />, value: (j) => j.status, sortable: true },

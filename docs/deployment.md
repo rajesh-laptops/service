@@ -34,3 +34,13 @@ Functions: `onInAppNotificationCreated` (web push), `attendanceReminder` (10:00 
 2. Fill in Settings: business profile, hours, slots, GST, numbering and warranty.
 3. Invite staff (Users / Staff) and dealers (Dealers).
 4. WhatsApp: nothing to set up — see `whatsapp-click-to-chat.md`.
+
+## Google Business Profile (reviews)
+
+1. Google Cloud Console → **APIs & Services** → enable *My Business Account Management API*, *My Business Business Information API* and *Google My Business API* (reviews; requires approved GBP API access).
+2. **OAuth consent screen**: External, add scope `https://www.googleapis.com/auth/business.manage`.
+3. **Credentials → Create OAuth client ID → Web application**. Authorised redirect URI: `https://laptoprefix.in/api/google/oauth/callback`.
+4. Vercel → Project *web* → Settings → Environment Variables (Production): `GBP_CLIENT_ID`, `GBP_CLIENT_SECRET` (mark Sensitive). Redeploy.
+5. Admin → **Reviews** → **Connect Google** → sign in with the account that manages the Business Profile → choose the location → **Sync now**.
+
+The refresh token is stored server-side in Firestore `serverSecrets/gbp` (no client access). `GBP_REFRESH_TOKEN`, `GBP_ACCOUNT_ID`, `GBP_LOCATION_ID` remain optional manual overrides.

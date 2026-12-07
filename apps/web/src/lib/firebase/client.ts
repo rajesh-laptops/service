@@ -62,3 +62,14 @@ export function getFirestoreDb(): Firestore {
   if (shouldUseEmulators()) connectFirestoreToEmulator(db);
   return db;
 }
+
+/** The signed-in user's ID token once Firebase Auth has restored the session (null when signed out). */
+export async function currentIdToken(force = false): Promise<string | null> {
+  try {
+    const auth = getFirebaseAuth();
+    await auth.authStateReady();
+    return auth.currentUser ? await auth.currentUser.getIdToken(force) : null;
+  } catch {
+    return null;
+  }
+}

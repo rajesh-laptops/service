@@ -1982,7 +1982,21 @@
     "syncNow": "अभी सिंक करें",
     "synced": "रिव्यू सिंक हुए",
     "text": "रिव्यू",
-    "visibility": "वेबसाइट"
+    "visibility": "वेबसाइट",
+    "gbpConnected": "Google Business Profile कनेक्ट हो गया।",
+    "gbpNeedsClient": "पहले Vercel में GBP_CLIENT_ID और GBP_CLIENT_SECRET जोड़ें, फिर दोबारा डिप्लॉय करें।",
+    "gbpNeedsClientShort": "Client ID / secret नहीं है",
+    "gbpConnectFailed": "Google कनेक्ट नहीं हुआ:",
+    "gbpNoLocations": "इस Google खाते में कोई Business Profile लोकेशन नहीं मिली।",
+    "gbpLocationSaved": "रिव्यू {name} से सिंक होंगे।",
+    "gbpDisconnected": "Google Business Profile डिस्कनेक्ट हो गया।",
+    "gbpChooseLocation": "कनेक्ट – लोकेशन चुनें",
+    "gbpConnect": "Google कनेक्ट करें",
+    "gbpReconnect": "दोबारा कनेक्ट करें",
+    "gbpPickLocation": "लोकेशन चुनें",
+    "gbpUseLocation": "यह चुनें",
+    "gbpDisconnect": "डिस्कनेक्ट",
+    "gbpSetupHint": "Google Cloud Console → APIs & Services → Credentials में OAuth client (Web application) बनाएँ और यह Redirect URI जोड़ें। फिर client ID और secret को Vercel में GBP_CLIENT_ID और GBP_CLIENT_SECRET के रूप में डालें:"
   },
   "refurbished": {
     "add": "लिस्टिंग जोड़ें",
@@ -3258,17 +3272,22 @@
     "composeTitle": "WhatsApp संदेश",
     "template": "संदेश टेम्पलेट",
     "templates": {
-      "received": "प्राप्त",
-      "repaired": "रिपेयर हो गया",
+      "received": "लैपटॉप प्राप्त",
+      "repaired": "रिपेयर पूरा",
       "ready": "ले जाने के लिए तैयार",
-      "delivered": "डिलीवर"
+      "delivered": "डिलीवर हो गया",
+      "diagnosis": "जाँच पूरी",
+      "estimate": "अनुमान मंज़ूरी",
+      "repairing": "रिपेयर जारी",
+      "payment": "भुगतान पुष्टि",
+      "thank_you": "धन्यवाद"
     },
     "message": "संदेश",
     "reset": "बदलाव हटाएँ",
     "editHint": "इस ग्राहक के लिए संदेश बदल सकते हैं। टेम्पलेट WhatsApp पेज पर बदलें।",
-    "manualSend": "WhatsApp {phone} के साथ चैट खोलेगा। संदेश देखें और WhatsApp में Send दबाएँ।",
+    "manualSend": "{phone} के साथ चैट खुलेगी। संदेश देखें और WhatsApp में Send दबाएँ।",
     "invalidPhone": "इस ग्राहक का मोबाइल नंबर सही 10 अंकों का भारतीय नंबर नहीं है। पहले विवरण बदलें।",
-    "open": "WhatsApp खोलें",
+    "open": "WhatsApp ऐप",
     "send": "WhatsApp",
     "templatesTitle": "WhatsApp संदेश",
     "templatesHint": "ग्राहकों को भेजे जाने वाले चार संदेश बदलें। नाम और Repair ID अपने-आप भरते हैं।",
@@ -3276,6 +3295,21 @@
     "placeholdersHint": "फ़ील्ड जोड़ने के लिए टैप करें। भेजते समय रिपेयर के विवरण से बदल जाएगा।",
     "templateTooShort": "हर संदेश 10–1500 अक्षरों का होना चाहिए।",
     "templatesSaved": "WhatsApp संदेश सेव हुए",
-    "restoreDefault": "डिफ़ॉल्ट वापस लाएँ"
+    "restoreDefault": "डिफ़ॉल्ट वापस लाएँ",
+    "accountNote": "संदेश इस डिवाइस पर लॉग-इन WhatsApp खाते से जाते हैं। दुकान के नंबर {number} से भेजने के लिए उसी खाते से WhatsApp (या WhatsApp Web) खोलें।",
+    "copy": "संदेश कॉपी करें",
+    "copied": "संदेश कॉपी हुआ",
+    "copyFailed": "कॉपी नहीं हुआ — टेक्स्ट चुनकर कॉपी करें",
+    "openWeb": "WhatsApp Web",
+    "previewAll": "सभी देखें",
+    "editOne": "बदलें",
+    "reviewBadge": "Google रिव्यू माँगता है"
+  },
+  "problems": {
+    "label": "समस्याएँ",
+    "search": "समस्या खोजें (जैसे display, charging)",
+    "selected": "चुनी गई समस्याएँ",
+    "noMatch": "कोई मिलती समस्या नहीं — नीचे बॉक्स में लिखें।",
+    "details": "अन्य विवरण / ग्राहक के शब्दों में (वैकल्पिक)"
   }
 }

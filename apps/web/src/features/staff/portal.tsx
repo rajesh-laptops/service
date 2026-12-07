@@ -1,6 +1,7 @@
 "use client";
 
 import { SUPPORTED_LOCALES, type ServiceStatus } from "@lsc/constants";
+import { problemSummary } from "@lsc/constants";
 import type { AttendanceDoc, InAppNotificationDoc, LeaveRequestDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
@@ -252,7 +253,7 @@ export function StaffDashboard() {
               <ul className="divide-y divide-border">{fresh.map((j) => (
                 <li key={j.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm transition-colors duration-150 hover:bg-muted/45">
                   <Link href={`/staff/job-details/${j.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">{j.repairId ?? j.code}</Link>
-                  <span className="flex-1 truncate">{j.laptop.brand} {j.laptop.model} — {j.problemDescription}</span>
+                  <span className="flex-1 truncate">{j.laptop.brand} {j.laptop.model}{problemSummary(j.problems, j.problemDescription) ? ` — ${problemSummary(j.problems, j.problemDescription)}` : ""}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">{j.updatedAt ? formatDate(j.updatedAt.toDate(), locale) : ""}</span>
                 </li>
               ))}</ul>

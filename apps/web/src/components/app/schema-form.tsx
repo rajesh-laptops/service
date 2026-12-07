@@ -10,12 +10,13 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { ProblemPicker } from "@/components/app/problem-picker";
 import { uploadFiles, validateUpload } from "@/lib/data/uploads";
 import { VoiceRecorder } from "@/components/app/voice-recorder";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
-export type FieldType = "heading" | "text" | "textarea" | "email" | "phone" | "number" | "money" | "date" | "time" | "select" | "switch" | "checkbox" | "files" | "voice" | "password";
+export type FieldType = "heading" | "text" | "textarea" | "email" | "phone" | "number" | "money" | "date" | "time" | "select" | "switch" | "checkbox" | "files" | "voice" | "password" | "problems";
 
 export interface FieldDef {
   name: string; // dotted paths build nested objects, e.g. "laptop.brand"
@@ -56,7 +57,7 @@ export function toInput(fields: FieldDef[], values: Values, extra: Values = {}):
     if (f.type === "money") v = raw === "" || raw === undefined ? undefined : Math.round(Number(raw) * 100);
     else if (f.type === "number") v = raw === "" || raw === undefined ? undefined : Number(raw);
     else if (f.type === "switch" || f.type === "checkbox") v = !!raw;
-    else if (f.type === "files" || f.type === "voice") v = (raw as string[] | undefined) ?? [];
+    else if (f.type === "files" || f.type === "voice" || f.type === "problems") v = (raw as string[] | undefined) ?? [];
     else if (typeof raw === "string") v = raw.trim() === "" ? undefined : raw;
     if (v !== undefined) setPath(out, f.name, v);
   }
@@ -194,6 +195,9 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
         );
         let control: ReactNode;
         switch (f.type) {
+          case "problems":
+            control = <ProblemPicker id={id} value={(v as string[] | undefined) ?? []} onChange={(x) => set(f.name, x)} />;
+            break;
           case "textarea":
             control = <Textarea {...common} rows={4} value={v as string} placeholder={f.placeholder} onChange={(e) => set(f.name, e.target.value)} />;
             break;

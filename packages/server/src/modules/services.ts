@@ -1,5 +1,6 @@
 import { calculateEstimate, canStaffActOnJob, canTransitionService, isServiceActive, stagePath, type RepairStage, type ServiceGuardContext } from "@lsc/business-rules";
 import { COLLECTIONS, type Permission, type ServiceStatus, type TimelineVisibility } from "@lsc/constants";
+import { problemCategoryOf, problemSummary } from "@lsc/constants";
 import type { Actor, BookingDoc, DealerSubmissionDoc, EstimateApprovalTokenDoc, EstimateDoc, ServiceJobDoc } from "@lsc/shared-types";
 import {
   assignTechnicianSchema,
@@ -176,6 +177,7 @@ interface NewJobData {
   laptop: ServiceJobDoc["laptop"];
   problemCategory: ServiceJobDoc["problemCategory"];
   problemDescription: string;
+  problems?: string[];
   dealerPricePaise?: number | null;
 }
 
@@ -184,6 +186,7 @@ function writeNewJob(tx: Transaction, ref: DocumentReference, code: string, d: N
     id: ref.id,
     code,
     ...d,
+    problems: d.problems ?? [],
     dealerPricePaise: d.dealerPricePaise ?? null,
     status: "SERVICE_CREATED" as ServiceStatus,
     holdFromStatus: null,
@@ -231,7 +234,7 @@ function assignInTx(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc,
   tx.update(ref, { assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name, updatedAt: FieldValue.serverTimestamp() });
   const previous = job.assignedTechnicianName;
   addTimeline(tx, job, { type: "assignment", message: previous ? `Transferred from ${previous} to ${tech.name}` : `Assigned to ${tech.name}`, visibility: "internal", actor });
-  notifyInApp(tx, { recipientUid: tech.uid, title: `New job ${job.code}`, body: `${job.laptop.brand} ${job.laptop.model} — ${job.problemDescription.slice(0, 80)}`, link: `/staff/job-details/${job.id}` });
+  notifyInApp(tx, { recipientUid: tech.uid, title: `New job ${job.code}`, body: `${job.laptop.brand} ${job.laptop.model} — ${problemSummary(job.problems, job.problemDescription).slice(0, 80)}`, link: `/staff/job-details/${job.id}` });
   return { ...job, assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name };
 }
 
@@ -295,6 +298,7 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
         laptop: dealerSub.laptop,
         problemCategory: dealerSub.problemCategory,
         problemDescription: dealerSub.description,
+        problems: dealerSub.problems ?? [],
         dealerPricePaise: dealerSub.dealerPricePaise,
       };
     }
@@ -385,11 +389,13 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
       dealerId: null,
       dealerName: null,
       laptop: { brand: input.laptop.brand, model: input.laptop.model, serialNumber: input.laptop.serialNumber ?? null },
-      problemCategory: input.problemCategory,
+      // The report category follows the first picked problem unless one was chosen explicitly.
+      problemCategory: input.problemCategory !== "other" ? input.problemCategory : (input.problems.map(problemCategoryOf).find(Boolean) ?? "other"),
       problemDescription: input.problemDescription,
+      problems: input.problems,
     }, actor);
     // Quick counter flow: condition checks are optional ("not checked"); the problem doubles as the reported issue.
-    const intake = { ...input.intake, customerReportedIssue: input.intake.customerReportedIssue || input.problemDescription } as z.output<typeof completeIntakeSchema>["intake"];
+    const intake = { ...input.intake, customerReportedIssue: input.intake.customerReportedIssue || problemSummary(input.problems, input.problemDescription) } as z.output<typeof completeIntakeSchema>["intake"];
     tx.create(db().collection(COLLECTIONS.serviceIntake).doc(ref.id), intakeDoc(job, intake, actor));
     job = applyTransition(tx, ref, job, "LAPTOP_RECEIVED", {
       actor,

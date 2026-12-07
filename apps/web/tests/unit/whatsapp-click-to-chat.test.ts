@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildWhatsAppLink,
+  buildWhatsAppWebLink,
+  GOOGLE_REVIEW_URL,
+  WA_REVIEW_TEMPLATES,
   customerStatusText,
   DEFAULT_WA_TEMPLATES,
   formatRupees,
@@ -13,7 +16,8 @@ import {
   WA_TEMPLATE_KEYS,
 } from "@lsc/business-rules";
 import { formatRepairId } from "@lsc/server";
-import { createWalkInServiceSchema, dealerSubmissionSchema, intakeChecklistSchema, saveWhatsAppTemplatesSchema, updateDealerSubmissionSchema, setRepairStageSchema, updateRepairDetailsSchema } from "@lsc/validation";
+import { problemCategoryOf, problemLabel, problemSummary, PROBLEM_GROUPS } from "@lsc/constants";
+import { WA_TEMPLATE_KEY_VALUES, createWalkInServiceSchema, dealerSubmissionSchema, intakeChecklistSchema, saveWhatsAppTemplatesSchema, updateDealerSubmissionSchema, setRepairStageSchema, updateRepairDetailsSchema } from "@lsc/validation";
 
 const vars = {
   customerName: "Ravi Kumar",
@@ -26,6 +30,9 @@ const vars = {
   shopPhone: "+91 91824 57516",
   shopAddress: "Mukarampura, Karimnagar – 505001",
   trackingLink: "https://laptoprefix.in/track?id=RLR-101",
+  paidAmount: "₹2,500",
+  balance: "Nil (fully paid)",
+  reviewLink: GOOGLE_REVIEW_URL,
 };
 
 describe("Indian mobile validation for wa.me", () => {
@@ -56,20 +63,39 @@ describe("wa.me links", () => {
 });
 
 describe("message templates", () => {
-  it("has exactly the four templates and fills every placeholder", () => {
-    expect([...WA_TEMPLATE_KEYS]).toEqual(["received", "repaired", "ready", "delivered"]);
+  it("has the nine stage templates and fills every placeholder", () => {
+    expect([...WA_TEMPLATE_KEYS]).toEqual(["received", "diagnosis", "estimate", "repairing", "repaired", "ready", "payment", "delivered", "thank_you"]);
+    expect([...WA_TEMPLATE_KEY_VALUES]).toEqual([...WA_TEMPLATE_KEYS]);
     for (const k of WA_TEMPLATE_KEYS) {
       const out = renderWaTemplate(DEFAULT_WA_TEMPLATES[k], vars);
-      expect(out).not.toMatch(/\{\w+\}/);
+      expect(out).not.toMatch(/\{\w+\}|undefined|null/);
       expect(out).toContain("Ravi Kumar");
       expect(out).toContain("RLR-101");
-      expect(out).toContain("HP Pavilion 15");
       expect(out).toContain("Rajesh Laptop Repairs");
       expect(out).toContain("+91 91824 57516");
       expect(out).toContain("Karimnagar");
     }
     expect(renderWaTemplate(DEFAULT_WA_TEMPLATES.received, vars)).toContain("Screen flickers & no charging");
     expect(renderWaTemplate(DEFAULT_WA_TEMPLATES.received, vars)).toContain("₹2,500");
+  });
+  it("asks for a Google review only once the repair is finished", () => {
+    expect(GOOGLE_REVIEW_URL).toBe("https://g.page/r/CXcojrqoYpdZEAE/review");
+    for (const k of WA_TEMPLATE_KEYS) {
+      const out = renderWaTemplate(DEFAULT_WA_TEMPLATES[k], vars);
+      expect(out.includes(GOOGLE_REVIEW_URL)).toBe(WA_REVIEW_TEMPLATES.includes(k));
+    }
+    expect([...WA_REVIEW_TEMPLATES].sort()).toEqual(["delivered", "payment", "thank_you"]);
+  });
+  it("never prints undefined or empty values", () => {
+    const out = renderWaTemplate(DEFAULT_WA_TEMPLATES.received, { customerName: "", repairId: "RLR-101", problem: undefined as unknown as string, estimate: "undefined" });
+    expect(out).toContain("Dear Customer");
+    expect(out).toContain("To be checked");
+    expect(out).toContain("To be confirmed");
+    expect(out).not.toMatch(/undefined|\{\w+\}/);
+  });
+  it("builds a WhatsApp Web link for desktop", () => {
+    expect(buildWhatsAppWebLink("9876543210", "Hi & bye")).toBe(`https://web.whatsapp.com/send?phone=919876543210&text=${encodeURIComponent("Hi & bye")}`);
+    expect(buildWhatsAppWebLink("123", "x")).toBeNull();
   });
   it("leaves unknown placeholders visible so the owner spots typos", () => {
     expect(renderWaTemplate("Hi {customerName} {oops}", vars)).toBe("Hi Ravi Kumar {oops}");
@@ -81,16 +107,22 @@ describe("message templates", () => {
   it("validates edited templates", () => {
     const ok = { received: "Hello {customerName}!", repaired: "Repaired {repairId}", ready: "Ready {repairId}", delivered: "Delivered {repairId}" };
     expect(saveWhatsAppTemplatesSchema.safeParse(ok).success).toBe(true);
+    expect(saveWhatsAppTemplatesSchema.safeParse({ thank_you: "Thanks {customerName}, review: {reviewLink}" }).success).toBe(true);
     expect(saveWhatsAppTemplatesSchema.safeParse({ ...ok, ready: "hi" }).success).toBe(false);
     expect(saveWhatsAppTemplatesSchema.safeParse({ ...ok, delivered: "x".repeat(1501) }).success).toBe(false);
   });
   it("picks the template that matches the status", () => {
     expect(templateForStatus("LAPTOP_RECEIVED")).toBe("received");
     expect(templateForStatus("DIAGNOSIS_IN_PROGRESS")).toBe("received");
+    expect(templateForStatus("DIAGNOSIS_COMPLETED")).toBe("diagnosis");
+    expect(templateForStatus("AWAITING_CUSTOMER_APPROVAL")).toBe("estimate");
+    expect(templateForStatus("REPAIR_IN_PROGRESS")).toBe("repairing");
     expect(templateForStatus("REPAIR_COMPLETED")).toBe("repaired");
     expect(templateForStatus("READY_FOR_COLLECTION")).toBe("ready");
     expect(templateForStatus("PAYMENT_PENDING")).toBe("ready");
+    expect(templateForStatus("PAID")).toBe("payment");
     expect(templateForStatus("DELIVERED")).toBe("delivered");
+    expect(templateForStatus("CLOSED")).toBe("thank_you");
     expect(customerStatusText("READY_FOR_COLLECTION")).toBe("Ready to collect");
   });
   it("formats rupees for messages", () => {
@@ -179,5 +211,26 @@ describe("problem description is optional for every role", () => {
   it("the intake checklist accepts an empty reported issue", () => {
     const r = intakeChecklistSchema.safeParse({ deviceCondition: "good", screenCondition: "good", bodyCondition: "good", keyboardCondition: "good", powerCondition: "powers_on", customerAcknowledged: true });
     expect(r.success && r.data.customerReportedIssue).toBe("");
+  });
+});
+
+describe("problem list", () => {
+  it("has the eight professional groups with unique keys", () => {
+    expect(PROBLEM_GROUPS.map((g) => g.label)).toEqual(["Power & Motherboard", "Display", "Charging & Battery", "Keyboard & Touchpad", "Cooling & Performance", "Storage & Memory", "Body & Hinges", "Software"]);
+    const keys = PROBLEM_GROUPS.flatMap((g) => g.items.map((i) => i.key));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.length).toBe(36);
+  });
+  it("labels, categorises and summarises problems", () => {
+    expect(problemLabel("dc_jack_damaged")).toBe("DC Jack Damaged");
+    expect(problemCategoryOf("no_display")).toBe("display");
+    expect(problemSummary(["no_display", "not_charging"], "Dropped yesterday")).toBe("No Display, Not Charging — Dropped yesterday");
+    expect(problemSummary([], "")).toBe("");
+  });
+  it("accepts several problems at registration and rejects unknown ones", () => {
+    const base = { customer: { name: "Ravi Kumar", phone: "9876543210" }, laptop: { brand: "HP", model: "15s" }, clientRequestId: "req_1234567890abcdef" };
+    const r = createWalkInServiceSchema.safeParse({ ...base, problems: ["no_display", "not_charging"] });
+    expect(r.success && r.data.problems).toEqual(["no_display", "not_charging"]);
+    expect(createWalkInServiceSchema.safeParse({ ...base, problems: ["teleport"] }).success).toBe(false);
   });
 });

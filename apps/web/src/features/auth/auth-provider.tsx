@@ -4,8 +4,8 @@ import { onIdTokenChanged, signOut as fbSignOut, type User } from "firebase/auth
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { UserDoc } from "@lsc/shared-types";
-import { runCommand } from "@/lib/api/client";
-import { getFirebaseAuth } from "@/lib/firebase/client";
+import { runCommand, setAuthTokenProvider } from "@/lib/api/client";
+import { currentIdToken, getFirebaseAuth } from "@/lib/firebase/client";
 import { isFirebaseClientConfigured } from "@/lib/firebase/config";
 import { createLogger } from "@/lib/logging";
 import { disablePushForSignOut } from "@/lib/notifications/device";
@@ -62,21 +62,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.data.user;
   }, []);
 
+  // Uid whose profile is loaded (a ref, so hourly token refreshes don't re-fetch the profile).
+  const loadedUid = useRef<string | null>(null);
   useEffect(() => {
     if (!configured) return;
-    return onIdTokenChanged(getFirebaseAuth(), (u) => {
+    const auth = getFirebaseAuth();
+    // One token source for every API call: Firebase Auth itself, once it has restored the session.
+    setAuthTokenProvider((force) => currentIdToken(force));
+    const unsubscribe = onIdTokenChanged(auth, (u) => {
       setUser(u);
       if (!u) {
+        loadedUid.current = null;
         setProfile(null);
         setStatus("signed_out");
-      } else if (!profile || profile.uid !== u.uid) {
+      } else if (loadedUid.current !== u.uid) {
+        loadedUid.current = u.uid;
         void loadProfile(u);
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- subscribe once
-  }, [configured]);
+    return () => {
+      unsubscribe();
+      setAuthTokenProvider(null);
+    };
+  }, [configured, loadProfile]);
 
-  const getToken = useCallback(async () => (user ? user.getIdToken() : null), [user]);
+  const getToken = useCallback(async () => (configured ? currentIdToken() : null), [configured]);
 
   const completeSignIn = useCallback(async (opts?: { remember?: boolean }) => {
     const u = getFirebaseAuth().currentUser;

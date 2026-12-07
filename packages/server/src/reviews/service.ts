@@ -5,6 +5,7 @@ import { FieldValue, type Timestamp } from "firebase-admin/firestore";
 import historical from "../data/historical-reviews.json";
 import { writeAuditNow } from "../audit";
 import { actorOf, type CommandContext } from "../context";
+import { explainGoogleError, gbpAccessToken, gbpRedirectUri, resolveGbpConfig } from "./gbp";
 import { AppError } from "../errors";
 import { db, isAdminConfigured } from "../firebase";
 import { reviewFingerprint, type ParsedReview } from "./parse";
@@ -86,6 +87,7 @@ export async function setReviewHidden(ctx: CommandContext, input: z.output<typeo
 
 /* ----------------------- Google Business Profile API sync ---------------------- */
 
+/** Synchronous view of the environment-only configuration (kept for health checks and tests). */
 export function gbpConfig(env: Record<string, string | undefined> = process.env) {
   const c = {
     clientId: env.GBP_CLIENT_ID || null,
@@ -111,20 +113,19 @@ interface GbpReview {
 
 /** Pulls all reviews for the configured location (OAuth refresh token of the profile owner/manager). */
 export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typeof fetch = fetch) {
-  const cfg = gbpConfig();
+  const cfg = await resolveGbpConfig();
   await statusRef().set({ lastAttemptAt: FieldValue.serverTimestamp(), configured: cfg.configured }, { merge: true });
   if (!cfg.configured) {
-    await statusRef().set({ lastError: "Google Business Profile API credentials are not configured (GBP_* variables)." }, { merge: true });
-    throw new AppError("NOT_CONFIGURED", "Google Business Profile API is not configured.");
+    const why = !cfg.clientConfigured
+      ? "Add GBP_CLIENT_ID and GBP_CLIENT_SECRET in Vercel, then click “Connect Google”."
+      : !cfg.connected
+        ? "Click “Connect Google” to authorise access to your Business Profile."
+        : "Choose which business location to sync.";
+    await statusRef().set({ lastError: why }, { merge: true });
+    throw new AppError("NOT_CONFIGURED", why, { expose: true });
   }
   try {
-    const tokenRes = await fetcher("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: cfg.clientId!, client_secret: cfg.clientSecret!, refresh_token: cfg.refreshToken!, grant_type: "refresh_token" }),
-    });
-    if (!tokenRes.ok) throw new Error(`OAuth token request failed (${tokenRes.status})`);
-    const { access_token } = (await tokenRes.json()) as { access_token: string };
+    const access_token = await gbpAccessToken(cfg, fetcher);
     let pageToken: string | undefined;
     let count = 0;
     do {
@@ -132,7 +133,7 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
       url.searchParams.set("pageSize", "50");
       if (pageToken) url.searchParams.set("pageToken", pageToken);
       const res = await fetcher(url, { headers: { Authorization: `Bearer ${access_token}` } });
-      if (!res.ok) throw new Error(`Reviews request failed (${res.status})`);
+      if (!res.ok) throw new Error(explainGoogleError(res.status, await res.text().catch(() => "")));
       const page = (await res.json()) as { reviews?: GbpReview[]; nextPageToken?: string };
       const batch = db().batch();
       for (const r of page.reviews ?? []) {
@@ -168,16 +169,23 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
     if (ctx) await writeAuditNow({ action: "reviews.sync", actor: actorOf(ctx), targetType: "reviews", targetId: "gbp", summary: `Synced ${count} reviews from Google Business Profile`, requestId: ctx.requestId });
     return { synced: count };
   } catch (error) {
-    await statusRef().set({ lastError: error instanceof Error ? error.message : String(error) }, { merge: true });
-    throw new AppError("INTERNAL", "Google review sync failed. See sync status for details.", { cause: error });
+    const message = error instanceof Error ? error.message : String(error);
+    await statusRef().set({ lastError: message }, { merge: true });
+    throw new AppError("INTERNAL", `Google review sync failed: ${message}`, { cause: error, expose: true });
   }
 }
 
 export async function getReviewSyncStatus() {
   const snap = await statusRef().get();
   const d = snap.data() as { lastAttemptAt?: Timestamp; lastSuccessAt?: Timestamp; lastError?: string | null; imported?: number } | undefined;
+  const cfg = await resolveGbpConfig();
   return {
-    configured: gbpConfig().configured,
+    configured: cfg.configured,
+    clientConfigured: cfg.clientConfigured,
+    connected: cfg.connected,
+    source: cfg.source,
+    locationTitle: cfg.locationTitle ?? (cfg.locationId ? `Location ${cfg.locationId}` : null),
+    redirectUri: gbpRedirectUri(),
     lastAttemptAt: d?.lastAttemptAt?.toDate().toISOString() ?? null,
     lastSuccessAt: d?.lastSuccessAt?.toDate().toISOString() ?? null,
     lastError: d?.lastError ?? null,

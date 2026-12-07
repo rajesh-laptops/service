@@ -17,7 +17,17 @@ function requirePermission(ctx: CommandContext, permission: Permission) {
   if (c.role !== "staff" || !c.permissions.includes(permission)) throw forbidden();
 }
 
-const TEMPLATE_LABEL: Record<WaTemplateKey, string> = { received: "Received", repaired: "Repaired", ready: "Ready to collect", delivered: "Delivered" };
+const TEMPLATE_LABEL: Record<WaTemplateKey, string> = {
+  received: "Laptop received",
+  diagnosis: "Diagnosis completed",
+  estimate: "Estimate approval",
+  repairing: "Repair in progress",
+  repaired: "Repaired successfully",
+  ready: "Ready to collect",
+  payment: "Payment confirmation",
+  delivered: "Delivered successfully",
+  thank_you: "Thank you",
+};
 
 /** One-tap status update from the repairs dashboard. */
 export async function setRepairStage(ctx: CommandContext, input: z.output<typeof setRepairStageSchema>) {
@@ -47,6 +57,7 @@ export async function updateRepairDetails(ctx: CommandContext, input: z.output<t
       brand: job.laptop.brand,
       model: job.laptop.model,
       problemDescription: job.problemDescription,
+      problems: (job.problems ?? []).join(","),
       estimatedAmountPaise: job.estimatedAmountPaise ?? null,
     };
     const after = {
@@ -55,6 +66,7 @@ export async function updateRepairDetails(ctx: CommandContext, input: z.output<t
       brand: input.brand,
       model: input.model,
       problemDescription: input.problemDescription,
+      problems: (input.problems ?? job.problems ?? []).join(","),
       estimatedAmountPaise: input.estimatedAmountPaise ?? null,
     };
     const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => before[k] !== after[k]);
@@ -65,6 +77,7 @@ export async function updateRepairDetails(ctx: CommandContext, input: z.output<t
       "laptop.brand": after.brand,
       "laptop.model": after.model,
       problemDescription: after.problemDescription,
+      problems: after.problems ? after.problems.split(",") : [],
       estimatedAmountPaise: after.estimatedAmountPaise,
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: actor.uid,
@@ -88,9 +101,11 @@ export async function updateRepairDetails(ctx: CommandContext, input: z.output<t
 export async function saveWhatsAppTemplates(ctx: CommandContext, input: z.output<typeof saveWhatsAppTemplatesSchema>) {
   requirePermission(ctx, "whatsapp.manage");
   const actor = actorOf(ctx);
+  const templates = Object.fromEntries(Object.entries(input).filter(([, v]) => typeof v === "string" && v.trim()));
+  if (!Object.keys(templates).length) throw new AppError("VALIDATION_FAILED", "Nothing to save.", { expose: true });
   return db().runTransaction(async (tx) => {
-    tx.set(settingsRef(), { whatsappTemplates: input, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid }, { merge: true });
-    writeAudit(tx, { action: "settings.whatsapp_templates", actor, targetType: "settings", targetId: "main", summary: "Updated WhatsApp message templates", after: input, requestId: ctx.requestId });
+    tx.set(settingsRef(), { whatsappTemplates: templates, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid }, { merge: true });
+    writeAudit(tx, { action: "settings.whatsapp_templates", actor, targetType: "settings", targetId: "main", summary: `Updated WhatsApp templates: ${Object.keys(templates).join(", ")}`, after: templates, requestId: ctx.requestId });
     return { saved: true };
   });
 }

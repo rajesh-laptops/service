@@ -540,7 +540,7 @@ export function DealerSubmit() {
   return (
     <PortalPage title={t("nav.items.submitLaptop")} description={t("dealerPortal.submitHint")}>
       <Card><CardContent>
-        <SchemaForm testId="dealer-submit" columns={2} schema={S.dealerSubmissionSchema} submitLabel={t("dealerPortal.submit")} extra={{ clientRequestId: requestId }} initial={{ preferredLocale: "en", "laptop.brand": "Dell" }}
+        <SchemaForm testId="dealer-submit" columns={2} schema={S.dealerSubmissionSchema} submitLabel={t("dealerPortal.submit")} extra={{ clientRequestId: requestId }} initial={{ preferredLocale: "en", "laptop.brand": "Dell", problems: [] }}
           onSubmit={async (input) => { const r = await run(input); if (r.ok) router.push(`/dealer/submissions/${r.data.submissionId}`); }}
           fields={[
             { name: "endCustomerName", label: t("submissions.endCustomer"), type: "text", required: true },
@@ -549,7 +549,8 @@ export function DealerSubmit() {
             { name: "laptop.model", label: t("fields.model"), type: "text", required: true },
             { name: "laptop.serialNumber", label: t("fields.serialNumber"), type: "text" },
             { name: "problemCategory", label: t("fields.category"), type: "select", options: PROBLEM_CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })), required: true },
-            { name: "description", label: t("fields.description"), type: "textarea", wide: true, description: t("booking.descriptionHint") },
+            { name: "problems", label: t("problems.label"), type: "problems", wide: true },
+            { name: "description", label: t("problems.details"), type: "textarea", wide: true, description: t("booking.descriptionHint") },
             { name: "physicalCondition", label: t("submissions.condition"), type: "text", required: true },
             { name: "accessories", label: t("submissions.accessories"), type: "text" },
             { name: "preferredLocale", label: t("fields.language"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })) },

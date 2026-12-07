@@ -306,10 +306,12 @@ export interface ServiceJobDoc extends Audited {
   problemDescription: string;
   /** Optional estimated amount quoted at the counter (paise). The approved estimate, when present, takes over. */
   estimatedAmountPaise?: Paise | null;
+  /** Problems picked from the problem list (keys of PROBLEM_GROUPS). */
+  problems?: string[];
   /** Soft delete by an admin (record kept for audit, hidden everywhere). */
   deleted?: boolean;
   lastWhatsAppOpenedAt?: TimestampLike | null;
-  lastWhatsAppTemplate?: "received" | "repaired" | "ready" | "delivered" | null;
+  lastWhatsAppTemplate?: string | null;
   preferredLocale: Locale;
   /** Agreed dealer price for dealer-sourced jobs (billed to the dealer ledger). */
   dealerPricePaise: Paise | null;
@@ -470,6 +472,8 @@ export interface DealerSubmissionDoc extends Audited {
   endCustomerPhone: string;
   laptop: LaptopInfo;
   problemCategory: ProblemCategory;
+  /** Problems picked from the problem list (keys). */
+  problems?: string[];
   description: string;
   physicalCondition: string;
   accessories: string | null;
@@ -732,7 +736,7 @@ export interface BusinessSettingsDoc {
   payments: { allowAdvance: boolean; methods: PaymentMethod[] };
   attendance: AttendancePolicySettings;
   /** Editable WhatsApp Click-to-Chat message templates (missing keys use the built-in defaults). */
-  whatsappTemplates?: Partial<Record<"received" | "repaired" | "ready" | "delivered", string>>;
+  whatsappTemplates?: Partial<Record<string, string>>;
   invoiceTerms: string | null;
   onboardingCompleted?: boolean;
   updatedAt?: TimestampLike;
@@ -1072,6 +1076,8 @@ export interface PublicRepairTrackingResult {
   serialNumberMasked: string | null;
   problemCategory: ProblemCategory;
   problemDescription: string;
+  /** Problem labels picked at registration. */
+  problems?: string[];
   bookingDate: string | null;
   preferredDate: string | null;
   preferredSlot: string | null;

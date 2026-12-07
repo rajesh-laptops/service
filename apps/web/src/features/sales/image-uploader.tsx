@@ -5,7 +5,7 @@ import { ChevronLeftIcon, ChevronRightIcon, ImagePlusIcon, StarIcon, Trash2Icon 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ApiResponse } from "@lsc/shared-types";
-import { getFirebaseAuth } from "@/lib/firebase/client";
+import { currentIdToken } from "@/lib/firebase/client";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 import { StorageImage } from "./shared";
@@ -22,7 +22,7 @@ interface Uploading {
  * Vercel Blob — never Firebase Storage), reporting progress. Resolves to the stored HTTPS URL.
  */
 async function uploadWithProgress(file: File, folder: string, onProgress: (percent: number) => void): Promise<string> {
-  const token = await getFirebaseAuth().currentUser?.getIdToken().catch(() => null);
+  const token = await currentIdToken();
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/uploads");
