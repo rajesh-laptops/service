@@ -549,7 +549,7 @@ export function DealerSubmit() {
             { name: "laptop.model", label: t("fields.model"), type: "text", required: true },
             { name: "laptop.serialNumber", label: t("fields.serialNumber"), type: "text" },
             { name: "problemCategory", label: t("fields.category"), type: "select", options: PROBLEM_CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })), required: true },
-            { name: "description", label: t("fields.description"), type: "textarea", required: true, wide: true, description: t("booking.descriptionHint") },
+            { name: "description", label: t("fields.description"), type: "textarea", wide: true, description: t("booking.descriptionHint") },
             { name: "physicalCondition", label: t("submissions.condition"), type: "text", required: true },
             { name: "accessories", label: t("submissions.accessories"), type: "text" },
             { name: "preferredLocale", label: t("fields.language"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })) },
@@ -610,7 +610,7 @@ export function DealerSubmissionDetail({ submissionId }: { submissionId: string 
         <Button asChild variant="ghost"><Link href="/dealer/submissions"><ArrowLeftIcon /> {t("common.back")}</Link></Button>
         {editable ? (
           <ActionDialog command="updateDealerSubmission" title={s.status === "DRAFT" ? t("dealerPortal.editSubmit") : t("dealerPortal.respond")} triggerLabel={s.status === "DRAFT" ? t("dealerPortal.editSubmit") : t("dealerPortal.respond")} schema={S.updateDealerSubmissionSchema} extra={{ submissionId: s.id, submit: true }} success={t("dealerPortal.resubmitted")} initial={{ description: s.description, physicalCondition: s.physicalCondition, notes: s.notes ?? "" }} fields={[
-            { name: "description", label: t("fields.description"), type: "textarea", required: true },
+            { name: "description", label: t("fields.description"), type: "textarea" },
             { name: "physicalCondition", label: t("submissions.condition"), type: "text" },
             { name: "notes", label: t("common.notes"), type: "text" },
           ]} />

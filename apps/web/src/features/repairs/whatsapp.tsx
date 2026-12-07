@@ -69,7 +69,7 @@ export function repairVariables(job: JobForMessage, settings: BusinessSettingsDo
     customerName: job.customerName,
     repairId,
     laptop: `${job.laptop.brand} ${job.laptop.model}`.trim(),
-    problem: job.problemDescription,
+    problem: job.problemDescription?.trim() || "To be checked",
     estimate: formatRupees(amount ?? null),
     status: customerStatusText(job.status),
     trackingLink: `${origin}/track?id=${encodeURIComponent(repairId)}`,

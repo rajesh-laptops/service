@@ -326,7 +326,7 @@ export async function updateDealerSubmission(ctx: CommandContext, input: z.outpu
     const sub = snap.data() as DealerSubmissionDoc & { uploadKey: string };
     if (sub.status !== "DRAFT" && sub.status !== "NEEDS_INFORMATION") throw new AppError("INVALID_TRANSITION", "This submission can no longer be edited.", { rule: "INVALID_TRANSITION" });
     validateDealerUploads([...(input.images ?? []), ...(input.voiceNote ? [input.voiceNote] : [])], dealerId, sub.uploadKey);
-    const { submissionId: _id, submit, asDraft: _d, laptop, ...rest } = input;
+    const { submissionId: _id, submit, laptop, ...rest } = input;
     const patch: Record<string, unknown> = { ...rest, updatedAt: FieldValue.serverTimestamp() };
     if (laptop) patch.laptop = { brand: laptop.brand, model: laptop.model, serialNumber: laptop.serialNumber ?? null };
     if (submit) {

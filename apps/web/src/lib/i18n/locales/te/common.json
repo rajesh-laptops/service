@@ -3032,7 +3032,7 @@
     "modelPlaceholder": "ఉదా. Inspiron 15 3520",
     "serialOptional": "సీరియల్ నంబర్ (ఐచ్ఛికం)",
     "problemSection": "సమస్య ఏమిటి?",
-    "problemDescription": "కస్టమర్ చెప్పిన సమస్య",
+    "problemDescription": "కస్టమర్ చెప్పిన సమస్య (ఐచ్ఛికం)",
     "problemPlaceholder": "ఉదా. నీళ్లు పడిన తర్వాత ఆన్ కావడం లేదు",
     "conditionSection": "త్వరిత కండిషన్ చెక్",
     "conditionHint": "తీసుకునే ముందు ల్యాప్‌టాప్ కండిషన్ నమోదు చేయండి.",

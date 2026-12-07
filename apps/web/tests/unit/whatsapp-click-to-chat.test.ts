@@ -13,7 +13,7 @@ import {
   WA_TEMPLATE_KEYS,
 } from "@lsc/business-rules";
 import { formatRepairId } from "@lsc/server";
-import { createWalkInServiceSchema, saveWhatsAppTemplatesSchema, setRepairStageSchema, updateRepairDetailsSchema } from "@lsc/validation";
+import { createWalkInServiceSchema, dealerSubmissionSchema, intakeChecklistSchema, saveWhatsAppTemplatesSchema, updateDealerSubmissionSchema, setRepairStageSchema, updateRepairDetailsSchema } from "@lsc/validation";
 
 const vars = {
   customerName: "Ravi Kumar",
@@ -135,7 +135,10 @@ describe("repair stages", () => {
 
 describe("laptop registration", () => {
   const base = { customer: { name: "Ravi Kumar", phone: "9876543210" }, laptop: { brand: "HP", model: "Pavilion 15" }, problemDescription: "No display", clientRequestId: "req_1234567890abcdef" };
-  it("needs only name, mobile, brand/model and problem; estimate and status are optional", () => {
+  it("needs only name, mobile and brand/model; problem, estimate and status are optional", () => {
+    const { problemDescription: _p, ...noProblem } = base;
+    const r0 = createWalkInServiceSchema.safeParse(noProblem);
+    expect(r0.success && r0.data.problemDescription).toBe("");
     const r = createWalkInServiceSchema.safeParse(base);
     expect(r.success).toBe(true);
     if (r.success) {
@@ -148,7 +151,7 @@ describe("laptop registration", () => {
   });
   it("rejects missing required fields and invalid mobiles", () => {
     expect(createWalkInServiceSchema.safeParse({ ...base, customer: { name: "Ravi Kumar", phone: "12345" } }).success).toBe(false);
-    expect(createWalkInServiceSchema.safeParse({ ...base, problemDescription: "" }).success).toBe(false);
+    expect(createWalkInServiceSchema.safeParse({ ...base, problemDescription: "x".repeat(1501) }).success).toBe(false);
     expect(createWalkInServiceSchema.safeParse({ ...base, laptop: { brand: "", model: "X" } }).success).toBe(false);
     expect(createWalkInServiceSchema.safeParse({ ...base, initialStage: "diagnosis" }).success).toBe(false);
   });
@@ -160,5 +163,21 @@ describe("Repair IDs", () => {
     expect(formatRepairId(102)).toBe("RLR-102");
     expect(formatRepairId(1234)).toBe("RLR-1234");
     expect(formatRepairId(1)).toBe("RLR-101");
+  });
+});
+
+describe("problem description is optional for every role", () => {
+  it("dealer submissions can be sent without a description", () => {
+    const r = dealerSubmissionSchema.safeParse({ endCustomerName: "Ravi", endCustomerPhone: "9876543210", laptop: { brand: "HP", model: "15s" }, problemCategory: "other", physicalCondition: "Good", preferredLocale: "en", clientRequestId: "req_1234567890" });
+    expect(r.success && r.data.description).toBe("");
+  });
+  it("a partial dealer update never wipes the saved description or photos", () => {
+    const r = updateDealerSubmissionSchema.parse({ submissionId: "abc123", notes: "more info" });
+    expect("description" in r).toBe(false);
+    expect("images" in r).toBe(false);
+  });
+  it("the intake checklist accepts an empty reported issue", () => {
+    const r = intakeChecklistSchema.safeParse({ deviceCondition: "good", screenCondition: "good", bodyCondition: "good", keyboardCondition: "good", powerCondition: "powers_on", customerAcknowledged: true });
+    expect(r.success && r.data.customerReportedIssue).toBe("");
   });
 });

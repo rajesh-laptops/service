@@ -244,7 +244,7 @@ export const intakeChecklistSchema = z.object({
   chargerReceived: z.boolean().default(false),
   bagReceived: z.boolean().default(false),
   otherAccessories: optionalText(300),
-  customerReportedIssue: requiredText(5, 1500),
+  customerReportedIssue: z.string().trim().max(1500, V.tooLong).default(""),
   photos: attachmentsSchema,
   customerAcknowledged: z.literal(true, { error: V.consentRequired }),
   receivedBy: optionalText(80),
@@ -278,7 +278,8 @@ export const createWalkInServiceSchema = z.object({
   customer: customerContactSchema,
   laptop: laptopSchema,
   problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }).default("other"),
-  problemDescription: requiredText(3, 1500),
+  /** Optional: the problem in the customer's words (can be added later). */
+  problemDescription: z.string().trim().max(1500, V.tooLong).default(""),
   /** Optional estimated repair amount (paise) quoted at the counter. */
   estimatedAmountPaise: paiseSchema.optional(),
   initialStage: z.enum(INITIAL_REPAIR_STAGES, { error: V.invalidOption }).default("received"),
@@ -459,7 +460,8 @@ export const dealerSubmissionSchema = z.object({
   endCustomerPhone: indianMobileSchema,
   laptop: laptopSchema,
   problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }),
-  description: problemDescription,
+  /** Optional: the problem in the customer's words. */
+  description: z.string().trim().max(1500, V.tooLong).default(""),
   physicalCondition: requiredText(3, 500),
   accessories: optionalText(300),
   images: z.array(storagePathSchema).max(8).default([]),
@@ -470,7 +472,16 @@ export const dealerSubmissionSchema = z.object({
   clientRequestId: requestIdSchema,
 });
 export type DealerSubmissionInput = z.input<typeof dealerSubmissionSchema>;
-export const updateDealerSubmissionSchema = dealerSubmissionSchema.omit({ clientRequestId: true }).partial().extend({ submissionId: idSchema, submit: z.boolean().default(false) });
+/** Partial edit: fields that are not sent stay as they are (no defaults that could wipe saved data). */
+export const updateDealerSubmissionSchema = dealerSubmissionSchema
+  .omit({ clientRequestId: true, description: true, images: true, asDraft: true })
+  .partial()
+  .extend({
+    description: z.string().trim().max(1500, V.tooLong).optional(),
+    images: z.array(storagePathSchema).max(8).optional(),
+    submissionId: idSchema,
+    submit: z.boolean().default(false),
+  });
 export const reviewSubmissionSchema = z.object({
   submissionId: idSchema,
   action: z.enum(["under_review", "request_info", "accept", "reject", "cancel"]),
@@ -782,7 +793,7 @@ export const updateRepairDetailsSchema = z.object({
   customerPhone: indianMobileSchema,
   brand: requiredText(1, 40),
   model: requiredText(1, 80),
-  problemDescription: requiredText(3, 1500),
+  problemDescription: z.string().trim().max(1500, V.tooLong).default(""),
   estimatedAmountPaise: paiseSchema.nullable().optional(),
 });
 

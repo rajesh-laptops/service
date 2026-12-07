@@ -3032,7 +3032,7 @@
     "modelPlaceholder": "जैसे Inspiron 15 3520",
     "serialOptional": "सीरियल नंबर (वैकल्पिक)",
     "problemSection": "समस्या क्या है?",
-    "problemDescription": "ग्राहक के शब्दों में समस्या",
+    "problemDescription": "ग्राहक के शब्दों में समस्या (वैकल्पिक)",
     "problemPlaceholder": "जैसे पानी गिरने के बाद चालू नहीं हो रहा",
     "conditionSection": "जल्दी कंडीशन जाँच",
     "conditionHint": "लैपटॉप लेने से पहले उसकी हालत लिखें।",

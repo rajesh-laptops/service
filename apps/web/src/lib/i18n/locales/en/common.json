@@ -3032,7 +3032,7 @@
     "modelPlaceholder": "e.g. Inspiron 15 3520",
     "serialOptional": "Serial number (optional)",
     "problemSection": "What's the problem?",
-    "problemDescription": "Problem in the customer's words",
+    "problemDescription": "Problem in the customer's words (optional)",
     "problemPlaceholder": "e.g. Not switching on after water spill",
     "conditionSection": "Quick condition check",
     "conditionHint": "Note the laptop's condition before you take it.",

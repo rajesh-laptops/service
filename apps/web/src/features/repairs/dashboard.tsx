@@ -301,7 +301,7 @@ function EditRepairDialog({ job }: { job: Job }) {
         { name: "customerPhone", label: t("fields.mobile"), type: "phone", required: true },
         { name: "brand", label: t("fields.brand"), type: "text", required: true },
         { name: "model", label: t("fields.model"), type: "text", required: true },
-        { name: "problemDescription", label: t("register.problemDescription"), type: "textarea", required: true, wide: true },
+        { name: "problemDescription", label: t("register.problemDescription"), type: "textarea", wide: true },
         { name: "estimatedAmountPaise", label: t("register.estimateOptional"), type: "money" },
       ]}
     />

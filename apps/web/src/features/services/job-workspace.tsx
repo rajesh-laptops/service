@@ -230,7 +230,7 @@ function IntakeAction({ job }: { job: Job }) {
         { name: "intake.bagReceived", label: t("intake.bag"), type: "switch" },
         { name: "intake.waterDamageIndicators", label: t("intake.water"), type: "switch" },
         { name: "intake.otherAccessories", label: t("intake.otherAccessories"), type: "text" },
-        { name: "intake.customerReportedIssue", label: t("intake.reportedIssue"), type: "textarea", required: true, wide: true },
+        { name: "intake.customerReportedIssue", label: t("intake.reportedIssue"), type: "textarea", wide: true },
         { name: "intake.photos", label: t("intake.photos"), type: "files", folder: `customers/${job.customerId}/services/${job.id}/intake`, wide: true },
         { name: "intake.customerAcknowledged", label: t("intake.acknowledged"), type: "checkbox", wide: true },
       ]}
