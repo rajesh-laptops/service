@@ -1,4 +1,4 @@
-import { COLLECTIONS, DEFAULT_ID_PREFIXES, NOTIFICATION_EVENTS, SETTINGS_DOC, TIME_SLOTS } from "@lsc/constants";
+import { COLLECTIONS, DEFAULT_ID_PREFIXES, SETTINGS_DOC, TIME_SLOTS } from "@lsc/constants";
 import type { BusinessSettingsDoc } from "@lsc/shared-types";
 import type { Transaction } from "firebase-admin/firestore";
 import { db } from "./firebase";
@@ -32,7 +32,6 @@ export const DEFAULT_SETTINGS: BusinessSettingsDoc = {
     workingOnHolidays: [],
     extraHolidays: [],
   },
-  automation: Object.fromEntries(NOTIFICATION_EVENTS.map((e) => [e, true])),
   invoiceTerms: null,
 };
 
@@ -63,7 +62,6 @@ export function mergeSettings(data: Partial<BusinessSettingsDoc> | undefined): B
     warranty: { ...DEFAULT_SETTINGS.warranty, ...data?.warranty },
     payments: { ...DEFAULT_SETTINGS.payments, ...data?.payments },
     attendance: { ...DEFAULT_SETTINGS.attendance, ...data?.attendance },
-    automation: { ...DEFAULT_SETTINGS.automation, ...data?.automation },
   };
 }
 

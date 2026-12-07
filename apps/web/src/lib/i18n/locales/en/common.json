@@ -525,7 +525,8 @@
     "technician": "Technician",
     "type": "Type",
     "updated": "Updated",
-    "whatsappConsent": "WhatsApp"
+    "whatsappConsent": "WhatsApp",
+    "repairId": "Repair ID"
   },
   "finance": {
     "balance": "Balance",
@@ -1077,7 +1078,8 @@
     "registerAnother": "Register another",
     "registerHint": "Create a staff login with an initial password. The account always gets the Staff role.",
     "registerTitle": "Register staff member",
-    "registeredBody": "{email} can now sign in with the password you set. Ask them to change it with \"Forgot password\"."
+    "registeredBody": "{email} can now sign in with the password you set. Ask them to change it with \"Forgot password\".",
+    "shareWhatsApp": "Share on WhatsApp"
   },
   "users": {
     "description": "Login accounts, roles and access.",
@@ -1590,7 +1592,8 @@
       "delivered": "Delivered",
       "onHold": "On hold — continue from the step shown",
       "stopped": "Stopped — this repair was cancelled or the estimate was declined"
-    }
+    },
+    "estimatedAmount": "Estimated amount"
   },
   "payments": {
     "description": "Every payment, refund and reversal.",
@@ -3035,7 +3038,16 @@
     "conditionHint": "Note the laptop's condition before you take it.",
     "assignSection": "Technician",
     "submit": "Register laptop",
-    "button": "Register a laptop"
+    "button": "Register a laptop",
+    "estimateOptional": "Estimated repair amount (optional)",
+    "status": "Repair status",
+    "namePlaceholder": "e.g. Ravi Kumar",
+    "saved": "Repair {id} saved",
+    "successTitle": "Laptop registered",
+    "alreadySaved": "This laptop was already saved",
+    "sendWhatsApp": "Send WhatsApp message",
+    "openRepair": "Open repair",
+    "another": "Register another laptop"
   },
   "availability": {
     "label": "Available for new repairs",
@@ -3195,5 +3207,75 @@
     "qr": "Profile QR code",
     "downloadQr": "Download QR",
     "notFound": "This profile doesn't exist or is not public."
+  },
+  "repairs": {
+    "title": "Repairs",
+    "description": "Every laptop in the shop, updated live. Register, message the customer on WhatsApp and update the status.",
+    "stats": {
+      "total": "Total repairs"
+    },
+    "buckets": {
+      "received": "Received",
+      "in_progress": "In progress",
+      "repaired": "Repaired",
+      "ready": "Ready to collect",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled"
+    },
+    "searchPlaceholder": "Search Repair ID, customer name, mobile or laptop",
+    "allStatuses": "All statuses",
+    "from": "From",
+    "to": "To",
+    "reset": "Reset",
+    "noMatch": "No repairs match your search or filters.",
+    "showing": "{from}–{to} of {total}",
+    "loadOlder": "Load older repairs",
+    "actions": {
+      "view": "View details",
+      "edit": "Edit details",
+      "status": "Update status",
+      "history": "Repair history"
+    },
+    "editTitle": "Edit {id}",
+    "saved": "Repair details saved",
+    "statusUpdated": "Status updated: {stage}",
+    "stages": {
+      "received": "Received",
+      "diagnosis": "Diagnosis",
+      "estimate": "Estimate",
+      "approval": "Customer approval",
+      "repair": "Repair in progress",
+      "repaired": "Repaired",
+      "quality_check": "Quality check",
+      "ready": "Ready to collect",
+      "payment": "Payment",
+      "delivered": "Delivered"
+    },
+    "current": "Current",
+    "stageHint": "Moves the repair forward and records each step in its history. After updating, you can send the customer a WhatsApp message."
+  },
+  "wa": {
+    "composeTitle": "WhatsApp message",
+    "template": "Message template",
+    "templates": {
+      "received": "Received",
+      "repaired": "Repaired",
+      "ready": "Ready to collect",
+      "delivered": "Delivered"
+    },
+    "message": "Message",
+    "reset": "Undo edits",
+    "editHint": "You can change the text for this customer. Templates are edited on the WhatsApp page.",
+    "manualSend": "WhatsApp opens a chat with {phone}. Check the message and press Send in WhatsApp.",
+    "invalidPhone": "This customer's mobile number isn't a valid 10-digit Indian number. Fix it with Edit details first.",
+    "open": "Open WhatsApp",
+    "send": "WhatsApp",
+    "templatesTitle": "WhatsApp messages",
+    "templatesHint": "Edit the four messages you send to customers. Details like name and Repair ID are filled in automatically.",
+    "howItWorks": "Messages open in WhatsApp (Click-to-Chat) with the text ready. You check it and press Send yourself — no WhatsApp Business API, Meta account or approval needed.",
+    "placeholdersHint": "Tap a field to insert it. It is replaced with the repair's details when you send.",
+    "templateTooShort": "Each message needs 10–1500 characters.",
+    "templatesSaved": "WhatsApp messages saved",
+    "restoreDefault": "Restore default"
   }
 }

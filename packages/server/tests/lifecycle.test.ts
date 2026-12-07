@@ -1,21 +1,13 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { beforeAll, describe, expect, it } from "vitest";
-import { adminAuth, autoCloseAttendance, bootstrapFirstAdmin, db, getInvoicePdf, processWhatsAppWebhook, rebuildDashboardAggregates, sha256, sweepNotificationJobs } from "../src/index";
-import { call, expectError, installFakeWhatsApp, nextWorkingDay, resetEmulators, rid, signInWithGoogle, signInWithPassword, signInWithPhone, type FakeWhatsApp } from "./helpers";
+import { adminAuth, autoCloseAttendance, bootstrapFirstAdmin, db, getInvoicePdf, rebuildDashboardAggregates, sha256 } from "../src/index";
+import { call, expectError, nextWorkingDay, resetEmulators, rid, signInWithGoogle, signInWithPassword, signInWithPhone } from "./helpers";
 
 const ADMIN = { email: "owner@rajeshlaptops.test", password: "Owner-pass-2026", displayName: "Rajesh" };
 const CUSTOMER_PHONE = "+919876543210";
-let wa: FakeWhatsApp;
 let adminToken: string;
 let staffToken: string;
 let staffUid: string;
-
-async function approveAllTemplates() {
-  const snap = await db().collection(COLLECTIONS.whatsappTemplates).get();
-  const batch = db().batch();
-  snap.docs.forEach((d) => batch.update(d.ref, { approvalStatus: "APPROVED" }));
-  await batch.commit();
-}
 
 async function jobOf(serviceId: string) {
   return (await db().collection(COLLECTIONS.serviceJobs).doc(serviceId).get()).data()!;
@@ -23,14 +15,12 @@ async function jobOf(serviceId: string) {
 
 beforeAll(async () => {
   await resetEmulators();
-  wa = installFakeWhatsApp();
   await bootstrapFirstAdmin(ADMIN);
   adminToken = await signInWithPassword(ADMIN.email, ADMIN.password);
   await call(adminToken, "updateBusinessSettings", {
     profile: { businessName: "Rajesh Laptop Repairs", phone: "9000000001", email: "info@rajeshlaptops.test", address: "1-2-3 Main Road", city: "Vijayawada", state: "Andhra Pradesh", pincode: "520001", defaultLocale: "en", timezone: "Asia/Kolkata", currency: "INR" },
   });
   await call(adminToken, "installDefaultTemplates");
-  await approveAllTemplates();
 });
 
 describe("first admin bootstrap", () => {
@@ -78,9 +68,6 @@ describe("complete customer journey: booking → delivery", () => {
     await expectError(call(null, "createBooking", { ...input, clientRequestId: rid() }), "CONFLICT", "DUPLICATE_BOOKING");
     // past date rejected
     await expectError(call(null, "createBooking", { ...input, phone: "9000011111", preferredDate: "2020-01-01", clientRequestId: rid() }), "BUSINESS_RULE", "DATE_IN_PAST");
-    const job = await db().collection(COLLECTIONS.notificationJobs).doc(`booking_received_${bookingId}`).get();
-    expect(job.get("status")).toBe("SENT");
-    expect(wa.sent.some((m) => m.name === "lsc_booking_received")).toBe(true);
   });
 
   it("concurrent customers can never overbook a slot, and availability reflects real bookings", async () => {
@@ -172,7 +159,7 @@ describe("complete customer journey: booking → delivery", () => {
 
   it("Repair ID tracking is strictly read-only and single-use approval token approves the estimate atomically", async () => {
     const repairId = (await jobOf(serviceId)).repairId as string;
-    expect(repairId).toMatch(/^RLR-\d{4,}$/);
+    expect(repairId).toMatch(/^RLR-\d{3,}$/);
     const view = await call<{ repairId: string; status: string; estimates: { id: string; awaitingDecision: boolean; totalPaise: number }[]; timeline: unknown[] }>(null, "trackByRepairId", { repairId });
     expect(view.repairId).toBe(repairId);
     expect(view.status).toBe("AWAITING_CUSTOMER_APPROVAL");
@@ -270,13 +257,6 @@ describe("complete customer journey: booking → delivery", () => {
     expect(payments.docs.map((d) => d.get("type")).sort()).toEqual(["PAYMENT", "PAYMENT", "REFUND"]);
   });
 
-  it("customer notifications were sent through approved templates only", async () => {
-    const names = wa.sent.filter((m) => m.kind === "template").map((m) => m.name);
-    expect(names).toEqual(expect.arrayContaining(["lsc_booking_confirmed", "lsc_service_id_generated", "lsc_estimate_sent", "lsc_ready_for_collection", "lsc_payment_received", "lsc_laptop_delivered"]));
-    const failed = await db().collection(COLLECTIONS.notificationJobs).where("status", "==", "FAILED").get();
-    expect(failed.size).toBe(0);
-  });
-
   it("dashboard counters match a full rebuild", async () => {
     const live = (await db().collection(COLLECTIONS.dashboardAggregates).doc("summary").get()).data()!;
     expect(live.servicesByStatus.WARRANTY_ACTIVE).toBe(1);
@@ -311,60 +291,6 @@ describe("attendance automatic checkout at 22:00 IST", () => {
     expect((await ref.get()).get("checkOutAt")).toBeNull();
     await autoCloseAttendance(new Date("2026-12-02T16:40:00Z")); // 22:10 IST
     expect((await ref.get()).get("checkOutMethod")).toBe("auto");
-  });
-});
-
-describe("WhatsApp automatic setup", () => {
-  it("submits every built-in template to Meta once, then picks up approvals by itself", async () => {
-    const first = await call<{ submitted: number; total: number; failed: unknown[] }>(adminToken, "autoSetupWhatsApp");
-    expect(first.failed).toEqual([]);
-    expect(first.total).toBeGreaterThanOrEqual(72);
-    // Running again never resubmits.
-    const before = wa.templates.length;
-    const again = await call<{ submitted: number }>(adminToken, "autoSetupWhatsApp");
-    expect(again.submitted).toBe(0);
-    expect(wa.templates.length).toBe(before);
-    // Meta approves everything -> the next run marks them approved.
-    for (const t of wa.templates) t.status = "APPROVED";
-    const synced = await call<{ approved: number; total: number }>(adminToken, "autoSetupWhatsApp");
-    expect(synced.approved).toBe(synced.total);
-  });
-});
-
-describe("WhatsApp webhook, opt-out and retries", () => {
-  it("applies delivery statuses idempotently and in order", async () => {
-    const msg = (await db().collection(COLLECTIONS.whatsappMessages).where("direction", "==", "outbound").limit(1).get()).docs[0]!;
-    const wamid = msg.get("waMessageId") as string;
-    const payload = (status: string) => ({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { statuses: [{ id: wamid, status, timestamp: String(Math.floor(Date.now() / 1000)) }] } }] }] });
-    await processWhatsAppWebhook(payload("read"));
-    const dup = await processWhatsAppWebhook(payload("read"));
-    expect(dup.duplicates).toBe(1);
-    await processWhatsAppWebhook(payload("delivered")); // late "delivered" must not downgrade "read"
-    expect((await msg.ref.get()).get("status")).toBe("read");
-  });
-
-  it("STOP from the customer opts them out and blocks future notifications", async () => {
-    const res = await processWhatsAppWebhook({ object: "whatsapp_business_account", entry: [{ changes: [{ value: { contacts: [{ wa_id: "919876543210", profile: { name: "Ravi" } }], messages: [{ from: "919876543210", id: `wamid.in.${rid()}`, type: "text", text: { body: "STOP" } }] } }] }] });
-    expect(res.messages).toBe(1);
-    const customer = (await db().collection(COLLECTIONS.customerProfiles).where("phone", "==", CUSTOMER_PHONE).get()).docs[0]!;
-    expect(customer.get("whatsapp")).toMatchObject({ consent: "revoked", optedOut: true });
-    // a new booking by the opted-out customer is not messaged
-    const before = wa.sent.filter((m) => m.kind === "template").length;
-    await call(null, "createBooking", { name: "Ravi Kumar", phone: CUSTOMER_PHONE, email: "ravi.kumar@gmail.com", brand: "HP", model: "Pavilion 15", problemCategory: "battery", description: "Battery drains within thirty minutes of unplugging.", preferredDate: nextWorkingDay(4), preferredSlot: "12:00", preferredLocale: "en", whatsappConsent: true, termsAccepted: true, clientRequestId: rid() });
-    expect(wa.sent.filter((m) => m.kind === "template").length).toBe(before);
-    const skipped = await db().collection(COLLECTIONS.notificationJobs).where("status", "==", "SKIPPED").get();
-    expect(skipped.docs.some((d) => String(d.get("lastError")).startsWith("OPTED_OUT"))).toBe(true);
-  });
-
-  it("failed sends are retried with backoff and never marked sent without a Meta id", async () => {
-    wa.failNext = 1;
-    await call(null, "createBooking", { name: "Lakshmi", phone: "9000022222", email: "lakshmi@gmail.com", brand: "Lenovo", model: "IdeaPad 3", problemCategory: "keyboard", description: "Several keys on the keyboard stopped responding.", preferredDate: nextWorkingDay(3), preferredSlot: "14:00", preferredLocale: "en", whatsappConsent: true, termsAccepted: true, clientRequestId: rid() });
-    const failed = await db().collection(COLLECTIONS.notificationJobs).where("status", "==", "FAILED").get();
-    expect(failed.size).toBe(1);
-    expect(failed.docs[0]!.get("nextAttemptAt")).toBeTruthy();
-    await failed.docs[0]!.ref.update({ nextAttemptAt: new Date(Date.now() - 1000) });
-    const out = await sweepNotificationJobs();
-    expect(out.SENT).toBe(1);
   });
 });
 

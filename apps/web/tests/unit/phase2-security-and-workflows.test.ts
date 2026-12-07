@@ -3,14 +3,11 @@ import { SERVICE_TRANSITIONS, netPaid } from "@lsc/business-rules";
 import {
   DEFAULT_APPROVAL_TOKEN_TTL_HOURS,
   COMMANDS,
-  DEFAULT_TEMPLATES,
   trackingPathFor,
   computeApprovalTokenExpiry,
   randomToken,
-  selectApprovedTemplate,
   sha256,
 } from "@lsc/server";
-import type { WhatsAppTemplateDoc } from "@lsc/shared-types";
 import { BUSINESS_DEFAULTS, resolveBusinessInfo } from "@/config/business";
 import { adminRouteAccess } from "@/config/navigation";
 import { clientIp } from "@/lib/api/server";
@@ -86,58 +83,6 @@ describe("Phase 2 security: admin route authorization & IP resolution", () => {
       headers: { "x-forwarded-for": "192.0.2.99, 10.0.0.2" },
     });
     expect(clientIp(req3)).toBe("192.0.2.99");
-  });
-});
-
-describe("Phase 2 WhatsApp template enforcement & customer copy", () => {
-  function tpl(overrides: Partial<WhatsAppTemplateDoc>): WhatsAppTemplateDoc {
-    return {
-      id: "tpl_1",
-      name: "Estimate sent",
-      event: "estimate_sent",
-      language: "en",
-      metaName: "lsc_estimate_sent",
-      category: "UTILITY",
-      header: null,
-      body: "Hello {{1}}",
-      footer: null,
-      variables: ["customer_name"],
-      approvalStatus: "APPROVED",
-      enabled: true,
-      createdAt: { toMillis: () => 1777593600000, toDate: () => new Date("2026-05-01T00:00:00Z") },
-      updatedAt: { toMillis: () => 1777593600000, toDate: () => new Date("2026-05-01T00:00:00Z") },
-      createdBy: "system",
-      ...overrides,
-    };
-  }
-
-  it("only selects enabled Meta-APPROVED templates and never falls back to unapproved ones", () => {
-    const tePending = tpl({ id: "te", language: "te", approvalStatus: "PENDING", enabled: true });
-    const enApproved = tpl({ id: "en", language: "en", approvalStatus: "APPROVED", enabled: true });
-    const enDisabled = tpl({ id: "en_off", language: "en", approvalStatus: "APPROVED", enabled: false });
-    const teDraft = tpl({ id: "te_draft", language: "te", approvalStatus: "NOT_SUBMITTED", enabled: true });
-
-    expect(selectApprovedTemplate([[tePending], [enApproved]])?.id).toBe("en");
-    expect(selectApprovedTemplate([[tePending], [enDisabled]])).toBeNull();
-    expect(selectApprovedTemplate([[teDraft]])).toBeNull();
-  });
-
-  it("ships repair_progress_update templates in en/te/hi, includes approval_url on estimate_sent, and removes customer portal wording", () => {
-    const progressTpl = DEFAULT_TEMPLATES.find((t) => t.event === "repair_progress_update");
-    expect(progressTpl).toBeDefined();
-    expect(Object.keys(progressTpl!.body).sort()).toEqual(["en", "hi", "te"]);
-
-    const estimateTpl = DEFAULT_TEMPLATES.find((t) => t.event === "estimate_sent");
-    expect(estimateTpl).toBeDefined();
-    expect(estimateTpl!.variables).toContain("repair_id");
-    expect(estimateTpl!.variables).toContain("approval_url");
-    expect(Object.keys(estimateTpl!.body).sort()).toEqual(["en", "hi", "te"]);
-
-    for (const t of DEFAULT_TEMPLATES) {
-      for (const body of Object.values(t.body)) {
-        expect(body.toLowerCase()).not.toContain("customer portal");
-      }
-    }
   });
 });
 

@@ -1,10 +1,5 @@
-import { Suspense } from "react";
-import { AdminWhatsAppCenter } from "@/features/admin/whatsapp";
+import { WhatsAppTemplatesEditor } from "@/features/repairs/templates-editor";
 
 export default function Page() {
-  return (
-    <Suspense>
-      <AdminWhatsAppCenter />
-    </Suspense>
-  );
+  return <WhatsAppTemplatesEditor />;
 }

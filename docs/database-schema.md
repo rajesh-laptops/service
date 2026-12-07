@@ -5,7 +5,7 @@ Collections from `COLLECTIONS` in `packages/constants`. Clients only read; every
 | Collection | Key fields | Read access (rules) |
 | --- | --- | --- |
 | `users/{uid}` | role, status, permissions, customerId, dealerId, preferredLocale | self; admin, or staff with `users.manage` |
-| `customerProfiles/{cid}` | name, phone (E.164), email, preferredLocale, whatsapp {consent, optedOut, lastInboundAt} | the linked customer; staff with `customers.view` |
+| `customerProfiles/{cid}` | name, phone (E.164), email, preferredLocale, whatsapp {consent, optedOut} (kept from earlier versions) | the linked customer; staff with `customers.view` |
 | `staffProfiles/{uid}` | name, designation, phone, active jobs | staff, admin |
 | `dealerProfiles/{did}` | code, business, owner, type, discount | the dealer; staff with `dealers.view` |
 | `bookings/{id}` | code BK-…, customer, laptop, problemCategory, preferredDate/Slot, status (8) | customer by customerId; staff with `bookings.view` |
@@ -22,8 +22,10 @@ Collections from `COLLECTIONS` in `packages/constants`. Clients only read; every
 | `invoices/{id}` | code INV-…, serviceId, lines, totals, storagePath | owner; `invoices.view` (PDF only via the API) |
 | `inventoryItems`, `inventoryTransactions`, `suppliers`, `partsUsage` | stock, reserved, minStock, prices in paise; append-only movements | `inventory.view` |
 | `attendance/{uid_date}`, `leaveRequests` | check-in/out, late, worked minutes; leave status | self; `attendance.manage` |
-| `whatsappConversations`, `whatsappMessages`, `whatsappTemplates`, `whatsappWebhookEvents` | wamid, status (forward-only), template per event × language, approval status | `whatsapp.view` |
-| `notificationJobs` | event, recipient, status (PENDING/PROCESSING/SENT/FAILED/SKIPPED), attempts, nextAttemptAt, leaseUntil, skipReason | `whatsapp.view` |
+| `whatsappConversations`, `whatsappMessages`, `whatsappTemplates`, `whatsappWebhookEvents` | **Legacy** (old Cloud API). Kept as history, no longer read or written | none |
+| `notificationJobs` | **Legacy** WhatsApp outbox. Kept as history, no longer written | none |
+| `businessSettings/main.whatsappTemplates` | the four Click-to-Chat templates (received, repaired, ready, delivered) | admin/staff read; `whatsapp.manage` edits via command |
+| `idCounters/repairId` | last Repair ID number (RLR-101, RLR-102, …), advanced in a transaction | server only |
 | `notifications` | in-app notifications by recipientUid or recipientRole | recipient |
 | `auditLogs`, `securityEvents` | actor, action, entity, before/after summary | admin (`audit.view`) |
 | `invitations` | sha256(token), uid, expiresAt, used | none (server only) |

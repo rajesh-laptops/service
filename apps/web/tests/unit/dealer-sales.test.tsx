@@ -350,11 +350,11 @@ describe("navigation", () => {
     expect(approvals?.permission).toBe("dealers.manage");
   });
 
-  it("admin menu has exactly the 9 main areas (WhatsApp dashboard included), with every other screen nested (nothing removed)", () => {
+  it("admin menu has exactly the 9 main areas (WhatsApp templates included), with every other screen nested (nothing removed)", () => {
     const main = NAVIGATION.admin[0]!.items.map((i) => i.href);
     expect(main).toEqual(["/admin/dashboard", "/admin/whatsapp", "/admin/services", "/admin/bookings", "/admin/customers", "/admin/staff", "/admin/attendance", "/admin/reports", "/admin/settings"]);
     const all = flattenNav(NAVIGATION.admin).map((i) => i.href);
-    for (const href of ["/admin/estimates", "/admin/dealers", "/admin/payments", "/admin/invoices", "/admin/inventory", "/admin/blog", "/admin/staff-money", "/admin/activity-logs", "/admin/calendar", "/admin/analytics", "/admin/message-templates"]) expect(all).toContain(href);
+    for (const href of ["/admin/estimates", "/admin/dealers", "/admin/payments", "/admin/invoices", "/admin/inventory", "/admin/blog", "/admin/staff-money", "/admin/activity-logs", "/admin/calendar", "/admin/analytics"]) expect(all).toContain(href);
   });
 
   it("staff start with Repair a Laptop; route access still applies to nested screens", () => {

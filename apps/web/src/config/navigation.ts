@@ -3,7 +3,6 @@ import {
   QrCodeIcon,
   BarChart3Icon,
   BellRingIcon,
-  BotIcon,
   CalendarCheck2Icon,
   CalendarDaysIcon,
   ClipboardListIcon,
@@ -26,7 +25,6 @@ import {
   MailPlusIcon,
   MailQuestionIcon,
   MessageCircleIcon,
-  MessagesSquareIcon,
   PackageIcon,
   ReceiptIcon,
   ScaleIcon,
@@ -80,24 +78,13 @@ const i = (id: string, href: string, icon: LucideIcon, permission?: Permission, 
   ...(children?.length ? { children } : {}),
 });
 
-/**
- * The WhatsApp dashboard and templates are always shown. Inbox and automation stay hidden until the
- * Meta integration is switched on (set NEXT_PUBLIC_WHATSAPP_ENABLED=true in Vercel).
- */
-export const WHATSAPP_ENABLED = process.env.NEXT_PUBLIC_WHATSAPP_ENABLED === "true";
-
 export const NAVIGATION: Record<Portal, NavGroup[]> = {
   // Eight main admin areas; every other screen is grouped under the area it belongs to.
   admin: [
     g("main", [
       i("dashboard", "/admin/dashboard", LayoutDashboardIcon, "dashboard.view"),
-      // WhatsApp dashboard: live preview of every customer message, even before Meta is connected.
-      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view", [
-        i("messageTemplates", "/admin/message-templates", FileTextIcon, "whatsapp.manage"),
-        ...(WHATSAPP_ENABLED
-          ? [i("inbox", "/admin/inbox", MessagesSquareIcon, "whatsapp.view"), i("automation", "/admin/automation", BotIcon, "whatsapp.manage")]
-          : []),
-      ]),
+      // WhatsApp Click-to-Chat: the four message templates the owner sends from each repair.
+      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
       i("allRepairs", "/admin/services", ClipboardListIcon, "services.viewAll", [
         i("estimates", "/admin/estimates", FileTextIcon, "services.viewAll"),
         i("repairTracking", "/admin/tracking", SearchCheckIcon, "services.viewAll"),

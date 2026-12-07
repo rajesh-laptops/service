@@ -396,9 +396,6 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
   return (
     <PortalPage title={p.name} description={`${p.code} · ${formatPhone(p.phone)}`} actions={<>
       {has("services.create") ? <Button asChild><Link href={`/admin/services/new?${new URLSearchParams({ name: p.name, phone: p.phone, ...(p.email ? { email: p.email } : {}), lang: p.preferredLocale }).toString()}`}>{t("customers.repairLaptop")}</Link></Button> : null}
-      {has("whatsapp.manage") ? (
-      <CommandButton command="handleWhatsAppOptOut" input={{ phone: p.phone, action: p.whatsapp?.optedOut ? "opt_in" : "opt_out", source: "admin" }} label={p.whatsapp?.optedOut ? t("customers.optIn") : t("customers.optOut")} success={t("common.saved")} confirm={t("customers.consentConfirm")} />
-    ) : null}
     </>}>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>

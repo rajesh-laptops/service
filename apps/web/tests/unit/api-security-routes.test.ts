@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Caller } from "@lsc/server";
 import type * as ServerModule from "@lsc/server";
@@ -15,13 +14,11 @@ const mockState = vi.hoisted(() => ({
   getSession: vi.fn(),
   uploadToConfiguredProvider: vi.fn(),
   getMediaStorageStatus: vi.fn(),
-  markWebhookVerified: vi.fn(),
-  processWhatsAppWebhook: vi.fn(),
-  sweepNotificationJobs: vi.fn(),
   cleanupExpiredRateLimits: vi.fn(),
-  enqueueApprovalReminders: vi.fn(),
   rebuildDashboardAggregates: vi.fn(),
   syncGoogleReviews: vi.fn(),
+  sendAttendanceReminders: vi.fn(),
+  autoCheckInAttendance: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -51,22 +48,20 @@ vi.mock("@lsc/server", async (importOriginal) => {
     loadCaller: (...args: unknown[]) => mockState.loadCaller(...args),
     isActiveDealerWithPermission: (...args: unknown[]) => mockState.isActiveDealerWithPermission(...args),
     getAuthorizedInvoicePdf: (...args: unknown[]) => mockState.getAuthorizedInvoicePdf(...args),
-    markWebhookVerified: (...args: unknown[]) => mockState.markWebhookVerified(...args),
-    processWhatsAppWebhook: (...args: unknown[]) => mockState.processWhatsAppWebhook(...args),
-    sweepNotificationJobs: (...args: unknown[]) => mockState.sweepNotificationJobs(...args),
     cleanupExpiredRateLimits: (...args: unknown[]) => mockState.cleanupExpiredRateLimits(...args),
-    enqueueApprovalReminders: (...args: unknown[]) => mockState.enqueueApprovalReminders(...args),
     rebuildDashboardAggregates: (...args: unknown[]) => mockState.rebuildDashboardAggregates(...args),
     syncGoogleReviews: (...args: unknown[]) => mockState.syncGoogleReviews(...args),
+    sendAttendanceReminders: (...args: unknown[]) => mockState.sendAttendanceReminders(...args),
+    autoCheckInAttendance: (...args: unknown[]) => mockState.autoCheckInAttendance(...args),
   };
 });
 
 import { AppError } from "@lsc/server";
 import { GET as getInvoiceRoute } from "@/app/api/invoices/[invoiceId]/route";
 import { POST as postUploadRoute } from "@/app/api/uploads/route";
-import { GET as getWebhookRoute, POST as postWebhookRoute } from "@/app/api/whatsapp/webhook/route";
 import { GET as cronSweep } from "@/app/api/cron/sweep-notifications/route";
-import { GET as cronReminders } from "@/app/api/cron/approval-reminders/route";
+import { GET as cronAttendanceReminder } from "@/app/api/cron/attendance-reminder/route";
+import { GET as cronAutoCheckIn } from "@/app/api/cron/attendance-auto-checkin/route";
 import { GET as cronAggregates } from "@/app/api/cron/rebuild-aggregates/route";
 import { GET as cronReviews } from "@/app/api/cron/sync-reviews/route";
 import { GET as cronAttendance } from "@/app/api/cron/attendance-auto-close/route";
@@ -265,7 +260,8 @@ describe("HTTP Route Security: All Cron endpoints reject missing or invalid CRON
 
   const cronHandlers = [
     ["sweep-notifications", cronSweep],
-    ["approval-reminders", cronReminders],
+    ["attendance-reminder", cronAttendanceReminder],
+    ["attendance-auto-checkin", cronAutoCheckIn],
     ["rebuild-aggregates", cronAggregates],
     ["sync-reviews", cronReviews],
     ["attendance-auto-close", cronAttendance],
@@ -298,115 +294,5 @@ describe("HTTP Route Security: All Cron endpoints reject missing or invalid CRON
       }),
     );
     expect(wrongToken.status).toBe(403);
-  });
-});
-
-describe("HTTP Route Security: WhatsApp webhook (/api/whatsapp/webhook) handshake & HMAC signatures", () => {
-  const savedVerify = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
-  const savedSecret = process.env.WHATSAPP_APP_SECRET;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = "test-verify-token-xyz";
-    process.env.WHATSAPP_APP_SECRET = "test-app-secret-123";
-    mockState.markWebhookVerified.mockResolvedValue(undefined);
-    mockState.processWhatsAppWebhook.mockResolvedValue({ messages: 0, statuses: 0, duplicates: 0 });
-  });
-
-  afterEach(() => {
-    if (savedVerify === undefined) delete process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
-    else process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = savedVerify;
-    if (savedSecret === undefined) delete process.env.WHATSAPP_APP_SECRET;
-    else process.env.WHATSAPP_APP_SECRET = savedSecret;
-  });
-
-  it("rejects GET handshake with wrong verify token or mode, accepts valid token", async () => {
-    const badTok = await getWebhookRoute(
-      new Request("https://example.test/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=ch1"),
-    );
-    expect(badTok.status).toBe(403);
-
-    const badMode = await getWebhookRoute(
-      new Request(
-        "https://example.test/api/whatsapp/webhook?hub.mode=unsubscribe&hub.verify_token=test-verify-token-xyz&hub.challenge=ch1",
-      ),
-    );
-    expect(badMode.status).toBe(403);
-
-    const okRes = await getWebhookRoute(
-      new Request(
-        "https://example.test/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=test-verify-token-xyz&hub.challenge=challenge-42",
-      ),
-    );
-    expect(okRes.status).toBe(200);
-    expect(await okRes.text()).toBe("challenge-42");
-  });
-
-  it("rejects POST events with missing, malformed, forged, tampered, or unconfigured HMAC-SHA256 signatures", async () => {
-    const body = JSON.stringify({ object: "whatsapp_business_account", entry: [] });
-    const validSig = `sha256=${createHmac("sha256", "test-app-secret-123").update(body).digest("hex")}`;
-
-    // Missing header
-    expect(
-      (
-        await postWebhookRoute(
-          new Request("https://example.test/api/whatsapp/webhook", { method: "POST", body }),
-        )
-      ).status,
-    ).toBe(401);
-
-    // Forged signature
-    expect(
-      (
-        await postWebhookRoute(
-          new Request("https://example.test/api/whatsapp/webhook", {
-            method: "POST",
-            headers: { "x-hub-signature-256": `sha256=${"a".repeat(64)}` },
-            body,
-          }),
-        )
-      ).status,
-    ).toBe(401);
-
-    // Tampered body with valid signature for original body
-    expect(
-      (
-        await postWebhookRoute(
-          new Request("https://example.test/api/whatsapp/webhook", {
-            method: "POST",
-            headers: { "x-hub-signature-256": validSig },
-            body: JSON.stringify({ object: "whatsapp_business_account", entry: [{ tampered: true }] }),
-          }),
-        )
-      ).status,
-    ).toBe(401);
-
-    // Unconfigured WHATSAPP_APP_SECRET fails closed with 401
-    delete process.env.WHATSAPP_APP_SECRET;
-    expect(
-      (
-        await postWebhookRoute(
-          new Request("https://example.test/api/whatsapp/webhook", {
-            method: "POST",
-            headers: { "x-hub-signature-256": validSig },
-            body,
-          }),
-        )
-      ).status,
-    ).toBe(401);
-
-    expect(mockState.processWhatsAppWebhook).not.toHaveBeenCalled();
-
-    // Valid signature passes
-    process.env.WHATSAPP_APP_SECRET = "test-app-secret-123";
-    const okRes = await postWebhookRoute(
-      new Request("https://example.test/api/whatsapp/webhook", {
-        method: "POST",
-        headers: { "x-hub-signature-256": validSig },
-        body,
-      }),
-    );
-    expect(okRes.status).toBe(200);
-    expect(mockState.processWhatsAppWebhook).toHaveBeenCalledTimes(1);
   });
 });

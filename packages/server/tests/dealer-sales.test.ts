@@ -5,7 +5,7 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { beforeAll, describe, expect, it } from "vitest";
 import { bootstrapFirstAdmin, db } from "../src/index";
-import { call, expectError, installFakeWhatsApp, resetEmulators, rid, signInWithPassword } from "./helpers";
+import { call, expectError, resetEmulators, rid, signInWithPassword } from "./helpers";
 
 const ADMIN = { email: "owner@sales.test", password: "Owner-pass-2026", displayName: "Owner" };
 let adminToken: string;
@@ -47,7 +47,6 @@ async function newDealer(n: number) {
 
 beforeAll(async () => {
   await resetEmulators();
-  installFakeWhatsApp();
   await bootstrapFirstAdmin(ADMIN);
   adminToken = await signInWithPassword(ADMIN.email, ADMIN.password);
   const staff = await call<{ invitePath: string }>(adminToken, "createManagedUser", { role: "staff", displayName: "Front Desk", email: "desk@sales.test", phone: "9123400001", designation: "front_desk", permissions: ["dashboard.view", "dealers.view"] });

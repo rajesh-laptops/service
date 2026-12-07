@@ -26,13 +26,16 @@ export async function reserveNumber(tx: Transaction, kind: NumberedKind, prefix:
   };
 }
 
-/** Repair IDs: RLR-0001, RLR-0002 … (at least 4 digits; RLR-10000 after RLR-9999). */
+/** The first sequential Repair ID is RLR-101. */
+export const FIRST_REPAIR_NUMBER = 101;
+
+/** Repair IDs: RLR-101, RLR-102, … */
 export function formatRepairId(n: number): string {
-  return `RLR-${String(n).padStart(4, "0")}`;
+  return `RLR-${Math.max(Math.trunc(n), FIRST_REPAIR_NUMBER)}`;
 }
 
 /**
- * Transactionally reserves the next sequential Repair ID (RLR-0001, RLR-0002, …).
+ * Transactionally reserves the next sequential Repair ID (RLR-101, RLR-102, …).
  * A single counter document serialises concurrent bookings/jobs (Firestore retries contending
  * transactions), and the server-only `repairIds` index guarantees uniqueness even if an ID was
  * set by hand. Earlier IDs (RLR-XXXX-XXXX) stay valid — nothing is renumbered.
@@ -44,7 +47,7 @@ export async function reserveUniqueRepairId(tx: Transaction, kind: "booking" | "
   const col = db().collection(COLLECTIONS.repairIds);
   const counterRef = db().collection(COLLECTIONS.idCounters).doc("repairId");
   const counter = await tx.get(counterRef);
-  let next = ((counter.data()?.value as number | undefined) ?? 0) + 1;
+  let next = Math.max(((counter.data()?.value as number | undefined) ?? 0) + 1, FIRST_REPAIR_NUMBER);
   for (let attempt = 0; attempt < maxAttempts; attempt++, next++) {
     const candidate = formatRepairId(next);
     const ref = col.doc(candidate);

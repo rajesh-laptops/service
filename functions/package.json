@@ -2,7 +2,7 @@
   "name": "@lsc/functions",
   "version": "0.1.0",
   "private": true,
-  "description": "Firebase Cloud Functions (2nd gen): WhatsApp webhook, notification outbox delivery and scheduled jobs.",
+  "description": "Firebase Cloud Functions (2nd gen): push notifications and scheduled jobs.",
   "main": "lib/index.js",
   "engines": {
     "node": "22"

@@ -1,4 +1,4 @@
-import type { AccountStatus, BookingStatus, EstimateStatus, NotificationJobStatus, ServiceStatus, SubmissionStatus, TemplateApprovalStatus, WhatsAppMessageStatus } from "@lsc/constants";
+import type { AccountStatus, BookingStatus, EstimateStatus, ServiceStatus, SubmissionStatus } from "@lsc/constants";
 import type { BadgeTone } from "@/components/ui/badge";
 
 /** Single mapping of domain status → visual tone. Labels always accompany color. */
@@ -59,6 +59,3 @@ export const SUBMISSION_TONE: Record<SubmissionStatus, BadgeTone> = {
 
 export const ACCOUNT_TONE: Record<AccountStatus, BadgeTone> = { invited: "info", active: "success", suspended: "warning", deactivated: "neutral" };
 export const ESTIMATE_TONE: Record<EstimateStatus, BadgeTone> = { PUBLISHED: "warning", APPROVED: "success", REJECTED: "danger", SUPERSEDED: "neutral", EXPIRED: "neutral" };
-export const MESSAGE_TONE: Record<WhatsAppMessageStatus, BadgeTone> = { queued: "neutral", sent: "info", delivered: "info", read: "success", failed: "danger", received: "neutral" };
-export const TEMPLATE_TONE: Record<TemplateApprovalStatus, BadgeTone> = { NOT_SUBMITTED: "neutral", PENDING: "warning", APPROVED: "success", REJECTED: "danger", PAUSED: "warning", DISABLED: "neutral" };
-export const JOB_TONE: Record<NotificationJobStatus, BadgeTone> = { PENDING: "neutral", PROCESSING: "info", SENT: "success", FAILED: "danger", SKIPPED: "outline" };

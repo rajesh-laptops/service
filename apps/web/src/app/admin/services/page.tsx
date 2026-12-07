@@ -1,10 +1,5 @@
-import { Suspense } from "react";
-import { AdminServices } from "@/features/admin/operations";
+import { RepairDashboard } from "@/features/repairs/dashboard";
 
 export default function Page() {
-  return (
-    <Suspense>
-      <AdminServices />
-    </Suspense>
-  );
+  return <RepairDashboard basePath="/admin/services" newHref="/admin/services/new" />;
 }

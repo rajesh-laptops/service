@@ -1,5 +1,5 @@
-import { canTransitionBooking, extractCustomerFirstName, formatProblemSummary, parseClock } from "@lsc/business-rules";
-import { APP_NAME, COLLECTIONS, type BookingStatus } from "@lsc/constants";
+import { canTransitionBooking, parseClock } from "@lsc/business-rules";
+import { COLLECTIONS, type BookingStatus } from "@lsc/constants";
 import type { BookingDoc } from "@lsc/shared-types";
 import {
   confirmBookingSchema,
@@ -15,11 +15,11 @@ import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { bookingStatusDelta, bumpDaily, bumpSummary, inc } from "../aggregates";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId, trackingUrlFor } from "../crypto";
+import { deterministicId } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
 import { reserveNumber, reserveUniqueRepairId } from "../ids";
-import { enqueueNotification, notifyInApp } from "../notifications/outbox";
+import { notifyInApp } from "../notifications/outbox";
 import { enforceRateLimit } from "../ratelimit";
 import { getSettings } from "../settings";
 import { addDaysKey, businessDateKey, businessMinuteOfDay } from "../time";
@@ -178,35 +178,6 @@ export async function createBooking(ctx: CommandContext, input: z.output<typeof 
     bumpDaily(tx, { bookings: 1 });
     writeAudit(tx, { action: "booking.create", actor, targetType: "booking", targetId: id, summary: `Booking ${number.code} (${repairId}) created`, requestId: ctx.requestId });
     notifyInApp(tx, { recipientRole: "admin", title: `New booking ${number.code}`, body: `${input.name} · ${input.brand} ${input.model} · ${input.preferredDate} ${input.preferredSlot} · Repair ID ${repairId}`, link: `/admin/bookings?id=${id}` });
-    {
-      const customerFirstName = extractCustomerFirstName(input.name);
-      const laptopLabel = `${input.brand} ${input.model}`;
-      const problemSummary = formatProblemSummary(input.description, 80);
-      const bookingDateSlot = `${input.preferredDate} at ${input.preferredSlot}`;
-      const trackingUrl = trackingUrlFor(repairId);
-      enqueueNotification(tx, {
-        dedupeKey: `booking_received:${id}`,
-        event: "booking_received",
-        recipientPhone: input.phone,
-        customerId: c.id,
-        bookingId: id,
-        locale: input.preferredLocale,
-        variables: {
-          customer_first_name: customerFirstName,
-          repair_id: repairId,
-          laptop: laptopLabel,
-          problem_summary: problemSummary,
-          booking_date_slot: bookingDateSlot,
-          tracking_url: trackingUrl,
-          // Backward-compatible keys for any previously approved custom Meta template
-          customer_name: input.name,
-          booking_code: number.code,
-          date: input.preferredDate,
-          slot: input.preferredSlot,
-          business_name: settings.profile?.businessName ?? APP_NAME,
-        },
-      });
-    }
     return { bookingId: id, code: number.code, repairId, duplicate: false };
   });
 }
@@ -228,32 +199,11 @@ async function transitionBooking(ctx: CommandContext, bookingId: string, to: Boo
   return db().runTransaction(async (tx) => {
     const { ref, b } = await loadBookingForUpdate(tx, ctx, bookingId, opts);
     if (opts.patch?.preferredDate) await validateSlot(tx, opts.patch.preferredDate as string, opts.patch.preferredSlot as string, bookingId);
-    const settings = opts.notify ? await getSettings(tx) : null;
     assertRule(canTransitionBooking(b.status, to, opts.recovery));
     tx.update(ref, { status: to, ...opts.patch, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
-    const eventId = bookingEvent(tx, bookingId, { from: b.status, to, message, actor });
+    bookingEvent(tx, bookingId, { from: b.status, to, message, actor });
     bumpSummary(tx, bookingStatusDelta(b.status, to));
     writeAudit(tx, { action: `booking.${to.toLowerCase()}`, actor, targetType: "booking", targetId: bookingId, summary: `${b.code}: ${b.status} → ${to}`, reason: opts.reason ?? null, requestId: ctx.requestId });
-    if (opts.notify) {
-      {
-        enqueueNotification(tx, {
-          dedupeKey: `${opts.notify}:${bookingId}:${eventId}`,
-          event: opts.notify,
-          recipientPhone: b.customerPhone,
-          customerId: b.customerId,
-          bookingId,
-          locale: b.preferredLocale,
-          variables: {
-            customer_name: b.customerName,
-            booking_code: b.code,
-            repair_id: b.repairId ?? b.code,
-            date: (opts.patch?.preferredDate as string) ?? b.preferredDate,
-            slot: (opts.patch?.preferredSlot as string) ?? b.preferredSlot,
-            business_name: settings?.profile?.businessName ?? APP_NAME,
-          },
-        });
-      }
-    }
     if (ctx.caller?.role === "customer") notifyInApp(tx, { recipientRole: "admin", title: `Booking ${b.code} updated by customer`, body: message, link: `/admin/bookings?id=${bookingId}` });
     return { bookingId, status: to };
   });

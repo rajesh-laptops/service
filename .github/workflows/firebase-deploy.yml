@@ -1,5 +1,6 @@
 # Deploys Firebase (Firestore rules + indexes, Storage rules, Realtime Database rules, and the
-# non-WhatsApp Cloud Functions) to project rajesh-laptop-service.
+# scheduled Cloud Functions) to project rajesh-laptop-service. WhatsApp uses Click-to-Chat (wa.me):
+# there are no WhatsApp functions, secrets or webhooks to deploy.
 #
 # Runs automatically when firebase/** or functions/** changes on the production branch, and can be
 # started by hand from GitHub → Actions → "Firebase deploy" → Run workflow.
@@ -46,9 +47,9 @@ jobs:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       - name: Deploy rules and indexes
         run: pnpm exec firebase deploy --only firestore:rules,firestore:indexes,storage,database --project rajesh-laptop-service --non-interactive --force
-      - name: Deploy Cloud Functions (WhatsApp functions stay off until Meta is set up)
+      - name: Deploy Cloud Functions
         if: github.event_name == 'push' || inputs.functions
-        run: pnpm exec firebase deploy --only functions:storageMaintenance,functions:rebuildAggregates,functions:approvalReminders,functions:health --project rajesh-laptop-service --non-interactive --force
+        run: pnpm exec firebase deploy --only functions:storageMaintenance,functions:rebuildAggregates,functions:health --project rajesh-laptop-service --non-interactive --force
       - name: Remove credentials
         if: always()
         run: rm -f "$GOOGLE_APPLICATION_CREDENTIALS"

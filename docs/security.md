@@ -19,5 +19,5 @@
 
 ## Secrets
 - Browser code only ever sees `NEXT_PUBLIC_FIREBASE_*`, which is public web configuration. Admin credentials and Meta tokens are server environment variables or Secret Manager secrets. They are never stored in Firestore, localStorage or the client bundle.
-- The WhatsApp webhook verifies `X-Hub-Signature-256` against the app secret on the raw body. The admin UI shows masked identifiers and yes/no checks only.
+- WhatsApp uses Click-to-Chat links only: no tokens, webhooks or Meta credentials exist in the app. Phone numbers are validated before a link is built, and the message is URL-encoded with `encodeURIComponent`.
 - CSV exports neutralise spreadsheet formula injection. Security headers include HSTS, frame denial, nosniff and a Permissions-Policy.

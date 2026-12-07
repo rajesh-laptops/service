@@ -1,10 +1,6 @@
-import { Suspense } from "react";
-import { AdminTemplates } from "@/features/admin/whatsapp";
+import { redirect } from "next/navigation";
 
+/** Message templates now live on the WhatsApp (Click-to-Chat) page. */
 export default function Page() {
-  return (
-    <Suspense>
-      <AdminTemplates />
-    </Suspense>
-  );
+  redirect("/admin/whatsapp");
 }

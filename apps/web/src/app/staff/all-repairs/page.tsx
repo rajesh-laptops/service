@@ -1,10 +1,5 @@
-import { Suspense } from "react";
-import { StaffJobs } from "@/features/staff/portal";
+import { RepairDashboard } from "@/features/repairs/dashboard";
 
 export default function Page() {
-  return (
-    <Suspense>
-      <StaffJobs all />
-    </Suspense>
-  );
+  return <RepairDashboard basePath="/staff/job-details" newHref="/staff/repair/new" />;
 }

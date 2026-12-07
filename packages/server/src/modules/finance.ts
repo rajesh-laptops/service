@@ -10,12 +10,11 @@ import { deterministicId } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
 import { reserveNumber } from "../ids";
-import { enqueueNotification } from "../notifications/outbox";
 import { renderInvoicePdf } from "../pdf/invoice";
 import { getSettings } from "../settings";
 import { addTimeline, serviceRef } from "../timeline";
 import { isActiveDealerWithPermission } from "./dealers";
-import { applyTransition, notificationVars } from "./services";
+import { applyTransition } from "./services";
 
 function requireFinance(ctx: CommandContext, permission: "payments.create" | "payments.refund" | "invoices.create") {
   const c = ctx.caller!;
@@ -93,15 +92,6 @@ export async function createPayment(ctx: CommandContext, input: z.output<typeof 
     const next = applyNetPaid(tx, ref, job, input.amountPaise, actor, settings);
     bumpDaily(tx, { collectedPaise: input.amountPaise, payments: 1 });
     addTimeline(tx, next, { type: "payment", message: `Payment received: ₹${(input.amountPaise / 100).toFixed(2)} (${input.method})`, visibility: "customer", actor });
-    enqueueNotification(tx, {
-      dedupeKey: `payment_received:${payRef.id}`,
-      event: "payment_received",
-      recipientPhone: job.customerPhone,
-      customerId: job.customerId,
-      serviceId: job.id,
-      locale: job.preferredLocale ?? "en",
-      variables: notificationVars(job, { amount: (input.amountPaise / 100).toFixed(2), balance: (Math.max(0, job.finance.chargesTotalPaise - next.finance.netPaidPaise) / 100).toFixed(2), payment_code: number.code }, settings.profile?.businessName ?? APP_NAME),
-    });
     writeAudit(tx, { action: "payment.create", actor, targetType: "payment", targetId: payRef.id, summary: `${number.code} ₹${(input.amountPaise / 100).toFixed(2)} for ${job.code}`, requestId: ctx.requestId });
     return { paymentId: payRef.id, code: number.code, duplicate: false, status: next.status };
   });
@@ -217,15 +207,6 @@ export async function generateInvoice(ctx: CommandContext, input: z.output<typeo
     tx.create(invRef, doc);
     tx.update(ref, { "finance.invoiceId": invRef.id, "finance.invoiceCode": number.code, updatedAt: FieldValue.serverTimestamp() });
     addTimeline(tx, job, { type: "invoice", message: `Invoice ${number.code} generated`, visibility: "customer", actor });
-    enqueueNotification(tx, {
-      dedupeKey: `invoice_generated:${invRef.id}`,
-      event: "invoice_generated",
-      recipientPhone: job.customerPhone,
-      customerId: job.customerId,
-      serviceId: job.id,
-      locale: job.preferredLocale ?? "en",
-      variables: notificationVars(job, { invoice_code: number.code, amount: (total / 100).toFixed(2) }, settings.profile?.businessName ?? APP_NAME),
-    });
     writeAudit(tx, { action: "invoice.generate", actor, targetType: "invoice", targetId: invRef.id, summary: `${number.code} for ${job.code}`, requestId: ctx.requestId });
     return { invoiceId: invRef.id, code: number.code, duplicate: false };
   });

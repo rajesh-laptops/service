@@ -18,7 +18,6 @@ import {
   randomToken,
   sanitizeDealerPermissions,
   sha256,
-  verifySubscription,
 } from "@lsc/server";
 import {
   acceptInvitationSchema,
@@ -192,7 +191,6 @@ describe("Phase 3: Complete Firestore security rules static coverage audit", () 
       "match /timeline/{eventId}",
       "match /tests/{testId}",
       "match /partRequests/{requestId}",
-      "match /notes/{noteId}",
     ];
     for (const sub of expectedSubcollections) {
       expect(rules, `Missing explicit subcollection rule: ${sub}`).toContain(sub);
@@ -235,9 +233,5 @@ describe("Phase 3: Complete Firestore security rules static coverage audit", () 
     if (prev === undefined) delete process.env.PUBLIC_SITE_URL;
     else process.env.PUBLIC_SITE_URL = prev;
 
-    // WhatsApp subscription verify token uses constant-time verification
-    expect(verifySubscription({ "hub.mode": "subscribe", "hub.verify_token": "secret123", "hub.challenge": "ok" }, "secret123")).toBe("ok");
-    expect(verifySubscription({ "hub.mode": "subscribe", "hub.verify_token": "secret12", "hub.challenge": "ok" }, "secret123")).toBeNull();
-    expect(verifySubscription({ "hub.mode": "subscribe", "hub.verify_token": "wrong", "hub.challenge": "ok" }, "secret123")).toBeNull();
   });
 });

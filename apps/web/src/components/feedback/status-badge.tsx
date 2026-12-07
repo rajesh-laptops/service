@@ -1,8 +1,8 @@
 "use client";
 
-import type { AccountStatus, BookingStatus, EstimateStatus, NotificationJobStatus, ServiceStatus, SubmissionStatus, TemplateApprovalStatus, WhatsAppMessageStatus } from "@lsc/constants";
+import type { AccountStatus, BookingStatus, EstimateStatus, ServiceStatus, SubmissionStatus } from "@lsc/constants";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { ACCOUNT_TONE, BOOKING_TONE, ESTIMATE_TONE, JOB_TONE, MESSAGE_TONE, SERVICE_TONE, SUBMISSION_TONE, TEMPLATE_TONE } from "@/config/status";
+import { ACCOUNT_TONE, BOOKING_TONE, ESTIMATE_TONE, SERVICE_TONE, SUBMISSION_TONE } from "@/config/status";
 import { useTranslation } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,3 @@ export const BookingStatusBadge = make<BookingStatus>(BOOKING_TONE, "status.book
 export const SubmissionStatusBadge = make<SubmissionStatus>(SUBMISSION_TONE, "status.submission");
 export const AccountStatusBadge = make<AccountStatus>(ACCOUNT_TONE, "status.account");
 export const EstimateStatusBadge = make<EstimateStatus>(ESTIMATE_TONE, "status.estimate");
-export const MessageStatusBadge = make<WhatsAppMessageStatus>(MESSAGE_TONE, "status.message");
-export const TemplateStatusBadge = make<TemplateApprovalStatus>(TEMPLATE_TONE, "status.template");
-export const JobStatusBadge = make<NotificationJobStatus>(JOB_TONE, "status.job");

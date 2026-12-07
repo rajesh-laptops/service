@@ -5,7 +5,7 @@
 import { COLLECTIONS } from "@lsc/constants";
 import { beforeAll, describe, expect, it } from "vitest";
 import { bootstrapFirstAdmin, db, getPublishedPost, listApprovedCustomerReviews, listPublishedPosts } from "../src/index";
-import { call, expectError, installFakeWhatsApp, resetEmulators, rid, signInWithPassword } from "./helpers";
+import { call, expectError, resetEmulators, rid, signInWithPassword } from "./helpers";
 
 let admin: string;
 let tech: string;
@@ -21,7 +21,6 @@ async function staffAccount(email: string, perms: string[]) {
 
 beforeAll(async () => {
   await resetEmulators();
-  installFakeWhatsApp();
   await bootstrapFirstAdmin({ email: "owner@platform.test", password: "Owner-pass-2026", displayName: "Owner" });
   admin = await signInWithPassword("owner@platform.test", "Owner-pass-2026");
   const a = await staffAccount("tech1@platform.test", ["services.view", "services.update"]);

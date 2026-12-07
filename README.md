@@ -1,11 +1,11 @@
 # Rajesh Laptop Repairs: service platform
 
-A complete laptop-repair platform: a public website with slot booking and repair tracking, plus three secure portals (**Admin, Staff, Dealer**) on Firebase. Customers need no account. It includes WhatsApp Business Cloud API notifications and English, Telugu and Hindi.
+A complete laptop-repair platform: a public website with slot booking and repair tracking, plus three secure portals (**Admin, Staff, Dealer**) on Firebase. Customers need no account. Customer updates go out through WhatsApp Click-to-Chat (wa.me): the shop opens WhatsApp with a ready message and presses Send — no WhatsApp Business API, Meta tokens or webhooks. English, Telugu and Hindi.
 
 ## What's inside
 
 - **Public site:** landing page, services, about, contact, slot booking with live availability, repair tracking, privacy policy and terms.
-- **Admin:** dashboard, bookings, calendar, services with the full job workspace, customers, estimates, payments, invoices (PDF), inventory, staff, users, roles and permissions, dealers and their ledgers, attendance, WhatsApp center, inbox, templates, automation, reports (CSV), activity logs and settings.
+- **Admin:** dashboard, bookings, calendar, services with the full job workspace, customers, estimates, payments, invoices (PDF), inventory, staff, users, roles and permissions, dealers and their ledgers, attendance, WhatsApp message templates (Click-to-Chat), reports (CSV), activity logs and settings.
 - **Staff:** assigned jobs, diagnosis, estimate, repair, testing and parts queues, the job workspace, attendance and leave.
 - **Dealer:** submit laptops (photos and voice note), submissions and progress, estimate approval, charges, payments and settlements.
 - **Customers (no accounts):** booking, enquiries, and Google (Gmail)-verified tracking with estimate approval and invoice download on `/track`. Google reviews appear on the home page and on `/reviews`.
@@ -28,7 +28,7 @@ cp .env.example apps/web/.env.local   # fill in values (never commit)
 pnpm bootstrap:admin                  # once
 pnpm dev
 ```
-Setup guides: [Firebase](docs/firebase-setup.md) · [Reviews](docs/reviews.md) · [WhatsApp](docs/whatsapp-setup.md) · [Deployment](docs/deployment.md) · [User guide](docs/user-guide.md) · [Security](docs/security.md) · [Data model](docs/database-schema.md)
+Setup guides: [Firebase](docs/firebase-setup.md) · [Reviews](docs/reviews.md) · [WhatsApp](docs/whatsapp-click-to-chat.md) · [Deployment](docs/deployment.md) · [User guide](docs/user-guide.md) · [Security](docs/security.md) · [Data model](docs/database-schema.md)
 
 ## Scripts
 | Command | Purpose |

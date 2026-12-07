@@ -59,14 +59,3 @@ describe("Firebase Storage media", () => {
     expect(productImagePathSchema.safeParse(publicDownloadUrl("b", "gallery/x/y.jpg", "t")).success).toBe(false);
   });
 });
-
-import { renderTemplate } from "@/features/admin/whatsapp-preview";
-
-describe("WhatsApp live preview", () => {
-  it("renders a queued job exactly as the customer will receive it", () => {
-    const text = renderTemplate("booking_received", "en", { customer_first_name: "Ravi", repair_id: "RLR-1001" });
-    expect(text).toContain("Hi Ravi");
-    expect(text).toContain("RLR-1001");
-    expect(text).not.toMatch(/\{\{\d+\}\}/);
-  });
-});

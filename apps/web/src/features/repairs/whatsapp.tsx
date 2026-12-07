@@ -1,0 +1,235 @@
+"use client";
+
+import {
+  buildWhatsAppLink,
+  customerStatusText,
+  DEFAULT_WA_TEMPLATES,
+  formatRupees,
+  normalizeWaPhone,
+  renderWaTemplate,
+  templateForStatus,
+  WA_TEMPLATE_KEYS,
+  type WaTemplateKey,
+  type WaVariables,
+} from "@lsc/business-rules";
+import { SETTINGS_DOC } from "@lsc/constants";
+import type { BusinessSettingsDoc, ServiceJobDoc } from "@lsc/shared-types";
+import { CheckCheckIcon, RotateCcwIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/input";
+import { BUSINESS_DEFAULTS } from "@/config/business";
+import { useAuth } from "@/features/auth/auth-provider";
+import { runCommand } from "@/lib/api/client";
+import { useLiveDoc } from "@/lib/data/firestore-hooks";
+import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
+
+export const WA_GREEN = "#25D366";
+
+/** Official WhatsApp glyph (brand mark is allowed for linking to WhatsApp). */
+export function WhatsAppGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M17.5 14.4c-.3-.1-1.7-.8-2-.9-.3-.1-.5-.1-.7.1-.2.3-.8.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.5-.1 1.7-.7 1.9-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3zM12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" />
+    </svg>
+  );
+}
+
+export function useBusinessSettings() {
+  const { profile } = useAuth();
+  return useLiveDoc<BusinessSettingsDoc>(profile ? `businessSettings/${SETTINGS_DOC}` : null, [!!profile]);
+}
+
+/** The owner's saved templates (live), falling back to the built-in defaults per key. */
+export function resolveTemplates(settings: BusinessSettingsDoc | null | undefined): Record<WaTemplateKey, string> {
+  const saved = settings?.whatsappTemplates ?? {};
+  return Object.fromEntries(WA_TEMPLATE_KEYS.map((k) => [k, saved[k]?.trim() ? saved[k]! : DEFAULT_WA_TEMPLATES[k]])) as Record<WaTemplateKey, string>;
+}
+
+export function shopVariables(settings: BusinessSettingsDoc | null | undefined) {
+  const p = settings?.profile;
+  const phone = p?.phone ?? BUSINESS_DEFAULTS.phones[0];
+  const digits = normalizeWaPhone(phone);
+  return {
+    shopName: p?.businessName || BUSINESS_DEFAULTS.name,
+    shopPhone: digits ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : phone,
+    shopAddress: p ? [p.address, p.city, p.pincode].filter(Boolean).join(", ") : `${BUSINESS_DEFAULTS.streetAddress}, ${BUSINESS_DEFAULTS.city} – ${BUSINESS_DEFAULTS.pincode}`,
+  };
+}
+
+type JobForMessage = Pick<ServiceJobDoc, "customerName" | "customerPhone" | "repairId" | "code" | "laptop" | "problemDescription" | "status" | "estimatedAmountPaise" | "finance">;
+
+export function repairVariables(job: JobForMessage, settings: BusinessSettingsDoc | null | undefined): WaVariables {
+  const repairId = job.repairId ?? job.code;
+  const origin = typeof window !== "undefined" ? window.location.origin : BUSINESS_DEFAULTS.website;
+  const amount = job.finance?.chargesTotalPaise ? job.finance.chargesTotalPaise : job.estimatedAmountPaise;
+  return {
+    customerName: job.customerName,
+    repairId,
+    laptop: `${job.laptop.brand} ${job.laptop.model}`.trim(),
+    problem: job.problemDescription,
+    estimate: formatRupees(amount ?? null),
+    status: customerStatusText(job.status),
+    trackingLink: `${origin}/track?id=${encodeURIComponent(repairId)}`,
+    ...shopVariables(settings),
+  };
+}
+
+/** Phone-style chat preview of the message (WhatsApp *bold* rendered). */
+export function ChatPreview({ text, name, className }: { text: string; name: string; className?: string }) {
+  const parts = text.split(/(\*[^*\n]+\*)/g);
+  return (
+    <div className={cn("overflow-hidden rounded-2xl border border-border shadow-sm", className)} data-testid="wa-preview">
+      <div className="flex items-center gap-2 px-3 py-2 text-white" style={{ backgroundColor: "#075E54" }}>
+        <div className="flex size-8 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">{name.slice(0, 1).toUpperCase()}</div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{name}</p>
+          <p className="text-[11px] opacity-80">WhatsApp</p>
+        </div>
+      </div>
+      <div className="max-h-[46vh] overflow-y-auto p-3 sm:max-h-[52vh]" style={{ backgroundColor: "#ECE5DD" }}>
+        <div className="ml-auto w-fit max-w-[92%] rounded-xl rounded-tr-sm px-3 py-2 text-[13px] leading-relaxed text-slate-900 shadow-sm" style={{ backgroundColor: "#DCF8C6" }}>
+          <p className="break-words whitespace-pre-wrap">
+            {parts.map((p, i) => (p.startsWith("*") && p.endsWith("*") && p.length > 2 ? <strong key={i}>{p.slice(1, -1)}</strong> : <span key={i}>{p}</span>))}
+          </p>
+          <p className="mt-1 flex items-center justify-end gap-1 text-[10px] text-slate-500">
+            draft <CheckCheckIcon className="size-3" />
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Choose a template, review/edit the filled message, then open WhatsApp (wa.me) to send it manually.
+ * Nothing is sent by the app: WhatsApp only opens with the text ready.
+ */
+export function WhatsAppComposer({
+  job,
+  serviceId,
+  open,
+  onOpenChange,
+  initialTemplate,
+}: {
+  job: JobForMessage;
+  serviceId: string;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  initialTemplate?: WaTemplateKey;
+}) {
+  const { t } = useI18n();
+  const settings = useBusinessSettings();
+  const templates = useMemo(() => resolveTemplates(settings.data), [settings.data]);
+  const [key, setKey] = useState<WaTemplateKey>(initialTemplate ?? templateForStatus(job.status));
+  const [edited, setEdited] = useState<Record<string, string>>({});
+  const vars = repairVariables(job, settings.data);
+  const text = edited[key] ?? renderWaTemplate(templates[key], vars);
+  const link = buildWhatsAppLink(job.customerPhone, text);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        if (!o) setEdited({});
+      }}
+    >
+      <DialogContent className="max-w-3xl" closeLabel={t("common.close")}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <WhatsAppGlyph className="size-5 text-[#25D366]" /> {t("wa.composeTitle")}
+          </DialogTitle>
+          <DialogDescription>
+            {job.customerName} · {job.repairId ?? job.code}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 md:grid-cols-[1fr_minmax(0,300px)]">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-muted p-1 sm:grid-cols-4" role="tablist" aria-label={t("wa.template")}>
+              {WA_TEMPLATE_KEYS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={k === key}
+                  data-testid={`wa-template-${k}`}
+                  onClick={() => setKey(k)}
+                  className={cn("rounded-lg px-2 py-1.5 text-xs font-medium transition-all", k === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                >
+                  {t(`wa.templates.${k}`)}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="wa-text" className="text-sm font-medium">{t("wa.message")}</label>
+                {edited[key] !== undefined ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setEdited(({ [key]: _drop, ...rest }) => rest)}>
+                    <RotateCcwIcon /> {t("wa.reset")}
+                  </Button>
+                ) : null}
+              </div>
+              <Textarea id="wa-text" rows={12} value={text} onChange={(e) => setEdited((m) => ({ ...m, [key]: e.target.value }))} data-testid="wa-text" className="font-[inherit] text-sm" />
+              <p className="text-xs text-muted-foreground">{t("wa.editHint")}</p>
+            </div>
+          </div>
+          <ChatPreview text={text} name={job.customerName} />
+        </div>
+        <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className={cn("text-xs", link ? "text-muted-foreground" : "font-medium text-destructive")} data-testid="wa-phone-status">
+            {link ? t("wa.manualSend", { phone: `+91 ${normalizeWaPhone(job.customerPhone)}` }) : t("wa.invalidPhone")}
+          </p>
+          {link ? (
+            <Button
+              asChild
+              size="lg"
+              className="press-effect h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b]"
+              data-testid="wa-open"
+            >
+              <a
+                href={link}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  // History entry only — WhatsApp opens; the owner still has to press Send.
+                  void runCommand("logWhatsAppOpened", { serviceId, template: key });
+                }}
+              >
+                <WhatsAppGlyph className="size-5" /> {t("wa.open")}
+              </a>
+            </Button>
+          ) : (
+            <Button size="lg" disabled className="h-11" data-testid="wa-open">
+              <WhatsAppGlyph className="size-5" /> {t("wa.open")}
+            </Button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Green WhatsApp button that opens the composer. */
+export function WhatsAppButton({ job, serviceId, size = "sm", label, initialTemplate, className }: { job: JobForMessage; serviceId: string; size?: "sm" | "default" | "lg" | "icon"; label?: string; initialTemplate?: WaTemplateKey; className?: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        size={size}
+        onClick={() => setOpen(true)}
+        className={cn("press-effect bg-[#25D366] text-white hover:bg-[#1ebe5b]", className)}
+        aria-label={label ?? t("wa.send")}
+        data-testid="wa-button"
+      >
+        <WhatsAppGlyph className="size-4" />
+        {size === "icon" ? null : (label ?? t("wa.send"))}
+      </Button>
+      {open ? <WhatsAppComposer job={job} serviceId={serviceId} open={open} onOpenChange={setOpen} initialTemplate={initialTemplate} /> : null}
+    </>
+  );
+}

@@ -1,5 +1,5 @@
-import { calculateEstimate, canStaffActOnJob, canTransitionService, extractCustomerFirstName, isServiceActive, type ServiceGuardContext } from "@lsc/business-rules";
-import { APP_NAME, COLLECTIONS, type NotificationEvent, type Permission, type ServiceStatus, type TimelineVisibility } from "@lsc/constants";
+import { calculateEstimate, canStaffActOnJob, canTransitionService, isServiceActive, stagePath, type RepairStage, type ServiceGuardContext } from "@lsc/business-rules";
+import { COLLECTIONS, type Permission, type ServiceStatus, type TimelineVisibility } from "@lsc/constants";
 import type { Actor, BookingDoc, DealerSubmissionDoc, EstimateApprovalTokenDoc, EstimateDoc, ServiceJobDoc } from "@lsc/shared-types";
 import {
   assignTechnicianSchema,
@@ -27,12 +27,12 @@ import { FieldValue, Timestamp, type DocumentReference, type Transaction } from 
 import { bumpDaily, bumpSummary, inc, serviceStatusDelta } from "../aggregates";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId, randomToken, sha256, trackingPathFor, trackingUrlFor } from "../crypto";
+import { deterministicId, randomToken, sha256, trackingPathFor } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
 import { pickAvailableTechnician } from "./assignment";
 import { reserveNumber, reserveUniqueRepairId } from "../ids";
-import { enqueueNotification, notifyInApp } from "../notifications/outbox";
+import { notifyInApp } from "../notifications/outbox";
 import { getSettings } from "../settings";
 import { addDaysKey, businessDateKey, istInstant } from "../time";
 import { addTimeline, serviceRef } from "../timeline";
@@ -42,20 +42,6 @@ import { resolveCustomer, upsertCustomer } from "./customers";
 /* ================================ helpers ================================== */
 
 /** Customer notification triggered when a job enters a status. */
-export const STATUS_EVENTS: Partial<Record<ServiceStatus, NotificationEvent>> = {
-  LAPTOP_RECEIVED: "laptop_received",
-  DIAGNOSIS_COMPLETED: "diagnosis_completed",
-  APPROVED: "estimate_approved",
-  REJECTED: "estimate_rejected",
-  REPAIR_IN_PROGRESS: "repair_started",
-  PARTS_REQUIRED: "parts_required",
-  REPAIR_COMPLETED: "repair_completed",
-  QUALITY_TESTING: "testing_started",
-  TESTING_PASSED: "testing_passed",
-  READY_FOR_COLLECTION: "ready_for_collection",
-  DELIVERED: "laptop_delivered",
-  WARRANTY_ACTIVE: "warranty_information",
-};
 
 export interface LoadedJob {
   ref: DocumentReference;
@@ -89,19 +75,6 @@ function guardContext(job: ServiceJobDoc, patch: Partial<ServiceGuardContext> = 
   };
 }
 
-export function notificationVars(job: ServiceJobDoc, extra: Record<string, string> = {}, businessName = APP_NAME): Record<string, string> {
-  const repairId = job.repairId ?? job.code;
-  return {
-    customer_first_name: extractCustomerFirstName(job.customerName),
-    customer_name: job.customerName,
-    service_code: job.code,
-    repair_id: repairId,
-    laptop: `${job.laptop.brand} ${job.laptop.model}`,
-    tracking_url: trackingUrlFor(repairId),
-    business_name: businessName,
-    ...extra,
-  };
-}
 
 /**
  * WRITE: apply one status change — guard check, job update, permanent timeline event,
@@ -122,7 +95,7 @@ export function applyTransition(
   if (from === "ON_HOLD") patch.holdFromStatus = null;
   tx.update(ref, patch);
   const message = o.message ?? (o.overrideReason ? `Status changed (override: ${o.overrideReason})` : "Status updated");
-  const eventId = addTimeline(tx, job, { type: "status", fromStatus: from, toStatus: to, message, visibility: o.visibility ?? "customer", actor: o.actor });
+  addTimeline(tx, job, { type: "status", fromStatus: from, toStatus: to, message, visibility: o.visibility ?? "customer", actor: o.actor });
   bumpSummary(tx, serviceStatusDelta(from, to));
   if (job.assignedTechnicianId) {
     const delta = (isServiceActive(to) ? 1 : 0) - (isServiceActive(from) ? 1 : 0);
@@ -134,19 +107,50 @@ export function applyTransition(
   if (o.overrideReason) {
     writeAudit(tx, { action: "service.override", actor: o.actor, targetType: "serviceJob", targetId: job.id, summary: `${job.code}: ${from} → ${to} (override)`, reason: o.overrideReason, requestId: o.requestId });
   }
-  const event = STATUS_EVENTS[to];
-  if (o.notify !== false && event && o.visibility !== "internal") {
-    enqueueNotification(tx, {
-      dedupeKey: `${event}:${job.id}:${eventId}`,
-      event,
-      recipientPhone: job.customerPhone,
-      customerId: job.customerId,
-      serviceId: job.id,
-      locale: job.preferredLocale ?? "en",
-      variables: notificationVars(job, o.vars, o.businessName),
-    });
-  }
   return { ...job, ...(patch as Partial<ServiceJobDoc>), status: to, holdFromStatus: to === "ON_HOLD" ? from : from === "ON_HOLD" ? null : job.holdFromStatus };
+}
+
+const STAGE_LABEL: Record<RepairStage, string> = {
+  received: "Received",
+  diagnosis: "Diagnosis",
+  estimate: "Estimate",
+  approval: "Customer approval",
+  repair: "Repair in progress",
+  repaired: "Repaired",
+  quality_check: "Quality check",
+  ready: "Ready to collect",
+  payment: "Payment",
+  delivered: "Delivered",
+};
+
+/**
+ * Shop owner's one-tap stage change: walks the allowed status chain to the requested stage inside
+ * the caller's transaction, recording every step in the history. Intermediate steps are internal;
+ * the final step is customer-visible. Business guards (e.g. testing before "ready") apply to staff;
+ * an admin's skip is recorded as an audited override.
+ */
+export function moveJobToStage(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc, stage: RepairStage, ctx: CommandContext, note?: string | null): ServiceJobDoc {
+  const path = stagePath(job.status, stage);
+  if (path === null) throw new AppError("INVALID_TRANSITION", `This repair can't be moved back to "${STAGE_LABEL[stage]}" from here.`, { rule: "INVALID_TRANSITION", expose: true });
+  const actor = actorOf(ctx);
+  const isAdmin = ctx.caller?.role === "admin";
+  let current = job;
+  path.forEach((to, i) => {
+    const last = i === path.length - 1;
+    const check = canTransitionService(current.status, to, guardContext(current));
+    if (!check.ok && !isAdmin) throw new AppError("BUSINESS_RULE", check.message, { rule: check.code, expose: true });
+    current = applyTransition(tx, ref, current, to, {
+      actor,
+      message: last ? (note ? `${STAGE_LABEL[stage]} — ${note}` : STAGE_LABEL[stage]) : `Moved on to ${STAGE_LABEL[stage]}`,
+      visibility: last ? "customer" : "internal",
+      overrideReason: check.ok ? null : `Stage set to ${STAGE_LABEL[stage]} by ${actor.name}`,
+      patch: to === "DELIVERED" ? { deliveredAt: FieldValue.serverTimestamp() } : to === "TESTING_PASSED" ? { testingPassed: true } : to === "INTAKE_COMPLETED" ? { intakeCompleted: true } : undefined,
+      requestId: ctx.requestId,
+    });
+    if (to === "TESTING_PASSED") current.testingPassed = true;
+    if (to === "INTAKE_COMPLETED") current.intakeCompleted = true;
+  });
+  return current;
 }
 
 function requirePermission(ctx: CommandContext, permission: Permission) {
@@ -227,18 +231,6 @@ function assignInTx(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc,
   tx.update(ref, { assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name, updatedAt: FieldValue.serverTimestamp() });
   const previous = job.assignedTechnicianName;
   addTimeline(tx, job, { type: "assignment", message: previous ? `Transferred from ${previous} to ${tech.name}` : `Assigned to ${tech.name}`, visibility: "internal", actor });
-  // Customer hears about the first assignment only (transfers are internal).
-  if (!job.assignedTechnicianId) {
-    enqueueNotification(tx, {
-      dedupeKey: `technician_assigned:${job.id}`,
-      event: "technician_assigned",
-      recipientPhone: job.customerPhone,
-      customerId: job.customerId,
-      serviceId: job.id,
-      locale: job.preferredLocale ?? "en",
-      variables: notificationVars(job),
-    });
-  }
   notifyInApp(tx, { recipientUid: tech.uid, title: `New job ${job.code}`, body: `${job.laptop.brand} ${job.laptop.model} — ${job.problemDescription.slice(0, 80)}`, link: `/staff/job-details/${job.id}` });
   return { ...job, assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name };
 }
@@ -328,15 +320,6 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
       tx.update(sourceRef, { status: "CONVERTED_TO_SERVICE", serviceId: ref.id, serviceCode: number.code, serviceStatus: "SERVICE_CREATED", updatedAt: FieldValue.serverTimestamp() });
     }
     if (tech) job = assignInTx(tx, ref, job, tech, actor);
-    enqueueNotification(tx, {
-      dedupeKey: `service_id_generated:${ref.id}`,
-      event: "service_id_generated",
-      recipientPhone: data.customerPhone,
-      customerId: data.customerId,
-      serviceId: ref.id,
-      locale: data.preferredLocale,
-      variables: notificationVars(job, {}, settings.profile?.businessName ?? APP_NAME),
-    });
     writeAudit(tx, { action: "service.create", actor, targetType: "serviceJob", targetId: ref.id, summary: `${number.code} (${data.repairId}) created from ${spec.kind}`, requestId: ctx.requestId });
     return { serviceId: ref.id, code: number.code, repairId: data.repairId, duplicate: false };
   });
@@ -405,23 +388,24 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
       problemCategory: input.problemCategory,
       problemDescription: input.problemDescription,
     }, actor);
-    tx.create(db().collection(COLLECTIONS.serviceIntake).doc(ref.id), intakeDoc(job, input.intake, actor));
-    job = applyTransition(tx, ref, job, "LAPTOP_RECEIVED", { actor, message: "Laptop received at the counter", patch: { receivedAt: FieldValue.serverTimestamp() }, notify: false });
+    // Quick counter flow: condition checks are optional ("not checked"); the problem doubles as the reported issue.
+    const intake = { ...input.intake, customerReportedIssue: input.intake.customerReportedIssue || input.problemDescription } as z.output<typeof completeIntakeSchema>["intake"];
+    tx.create(db().collection(COLLECTIONS.serviceIntake).doc(ref.id), intakeDoc(job, intake, actor));
+    job = applyTransition(tx, ref, job, "LAPTOP_RECEIVED", {
+      actor,
+      message: "Laptop received at the counter",
+      patch: { receivedAt: FieldValue.serverTimestamp(), estimatedAmountPaise: input.estimatedAmountPaise ?? null },
+      notify: false,
+    });
+    job.estimatedAmountPaise = input.estimatedAmountPaise ?? null;
     job = applyTransition(tx, ref, job, "INTAKE_COMPLETED", { actor, message: "Intake checklist completed", patch: { intakeCompleted: true }, guard: { intakeCompleted: true } });
     job.intakeCompleted = true;
     if (tech) {
       job = assignInTx(tx, ref, job, tech, actor);
       job = applyTransition(tx, ref, job, "ASSIGNED_TO_TECHNICIAN", { actor, message: `Assigned to technician`, notify: false });
     }
-    enqueueNotification(tx, {
-      dedupeKey: `service_id_generated:${ref.id}`,
-      event: "service_id_generated",
-      recipientPhone: input.customer.phone,
-      customerId: c.id,
-      serviceId: ref.id,
-      locale: input.customer.preferredLocale,
-      variables: notificationVars(job, {}, settings.profile?.businessName ?? APP_NAME),
-    });
+    // The owner can register a laptop that is already repaired / ready / delivered (e.g. back-filling records).
+    if (input.initialStage !== "received") job = moveJobToStage(tx, ref, job, input.initialStage, ctx, "Set at registration");
     writeAudit(tx, { action: "service.walk_in", actor, targetType: "serviceJob", targetId: ref.id, summary: `${number.code} (${walkInRepairId}) walk-in registered`, requestId: ctx.requestId });
     return { serviceId: ref.id, code: number.code, repairId: walkInRepairId, duplicate: false };
   });
@@ -513,7 +497,6 @@ export async function updateEstimatedDelivery(ctx: CommandContext, input: z.outp
   requirePermission(ctx, "services.update");
   const actor = actorOf(ctx);
   return db().runTransaction(async (tx) => {
-    const settings = await getSettings(tx);
     const { ref, job } = await loadJob(tx, ctx, input.serviceId);
     if (ETA_LOCKED_STATUSES.includes(job.status)) {
       throw new AppError("INVALID_TRANSITION", "Estimated delivery date cannot be updated for a completed or cancelled repair.", { rule: "INVALID_TRANSITION" });
@@ -552,7 +535,7 @@ export async function updateEstimatedDelivery(ctx: CommandContext, input: z.outp
     const timelineMsg = input.estimatedDeliveryDate
       ? `Estimated delivery date updated to ${input.estimatedDeliveryDate}`
       : "Estimated delivery date cleared pending further update";
-    const eventId = addTimeline(tx, job, {
+    addTimeline(tx, job, {
       type: "eta",
       message: timelineMsg,
       visibility: "customer",
@@ -571,17 +554,6 @@ export async function updateEstimatedDelivery(ctx: CommandContext, input: z.outp
       reason: input.reason ?? null,
       requestId: ctx.requestId,
     });
-    if (!job.dealerId && input.estimatedDeliveryDate) {
-      enqueueNotification(tx, {
-        dedupeKey: `estimated_delivery_updated:${job.id}:${eventId}`,
-        event: "estimated_delivery_updated",
-        recipientPhone: job.customerPhone,
-        customerId: job.customerId,
-        serviceId: job.id,
-        locale: job.preferredLocale ?? "en",
-        variables: notificationVars(job, { estimated_delivery: input.estimatedDeliveryDate }, settings.profile?.businessName ?? APP_NAME),
-      });
-    }
     return {
       serviceId: job.id,
       estimatedDeliveryAt: nextTimestamp ? nextTimestamp.toDate().toISOString() : null,
@@ -754,24 +726,6 @@ export async function publishEstimate(ctx: CommandContext, input: z.output<typeo
     job = { ...job, approvedEstimateId: null, repairDeclined: false };
     if (job.status !== "ESTIMATE_PREPARED") job = applyTransition(tx, ref, job, "ESTIMATE_PREPARED", { actor, message: `Estimate ${number.code} v${version} prepared`, notify: false });
     job = applyTransition(tx, ref, job, "AWAITING_CUSTOMER_APPROVAL", { actor, message: "Estimate sent for approval", notify: false });
-    enqueueNotification(tx, {
-      dedupeKey: `estimate_sent:${eRef.id}`,
-      event: "estimate_sent",
-      recipientPhone: job.customerPhone,
-      customerId: job.customerId,
-      serviceId: job.id,
-      locale: job.preferredLocale ?? "en",
-      variables: notificationVars(
-        job,
-        {
-          amount: (totals.totalPaise / 100).toFixed(2),
-          estimate_code: number.code,
-          valid_until: input.validUntil,
-          approval_url: approvalToken ? trackingUrlFor(repairId, approvalToken) : trackingUrlFor(repairId),
-        },
-        settings.profile?.businessName ?? APP_NAME,
-      ),
-    });
     addTimeline(tx, job, { type: "estimate", message: `Estimate ${number.code} (v${version}) total ₹${(totals.totalPaise / 100).toFixed(2)}`, visibility: "customer", actor });
     writeAudit(tx, { action: "estimate.publish", actor, targetType: "estimate", targetId: eRef.id, summary: `${number.code} v${version} for ${job.code}`, after: totals, requestId: ctx.requestId });
     return {
@@ -1054,21 +1008,7 @@ export async function recordRepairUpdate(ctx: CommandContext, input: z.output<ty
     if (!["REPAIR_IN_PROGRESS", "PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED", "TESTING_FAILED"].includes(job.status)) {
       throw new AppError("INVALID_TRANSITION", "Repair updates can only be added while the repair is in progress.", { rule: "INVALID_TRANSITION" });
     }
-    const updateId = addTimeline(tx, job, { type: "repair_update", message: input.message, visibility: input.visibility, attachments: input.attachments, actor });
-    if (input.visibility === "customer" && !input.startRepair && !input.markCompleted && !input.partsDelayed) {
-      enqueueNotification(tx, {
-        dedupeKey: `repair_progress_update:${job.id}:${updateId}`,
-        event: "repair_progress_update",
-        recipientPhone: job.customerPhone,
-        customerId: job.customerId,
-        serviceId: job.id,
-        locale: job.preferredLocale ?? "en",
-        variables: notificationVars(job, { update_summary: input.message.slice(0, 200) }, settings.profile?.businessName),
-      });
-    }
-    if (input.partsDelayed) {
-      enqueueNotification(tx, { dedupeKey: `parts_delayed:${job.id}:${Date.now()}`, event: "parts_delayed", recipientPhone: job.customerPhone, customerId: job.customerId, serviceId: job.id, locale: job.preferredLocale ?? "en", variables: notificationVars(job, {}, settings.profile?.businessName) });
-    }
+    addTimeline(tx, job, { type: "repair_update", message: input.message, visibility: input.visibility, attachments: input.attachments, actor });
     if (input.markCompleted) {
       if (job.status !== "REPAIR_IN_PROGRESS") job = applyTransition(tx, ref, job, "REPAIR_IN_PROGRESS", { actor, message: "Repair resumed", notify: false });
       job = applyTransition(tx, ref, job, "REPAIR_COMPLETED", { actor, message: "Repair completed", businessName: settings.profile?.businessName });

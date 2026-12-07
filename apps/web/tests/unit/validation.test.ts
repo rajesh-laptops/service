@@ -204,14 +204,12 @@ describe("staff invitation & ETA validation", () => {
       employeeId: "RLR-EMP-04",
       joiningDate: "2026-06-01",
       invitationMessage: "Welcome to the workshop team.",
-      sendWhatsApp: true,
       sendEmail: true,
     });
     expect(res.success).toBe(true);
     if (res.success) {
       expect(res.data.phone).toBe("+919876543210");
       expect(res.data.employeeId).toBe("RLR-EMP-04");
-      expect(res.data.sendWhatsApp).toBe(true);
       expect(res.data.sendEmail).toBe(true);
     }
   });

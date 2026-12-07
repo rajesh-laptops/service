@@ -5,18 +5,16 @@
  */
 import {
   PERMISSIONS,
-  WHATSAPP_SERVICE_WINDOW_HOURS,
   type AccountStatus,
   type BookingStatus,
-  type ConsentStatus,
   type DealerTxnType,
   type InventoryTxnType,
   type Permission,
   type ServiceStatus,
   type SubmissionStatus,
-  type TemplateApprovalStatus,
   type UserRole,
 } from "@lsc/constants";
+import { REPAIR_STAGES, repairStageOf, STAGE_STATUS, type RepairStage } from "./whatsapp";
 
 /* ================================ results ================================== */
 
@@ -30,7 +28,8 @@ const fail = (code: string, message: string): RuleFailure => ({ ok: false, code,
 export const SERVICE_TRANSITIONS: Record<ServiceStatus, readonly ServiceStatus[]> = {
   SERVICE_CREATED: ["LAPTOP_RECEIVED"],
   LAPTOP_RECEIVED: ["INTAKE_COMPLETED"],
-  INTAKE_COMPLETED: ["ASSIGNED_TO_TECHNICIAN"],
+  // Technician assignment is optional: the owner can go straight to diagnosis.
+  INTAKE_COMPLETED: ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"],
   ASSIGNED_TO_TECHNICIAN: ["DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"],
   DIAGNOSIS_PENDING: ["DIAGNOSIS_IN_PROGRESS"],
   DIAGNOSIS_IN_PROGRESS: ["DIAGNOSIS_COMPLETED"],
@@ -59,6 +58,40 @@ export const SERVICE_TRANSITIONS: Record<ServiceStatus, readonly ServiceStatus[]
   ON_HOLD: [], // resumes to the status it was put on hold from (see canTransitionService)
   CANCELLED: ["REOPENED"],
 };
+
+/** Statuses a shop-owner stage change may pass through (never parks a job on hold / cancelled / rejected). */
+const STAGE_PATH_EXCLUDED: readonly ServiceStatus[] = ["ON_HOLD", "CANCELLED", "REJECTED", "TESTING_FAILED", "PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED", "WARRANTY_ACTIVE", "CLOSED", "REOPENED"];
+
+/**
+ * Shortest chain of allowed status changes from `from` to the first status in the requested stage
+ * (e.g. RECEIVED → … → DELIVERED). Every step is still validated and recorded by the server.
+ * Stages only move forward. Returns [] when the job is already in that stage, null when the stage
+ * can't be reached that way (going back needs the full repair screen, e.g. reopen).
+ */
+export function stagePath(from: ServiceStatus, stage: RepairStage): ServiceStatus[] | null {
+  const current = repairStageOf(from);
+  if (current === stage) return [];
+  if (current && REPAIR_STAGES.indexOf(stage) < REPAIR_STAGES.indexOf(current)) return null;
+  const preferred = STAGE_STATUS[stage];
+  const prev = new Map<ServiceStatus, ServiceStatus | null>([[from, null]]);
+  const queue: ServiceStatus[] = [from];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    // Explore the stage's main status first so ties resolve to it.
+    const nexts = [...SERVICE_TRANSITIONS[cur]].sort((a, b) => Number(b === preferred) - Number(a === preferred));
+    for (const n of nexts) {
+      if (prev.has(n) || STAGE_PATH_EXCLUDED.includes(n)) continue;
+      prev.set(n, cur);
+      if (n === preferred || repairStageOf(n) === stage) {
+        const path: ServiceStatus[] = [];
+        for (let at: ServiceStatus | null = n; at && at !== from; at = prev.get(at) ?? null) path.unshift(at);
+        return path;
+      }
+      queue.push(n);
+    }
+  }
+  return null;
+}
 
 /** States from which ON_HOLD / CANCELLED are not allowed. */
 const FINAL_STATES: readonly ServiceStatus[] = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED", "ON_HOLD"];
@@ -390,53 +423,6 @@ export function parseClock(hhmm: string): number {
   return (h ?? 0) * 60 + (m ?? 0);
 }
 
-/* =========================== WhatsApp & notifications ======================= */
-
-export interface WhatsAppEligibilityInput {
-  configured: boolean;
-  eventEnabled: boolean;
-  consent: ConsentStatus;
-  optedOut: boolean;
-  phoneValid: boolean;
-  templateStatus: TemplateApprovalStatus | null;
-  templateEnabled: boolean;
-}
-
-/** Whether an automated (template) WhatsApp notification may be sent. */
-export function whatsappNotificationEligibility(i: WhatsAppEligibilityInput): RuleResult {
-  if (!i.eventEnabled) return fail("EVENT_DISABLED", "This automation is disabled.");
-  if (!i.phoneValid) return fail("INVALID_PHONE", "The recipient phone number is invalid.");
-  if (i.optedOut) return fail("OPTED_OUT", "The customer opted out of WhatsApp messages.");
-  if (i.consent !== "granted") return fail("NO_CONSENT", "The customer has not consented to WhatsApp messages.");
-  if (!i.configured) return fail("NOT_CONFIGURED", "WhatsApp Cloud API is not configured.");
-  if (!i.templateStatus) return fail("NO_TEMPLATE", "No template is configured for this event and language.");
-  if (i.templateStatus !== "APPROVED") return fail("TEMPLATE_NOT_APPROVED", "The template is not approved by Meta.");
-  if (!i.templateEnabled) return fail("TEMPLATE_DISABLED", "The template is disabled.");
-  return ok;
-}
-
-/** Free-form (non-template) messages are only allowed inside Meta's customer-service window. */
-export function isServiceWindowOpen(lastInboundAt: Date | null, now: Date = new Date()): boolean {
-  if (!lastInboundAt) return false;
-  return now.getTime() - lastInboundAt.getTime() < WHATSAPP_SERVICE_WINDOW_HOURS * 3600 * 1000;
-}
-
-const OPT_OUT = /^\s*(stop|unsubscribe|opt[\s-]?out|cancel|ఆపు|ఆపండి|रोकें|बंद करें|बंद)\s*$/i;
-const OPT_IN = /^\s*(start|subscribe|opt[\s-]?in|unstop|ప్రారంభించు|शुरू)\s*$/i;
-
-export function detectConsentKeyword(text: string): "opt_out" | "opt_in" | null {
-  if (OPT_OUT.test(text)) return "opt_out";
-  if (OPT_IN.test(text)) return "opt_in";
-  return null;
-}
-
-/** Message status only moves forward (webhooks may arrive out of order). */
-const STATUS_RANK = { queued: 0, sent: 1, delivered: 2, read: 3, failed: 4, received: 0 } as const;
-export function shouldApplyMessageStatus(current: keyof typeof STATUS_RANK, incoming: keyof typeof STATUS_RANK): boolean {
-  if (current === "failed") return false;
-  if (incoming === "failed") return current !== "read" && current !== "delivered";
-  return STATUS_RANK[incoming] > STATUS_RANK[current];
-}
 
 /* ================================== display ================================= */
 
@@ -488,3 +474,4 @@ export function daysBetween(start: Date, end: Date): number {
 }
 export * from "./sales";
 export * from "./attendance";
+export * from "./whatsapp";

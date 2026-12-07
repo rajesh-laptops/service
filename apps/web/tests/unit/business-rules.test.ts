@@ -5,17 +5,13 @@ import {
   canTransitionService,
   computeAttendance,
   dealerBalance,
-  detectConsentKeyword,
   formatBusinessId,
   isRuleFailure,
-  isServiceWindowOpen,
   netPaid,
   paymentStatusFor,
   applyStockMovement,
-  shouldApplyMessageStatus,
   validatePayment,
   validateRefund,
-  whatsappNotificationEligibility,
 } from "@lsc/business-rules";
 
 const ctx = { holdFromStatus: null, hasApprovedEstimate: false, testingPassed: false, repairDeclined: false, chargesTotalPaise: 0, netPaidPaise: 0, intakeCompleted: true };
@@ -103,33 +99,7 @@ describe("inventory and attendance", () => {
   });
 });
 
-describe("whatsapp rules", () => {
-  const base = { configured: true, eventEnabled: true, consent: "granted" as const, optedOut: false, phoneValid: true, templateStatus: "APPROVED" as const, templateEnabled: true };
-  it("sends only with consent, configuration and an approved template", () => {
-    expect(whatsappNotificationEligibility(base).ok).toBe(true);
-    expect(whatsappNotificationEligibility({ ...base, optedOut: true }).ok).toBe(false);
-    expect(whatsappNotificationEligibility({ ...base, consent: "unknown" }).ok).toBe(false);
-    expect(whatsappNotificationEligibility({ ...base, configured: false }).ok).toBe(false);
-    expect(whatsappNotificationEligibility({ ...base, templateStatus: "PENDING" }).ok).toBe(false);
-  });
-  it("detects STOP/START in English, Telugu and Hindi", () => {
-    expect(detectConsentKeyword(" STOP ")).toBe("opt_out");
-    expect(detectConsentKeyword("ఆపు")).toBe("opt_out");
-    expect(detectConsentKeyword("बंद करें")).toBe("opt_out");
-    expect(detectConsentKeyword("start")).toBe("opt_in");
-    expect(detectConsentKeyword("please stop by tomorrow")).toBeNull();
-  });
-  it("enforces the 24-hour customer service window", () => {
-    const now = new Date("2026-11-30T12:00:00Z");
-    expect(isServiceWindowOpen(new Date("2026-11-29T13:00:00Z"), now)).toBe(true);
-    expect(isServiceWindowOpen(new Date("2026-11-29T11:00:00Z"), now)).toBe(false);
-    expect(isServiceWindowOpen(null, now)).toBe(false);
-  });
-  it("applies message statuses only forward", () => {
-    expect(shouldApplyMessageStatus("delivered", "sent")).toBe(false);
-    expect(shouldApplyMessageStatus("sent", "read")).toBe(true);
-    expect(shouldApplyMessageStatus("failed", "delivered")).toBe(false);
-  });
+describe("business ids", () => {
   it("formats business ids", () => {
     expect(formatBusinessId("VAR", 2026, 42)).toBe("VAR-2026-000042");
     expect(() => formatBusinessId("var", 2026, 1)).toThrow();

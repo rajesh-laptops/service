@@ -3,7 +3,7 @@
 import { Suspense } from "react";
 import { PaymentDesk } from "@/features/payments/payment-desk";
 import { BUSINESS_DEFAULTS } from "@/config/business";
-import { INVENTORY_CATEGORIES, INVENTORY_TXN_TYPES, NOTIFICATION_EVENTS, PAYMENT_METHODS, PAYMENT_TYPES, SUPPORTED_LOCALES } from "@lsc/constants";
+import { INVENTORY_CATEGORIES, INVENTORY_TXN_TYPES, PAYMENT_METHODS, PAYMENT_TYPES, SUPPORTED_LOCALES } from "@lsc/constants";
 import type { AuditLogDoc, BusinessSettingsDoc, InventoryItemDoc, InventoryTransactionDoc, InvoiceDoc, PaymentDoc, ReportResult, SupplierDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommand } from "@/hooks/use-command";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
@@ -399,33 +398,6 @@ export function AdminSettings() {
           </CardContent></Card>
         </TabsContent>
       </Tabs>
-    </PortalPage>
-  );
-}
-
-/* ================================ automation =============================== */
-
-export function AdminAutomation() {
-  const { t } = useI18n();
-  const { ready } = useReady();
-  const doc = useLiveDoc<BusinessSettingsDoc>(ready ? "businessSettings/main" : null, [ready]);
-  const { run, pending } = useCommand("updateBusinessSettings", { success: t("settings.saved") });
-  const automation = doc.data?.automation ?? {};
-  return (
-    <PortalPage title={t("nav.items.automation")} description={t("automation.description")}>
-      <Card>
-        <CardContent className="divide-y divide-border p-0">
-          {NOTIFICATION_EVENTS.map((e) => (
-            <div key={e} className="flex items-center justify-between gap-4 px-5 py-3">
-              <div>
-                <p className="text-sm font-medium">{t(`events.${e}`)}</p>
-                <p className="text-xs text-muted-foreground">{t(`events.hints.${e}` as TranslationKey)}</p>
-              </div>
-              <Switch aria-label={t(`events.${e}`)} data-testid={`automation-${e}`} checked={automation[e] !== false} disabled={pending || doc.status !== "success"} onCheckedChange={(v) => run({ automation: { [e]: v } })} />
-            </div>
-          ))}
-        </CardContent>
-      </Card>
     </PortalPage>
   );
 }

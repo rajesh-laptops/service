@@ -12,7 +12,6 @@ import {
 import {
   call,
   expectError,
-  installFakeWhatsApp,
   nextWorkingDay,
   resetEmulators,
   rid,
@@ -29,7 +28,6 @@ let adminToken: string;
 
 beforeAll(async () => {
   await resetEmulators();
-  installFakeWhatsApp();
   await bootstrapFirstAdmin(ADMIN);
   adminToken = await signInWithPassword(ADMIN.email, ADMIN.password);
   await call(adminToken, "updateBusinessSettings", {

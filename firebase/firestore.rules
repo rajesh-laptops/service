@@ -430,37 +430,9 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // ---------------- whatsapp & messaging ----------------
-
-    match /whatsappConversations/{id} {
-      allow read: if staffCan('whatsapp.view');
-      allow create, update, delete: if false;
-
-      match /notes/{noteId} {
-        allow read: if staffCan('whatsapp.view');
-        allow create, update, delete: if false;
-      }
-    }
-
-    match /whatsappMessages/{id} {
-      allow read: if staffCan('whatsapp.view');
-      allow create, update, delete: if false;
-    }
-
-    match /whatsappTemplates/{id} {
-      allow read: if staffCan('whatsapp.view');
-      allow create, update, delete: if false;
-    }
-
-    match /notificationJobs/{id} {
-      allow read: if staffCan('whatsapp.view');
-      allow create, update, delete: if false;
-    }
-
-    match /whatsappWebhookEvents/{id} {
-      allow read: if isAdmin();
-      allow create, update, delete: if false;
-    }
+    // WhatsApp uses Click-to-Chat (wa.me) only. The old Cloud API collections (whatsappConversations,
+    // whatsappMessages, whatsappTemplates, whatsappWebhookEvents, notificationJobs) are kept as history
+    // but are no longer readable or writable from the app (no rule = denied).
 
     // ---------------- notifications, settings, enquiries & audit ----------------
 

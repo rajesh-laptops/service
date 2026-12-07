@@ -14,7 +14,6 @@ import {
   DEALER_TXN_TYPES,
   DEFAULT_CURRENCY,
   DEFAULT_DEALER_PERMISSIONS,
-  DEFAULT_GRAPH_API_VERSION,
   DEFAULT_TIMEZONE,
   ESTIMATE_LINE_TYPES,
   EXPENSE_CATEGORIES,
@@ -23,7 +22,6 @@ import {
   INVITATION_ROLES,
   INVITATION_STATUSES,
   MEDIA_ITEM_TYPES,
-  NOTIFICATION_EVENTS,
   PAYMENT_METHODS,
   PERMISSIONS,
   PROBLEM_CATEGORIES,
@@ -31,10 +29,8 @@ import {
   SERVICE_TYPES,
   STAFF_DESIGNATIONS,
   SUPPORTED_LOCALES,
-  TEMPLATE_APPROVAL_STATUSES,
   TIME_SLOTS,
   TIMELINE_VISIBILITY,
-  WHATSAPP_TEMPLATE_CATEGORIES,
   CONTACT_METHODS,
   MAX_PRODUCT_IMAGES,
   PRODUCT_AVAILABILITY,
@@ -257,12 +253,36 @@ export type IntakeChecklistInput = z.input<typeof intakeChecklistSchema>;
 
 export const completeIntakeSchema = z.object({ serviceId: idSchema, intake: intakeChecklistSchema, serialNumber: optionalText(60) });
 
+/** Walk-in intake: every check is optional so the counter flow stays quick ("not checked" by default). */
+export const walkInIntakeSchema = z.object({
+  deviceCondition: condition.default("not_checked"),
+  screenCondition: condition.default("not_checked"),
+  bodyCondition: condition.default("not_checked"),
+  keyboardCondition: condition.default("not_checked"),
+  powerCondition: z.enum(["powers_on", "no_power", "intermittent", "not_checked"], { error: V.invalidOption }).default("not_checked"),
+  visibleDamage: optionalText(500),
+  waterDamageIndicators: z.boolean().default(false),
+  chargerReceived: z.boolean().default(false),
+  bagReceived: z.boolean().default(false),
+  otherAccessories: optionalText(300),
+  customerReportedIssue: optionalText(1500),
+  photos: attachmentsSchema,
+  customerAcknowledged: z.boolean().default(false),
+  receivedBy: optionalText(80),
+});
+
+/** Statuses the owner can pick when registering (everything else is set from the repair screen). */
+export const INITIAL_REPAIR_STAGES = ["received", "repaired", "ready", "delivered"] as const;
+
 export const createWalkInServiceSchema = z.object({
   customer: customerContactSchema,
   laptop: laptopSchema,
-  problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }),
-  problemDescription: problemDescription,
-  intake: intakeChecklistSchema,
+  problemCategory: z.enum(PROBLEM_CATEGORIES, { error: V.invalidOption }).default("other"),
+  problemDescription: requiredText(3, 1500),
+  /** Optional estimated repair amount (paise) quoted at the counter. */
+  estimatedAmountPaise: paiseSchema.optional(),
+  initialStage: z.enum(INITIAL_REPAIR_STAGES, { error: V.invalidOption }).default("received"),
+  intake: walkInIntakeSchema.prefault({}),
   assignedTechnicianId: idSchema.optional(),
   clientRequestId: requestIdSchema,
 });
@@ -592,7 +612,6 @@ export const createManagedUserSchema = z.object({
   employeeId: optionalText(40),
   joiningDate: optionalDateKey,
   invitationMessage: optionalText(300),
-  sendWhatsApp: z.boolean().optional().default(false),
   sendEmail: z.boolean().optional().default(false),
   permissions: z.array(z.enum(PERMISSIONS)).optional(),
 });
@@ -631,7 +650,6 @@ export const resetUserAccessSchema = z.object({ uid: idSchema, reason: optionalT
 export const uidSchema = z.object({ uid: idSchema });
 export const resendInvitationSchema = z.object({
   uid: idSchema,
-  sendWhatsApp: z.boolean().optional().default(false),
   sendEmail: z.boolean().optional().default(false),
 });
 export const revokeInvitationSchema = z.object({
@@ -732,47 +750,41 @@ export const updateMyProfileSchema = z.object({
   whatsappConsent: z.boolean().optional(),
 });
 
-/* --------------------------------- whatsapp --------------------------------- */
+/* ------------------------- WhatsApp Click-to-Chat -------------------------- */
 
-export const whatsappConfigSchema = z.object({
-  phoneNumberId: z.string().trim().min(1, V.required).regex(/^\d{8,20}$/, V.invalidNumericId),
-  businessAccountId: z.string().trim().min(1, V.required).regex(/^\d{8,20}$/, V.invalidNumericId),
-  apiVersion: z.string().trim().regex(/^v\d{1,2}\.\d$/, V.invalidApiVersion).default(DEFAULT_GRAPH_API_VERSION),
+const waTemplateText = z.string().trim().min(10, V.tooShort).max(1500, V.tooLong);
+/** Owner edits the four Click-to-Chat message templates. Empty / missing keys keep the defaults. */
+export const saveWhatsAppTemplatesSchema = z.object({
+  received: waTemplateText,
+  repaired: waTemplateText,
+  ready: waTemplateText,
+  delivered: waTemplateText,
 });
-export type WhatsAppConfigInput = z.input<typeof whatsappConfigSchema>;
+/** Activity history: the owner opened WhatsApp with a prefilled message (it is NOT a delivery receipt). */
+export const logWhatsAppOpenedSchema = z.object({
+  serviceId: idSchema,
+  template: z.enum(["received", "repaired", "ready", "delivered"], { error: V.invalidOption }),
+});
 
-export const sendWhatsAppSchema = z
-  .object({
-    conversationId: idSchema,
-    text: optionalText(4096),
-    templateId: idSchema.optional(),
-    variables: z.array(z.string().max(500)).max(10).default([]),
-    clientRequestId: requestIdSchema,
-  })
-  .refine((v) => !!v.text || !!v.templateId, { message: V.required, path: ["text"] });
-export const retryWhatsAppSchema = z.object({ messageId: idSchema });
-export const whatsappTemplateSchema = z.object({
-  templateId: idSchema.optional(),
-  name: requiredText(2, 80),
-  metaName: z.string().trim().regex(/^[a-z0-9_]{1,512}$/, V.invalidOption),
-  event: z.enum(NOTIFICATION_EVENTS).optional(),
-  language: localeSchema,
-  category: z.enum(WHATSAPP_TEMPLATE_CATEGORIES),
-  header: optionalText(60),
-  body: requiredText(5, 1024),
-  footer: optionalText(60),
-  variables: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/)).max(10).default([]),
-  approvalStatus: z.enum(TEMPLATE_APPROVAL_STATUSES).default("NOT_SUBMITTED"),
-  enabled: z.boolean().default(true),
+/* ------------------------------ simple repair flow ----------------------------- */
+
+export const REPAIR_STAGE_VALUES = ["received", "diagnosis", "estimate", "approval", "repair", "repaired", "quality_check", "ready", "payment", "delivered"] as const;
+/** Move a repair to a workflow stage (shop owner's one-tap status update). */
+export const setRepairStageSchema = z.object({
+  serviceId: idSchema,
+  stage: z.enum(REPAIR_STAGE_VALUES, { error: V.invalidOption }),
+  note: optionalText(500),
 });
-export type WhatsAppTemplateInput = z.input<typeof whatsappTemplateSchema>;
-export const conversationActionSchema = z.object({
-  conversationId: idSchema,
-  action: z.enum(["assign", "resolve", "reopen", "mark_read", "note"]),
-  assigneeUid: idSchema.nullable().optional(),
-  note: optionalText(1000),
+/** Edit the main details of a repair record (customer, laptop, problem, estimate). */
+export const updateRepairDetailsSchema = z.object({
+  serviceId: idSchema,
+  customerName: requiredText(2, 80),
+  customerPhone: indianMobileSchema,
+  brand: requiredText(1, 40),
+  model: requiredText(1, 80),
+  problemDescription: requiredText(3, 1500),
+  estimatedAmountPaise: paiseSchema.nullable().optional(),
 });
-export const optOutSchema = z.object({ phone: e164Schema, action: z.enum(["opt_out", "opt_in"]), source: optionalText(80) });
 
 /* --------------------------------- settings --------------------------------- */
 
@@ -841,7 +853,6 @@ export const settingsUpdateSchema = z.object({
     })
     .refine((a) => !a.shiftEnd || a.shiftEnd > a.shiftStart, { message: "Shift end must be after shift start.", path: ["shiftEnd"] })
     .optional(),
-  automation: z.record(z.enum(NOTIFICATION_EVENTS), z.boolean()).optional(),
   invoiceTerms: optionalText(2000),
 });
 export type SettingsUpdateInput = z.input<typeof settingsUpdateSchema>;
@@ -876,7 +887,7 @@ export const refurbishedListingSchema = z.object({
 
 export const reportSchema = z
   .object({
-    type: z.enum(["bookings", "services", "technicians", "dealers", "revenue", "payments", "inventory", "whatsapp"]),
+    type: z.enum(["bookings", "services", "technicians", "dealers", "revenue", "payments", "inventory"]),
     from: dateKeySchema,
     to: dateKeySchema,
     technicianId: idSchema.optional(),

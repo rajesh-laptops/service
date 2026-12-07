@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { executeCommand, setWhatsAppProvider, type WhatsAppProvider } from "../src/index";
+import { executeCommand } from "../src/index";
 
 export const PROJECT = process.env.GCLOUD_PROJECT ?? "demo-lsc";
 const AUTH = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
@@ -54,44 +54,6 @@ export async function expectError(p: Promise<unknown>, code: string, rule?: stri
 }
 
 export const rid = () => randomUUID().replace(/-/g, "");
-
-/** In-memory Meta provider for tests (real credentials are never used in CI). */
-export class FakeWhatsApp implements WhatsAppProvider {
-  sent: { to: string; kind: string; name?: string; params?: string[]; body?: string }[] = [];
-  failNext = 0;
-  async sendTemplate(to: string, name: string, _lang: string, params: string[]) {
-    if (this.failNext > 0) {
-      this.failNext--;
-      return { ok: false, error: { code: "META_131000", message: "Something went wrong", retryable: true } };
-    }
-    this.sent.push({ to, kind: "template", name, params });
-    return { ok: true, waMessageId: `wamid.${rid()}` };
-  }
-  async sendText(to: string, body: string) {
-    this.sent.push({ to, kind: "text", body });
-    return { ok: true, waMessageId: `wamid.${rid()}` };
-  }
-  templates: { name: string; language: string; status: string; category: string }[] = [];
-  async listTemplates() {
-    return this.templates;
-  }
-  webhookUrl: string | null = null;
-  async connectWebhook(url: string) {
-    this.webhookUrl = url;
-    return { ok: true };
-  }
-  async createTemplate(t: { name: string; languageCode: string; category: string; body: string; examples: string[] }) {
-    if (this.templates.some((x) => x.name === t.name && x.language === t.languageCode)) return { ok: false, alreadyExists: true, error: "already exists" };
-    this.templates.push({ name: t.name, language: t.languageCode, status: "PENDING", category: t.category });
-    return { ok: true, status: "PENDING" };
-  }
-}
-
-export function installFakeWhatsApp(): FakeWhatsApp {
-  const fake = new FakeWhatsApp();
-  setWhatsAppProvider(fake);
-  return fake;
-}
 
 export const futureDate = (days: number) => {
   const d = new Date(Date.now() + days * 86_400_000);

@@ -30,7 +30,6 @@ import { sanitizeDealerPermissions } from "./invitations";
 import { adminAuth, db } from "../firebase";
 import { enforceRateLimit } from "../ratelimit";
 import { getSettings, settingsRef } from "../settings";
-import { canSend as canSendWhatsApp, findTemplate as findWhatsAppTemplate, sendAndRecord as sendWhatsAppAndRecord } from "../whatsapp/service";
 
 const users = () => db().collection(COLLECTIONS.users);
 const INVITE_TTL_HOURS = 72;
@@ -388,7 +387,6 @@ interface InvitationDeliveryOptions {
   phone?: string | null;
   designation?: StaffDesignation | null;
   invitationMessage?: string | null;
-  sendWhatsApp?: boolean;
   sendEmail?: boolean;
   actor?: ReturnType<typeof actorOf>;
 }
@@ -412,40 +410,10 @@ async function createInvitation(
   }).format(expiresAt.toDate());
   const designationLabel = opts?.designation ? DESIGNATION_LABELS[opts.designation] : role === "admin" ? "Administrator" : "Staff";
 
-  let whatsappStatus: DeliveryChannelStatus = opts?.sendWhatsApp ? "pending" : "skipped";
+  // WhatsApp invitations are shared manually with Click-to-Chat (wa.me) from the admin screen.
+  const whatsappStatus: DeliveryChannelStatus = "skipped";
   let emailStatus: DeliveryChannelStatus = opts?.sendEmail ? "pending" : "skipped";
   const deliveryNotes: string[] = [];
-
-  if (opts?.sendWhatsApp) {
-    if (!opts.phone) {
-      whatsappStatus = "failed";
-      deliveryNotes.push("WhatsApp: no mobile number on profile.");
-    } else if (!canSendWhatsApp()) {
-      whatsappStatus = "not_configured";
-      deliveryNotes.push("WhatsApp Cloud API is not configured.");
-    } else {
-      const tpl = await findWhatsAppTemplate("staff_invitation", "en");
-      if (!tpl || tpl.approvalStatus !== "APPROVED" || !tpl.enabled) {
-        whatsappStatus = "pending";
-        deliveryNotes.push("WhatsApp template lsc_staff_invitation is awaiting Meta approval.");
-      } else {
-        const sent = await sendWhatsAppAndRecord({
-          phone: opts.phone,
-          kind: "template",
-          template: tpl,
-          params: [opts.displayName ?? email, designationLabel, invitationUrl, expiryDateLabel],
-          event: "staff_invitation",
-          sentBy: opts.actor ?? null,
-        });
-        if (sent.result.ok) {
-          whatsappStatus = "sent";
-        } else {
-          whatsappStatus = "failed";
-          deliveryNotes.push(`WhatsApp: ${sent.result.error?.message ?? "delivery failed"}`);
-        }
-      }
-    }
-  }
 
   if (opts?.sendEmail) {
     const settings = await getSettings().catch(() => null);
@@ -580,7 +548,6 @@ export async function createManagedUser(ctx: CommandContext, input: z.output<typ
     phone: input.phone,
     designation: input.role === "staff" ? input.designation : null,
     invitationMessage: input.invitationMessage ?? null,
-    sendWhatsApp: input.sendWhatsApp,
     sendEmail: input.sendEmail,
     actor: actorOf(ctx),
   });
@@ -655,7 +622,6 @@ export async function resendInvitation(ctx: CommandContext, input: z.output<type
     phone: user.phone,
     designation: user.designation ?? null,
     invitationMessage: user.invitationNote ?? null,
-    sendWhatsApp: input.sendWhatsApp,
     sendEmail: input.sendEmail,
     actor: actorOf(ctx),
   });

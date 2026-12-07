@@ -36,6 +36,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
 import { RepairPhotos } from "@/features/services/repair-photos";
+import { WhatsAppButton } from "@/features/repairs/whatsapp";
 
 type Job = ServiceJobDoc & { id: string };
 
@@ -566,9 +567,17 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
                   {j.estimatedDeliveryAt ? formatDate(j.estimatedDeliveryAt.toDate(), locale) : t("job.noEta")}
                 </span>
               </span>
+              {j.estimatedAmountPaise ? (
+                <>
+                  {" · "}
+                  {t("job.estimatedAmount")}: <span className="font-medium text-foreground"><Money paise={j.estimatedAmountPaise} /></span>
+                </>
+              ) : null}
             </p>
           </div>
-
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <WhatsAppButton job={j} serviceId={j.id} size="default" />
+          </div>
         </div>
         <div className="mt-5">
           <RepairProgress status={j.status} holdFromStatus={j.holdFromStatus ?? null} />

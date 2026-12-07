@@ -9,10 +9,6 @@
       "schedule": "0 4 * * *"
     },
     {
-      "path": "/api/cron/approval-reminders",
-      "schedule": "30 4 * * *"
-    },
-    {
       "path": "/api/cron/rebuild-aggregates",
       "schedule": "0 21 * * *"
     },

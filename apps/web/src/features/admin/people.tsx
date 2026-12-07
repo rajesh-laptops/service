@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommand } from "@/hooks/use-command";
 import { useLiveCollection } from "@/lib/data/firestore-hooks";
+import { WhatsAppGlyph } from "@/features/repairs/whatsapp";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
@@ -72,7 +73,6 @@ function InviteLinkDialog({
   title,
   description,
   expiresAt,
-  whatsappStatus,
   emailStatus,
   deliveryNote,
   onClose,
@@ -81,18 +81,19 @@ function InviteLinkDialog({
   title?: string;
   description?: string;
   expiresAt?: string;
-  whatsappStatus?: DeliveryChannelStatus;
   emailStatus?: DeliveryChannelStatus;
   deliveryNote?: string | null;
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
   const url = path ? (path.startsWith("http") ? path : `${typeof window !== "undefined" ? window.location.origin : ""}${path}`) : "";
-  const hasChannelStatus = Boolean(whatsappStatus || emailStatus);
-  const copyMessage = () => {
+  const hasChannelStatus = Boolean(emailStatus);
+  const inviteText = () => {
     const expiryLine = expiresAt ? `\n${t("auth.inviteExpiresOn", { date: formatDateTime(new Date(expiresAt), locale) })}` : "";
-    const text = `${t("app.name")} — ${t("auth.inviteTitle")}\n${url}${expiryLine}`;
-    navigator.clipboard.writeText(text).then(() => toast.success(t("common.copied")), () => toast.error(t("common.copyFailed")));
+    return `${t("app.name")} — ${t("auth.inviteTitle")}\n${url}${expiryLine}`;
+  };
+  const copyMessage = () => {
+    navigator.clipboard.writeText(inviteText()).then(() => toast.success(t("common.copied")), () => toast.error(t("common.copyFailed")));
   };
   return (
     <Dialog open={!!path} onOpenChange={(o) => !o && onClose()}>
@@ -114,12 +115,6 @@ function InviteLinkDialog({
           {hasChannelStatus ? (
             <div className="space-y-2 rounded-lg border border-border bg-muted/35 p-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                {whatsappStatus ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="text-muted-foreground">{t("staff.whatsappDelivery")}:</span>
-                    <Badge tone={deliveryTone(whatsappStatus)}>{t(`staff.delivery.${whatsappStatus}` as TranslationKey)}</Badge>
-                  </span>
-                ) : null}
                 {emailStatus ? (
                   <span className="inline-flex items-center gap-1.5">
                     <span className="text-muted-foreground">{t("staff.emailDelivery")}:</span>
@@ -130,7 +125,13 @@ function InviteLinkDialog({
               {deliveryNote ? <p className="text-muted-foreground">{deliveryNote}</p> : null}
             </div>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            {/* Click-to-Chat: WhatsApp opens with the invitation; the admin picks the contact and presses Send. */}
+            <Button asChild size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5b]">
+              <a href={`https://wa.me/?text=${encodeURIComponent(inviteText())}`} target="_blank" rel="noopener noreferrer">
+                <WhatsAppGlyph className="size-3.5" /> {t("staff.shareWhatsApp")}
+              </a>
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={copyMessage}>
               <CopyIcon className="size-3.5" /> {t("staff.copyMessage")}
             </Button>
@@ -167,11 +168,11 @@ function UserStatusActions({ uid, status, role, hasDealerProfile, isSelf, delete
         <>
           <CommandButton
             command="resendInvitation"
-            input={{ uid, sendWhatsApp: true, sendEmail: true }}
+            input={{ uid, sendEmail: true }}
             label={t("users.resendInvite")}
             success={t("users.toasts.invite")}
-            onDone={(d: { invitePath: string; expiresAt?: string; whatsappStatus?: DeliveryChannelStatus; emailStatus?: DeliveryChannelStatus; deliveryNote?: string | null }) =>
-              setLinkModal({ url: d.invitePath, expiresAt: d.expiresAt, whatsappStatus: d.whatsappStatus, emailStatus: d.emailStatus, deliveryNote: d.deliveryNote })
+            onDone={(d: { invitePath: string; expiresAt?: string; emailStatus?: DeliveryChannelStatus; deliveryNote?: string | null }) =>
+              setLinkModal({ url: d.invitePath, expiresAt: d.expiresAt, emailStatus: d.emailStatus, deliveryNote: d.deliveryNote })
             }
           />
           <CommandButton
@@ -219,7 +220,6 @@ function UserStatusActions({ uid, status, role, hasDealerProfile, isSelf, delete
         title={linkModal?.title}
         description={linkModal?.description}
         expiresAt={linkModal?.expiresAt}
-        whatsappStatus={linkModal?.whatsappStatus}
         emailStatus={linkModal?.emailStatus}
         deliveryNote={linkModal?.deliveryNote}
         onClose={() => setLinkModal(null)}
@@ -260,10 +260,10 @@ export function AdminStaff() {
           schema={S.createManagedUserSchema}
           extra={{ role: "staff", permissions: [...DEFAULT_STAFF_PERMISSIONS] }}
           success={t("staff.toasts.created")}
-          onDone={(d: { invitePath: string; expiresAt?: string; whatsappStatus?: DeliveryChannelStatus; emailStatus?: DeliveryChannelStatus; deliveryNote?: string | null }) =>
-            setInviteModal({ url: d.invitePath, expiresAt: d.expiresAt, whatsappStatus: d.whatsappStatus, emailStatus: d.emailStatus, deliveryNote: d.deliveryNote })
+          onDone={(d: { invitePath: string; expiresAt?: string; emailStatus?: DeliveryChannelStatus; deliveryNote?: string | null }) =>
+            setInviteModal({ url: d.invitePath, expiresAt: d.expiresAt, emailStatus: d.emailStatus, deliveryNote: d.deliveryNote })
           }
-          initial={{ designation: "technician", sendWhatsApp: true, sendEmail: true }}
+          initial={{ designation: "technician", sendEmail: true }}
           fields={[
             { name: "displayName", label: t("common.name"), type: "text", required: true },
             { name: "email", label: t("common.email"), type: "email", required: true },
@@ -273,7 +273,6 @@ export function AdminStaff() {
             { name: "employeeId", label: t("staff.employeeId"), type: "text" },
             { name: "joiningDate", label: t("staff.joiningDate"), type: "date" },
             { name: "invitationMessage", label: t("staff.invitationMessage"), type: "textarea", wide: true },
-            { name: "sendWhatsApp", label: t("staff.sendWhatsApp"), type: "switch" },
             { name: "sendEmail", label: t("staff.sendEmail"), type: "switch" },
           ]}
         />
@@ -321,7 +320,6 @@ export function AdminStaff() {
               { id: "expires", header: t("staff.expiresAt"), cell: (s) => (s.invitationSummary?.expiresAt ? formatDateTime(s.invitationSummary.expiresAt.toDate(), locale) : "—"), value: (s) => s.invitationSummary?.expiresAt?.toMillis?.() ?? 0, sortable: true },
               { id: "inviteStatus", header: t("staff.invitationStatus"), cell: (s) => { const st = inviteStatusOf(s); return <Badge tone={inviteStatusTone(st)}>{t(`staff.inviteStatus.${st}` as TranslationKey)}</Badge>; }, value: (s) => inviteStatusOf(s), sortable: true },
               { id: "registration", header: t("staff.registrationStatus"), cell: (s) => <AccountStatusBadge status={s.status} />, value: (s) => s.status, sortable: true },
-              { id: "whatsapp", header: t("staff.whatsappDelivery"), cell: (s) => { const ws: DeliveryChannelStatus = s.invitationSummary?.whatsappStatus ?? "skipped"; return <Badge tone={deliveryTone(ws)}>{t(`staff.delivery.${ws}` as TranslationKey)}</Badge>; }, value: (s) => s.invitationSummary?.whatsappStatus ?? "skipped" },
               { id: "email", header: t("staff.emailDelivery"), cell: (s) => { const es: DeliveryChannelStatus = s.invitationSummary?.emailStatus ?? "skipped"; return <Badge tone={deliveryTone(es)}>{t(`staff.delivery.${es}` as TranslationKey)}</Badge>; }, value: (s) => s.invitationSummary?.emailStatus ?? "skipped" },
             ]}
           />
@@ -343,7 +341,6 @@ export function AdminStaff() {
               <DetailList items={[
                 { label: t("staff.invitationStatus"), value: <Badge tone={inviteStatusTone(inviteStatusOf(selected))}>{t(`staff.inviteStatus.${inviteStatusOf(selected)}` as TranslationKey)}</Badge> },
                 { label: t("staff.expiresAt"), value: selected.invitationSummary.expiresAt ? formatDateTime(selected.invitationSummary.expiresAt.toDate(), locale) : "—" },
-                { label: t("staff.whatsappDelivery"), value: <Badge tone={deliveryTone(selected.invitationSummary.whatsappStatus)}>{t(`staff.delivery.${selected.invitationSummary.whatsappStatus ?? "skipped"}` as TranslationKey)}</Badge> },
                 { label: t("staff.emailDelivery"), value: <Badge tone={deliveryTone(selected.invitationSummary.emailStatus)}>{t(`staff.delivery.${selected.invitationSummary.emailStatus ?? "skipped"}` as TranslationKey)}</Badge> },
               ]} />
               {selected.invitationSummary.deliveryNote ? <p className="mt-2 text-xs text-muted-foreground">{selected.invitationSummary.deliveryNote}</p> : null}
@@ -384,7 +381,6 @@ export function AdminStaff() {
       <InviteLinkDialog
         path={inviteModal?.url ?? null}
         expiresAt={inviteModal?.expiresAt}
-        whatsappStatus={inviteModal?.whatsappStatus}
         emailStatus={inviteModal?.emailStatus}
         deliveryNote={inviteModal?.deliveryNote}
         onClose={() => setInviteModal(null)}

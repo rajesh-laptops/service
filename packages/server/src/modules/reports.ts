@@ -141,18 +141,6 @@ export async function generateBusinessReport(ctx: CommandContext, input: z.outpu
         truncated: items.truncated || usage.truncated,
       };
     }
-    case "whatsapp": {
-      const { docs, truncated } = await fetch(db().collection(COLLECTIONS.whatsappMessages).where("createdAt", ">=", r.from).where("createdAt", "<", r.to));
-      const out = docs.filter((d) => d.direction === "outbound");
-      const by = (s: string) => out.filter((d) => d.status === s).length;
-      return {
-        ...base,
-        columns: ["Date", "Direction", "To/From", "Template", "Event", "Status", "Error"],
-        rows: docs.map((d) => [date(d.createdAt), d.direction, d.to ?? d.from ?? "", d.templateName ?? "", d.event ?? "", d.status, d.error?.message ?? ""]),
-        summary: { outbound: out.length, sent: by("sent"), delivered: by("delivered"), read: by("read"), failed: by("failed"), deliveryRatePct: out.length ? Math.round(((by("delivered") + by("read")) / out.length) * 1000) / 10 : 0 },
-        truncated,
-      };
-    }
   }
 }
 

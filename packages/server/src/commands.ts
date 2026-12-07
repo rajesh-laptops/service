@@ -21,6 +21,7 @@ import * as inventory from "./modules/inventory";
 import * as digitalProfile from "./modules/digital-profile";
 import * as identifiers from "./modules/identifiers";
 import * as photos from "./modules/photos";
+import * as repairFlow from "./modules/repair-flow";
 import * as invitations from "./modules/invitations";
 import * as media from "./modules/media";
 import * as pub from "./modules/public";
@@ -30,9 +31,7 @@ import * as settings from "./modules/settings";
 import * as refurbished from "./modules/refurbished";
 import * as users from "./modules/users";
 import * as reviews from "./reviews/service";
-import { processRecentJobs } from "./notifications/processor";
 import * as push from "./notifications/push";
-import * as wa from "./whatsapp/service";
 
 type Access =
   | { kind: "public" }
@@ -88,6 +87,10 @@ export const COMMANDS: Record<string, CommandDef> = {
   removeServicePhoto: { schema: S.removeServicePhotoSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: photos.removeServicePhoto as never },
   getMyDigitalProfile: { schema: empty, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: digitalProfile.getMyDigitalProfile as never },
   saveDigitalProfile: { schema: S.saveDigitalProfileSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: digitalProfile.saveDigitalProfile as never },
+  setRepairStage: { schema: S.setRepairStageSchema, access: staff("services.update"), handler: repairFlow.setRepairStage as never },
+  updateRepairDetails: { schema: S.updateRepairDetailsSchema, access: staff("services.update"), handler: repairFlow.updateRepairDetails as never },
+  saveWhatsAppTemplates: { schema: S.saveWhatsAppTemplatesSchema, access: staff("whatsapp.manage"), handler: repairFlow.saveWhatsAppTemplates as never },
+  logWhatsAppOpened: { schema: S.logWhatsAppOpenedSchema, access: staff("services.view"), handler: repairFlow.logWhatsAppOpened as never },
   deleteServiceJob: { schema: S.deleteServiceJobSchema, access: { kind: "user", roles: ["admin"] }, handler: identifiers.deleteServiceJob as never },
   updateRepairIdentifiers: { schema: S.updateRepairIdentifiersSchema, access: { kind: "user", roles: ["admin", "staff"] }, handler: identifiers.updateRepairIdentifiers as never },
   registerPushToken: { schema: S.pushTokenSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.registerPushToken as never },
@@ -213,16 +216,6 @@ export const COMMANDS: Record<string, CommandDef> = {
   requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },
   decideLeave: { schema: S.leaveDecisionSchema, access: staff("attendance.manage"), handler: attendance.decideLeave as never },
 
-  // ---- whatsapp ----
-  getWhatsAppStatus: { schema: empty, access: staff("whatsapp.view"), handler: wa.getWhatsAppStatus as never },
-  sendWhatsAppMessage: { schema: S.sendWhatsAppSchema, access: staff("whatsapp.send"), handler: wa.sendWhatsAppMessage as never },
-  retryWhatsAppMessage: { schema: S.retryWhatsAppSchema, access: staff("whatsapp.send"), handler: wa.retryWhatsAppMessage as never },
-  upsertWhatsAppTemplate: { schema: S.whatsappTemplateSchema, access: staff("whatsapp.manage"), handler: wa.upsertWhatsAppTemplate as never },
-  installDefaultTemplates: { schema: empty, access: staff("whatsapp.manage"), handler: wa.installDefaultTemplates as never },
-  syncWhatsAppTemplates: { schema: empty, access: staff("whatsapp.manage"), handler: wa.syncWhatsAppTemplates as never },
-  autoSetupWhatsApp: { schema: empty, access: staff("whatsapp.manage"), handler: wa.autoSetupWhatsApp as never },
-  conversationAction: { schema: S.conversationActionSchema, access: staff("whatsapp.send"), handler: wa.conversationAction as never },
-  handleWhatsAppOptOut: { schema: S.optOutSchema, access: staff("whatsapp.manage"), handler: wa.handleWhatsAppOptOut as never },
 
   // ---- system ----
   updateBusinessSettings: { schema: S.settingsUpdateSchema, access: staff("settings.manage"), handler: settings.updateBusinessSettings as never },
@@ -329,6 +322,7 @@ const NO_SIDE_EFFECTS = new Set<string>([
   "myPushDevices",
   "markNotificationRead",
   "getMyDigitalProfile",
+  "logWhatsAppOpened",
 ]);
 
 /**
@@ -338,6 +332,5 @@ const NO_SIDE_EFFECTS = new Set<string>([
  */
 export async function runCommandSideEffects(name: string, sinceMs: number): Promise<void> {
   if (NO_SIDE_EFFECTS.has(name)) return;
-  await processRecentJobs(sinceMs).catch(() => undefined);
   await push.deliverRecentPushes(sinceMs).catch(() => undefined);
 }

@@ -525,7 +525,8 @@
     "technician": "टेक्नीशियन",
     "type": "प्रकार",
     "updated": "अपडेट हुआ",
-    "whatsappConsent": "WhatsApp"
+    "whatsappConsent": "WhatsApp",
+    "repairId": "Repair ID"
   },
   "finance": {
     "balance": "बकाया",
@@ -1077,7 +1078,8 @@
     "registerAnother": "एक और पंजीकृत करें",
     "registerHint": "प्रारंभिक पासवर्ड के साथ स्टाफ़ लॉगिन बनाएँ। खाते को हमेशा स्टाफ़ भूमिका मिलती है।",
     "registerTitle": "स्टाफ़ सदस्य पंजीकृत करें",
-    "registeredBody": "{email} अब आपके सेट किए पासवर्ड से साइन इन कर सकते हैं। उन्हें \"पासवर्ड भूल गए\" से बदलने को कहें।"
+    "registeredBody": "{email} अब आपके सेट किए पासवर्ड से साइन इन कर सकते हैं। उन्हें \"पासवर्ड भूल गए\" से बदलने को कहें।",
+    "shareWhatsApp": "WhatsApp पर शेयर करें"
   },
   "users": {
     "description": "लॉगिन खाते, भूमिकाएँ और पहुँच।",
@@ -1590,7 +1592,8 @@
       "delivered": "सौंप दिया",
       "onHold": "रुका हुआ — दिखाए गए चरण से आगे बढ़ें",
       "stopped": "बंद — रिपेयर रद्द हुई या अनुमान अस्वीकार हुआ"
-    }
+    },
+    "estimatedAmount": "अनुमानित राशि"
   },
   "payments": {
     "description": "हर भुगतान, रिफ़ंड और रिवर्सल।",
@@ -3035,7 +3038,16 @@
     "conditionHint": "लैपटॉप लेने से पहले उसकी हालत लिखें।",
     "assignSection": "टेक्नीशियन",
     "submit": "लैपटॉप दर्ज करें",
-    "button": "लैपटॉप दर्ज करें"
+    "button": "लैपटॉप दर्ज करें",
+    "estimateOptional": "अनुमानित रिपेयर राशि (वैकल्पिक)",
+    "status": "रिपेयर स्टेटस",
+    "namePlaceholder": "जैसे रवि कुमार",
+    "saved": "रिपेयर {id} सेव हुआ",
+    "successTitle": "लैपटॉप रजिस्टर हो गया",
+    "alreadySaved": "यह लैपटॉप पहले से सेव है",
+    "sendWhatsApp": "WhatsApp संदेश भेजें",
+    "openRepair": "रिपेयर खोलें",
+    "another": "दूसरा लैपटॉप रजिस्टर करें"
   },
   "availability": {
     "label": "नए रिपेयर के लिए उपलब्ध",
@@ -3195,5 +3207,75 @@
     "qr": "प्रोफ़ाइल QR कोड",
     "downloadQr": "QR डाउनलोड",
     "notFound": "यह प्रोफ़ाइल मौजूद नहीं है या सार्वजनिक नहीं है।"
+  },
+  "repairs": {
+    "title": "रिपेयर",
+    "description": "दुकान का हर लैपटॉप, लाइव। रजिस्टर करें, ग्राहक को WhatsApp भेजें और स्टेटस बदलें।",
+    "stats": {
+      "total": "कुल रिपेयर"
+    },
+    "buckets": {
+      "received": "प्राप्त",
+      "in_progress": "जारी",
+      "repaired": "रिपेयर हो गए",
+      "ready": "ले जाने के लिए तैयार",
+      "delivered": "डिलीवर",
+      "cancelled": "रद्द"
+    },
+    "searchPlaceholder": "Repair ID, ग्राहक का नाम, मोबाइल या लैपटॉप खोजें",
+    "allStatuses": "सभी स्टेटस",
+    "from": "से",
+    "to": "तक",
+    "reset": "रीसेट",
+    "noMatch": "आपकी खोज से कोई रिपेयर नहीं मिला।",
+    "showing": "{total} में से {from}–{to}",
+    "loadOlder": "पुराने रिपेयर दिखाएँ",
+    "actions": {
+      "view": "विवरण देखें",
+      "edit": "विवरण बदलें",
+      "status": "स्टेटस बदलें",
+      "history": "रिपेयर इतिहास"
+    },
+    "editTitle": "{id} बदलें",
+    "saved": "रिपेयर विवरण सेव हुआ",
+    "statusUpdated": "स्टेटस बदला: {stage}",
+    "stages": {
+      "received": "प्राप्त",
+      "diagnosis": "जाँच",
+      "estimate": "अनुमान",
+      "approval": "ग्राहक की मंज़ूरी",
+      "repair": "रिपेयर जारी",
+      "repaired": "रिपेयर हो गया",
+      "quality_check": "क्वालिटी जाँच",
+      "ready": "ले जाने के लिए तैयार",
+      "payment": "भुगतान",
+      "delivered": "डिलीवर हो गया"
+    },
+    "current": "अभी",
+    "stageHint": "रिपेयर को आगे बढ़ाता है और हर कदम इतिहास में दर्ज करता है। उसके बाद आप ग्राहक को WhatsApp भेज सकते हैं।"
+  },
+  "wa": {
+    "composeTitle": "WhatsApp संदेश",
+    "template": "संदेश टेम्पलेट",
+    "templates": {
+      "received": "प्राप्त",
+      "repaired": "रिपेयर हो गया",
+      "ready": "ले जाने के लिए तैयार",
+      "delivered": "डिलीवर"
+    },
+    "message": "संदेश",
+    "reset": "बदलाव हटाएँ",
+    "editHint": "इस ग्राहक के लिए संदेश बदल सकते हैं। टेम्पलेट WhatsApp पेज पर बदलें।",
+    "manualSend": "WhatsApp {phone} के साथ चैट खोलेगा। संदेश देखें और WhatsApp में Send दबाएँ।",
+    "invalidPhone": "इस ग्राहक का मोबाइल नंबर सही 10 अंकों का भारतीय नंबर नहीं है। पहले विवरण बदलें।",
+    "open": "WhatsApp खोलें",
+    "send": "WhatsApp",
+    "templatesTitle": "WhatsApp संदेश",
+    "templatesHint": "ग्राहकों को भेजे जाने वाले चार संदेश बदलें। नाम और Repair ID अपने-आप भरते हैं।",
+    "howItWorks": "संदेश तैयार टेक्स्ट के साथ WhatsApp (Click-to-Chat) में खुलते हैं। आप देखकर खुद Send दबाते हैं — WhatsApp Business API, Meta खाता या मंज़ूरी की ज़रूरत नहीं।",
+    "placeholdersHint": "फ़ील्ड जोड़ने के लिए टैप करें। भेजते समय रिपेयर के विवरण से बदल जाएगा।",
+    "templateTooShort": "हर संदेश 10–1500 अक्षरों का होना चाहिए।",
+    "templatesSaved": "WhatsApp संदेश सेव हुए",
+    "restoreDefault": "डिफ़ॉल्ट वापस लाएँ"
   }
 }

@@ -10,7 +10,6 @@ Browser (Next.js App Router, React 19)
 Next.js server (route handlers, Node runtime)
   │  /api/commands/[command]  → executeCommand()  (@lsc/server)
   │  /api/auth/session        → httpOnly session cookie for server-side portal guards
-  │  /api/whatsapp/webhook    → Meta webhook (alternative to the Cloud Function)
   │  /api/invoices/[id]       → authorized invoice PDF download
   ▼
 @lsc/server (Firebase Admin SDK)  ◄── also used by Cloud Functions
@@ -20,7 +19,6 @@ Next.js server (route handlers, Node runtime)
 Firestore / Auth / Storage
 
 Cloud Functions (2nd gen, asia-south1)
-  whatsappWebhook            signed Meta webhook → messages, statuses, STOP/START consent
   onNotificationJobCreated   delivers each outbox job right after its transaction commits
   sweepNotifications         every 5 min: retries with backoff, recovers expired leases
   approvalReminders          daily: estimates awaiting a decision for more than 24 h
@@ -36,8 +34,8 @@ Cloud Functions (2nd gen, asia-south1)
 | `packages/constants` | Roles, 33 permissions, statuses, events, ID prefixes, collections |
 | `packages/shared-types` | Firestore document and API types |
 | `packages/validation` | Zod schemas for every command (messages are i18n keys) |
-| `packages/business-rules` | Pure rules: 30-status service lifecycle, money in paise, ledger, stock, attendance, WhatsApp eligibility |
-| `packages/server` | Firebase Admin backend: commands, transactions, PDF invoices, WhatsApp Cloud API |
+| `packages/business-rules` | Pure rules: 30-status service lifecycle, money in paise, ledger, stock, attendance, repair stages, WhatsApp Click-to-Chat links and templates |
+| `packages/server` | Firebase Admin backend: commands, transactions, PDF invoices |
 
 ## Key decisions
 
@@ -48,4 +46,4 @@ Cloud Functions (2nd gen, asia-south1)
 - **Server-generated IDs.** IDs such as `BK-2026-000001` and `VAR-2026-000001` come from transactional counters, so they are unique under concurrency.
 - **Transactional outbox.** A notification job is created in the same transaction as the business change, then delivered with leases and exponential backoff. The eligibility check covers automation toggle, consent, opt-out, configuration and an approved template. Delivery is never claimed until Meta accepts the message.
 - **Dealer privacy.** Jobs that came from a dealer are invisible to end customers. The dealer price is billed to the dealer ledger on delivery.
-- **i18n.** English, Telugu and Hindi dictionaries are compile-time checked for identical structure. WhatsApp templates exist per event and per language.
+- **i18n.** English, Telugu and Hindi dictionaries are compile-time checked for identical structure. WhatsApp Click-to-Chat templates are edited by the owner in Admin → WhatsApp.

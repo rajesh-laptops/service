@@ -6,7 +6,6 @@ import {
   maskIdentifier,
   parseClock,
   sanitizePermissions,
-  whatsappNotificationEligibility,
 } from "@lsc/business-rules";
 import {
   buildStaffInvitationEmail,
@@ -16,15 +15,13 @@ import {
   sendTransactionalEmail,
   trackingPathFor,
   trackingUrlFor,
-  validateDefaultTemplates,
 } from "@lsc/server";
 import { describe, expect, it } from "vitest";
 
 describe("customer workflow helpers & repair IDs", () => {
-  it("formats sequential Repair IDs from RLR-0001", () => {
-    expect(formatRepairId(1)).toBe("RLR-0001");
-    expect(formatRepairId(42)).toBe("RLR-0042");
-    expect(formatRepairId(9999)).toBe("RLR-9999");
+  it("formats sequential Repair IDs from RLR-101", () => {
+    expect(formatRepairId(101)).toBe("RLR-101");
+    expect(formatRepairId(142)).toBe("RLR-142");
     expect(formatRepairId(10000)).toBe("RLR-10000");
   });
 
@@ -45,13 +42,7 @@ describe("customer workflow helpers & repair IDs", () => {
   });
 });
 
-describe("WhatsApp template registry & honest email provider", () => {
-  it("validates every default en/te/hi template with zero variable mismatches", () => {
-    const check = validateDefaultTemplates();
-    expect(check.valid).toBe(true);
-    expect(check.issues).toEqual([]);
-  });
-
+describe("honest email provider", () => {
   it("escapes HTML in staff invitation emails and never fakes delivery when unconfigured", async () => {
     const prevProvider = process.env.EMAIL_PROVIDER;
     const prevResend = process.env.RESEND_API_KEY;
@@ -106,20 +97,4 @@ describe("staff attendance, transitions, and RBAC regression checks", () => {
     expect(sanitizePermissions(["services.view", "not.a.perm", "services.view"])).toEqual(["services.view"]);
   });
 
-  it("respects WhatsApp consent and STOP opt-out unconditionally", () => {
-    const base = {
-      configured: true,
-      eventEnabled: true,
-      consent: "granted" as const,
-      optedOut: false,
-      phoneValid: true,
-      templateStatus: "APPROVED" as const,
-      templateEnabled: true,
-    };
-    expect(whatsappNotificationEligibility({ ...base, optedOut: true })).toMatchObject({
-      ok: false,
-      code: "OPTED_OUT",
-    });
-    expect(whatsappNotificationEligibility(base)).toEqual({ ok: true });
-  });
 });

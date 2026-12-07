@@ -1,0 +1,142 @@
+"use client";
+
+import { DEFAULT_WA_TEMPLATES, renderWaTemplate, WA_PLACEHOLDERS, WA_TEMPLATE_KEYS, type WaTemplateKey } from "@lsc/business-rules";
+import { saveWhatsAppTemplatesSchema } from "@lsc/validation";
+import { Loader2Icon, RotateCcwIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { PortalPage } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/input";
+import { useReady } from "@/features/admin/operations";
+import { runCommand } from "@/lib/api/client";
+import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
+import { ChatPreview, resolveTemplates, shopVariables, useBusinessSettings, WhatsAppGlyph } from "./whatsapp";
+
+const SAMPLE = {
+  customerName: "Ravi Kumar",
+  repairId: "RLR-101",
+  laptop: "HP Pavilion 15",
+  problem: "Screen flickering and battery not charging",
+  estimate: "₹2,500",
+  status: "Received",
+  trackingLink: "https://laptoprefix.in/track?id=RLR-101",
+};
+
+/** Owner edits the four WhatsApp Click-to-Chat templates with a live phone-style preview. */
+export function WhatsAppTemplatesEditor() {
+  const { t } = useI18n();
+  const { has } = useReady();
+  const settings = useBusinessSettings();
+  const [key, setKey] = useState<WaTemplateKey>("received");
+  const [draft, setDraft] = useState<Partial<Record<WaTemplateKey, string>>>({});
+  const [saving, setSaving] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const canEdit = has("whatsapp.manage");
+
+  if (settings.status === "loading") {
+    return (
+      <PortalPage title={t("wa.templatesTitle")} description={t("wa.templatesHint")}>
+        <div className="skeleton-shimmer h-96 rounded-2xl bg-muted" />
+      </PortalPage>
+    );
+  }
+  const saved = resolveTemplates(settings.data);
+  const all = { ...saved, ...draft } as Record<WaTemplateKey, string>;
+  const dirty = WA_TEMPLATE_KEYS.some((k) => draft[k] !== undefined && draft[k] !== saved[k]);
+  const preview = renderWaTemplate(all[key], { ...SAMPLE, ...shopVariables(settings.data) });
+
+  const insert = (token: string) => {
+    const el = area.current;
+    const text = all[key];
+    const at = el ? el.selectionStart : text.length;
+    const next = `${text.slice(0, at)}{${token}}${text.slice(el ? el.selectionEnd : at)}`;
+    setDraft((d) => ({ ...d, [key]: next }));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(at + token.length + 2, at + token.length + 2);
+    });
+  };
+
+  const save = async () => {
+    const parsed = saveWhatsAppTemplatesSchema.safeParse(all);
+    if (!parsed.success) return toast.error(t("wa.templateTooShort"));
+    setSaving(true);
+    const res = await runCommand("saveWhatsAppTemplates", parsed.data);
+    setSaving(false);
+    if (!res.ok) return toast.error(res.error.message);
+    setDraft({});
+    toast.success(t("wa.templatesSaved"));
+  };
+
+  return (
+    <PortalPage
+      title={t("wa.templatesTitle")}
+      description={t("wa.templatesHint")}
+      actions={
+        canEdit ? (
+          <Button onClick={() => void save()} disabled={!dirty || saving} className="press-effect" data-testid="wa-templates-save">
+            {saving ? <Loader2Icon className="animate-spin" /> : null} {t("common.saveChanges")}
+          </Button>
+        ) : null
+      }
+    >
+      <Card className="border-[#25D366]/30 bg-[#25D366]/5">
+        <CardContent className="flex items-start gap-3 p-4 text-sm">
+          <WhatsAppGlyph className="mt-0.5 size-5 shrink-0 text-[#25D366]" />
+          <p>{t("wa.howItWorks")}</p>
+        </CardContent>
+      </Card>
+      <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,340px)]">
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>{t(`wa.templates.${key}`)}</CardTitle>
+              <CardDescription>{t("wa.placeholdersHint")}</CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-muted p-1 sm:grid-cols-4" role="tablist">
+              {WA_TEMPLATE_KEYS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={k === key}
+                  onClick={() => setKey(k)}
+                  data-testid={`wa-edit-${k}`}
+                  className={cn("rounded-lg px-2 py-1.5 text-xs font-medium transition-all", k === key ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                >
+                  {t(`wa.templates.${k}`)}
+                  {draft[k] !== undefined && draft[k] !== saved[k] ? " •" : ""}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {WA_PLACEHOLDERS.map((p) => (
+                <button key={p} type="button" disabled={!canEdit} onClick={() => insert(p)} className="rounded-full border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-primary transition-colors hover:border-primary disabled:opacity-50">
+                  {`{${p}}`}
+                </button>
+              ))}
+            </div>
+            <Textarea ref={area} rows={16} value={all[key]} readOnly={!canEdit} onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))} className="text-sm" data-testid="wa-template-text" />
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>{all[key].length} / 1500</span>
+              {canEdit && all[key] !== DEFAULT_WA_TEMPLATES[key] ? (
+                <Button variant="ghost" size="sm" onClick={() => setDraft((d) => ({ ...d, [key]: DEFAULT_WA_TEMPLATES[key] }))}>
+                  <RotateCcwIcon /> {t("wa.restoreDefault")}
+                </Button>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+        <div className="lg:sticky lg:top-20 lg:self-start">
+          <p className="mb-2 text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("dprofile.preview")}</p>
+          <ChatPreview text={preview} name={SAMPLE.customerName} />
+        </div>
+      </div>
+    </PortalPage>
+  );
+}

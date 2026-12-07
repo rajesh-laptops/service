@@ -1,4 +1,4 @@
-import { diagnoseAdminConfig, probeFirebaseAdmin, whatsappPublicStatus } from "@lsc/server";
+import { diagnoseAdminConfig, probeFirebaseAdmin } from "@lsc/server";
 import { newRequestId, ok } from "@/lib/api/server";
 import { clientEnv } from "@/lib/env/client-env";
 import { getFirebaseClientConfig } from "@/lib/firebase/config";
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
         adminProblems: admin.problems,
         ...(probe ? { probe } : {}),
       },
-      whatsapp: whatsappPublicStatus(),
+      whatsapp: { mode: "click-to-chat" },
       mediaStorage: getMediaStorageStatus(),
       time: new Date().toISOString(),
     },

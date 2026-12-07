@@ -307,59 +307,14 @@ export type InventoryTxnType = (typeof INVENTORY_TXN_TYPES)[number];
 
 export const INVENTORY_CATEGORIES = ["display", "battery", "keyboard", "charger", "motherboard", "storage", "memory", "hinge", "fan", "body", "cable", "other"] as const;
 
-/* --------------------------------- whatsapp ---------------------------------- */
-
-export const WHATSAPP_MESSAGE_STATUSES = ["queued", "sent", "delivered", "read", "failed", "received"] as const;
-export type WhatsAppMessageStatus = (typeof WHATSAPP_MESSAGE_STATUSES)[number];
-
-export const WHATSAPP_TEMPLATE_CATEGORIES = ["UTILITY", "MARKETING", "AUTHENTICATION"] as const;
-export type WhatsAppTemplateCategory = (typeof WHATSAPP_TEMPLATE_CATEGORIES)[number];
-
-export const TEMPLATE_APPROVAL_STATUSES = ["NOT_SUBMITTED", "PENDING", "APPROVED", "REJECTED", "PAUSED", "DISABLED"] as const;
-export type TemplateApprovalStatus = (typeof TEMPLATE_APPROVAL_STATUSES)[number];
+/* ------------------------------ customer consent ----------------------------- */
 
 export const CONSENT_STATUSES = ["granted", "revoked", "unknown"] as const;
 export type ConsentStatus = (typeof CONSENT_STATUSES)[number];
 
-export const DEFAULT_GRAPH_API_VERSION = "v21.0";
-/** Meta's customer-service window for free-form messages after the customer's last inbound message. */
-export const WHATSAPP_SERVICE_WINDOW_HOURS = 24;
-
-/** Business events that can trigger customer notifications (each individually configurable). */
-export const NOTIFICATION_EVENTS = [
-  "booking_received",
-  "booking_confirmed",
-  "booking_rescheduled",
-  "laptop_received",
-  "service_id_generated",
-  "technician_assigned",
-  "diagnosis_completed",
-  "estimate_sent",
-  "estimate_approval_required",
-  "estimate_approved",
-  "estimate_rejected",
-  "repair_started",
-  "repair_progress_update",
-  "parts_required",
-  "parts_delayed",
-  "repair_completed",
-  "testing_started",
-  "testing_passed",
-  "ready_for_collection",
-  "payment_received",
-  "invoice_generated",
-  "laptop_delivered",
-  "warranty_information",
-  "estimated_delivery_updated",
-  "staff_invitation",
-] as const;
-export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
-
 export const NOTIFICATION_CHANNELS = ["whatsapp", "in_app", "email", "push"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
-export const NOTIFICATION_JOB_STATUSES = ["PENDING", "PROCESSING", "SENT", "FAILED", "SKIPPED"] as const;
-export type NotificationJobStatus = (typeof NOTIFICATION_JOB_STATUSES)[number];
 
 /* --------------------------------- ids --------------------------------------- */
 
@@ -406,11 +361,6 @@ export const COLLECTIONS = {
   partsUsage: "partsUsage",
   attendance: "attendance",
   leaveRequests: "leaveRequests",
-  whatsappConversations: "whatsappConversations",
-  whatsappMessages: "whatsappMessages",
-  whatsappTemplates: "whatsappTemplates",
-  whatsappWebhookEvents: "whatsappWebhookEvents",
-  notificationJobs: "notificationJobs",
   notifications: "notifications",
   auditLogs: "auditLogs",
   securityEvents: "securityEvents",

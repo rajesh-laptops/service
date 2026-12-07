@@ -16,7 +16,7 @@ export async function updateBusinessSettings(ctx: CommandContext, input: z.outpu
     for (const [k, v] of Object.entries(input)) {
       if (v === undefined) continue;
       // Sections edited from several screens are merged so one form never wipes another's fields.
-      patch[k] = k === "automation" ? { ...before.automation, ...(v as object) } : k === "attendance" ? { ...before.attendance, ...(v as object) } : v;
+      patch[k] = k === "attendance" ? { ...before.attendance, ...(v as object) } : v;
     }
     tx.set(settingsRef(), patch, { merge: true });
     writeAudit(tx, {

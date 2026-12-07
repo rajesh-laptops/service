@@ -21,8 +21,6 @@ import type {
   Locale,
   MediaItemType,
   NotificationChannel,
-  NotificationEvent,
-  NotificationJobStatus,
   PaymentMethod,
   PaymentType,
   RefurbishedGrade,
@@ -34,11 +32,8 @@ import type {
   ServiceType,
   StaffDesignation,
   SubmissionStatus,
-  TemplateApprovalStatus,
   TimelineVisibility,
   UserRole,
-  WhatsAppMessageStatus,
-  WhatsAppTemplateCategory,
   ContactMethod,
   ProductApprovalStatus,
   ProductAvailability,
@@ -309,6 +304,12 @@ export interface ServiceJobDoc extends Audited {
   laptop: LaptopInfo;
   problemCategory: ProblemCategory;
   problemDescription: string;
+  /** Optional estimated amount quoted at the counter (paise). The approved estimate, when present, takes over. */
+  estimatedAmountPaise?: Paise | null;
+  /** Soft delete by an admin (record kept for audit, hidden everywhere). */
+  deleted?: boolean;
+  lastWhatsAppOpenedAt?: TimestampLike | null;
+  lastWhatsAppTemplate?: "received" | "repaired" | "ready" | "delivered" | null;
   preferredLocale: Locale;
   /** Agreed dealer price for dealer-sourced jobs (billed to the dealer ledger). */
   dealerPricePaise: Paise | null;
@@ -669,79 +670,6 @@ export interface LeaveRequestDoc extends Audited {
   decisionNote: string | null;
 }
 
-/* -------------------------------- whatsapp ---------------------------------- */
-
-export interface WhatsAppConversationDoc {
-  id: string; // E.164 digits without '+'
-  phone: string;
-  customerId: string | null;
-  customerName: string | null;
-  lastMessageAt: TimestampLike | null;
-  lastMessagePreview: string | null;
-  lastInboundAt: TimestampLike | null;
-  unreadCount: number;
-  status: "open" | "resolved";
-  assignedTo: string | null;
-  optedOut: boolean;
-  serviceIds: string[];
-}
-
-export interface WhatsAppMessageDoc {
-  id: string;
-  conversationId: string;
-  direction: "outbound" | "inbound";
-  to: string | null;
-  from: string | null;
-  kind: "template" | "text" | "media" | "interactive" | "other";
-  templateId: string | null;
-  templateName: string | null;
-  language: Locale | null;
-  body: string;
-  status: WhatsAppMessageStatus;
-  waMessageId: string | null;
-  error: { code: string; message: string } | null;
-  attempts: number;
-  serviceId: string | null;
-  event: NotificationEvent | null;
-  sentBy: Actor | null;
-  createdAt: TimestampLike;
-  updatedAt: TimestampLike;
-}
-
-export interface WhatsAppTemplateDoc extends Audited {
-  id: string;
-  name: string;
-  metaName: string;
-  event: NotificationEvent | null;
-  language: Locale;
-  category: WhatsAppTemplateCategory;
-  header: string | null;
-  body: string;
-  footer: string | null;
-  variables: string[];
-  approvalStatus: TemplateApprovalStatus;
-  enabled: boolean;
-}
-
-export interface NotificationJobDoc {
-  id: string; // dedupe key
-  event: NotificationEvent;
-  channel: NotificationChannel;
-  recipientPhone: string | null;
-  customerId: string | null;
-  serviceId: string | null;
-  bookingId: string | null;
-  variables: Record<string, string>;
-  locale: Locale;
-  status: NotificationJobStatus;
-  attempts: number;
-  lastError: string | null;
-  messageId: string | null;
-  createdAt: TimestampLike;
-  sentAt: TimestampLike | null;
-  nextAttemptAt: TimestampLike | null;
-}
-
 export interface InAppNotificationDoc {
   id: string;
   recipientUid: string;
@@ -803,7 +731,8 @@ export interface BusinessSettingsDoc {
   warranty: { defaultDays: number; terms: string | null };
   payments: { allowAdvance: boolean; methods: PaymentMethod[] };
   attendance: AttendancePolicySettings;
-  automation: Partial<Record<NotificationEvent, boolean>>;
+  /** Editable WhatsApp Click-to-Chat message templates (missing keys use the built-in defaults). */
+  whatsappTemplates?: Partial<Record<"received" | "repaired" | "ready" | "delivered", string>>;
   invoiceTerms: string | null;
   onboardingCompleted?: boolean;
   updatedAt?: TimestampLike;
@@ -859,7 +788,6 @@ export interface HealthStatus {
   status: "ok";
   environment: string;
   firebase: { clientConfigured: boolean; adminConfigured: boolean; emulator: boolean; projectId: string | null };
-  whatsappConfigured: boolean;
   time: string;
 }
 
