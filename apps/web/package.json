@@ -18,7 +18,6 @@
     "@fontsource-variable/inter": "^5.2.8",
     "@fontsource/noto-sans-devanagari": "^5.2.8",
     "@fontsource/noto-sans-telugu": "^5.2.8",
-    "@hookform/resolvers": "^5.2.2",
     "@lsc/business-rules": "workspace:*",
     "@lsc/constants": "workspace:*",
     "@lsc/server": "workspace:*",

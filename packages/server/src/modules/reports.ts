@@ -163,7 +163,23 @@ export async function rebuildDashboardAggregates(ctx: CommandContext | null) {
     Object.fromEntries(await Promise.all(values.map(async (v) => [v, (await c.collection(col).where(field, "==", v).count().get()).data().count] as const)));
   const [bookingsByStatus, servicesByStatus] = await Promise.all([counts(COLLECTIONS.bookings, "status", BOOKING_STATUSES), counts(COLLECTIONS.serviceJobs, "status", SERVICE_STATUSES)]);
   const total = async (col: string, q?: (x: Query) => Query) => (await (q ? q(c.collection(col)) : c.collection(col)).count().get()).data().count;
-  const outstanding = (await c.collection(COLLECTIONS.serviceJobs).where("dealerId", "==", null).aggregate({ charges: AggregateField.sum("finance.chargesTotalPaise"), paid: AggregateField.sum("finance.netPaidPaise") }).get()).data();
+  // Sum aggregation needs a composite index (firestore.indexes.json). Until it is deployed, fall back
+  // to summing the two fields directly so the dashboard still rebuilds instead of failing.
+  const customerJobs = c.collection(COLLECTIONS.serviceJobs).where("dealerId", "==", null);
+  const outstanding = await customerJobs
+    .aggregate({ charges: AggregateField.sum("finance.chargesTotalPaise"), paid: AggregateField.sum("finance.netPaidPaise") })
+    .get()
+    .then((r) => r.data())
+    .catch(async () => {
+      const snap = await customerJobs.select("finance.chargesTotalPaise", "finance.netPaidPaise").limit(20_000).get();
+      let charges = 0;
+      let paid = 0;
+      for (const d of snap.docs) {
+        charges += Number(d.get("finance.chargesTotalPaise") ?? 0);
+        paid += Number(d.get("finance.netPaidPaise") ?? 0);
+      }
+      return { charges, paid };
+    });
   const dealerAgg = (await c.collection(COLLECTIONS.dealerProfiles).aggregate({ bal: AggregateField.sum("balancePaise") }).get()).data();
   const summary = {
     bookingsByStatus,

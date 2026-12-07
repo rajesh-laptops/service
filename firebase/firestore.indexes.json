@@ -929,6 +929,24 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "serviceJobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "dealerId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "finance.chargesTotalPaise",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "finance.netPaidPaise",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

@@ -489,3 +489,28 @@
     transform: scale(1.04);
   }
 }
+
+/* Public pages: scroll reveal (see features/public/scroll-reveal.tsx). Only active once JS has
+   confirmed motion is welcome, so content is never hidden for crawlers or reduced-motion users. */
+.reveal-ready [data-reveal] {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 600ms var(--ease-premium),
+    transform 600ms var(--ease-premium);
+}
+.reveal-ready [data-reveal].is-revealed {
+  opacity: 1;
+  transform: none;
+}
+.reveal-ready [data-reveal].is-revealed .card-interactive,
+.reveal-ready [data-reveal].is-revealed .liquid-card {
+  animation: card-enter 520ms var(--ease-premium) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal-ready [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
