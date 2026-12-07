@@ -332,6 +332,7 @@ export const NOTIFICATION_EVENTS = [
   "booking_rescheduled",
   "laptop_received",
   "service_id_generated",
+  "technician_assigned",
   "diagnosis_completed",
   "estimate_sent",
   "estimate_approval_required",

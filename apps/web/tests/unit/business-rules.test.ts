@@ -30,9 +30,10 @@ describe("service lifecycle", () => {
     expect(r.ok).toBe(false);
     expect(canTransitionService("TESTING_PASSED", "READY_FOR_COLLECTION", { ...ctx, testingPassed: true }).ok).toBe(true);
   });
-  it("blocks delivery with an outstanding balance unless overridden", () => {
+  it("never blocks delivery because of an unpaid balance", () => {
     const owing = { ...ctx, chargesTotalPaise: 10000, netPaidPaise: 4000 };
-    expect(canTransitionService("PAID", "DELIVERED", owing).ok).toBe(false);
+    // Handover is not blocked by an unpaid balance (payment is recorded separately afterwards).
+    expect(canTransitionService("PAID", "DELIVERED", owing).ok).toBe(true);
     expect(canTransitionService("PAID", "DELIVERED", owing, true).ok).toBe(true);
   });
   it("never allows jumps outside the transition graph, even with override", () => {

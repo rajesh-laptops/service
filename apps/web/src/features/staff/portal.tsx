@@ -39,6 +39,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ServicesTable } from "@/features/admin/operations";
 import { useCommand } from "@/hooks/use-command";
+import { Switch } from "@/components/ui/switch";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { AttendanceCheckInDialog } from "@/features/staff/attendance-camera";
@@ -211,6 +212,8 @@ export function StaffDashboard() {
         </span>
         <ArrowRightIcon className="size-6 shrink-0 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
       </Link>
+
+      <AvailabilityToggle availability={staffProfile.data?.availability} loading={staffProfile.status === "loading"} />
 
       <Link
         href="/staff/repair/new"
@@ -480,5 +483,24 @@ export function SelfProfile({ extra }: { extra?: React.ReactNode }) {
         {extra}
       </div>
     </PortalPage>
+  );
+}
+
+/** Technician availability for automatic assignment of new repairs. */
+function AvailabilityToggle({ availability, loading }: { availability?: "available" | "away"; loading: boolean }) {
+  const { t } = useI18n();
+  const { run, pending } = useCommand("setMyAvailability", { silent: true });
+  const on = availability !== "away";
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card px-4 py-3.5 sm:px-5" data-testid="availability-toggle">
+      <span className="min-w-0">
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          <span className={on ? "live-dot" : "inline-block size-2 rounded-full bg-muted-foreground/40"} aria-hidden="true" />
+          {on ? t("availability.available") : t("availability.away")}
+        </span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{on ? t("availability.availableHint") : t("availability.awayHint")}</span>
+      </span>
+      <Switch checked={on} disabled={loading || pending} onCheckedChange={(v) => void run({ availability: v ? "available" : "away" })} aria-label={t("availability.label")} />
+    </div>
   );
 }

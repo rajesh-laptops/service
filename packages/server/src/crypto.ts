@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export function sha256(input: string): string {
   return createHash("sha256").update(input).digest("hex");
@@ -44,8 +44,31 @@ export function publicSiteBaseUrl(): string {
 /**
  * Relative tracking path for a Repair ID, optionally carrying a single-use estimate approval token.
  */
+function trackingSecret(): string | null {
+  const s = (process.env.TRACKING_LINK_SECRET || process.env.CRON_SECRET || "").trim();
+  return s.length >= 16 ? s : null;
+}
+
+/**
+ * Short signature that proves a tracking link came from us (WhatsApp messages, booking confirmation),
+ * so the customer can open it without typing their mobile number. Null when no secret is configured.
+ */
+export function trackingKeyFor(repairId: string): string | null {
+  const secret = trackingSecret();
+  if (!secret) return null;
+  return createHmac("sha256", secret).update(`track:${repairId.trim().toUpperCase()}`).digest("base64url").slice(0, 22);
+}
+
+export function verifyTrackingKey(repairId: string, key: string | null | undefined): boolean {
+  const expected = trackingKeyFor(repairId);
+  if (!expected || !key || key.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(key));
+}
+
 export function trackingPathFor(repairId: string, approvalToken?: string | null): string {
   const params = new URLSearchParams({ id: repairId.trim().toUpperCase() });
+  const k = trackingKeyFor(repairId);
+  if (k) params.set("k", k);
   if (approvalToken && approvalToken.trim()) {
     params.set("approvalToken", approvalToken.trim());
   }

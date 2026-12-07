@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense } from "react";
+import { PaymentDesk } from "@/features/payments/payment-desk";
 import { BUSINESS_DEFAULTS } from "@/config/business";
 import { INVENTORY_CATEGORIES, INVENTORY_TXN_TYPES, NOTIFICATION_EVENTS, PAYMENT_METHODS, PAYMENT_TYPES, SUPPORTED_LOCALES } from "@lsc/constants";
 import type { AuditLogDoc, BusinessSettingsDoc, InventoryItemDoc, InventoryTransactionDoc, InvoiceDoc, PaymentDoc, ReportResult, SupplierDoc } from "@lsc/shared-types";
@@ -35,11 +37,13 @@ import { useReady } from "./operations";
 
 export function AdminPayments() {
   const { t, locale } = useI18n();
-  const { ready, profile } = useReady();
+  const { ready, profile, has } = useReady();
   const state = useLiveCollection<PaymentDoc>(ready ? "payments" : null, [orderBy("createdAt", "desc")], [ready]);
   const isAdmin = profile?.role === "admin";
   return (
-    <PortalPage title={t("nav.items.payments")} description={t("payments.description")}>
+    <PortalPage title={t("nav.items.payments")} description={t("paymentDesk.description")}>
+      {has("payments.create") ? <Suspense><PaymentDesk /></Suspense> : null}
+      <h2 className="pt-2 text-sm font-semibold text-muted-foreground">{t("paymentDesk.allPayments")}</h2>
       <LiveTable
         testId="payments-table"
         state={state}

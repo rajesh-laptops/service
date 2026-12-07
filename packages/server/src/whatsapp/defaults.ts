@@ -104,6 +104,15 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
     },
   },
   {
+    event: "technician_assigned",
+    variables: ["customer_name", "repair_id", "laptop", "tracking_url"],
+    body: {
+      en: "Hi {{1}}, your {{3}} (Repair ID {{2}}) has been assigned to our technician. Track it here: {{4}} – Rajesh Laptop Repairs",
+      te: "నమస్తే {{1}}, మీ {{3}} (రిపేర్ ID {{2}}) మా టెక్నీషియన్‌కు కేటాయించబడింది. ఇక్కడ ట్రాక్ చేయండి: {{4}} – Rajesh Laptop Repairs",
+      hi: "नमस्ते {{1}}, आपका {{3}} (रिपेयर ID {{2}}) हमारे टेक्नीशियन को सौंप दिया गया है। यहाँ ट्रैक करें: {{4}} – Rajesh Laptop Repairs",
+    },
+  },
+  {
     event: "repair_started",
     variables: ["customer_name", "repair_id"],
     body: {

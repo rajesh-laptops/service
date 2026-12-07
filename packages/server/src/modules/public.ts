@@ -4,7 +4,7 @@ import type { BookingDoc, EstimateApprovalTokenDoc, EstimateDoc, PublicRepairTra
 import { contactRequestSchema, repairIdDecisionSchema, trackRepairIdSchema, z } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId, sha256, trackingPathFor } from "../crypto";
+import { deterministicId, sha256, trackingPathFor, verifyTrackingKey } from "../crypto";
 import { AppError, isAppError } from "../errors";
 import { db } from "../firebase";
 import { notifyInApp } from "../notifications/outbox";
@@ -29,6 +29,20 @@ const safeMaskedSerial = (sn: string | null | undefined) => {
  * - Returns ONLY customer-safe fields: never exposes phone, email, address, full name, raw serial,
  *   internal notes, staff details, dealer jobs, approval tokens/hashes, or internal financial records.
  */
+/**
+ * Website tracking needs the Repair ID plus the registered mobile (last 4 digits or full number),
+ * unless the visitor opened a signed link from WhatsApp / the booking confirmation.
+ * A wrong number looks exactly like an unknown Repair ID, so it can't be used to probe records.
+ */
+function assertTrackingAccess(input: { repairId: string; phone?: string; k?: string }, customerPhone: string) {
+  if (verifyTrackingKey(input.repairId, input.k)) return;
+  const entered = input.phone ?? "";
+  if (!entered) throw new AppError("VALIDATION_FAILED", "Enter the mobile number registered with this repair.", { rule: "PHONE_VERIFICATION_REQUIRED", fieldErrors: { phone: ["validation.required"] } });
+  const registered = customerPhone.replace(/\D/g, "");
+  const ok = entered.length === 4 ? registered.endsWith(entered) : registered.endsWith(entered.slice(-10));
+  if (!ok) throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
+}
+
 export async function trackByRepairId(ctx: CommandContext, input: z.output<typeof trackRepairIdSchema>): Promise<PublicRepairTrackingResult> {
   const ip = ctx.ip ?? "unknown";
   await enforceRateLimit("track:ip", ip, 20, 600);
@@ -43,6 +57,7 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
       await writeSecurityEvent("tracking_dealer_blocked", { ip, repairId: input.repairId });
       throw new AppError("NOT_FOUND", "No repair record matches this Repair ID.");
     }
+    assertTrackingAccess(input, job.customerPhone);
     const [timeline, estimates, bookingSnap] = await Promise.all([
       c
         .collection(COLLECTIONS.serviceJobs)
@@ -123,6 +138,7 @@ export async function trackByRepairId(ctx: CommandContext, input: z.output<typeo
   const bookingDoc = bookingSnap.docs[0];
   if (bookingDoc) {
     const b = { ...(bookingDoc.data() as BookingDoc), id: bookingDoc.id };
+    assertTrackingAccess(input, b.customerPhone);
     const events = await c
       .collection(COLLECTIONS.bookings)
       .doc(b.id)

@@ -30,6 +30,7 @@ import { actorOf, type CommandContext } from "../context";
 import { deterministicId, randomToken, sha256, trackingPathFor, trackingUrlFor } from "../crypto";
 import { assertRule, AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
+import { pickAvailableTechnician } from "./assignment";
 import { reserveNumber, reserveUniqueRepairId } from "../ids";
 import { enqueueNotification, notifyInApp } from "../notifications/outbox";
 import { getSettings } from "../settings";
@@ -221,9 +222,23 @@ function assignInTx(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc,
   if (job.assignedTechnicianId && isServiceActive(job.status)) {
     tx.set(db().collection(COLLECTIONS.staffProfiles).doc(job.assignedTechnicianId), { activeJobs: inc(-1) }, { merge: true });
   }
-  if (isServiceActive(job.status)) tx.set(db().collection(COLLECTIONS.staffProfiles).doc(tech.uid), { activeJobs: inc(1) }, { merge: true });
+  if (job.assignedTechnicianId === tech.uid) return job; // already assigned: no duplicate counters or messages
+  if (isServiceActive(job.status)) tx.set(db().collection(COLLECTIONS.staffProfiles).doc(tech.uid), { activeJobs: inc(1), lastAssignedAt: FieldValue.serverTimestamp() }, { merge: true });
   tx.update(ref, { assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name, updatedAt: FieldValue.serverTimestamp() });
-  addTimeline(tx, job, { type: "assignment", message: `Assigned to ${tech.name}`, visibility: "internal", actor });
+  const previous = job.assignedTechnicianName;
+  addTimeline(tx, job, { type: "assignment", message: previous ? `Transferred from ${previous} to ${tech.name}` : `Assigned to ${tech.name}`, visibility: "internal", actor });
+  // Customer hears about the first assignment only (transfers are internal).
+  if (!job.assignedTechnicianId) {
+    enqueueNotification(tx, {
+      dedupeKey: `technician_assigned:${job.id}`,
+      event: "technician_assigned",
+      recipientPhone: job.customerPhone,
+      customerId: job.customerId,
+      serviceId: job.id,
+      locale: job.preferredLocale ?? "en",
+      variables: notificationVars(job),
+    });
+  }
   notifyInApp(tx, { recipientUid: tech.uid, title: `New job ${job.code}`, body: `${job.laptop.brand} ${job.laptop.model} — ${job.problemDescription.slice(0, 80)}`, link: `/staff/job-details/${job.id}` });
   return { ...job, assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name };
 }
@@ -231,9 +246,11 @@ function assignInTx(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc,
 /** The single service-creation path for converted bookings and dealer submissions. */
 export async function createServiceFromSource(ctx: CommandContext, spec: SourceSpec) {
   const actor = actorOf(ctx);
+  // Automatic assignment: the available technician with the lightest workload (or none → unassigned queue).
+  const autoTech = spec.assignedTechnicianId ? null : await pickAvailableTechnician().catch(() => null);
   return db().runTransaction(async (tx) => {
     const settings = await getSettings(tx);
-    const tech = await readTechnician(tx, spec.assignedTechnicianId);
+    const tech = spec.assignedTechnicianId ? await readTechnician(tx, spec.assignedTechnicianId) : await readTechnician(tx, autoTech?.uid).catch(() => null);
     let data: NewJobData;
     let sourceRef: DocumentReference;
     let customerRes: Awaited<ReturnType<typeof resolveCustomer>> | null = null;
@@ -350,6 +367,7 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
   requirePermission(ctx, "services.create");
   const actor = actorOf(ctx);
   const ref = db().collection(COLLECTIONS.serviceJobs).doc(deterministicId("walkin", ctx.caller!.uid, input.clientRequestId));
+  const autoTech = input.assignedTechnicianId ? null : await pickAvailableTechnician().catch(() => null);
   return db().runTransaction(async (tx) => {
     const existing = await tx.get(ref);
     if (existing.exists) {
@@ -361,7 +379,7 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
       };
     }
     const settings = await getSettings(tx);
-    const tech = await readTechnician(tx, input.assignedTechnicianId);
+    const tech = input.assignedTechnicianId ? await readTechnician(tx, input.assignedTechnicianId) : await readTechnician(tx, autoTech?.uid).catch(() => null);
     const customerRes = await resolveCustomer(tx, input.customer.phone);
     const number = await reserveNumber(tx, "service", settings.numbering.service);
     const repairIdReservation = await reserveUniqueRepairId(tx, "service");
@@ -1036,7 +1054,18 @@ export async function recordRepairUpdate(ctx: CommandContext, input: z.output<ty
     if (!["REPAIR_IN_PROGRESS", "PARTS_REQUIRED", "PARTS_ORDERED", "PARTS_RECEIVED", "TESTING_FAILED"].includes(job.status)) {
       throw new AppError("INVALID_TRANSITION", "Repair updates can only be added while the repair is in progress.", { rule: "INVALID_TRANSITION" });
     }
-    addTimeline(tx, job, { type: "repair_update", message: input.message, visibility: input.visibility, attachments: input.attachments, actor });
+    const updateId = addTimeline(tx, job, { type: "repair_update", message: input.message, visibility: input.visibility, attachments: input.attachments, actor });
+    if (input.visibility === "customer" && !input.startRepair && !input.markCompleted && !input.partsDelayed) {
+      enqueueNotification(tx, {
+        dedupeKey: `repair_progress_update:${job.id}:${updateId}`,
+        event: "repair_progress_update",
+        recipientPhone: job.customerPhone,
+        customerId: job.customerId,
+        serviceId: job.id,
+        locale: job.preferredLocale ?? "en",
+        variables: notificationVars(job, { update_summary: input.message.slice(0, 200) }, settings.profile?.businessName),
+      });
+    }
     if (input.partsDelayed) {
       enqueueNotification(tx, { dedupeKey: `parts_delayed:${job.id}:${Date.now()}`, event: "parts_delayed", recipientPhone: job.customerPhone, customerId: job.customerId, serviceId: job.id, locale: job.preferredLocale ?? "en", variables: notificationVars(job, {}, settings.profile?.businessName) });
     }
@@ -1121,7 +1150,7 @@ export async function markReadyForCollection(ctx: CommandContext, input: z.outpu
   });
 }
 
-/** Handover. Requires a zero balance for customer jobs (dealer jobs are billed to the dealer ledger). */
+/** Handover. Never blocked by payment entry: payments are recorded afterwards on the Payments page. */
 export async function completeServiceDelivery(ctx: CommandContext, input: z.output<typeof deliverySchema>) {
   requirePermission(ctx, "services.update");
   if (input.overrideReason && ctx.caller!.role !== "admin") throw forbidden("Only an admin can override delivery checks.");

@@ -345,9 +345,16 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
       </div>
 
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-white/55 sm:px-6">
-          <p>© {new Date().getFullYear()} {info.businessName}, Karimnagar, Telangana.</p>
-          <p>Customers never need an account — book or track repairs anytime.</p>
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-xs text-white/55 sm:flex-row sm:items-end sm:justify-between sm:px-6" data-testid="footer-branding">
+          <div>
+            <p className="text-sm font-semibold tracking-[0.18em] text-white">LAPTOPREFIX</p>
+            <p className="mt-0.5 text-white/70">Laptop Repair &amp; Technology Solutions</p>
+            <p className="mt-2">© {new Date().getFullYear()} {info.businessName}, Karimnagar, Telangana.</p>
+          </div>
+          <p className="text-left sm:text-right">
+            Built by <span className="font-semibold text-white/85">ANJAN PATEL</span>
+            <span className="block tracking-[0.14em] text-white/60">KARIMNAGAR</span>
+          </p>
         </div>
       </div>
     </footer>

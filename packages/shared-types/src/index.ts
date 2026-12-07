@@ -139,6 +139,9 @@ export interface StaffProfile extends Audited {
   invitationSummary?: InvitationSummary | null;
   status: AccountStatus;
   activeJobs: number;
+  /** Set by the technician; "away" excludes them from automatic assignment. */
+  availability?: "available" | "away";
+  lastAssignedAt?: TimestampLike | null;
 }
 
 export interface DealerProfile extends Audited {

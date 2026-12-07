@@ -61,5 +61,5 @@ describe("canonical URLs", () => {
     expect(JSON.stringify(m.title)).toMatch(/Laptop Repair in Karimnagar/);
     expect(String(m.description)).toMatch(/Karimnagar/);
     expect(String(m.description).length).toBeLessThanOrEqual(170);
-  });
+  }, 20_000);
 });

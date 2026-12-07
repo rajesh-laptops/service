@@ -83,7 +83,9 @@ export async function createPayment(ctx: CommandContext, input: z.output<typeof 
     if (job.dealerId) throw new AppError("BUSINESS_RULE", "Dealer jobs are billed to the dealer ledger.", { rule: "DEALER_JOB" });
     if (!settings.payments.methods.includes(input.method)) throw new AppError("BUSINESS_RULE", "This payment method is disabled.", { rule: "METHOD_DISABLED" });
     if (job.finance.chargesTotalPaise <= 0 && !settings.payments.allowAdvance) throw new AppError("BUSINESS_RULE", "There are no approved charges to pay yet.", { rule: "NO_CHARGES" });
-    assertRule(validatePayment(input.amountPaise, job.finance.chargesTotalPaise, job.finance.netPaidPaise, settings.payments.allowAdvance));
+    // After handover, record the amount actually received (it may differ from the estimate).
+    const delivered = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED"].includes(job.status);
+    assertRule(validatePayment(input.amountPaise, job.finance.chargesTotalPaise, job.finance.netPaidPaise, settings.payments.allowAdvance || delivered));
     const number = await reserveNumber(tx, "payment", settings.numbering.payment);
 
     number.commit();

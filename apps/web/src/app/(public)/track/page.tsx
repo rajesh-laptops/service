@@ -10,10 +10,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TrackPage({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string; approvalToken?: string; token?: string }>;
+  searchParams: Promise<{ id?: string; approvalToken?: string; token?: string; k?: string }>;
 }) {
   const { t } = await getServerTranslator();
-  const { id, approvalToken, token } = await searchParams;
+  const { id, approvalToken, token, k } = await searchParams;
   const rawToken = typeof approvalToken === "string" ? approvalToken : typeof token === "string" ? token : "";
   return (
     <>
@@ -23,6 +23,7 @@ export default async function TrackPage({
           <TrackRepair
             initialCode={typeof id === "string" ? id.slice(0, 32).toUpperCase() : ""}
             initialApprovalToken={rawToken.trim().slice(0, 128)}
+            initialKey={typeof k === "string" ? k.trim().slice(0, 64) : ""}
           />
         </div>
       </Section>

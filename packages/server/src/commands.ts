@@ -6,6 +6,8 @@ import { writeSecurityEvent } from "./audit";
 import type { Caller, CommandContext } from "./context";
 import { AppError, forbidden } from "./errors";
 import { db } from "./firebase";
+import * as assignment from "./modules/assignment";
+import * as paymentDesk from "./modules/payment-desk";
 import * as attendance from "./modules/attendance";
 import * as bookings from "./modules/bookings";
 import * as dealerOrders from "./modules/dealer-orders";
@@ -165,6 +167,8 @@ export const COMMANDS: Record<string, CommandDef> = {
   deleteBlogPost: { schema: S.blogPostRefSchema, access: admin, handler: website.deleteBlogPost as never },
 
   // ---- finance ----
+  searchDeliveredRepairs: { schema: S.paymentDeskSearchSchema, access: staff("payments.create"), handler: paymentDesk.searchDeliveredRepairs as never },
+  listRepairPayments: { schema: S.serviceIdSchema, access: staff("payments.create"), handler: paymentDesk.listRepairPayments as never },
   createPayment: { schema: S.createPaymentSchema, access: staff("payments.create"), handler: finance.createPayment as never },
   recordRefund: { schema: S.refundSchema, access: staff("payments.refund"), handler: finance.recordRefund as never },
   createPaymentAdjustment: { schema: S.reversalSchema, access: admin, handler: finance.createPaymentAdjustment as never },
@@ -189,6 +193,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   // ---- attendance ----
   checkIn: { schema: S.checkInSchema, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
   checkOut: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkOut as never },
+  setMyAvailability: { schema: S.setAvailabilitySchema, access: { kind: "user", roles: STAFF }, handler: assignment.setMyAvailability as never },
   correctAttendance: { schema: S.attendanceCorrectionSchema, access: staff("attendance.manage"), handler: attendance.correctAttendance as never },
   requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },
   decideLeave: { schema: S.leaveDecisionSchema, access: staff("attendance.manage"), handler: attendance.decideLeave as never },

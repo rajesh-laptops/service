@@ -135,9 +135,8 @@ export function canTransitionService(from: ServiceStatus, to: ServiceStatus, ctx
     case "PAID":
       if (outstanding > 0) return fail("BALANCE_OUTSTANDING", "There is still an outstanding balance.");
       break;
-    case "DELIVERED":
-      if (outstanding > 0) return fail("BALANCE_OUTSTANDING", "Collect the outstanding balance before delivery.");
-      break;
+    // DELIVERED: handover is never blocked by payment entry — payments are recorded separately
+    // (Payments page) after the laptop is handed over, and any balance stays visible there.
     case "CLOSED":
       if (outstanding > 0) return fail("BALANCE_OUTSTANDING", "A service cannot be closed with an outstanding balance.");
       break;

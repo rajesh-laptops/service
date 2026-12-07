@@ -428,13 +428,10 @@ function JobActions({
         ]} />
       ) : null}
       {has("services.update") && (s === "TESTING_PASSED" || s === "REJECTED") ? <CommandButton command="markReadyForCollection" input={{ serviceId: job.id }} label={t("job.actions.ready")} success={t("job.toasts.ready")} variant="default" testId="action-ready" /> : null}
-      {has("payments.create") && !job.dealerId && job.finance.chargesTotalPaise > 0 && outstanding > 0 ? (
-        <ActionDialog command="createPayment" title={t("job.actions.payment")} description={t("payments.outstanding", { amount: (outstanding / 100).toFixed(2) })} triggerLabel={t("job.actions.payment")} triggerTestId="action-payment" idempotent schema={S.createPaymentSchema} extra={{ serviceId: job.id }} success={t("job.toasts.payment")} initial={{ amountPaise: (outstanding / 100).toFixed(2) }} fields={[
-          { name: "amountPaise", label: t("payments.amount"), type: "money", required: true },
-          { name: "method", label: t("payments.method"), type: "select", required: true, options: PAYMENT_METHODS.map((m) => ({ value: m, label: t(`payments.methods.${m}`) })) },
-          { name: "reference", label: t("payments.reference"), type: "text" },
-          { name: "notes", label: t("common.notes"), type: "text" },
-        ]} />
+      {has("payments.create") && !job.dealerId && ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED"].includes(job.status) ? (
+        <Button asChild variant="outline" size="sm" data-testid="action-payment">
+          <Link href={`/${isAdmin ? "admin" : "staff"}/payments?service=${job.id}`}>{t("payments.record")}</Link>
+        </Button>
       ) : null}
       {has("payments.refund") && job.finance.netPaidPaise > 0 ? (
         <ActionDialog command="recordRefund" title={t("job.actions.refund")} triggerLabel={t("job.actions.refund")} triggerVariant="outline" idempotent schema={S.refundSchema} extra={{ serviceId: job.id }} success={t("job.toasts.refund")} fields={[
@@ -553,11 +550,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
               </span>
             </p>
           </div>
-          {has("payments.view") ? <dl className="grid grid-cols-3 gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-right text-sm">
-            <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.charges")}</dt><dd className="mt-0.5 font-semibold tabular-nums"><Money paise={j.finance.chargesTotalPaise} /></dd></div>
-            <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.paid")}</dt><dd className="mt-0.5 font-semibold text-success tabular-nums"><Money paise={j.finance.netPaidPaise} /></dd></div>
-            <div><dt className="text-[11px] font-medium text-muted-foreground uppercase">{t("finance.balance")}</dt><dd className={`mt-0.5 font-semibold tabular-nums ${j.finance.chargesTotalPaise - j.finance.netPaidPaise > 0 ? "text-primary-soft-foreground" : ""}`} data-testid="job-balance"><Money paise={Math.max(0, j.finance.chargesTotalPaise - j.finance.netPaidPaise)} /></dd></div>
-          </dl> : null}
+
         </div>
         <div className="mt-5">
           <RepairProgress status={j.status} holdFromStatus={j.holdFromStatus ?? null} />

@@ -330,6 +330,14 @@ export const repairIdSchema = z
 
 export const trackRepairIdSchema = z.object({
   repairId: repairIdSchema,
+  /** Registered mobile: last 4 digits or the full number. Not needed when `k` (signed link) is valid. */
+  phone: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, ""))
+    .refine((v) => v.length === 0 || v.length >= 4, V.invalidPhone)
+    .optional(),
+  k: z.string().trim().max(64).optional(),
 });
 
 /** Cryptographically secure single-use estimate approval token (separate from public Repair ID). */
@@ -374,6 +382,8 @@ export const revokeEstimateApprovalTokenSchema = z.object({
 
 export const verifiedTrackSchema = trackRepairIdSchema;
 export const verifiedDecisionSchema = repairIdDecisionSchema;
+
+export const setAvailabilitySchema = z.object({ availability: z.enum(["available", "away"]) });
 
 export const repairUpdateSchema = z.object({
   serviceId: idSchema,
@@ -486,6 +496,8 @@ export const updateDealerOrderStatusSchema = z.object({
 });
 
 /* --------------------------------- finance ---------------------------------- */
+
+export const paymentDeskSearchSchema = z.object({ q: z.string().trim().max(80).default("") });
 
 export const createPaymentSchema = z.object({
   serviceId: idSchema,

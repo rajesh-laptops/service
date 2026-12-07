@@ -1,5 +1,6 @@
 "use client";
 
+import { isServiceActive } from "@lsc/business-rules";
 import { BOOKING_STATUSES, ESTIMATE_STATUSES, LAPTOP_BRANDS, PROBLEM_CATEGORIES, SERVICE_STATUSES, SUPPORTED_LOCALES, TIME_SLOTS } from "@lsc/constants";
 import type { BookingDoc, CustomerProfile, EstimateDoc, InvoiceDoc, PaymentDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
@@ -288,9 +289,27 @@ export function ServicesTable({ constraints, deps, basePath, title, description,
   const { ready } = useReady();
   const router = useRouter();
   const state = useLiveCollection<ServiceJobDoc>(ready ? "serviceJobs" : null, constraints, [ready, ...deps]);
-  const filtered = useMemo(() => (statuses && state.data ? { ...state, data: state.data.filter((j) => statuses.includes(j.status)) } : state), [state, statuses]) as typeof state;
+  const [unassignedOnly, setUnassignedOnly] = useState(false);
+  const unassignedCount = useMemo(() => (state.data ?? []).filter((j) => !j.assignedTechnicianId && isServiceActive(j.status)).length, [state.data]);
+  const filtered = useMemo(() => {
+    if (!state.data) return state;
+    let data = statuses ? state.data.filter((j) => statuses.includes(j.status)) : state.data;
+    if (unassignedOnly) data = data.filter((j) => !j.assignedTechnicianId && isServiceActive(j.status));
+    return { ...state, data };
+  }, [state, statuses, unassignedOnly]) as typeof state;
   return (
     <PortalPage title={title} description={description} actions={actions}>
+      {unassignedCount > 0 || unassignedOnly ? (
+        <button
+          type="button"
+          onClick={() => setUnassignedOnly((v) => !v)}
+          data-testid="unassigned-queue"
+          className={cn("flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors", unassignedOnly ? "border-primary bg-primary-soft/50" : "border-warning/40 bg-warning-soft/40 hover:bg-warning-soft/60")}
+        >
+          <span><span className="font-semibold">{t("services.unassignedQueue", { n: unassignedCount })}</span> <span className="text-muted-foreground">· {t("services.unassignedHint")}</span></span>
+          <span className="shrink-0 text-xs font-medium text-primary">{unassignedOnly ? t("services.showAll") : t("services.showUnassigned")}</span>
+        </button>
+      ) : null}
       <LiveTable
         testId="services-table"
         state={filtered}

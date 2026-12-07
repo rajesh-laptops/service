@@ -150,6 +150,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       ]),
       i("myJobs", "/staff/my-jobs", ClipboardListIcon),
       i("myHistory", "/staff/history", HistoryIcon),
+      i("payments", "/staff/payments", IndianRupeeIcon, "payments.create"),
       i("attendance", "/staff/attendance", UserCheckIcon),
       i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon)]),
     ]),

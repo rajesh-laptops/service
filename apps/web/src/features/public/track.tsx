@@ -129,15 +129,21 @@ export function QuickTrack() {
 export function TrackRepair({
   initialCode = "",
   initialApprovalToken = "",
+  initialKey = "",
 }: {
   initialCode?: string;
   initialApprovalToken?: string;
+  /** Signature from a WhatsApp / booking link: lets the customer skip typing their mobile number. */
+  initialKey?: string;
 }) {
   const { t, locale } = useI18n();
   const cleanedInitial = initialCode.trim().toUpperCase();
   const cleanedToken = APPROVAL_TOKEN_RE.test(initialApprovalToken.trim()) ? initialApprovalToken.trim() : "";
-  const hasValidInitial = !!cleanedInitial && REPAIR_ID_RE.test(cleanedInitial);
+  const linkKey = /^[A-Za-z0-9_-]{10,64}$/.test(initialKey) ? initialKey : "";
+  const hasValidInitial = !!cleanedInitial && REPAIR_ID_RE.test(cleanedInitial) && !!linkKey;
   const [repairId, setRepairId] = useState(cleanedInitial);
+  const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [approvalToken, setApprovalToken] = useState(cleanedToken);
   const [manualToken, setManualToken] = useState("");
   const [busy, setBusy] = useState(hasValidInitial);
@@ -162,13 +168,20 @@ export function TrackRepair({
     async (idToCheck: string) => {
       const normalized = idToCheck.trim().toUpperCase();
       setError(null);
+      setPhoneError(null);
       if (!REPAIR_ID_RE.test(normalized)) {
         setError(t("track.invalidRepairId"));
         return;
       }
+      const digits = phone.replace(/\D/g, "");
+      const useKey = !!linkKey && normalized === cleanedInitial;
+      if (!useKey && digits.length < 4) {
+        setPhoneError(t("track.phoneRequired"));
+        return;
+      }
       setBusy(true);
       try {
-        const res = await runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: normalized });
+        const res = await runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: normalized, ...(useKey ? { k: linkKey } : { phone: digits }) });
         if (res.ok) {
           setResult(res.data);
           setConfirmRejectId(null);
@@ -176,7 +189,7 @@ export function TrackRepair({
           setResult(null);
           setError(
             res.error.code === "NOT_FOUND"
-              ? t("track.notFound")
+              ? t("track.notFoundWithPhone")
               : res.error.code === "RATE_LIMITED"
                 ? t("errors.rateLimited")
                 : res.error.code === "NOT_CONFIGURED"
@@ -188,14 +201,14 @@ export function TrackRepair({
         setBusy(false);
       }
     },
-    [t],
+    [t, phone, linkKey, cleanedInitial],
   );
 
   useEffect(() => {
     if (!hasValidInitial) return;
     let live = true;
     const controller = new AbortController();
-    void runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: cleanedInitial }, null, { signal: controller.signal }).then((res) => {
+    void runCommand<PublicRepairTrackingResult>("trackByRepairId", { repairId: cleanedInitial, k: linkKey }, null, { signal: controller.signal }).then((res) => {
       if (!live || controller.signal.aborted) return;
       if (res.ok) {
         setResult(res.data);
@@ -218,7 +231,7 @@ export function TrackRepair({
       live = false;
       controller.abort();
     };
-  }, [cleanedInitial, hasValidInitial, t]);
+  }, [cleanedInitial, hasValidInitial, linkKey, t]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -339,6 +352,26 @@ export function TrackRepair({
           </div>
           <p className="text-xs text-muted-foreground">{t("track.repairIdHint")}</p>
         </div>
+        {linkKey && repairId === cleanedInitial ? null : (
+          <div className="grid gap-1.5">
+            <Label htmlFor="track-phone">{t("track.phoneLabel")}</Label>
+            <Input
+              id="track-phone"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/[^\d+ ]/g, "").slice(0, 16))}
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder={t("track.phonePlaceholder")}
+              className="h-11 sm:max-w-xs"
+              aria-invalid={!!phoneError}
+              aria-describedby="track-phone-hint"
+              data-testid="track-phone"
+            />
+            <p id="track-phone-hint" className={phoneError ? "text-xs text-destructive" : "text-xs text-muted-foreground"} role={phoneError ? "alert" : undefined}>
+              {phoneError ?? t("track.phoneHint")}
+            </p>
+          </div>
+        )}
 
         <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
           <LockKeyholeIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />

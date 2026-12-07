@@ -436,7 +436,11 @@
     "toasts": {
       "created": "Service {code} created"
     },
-    "walkInHint": "Register a laptop brought to the counter without a booking."
+    "walkInHint": "Register a laptop brought to the counter without a booking.",
+    "unassignedQueue": "{n} waiting for a technician",
+    "unassignedHint": "no technician was available when they were registered",
+    "showUnassigned": "Show them",
+    "showAll": "Show all"
   },
   "sources": {
     "booking": "Booking",
@@ -768,7 +772,12 @@
     "approvalTokenApply": "Unlock actions",
     "decisionSuccessApproved": "Thank you! Your estimate approval has been recorded and your repair is queued.",
     "decisionSuccessRejected": "Your decision has been recorded. Our team will keep your laptop ready for collection.",
-    "approvalViaLinkOnly": "Tracking is read-only. To approve or reject this estimate, please open the private single-use approval link sent to you via WhatsApp or ask our service desk for the link."
+    "approvalViaLinkOnly": "Tracking is read-only. To approve or reject this estimate, please open the private single-use approval link sent to you via WhatsApp or ask our service desk for the link.",
+    "phoneLabel": "Registered mobile number",
+    "phonePlaceholder": "Last 4 digits or full number",
+    "phoneHint": "For your privacy, enter the last 4 digits of the mobile number you gave us.",
+    "phoneRequired": "Enter the last 4 digits of your registered mobile number.",
+    "notFoundWithPhone": "We couldn't find a repair with this Repair ID and mobile number. Please check both."
   },
   "approve": {
     "title": "Review & Decide Estimate",
@@ -1596,7 +1605,8 @@
       "bank_transfer": "Bank transfer",
       "card": "Card",
       "other": "Other"
-    }
+    },
+    "record": "Record payment"
   },
   "invoices": {
     "description": "Invoices issued for completed repairs.",
@@ -1758,6 +1768,7 @@
     "booking_rescheduled": "Booking rescheduled",
     "laptop_received": "Laptop received",
     "service_id_generated": "Service ID generated",
+    "technician_assigned": "Technician assigned",
     "diagnosis_completed": "Diagnosis completed",
     "estimate_sent": "Estimate sent",
     "estimate_approval_required": "Approval reminder",
@@ -3012,5 +3023,28 @@
     "assignSection": "Technician",
     "submit": "Register laptop",
     "button": "Register a laptop"
+  },
+  "availability": {
+    "label": "Available for new repairs",
+    "available": "Available for new repairs",
+    "away": "Away — not taking new repairs",
+    "availableHint": "New repairs are assigned to you automatically when you're checked in or available.",
+    "awayHint": "Turn on to receive new repairs automatically."
+  },
+  "paymentDesk": {
+    "description": "Record the money received after a laptop is handed over. Part payments and several payments per repair are fine.",
+    "selectTitle": "Delivered repairs",
+    "searchPlaceholder": "Repair ID, mobile number or name",
+    "noDelivered": "No delivered repairs found.",
+    "notRecorded": "Not recorded",
+    "due": "due",
+    "pickRepair": "Select a delivered repair",
+    "pickRepairHint": "Choose a repair on the left to record its payment and see its history.",
+    "amountReceived": "Amount received (₹)",
+    "referenceOptional": "UPI / transaction reference (optional)",
+    "summary": "Repair total",
+    "history": "Payment history",
+    "noPayments": "No payments recorded yet.",
+    "allPayments": "All payments"
   }
 }
