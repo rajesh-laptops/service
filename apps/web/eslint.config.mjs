@@ -7,6 +7,7 @@ const config = [
   {
     ignores: [
       ".next-e2e/**",
+      "scripts/intro-render/.out/**",
       ".next-noenv/**",
       ".next/**",
       "node_modules/**",

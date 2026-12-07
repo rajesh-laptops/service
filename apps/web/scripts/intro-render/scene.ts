@@ -1,5 +1,8 @@
 /* eslint-disable */
 // @ts-nocheck -- ported from the standalone brand-intro (Three.js r128 + GSAP 3).
+// OFFLINE TOOL ONLY — not shipped to visitors. `render.mjs` uses it to pre-render the
+// landing intro into small H.264 videos (public/intro/*.mp4), which every phone plays
+// smoothly with hardware decoding (no WebGL, no three.js download, no lag).
 /**
  * 3D laptop opening sequence for the landing page.
  * Dark "stealth" laptop: explodes into its components, spins, re-assembles and powers on.
@@ -411,11 +414,12 @@ const animLib = gsap;
 
         const isMobile = window.innerWidth < 768;
         const renderer = new THREE.WebGLRenderer({
-          antialias: !isMobile, // MSAA is the biggest per-frame cost on phones
+          antialias: true,
+          preserveDrawingBuffer: !!hooks.manual,
           alpha: true,
           powerPreference: 'high-performance'
         });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5));
+        renderer.setPixelRatio(hooks.pixelRatio || Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5));
         renderer.setSize(container.clientWidth, container.clientHeight);
         renderer.outputEncoding = THREE.sRGBEncoding;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1346,14 +1350,18 @@ const animLib = gsap;
 
         function animate() {
           if (isDisposed) return;
+          if (hooks.manual) return; // offline rendering drives frames via renderAt()
           rafId = requestAnimationFrame(animate);
-          const elapsed = clock.getElapsedTime();
+          drawFrame();
+        }
+
+        function drawFrame() {
 
           // Subtle studio levitation during Intro & Showcase
           const t = masterTL.time();
           laptopRoot.position.y = 0;
 
-          if (camRig.fanSpinSpeed > 0.001) {
+          if (!hooks.manual && camRig.fanSpinSpeed > 0.001) {
             fanRotor.rotation.y += camRig.fanSpinSpeed;
           }
 
@@ -1406,6 +1414,13 @@ const animLib = gsap;
           dispose,
           pause: () => masterTL.pause(),
           play: () => masterTL.play(),
+          /** Offline render: pose everything at timeline time `t` (seconds) and draw one frame. */
+          renderAt: (t) => {
+            masterTL.pause();
+            masterTL.seek(t, false);
+            camRig.fanSpinSpeed > 0.001 && (fanRotor.rotation.y += camRig.fanSpinSpeed * 3);
+            drawFrame();
+          },
           /** Fit the remaining sequence (up to the page reveal at 19.35 s timeline time) into `seconds`. */
           fitTo: (seconds) => {
             const remaining = Math.max(0.1, 19.35 - masterTL.time());

@@ -75,9 +75,6 @@ importers:
       firebase-admin:
         specifier: ^13.6.0
         version: 13.10.0(@firebase/app-compat@0.5.18)(@firebase/app@0.16.2)
-      gsap:
-        specifier: 3.12.5
-        version: 3.12.5
       lucide-react:
         specifier: ^0.555.0
         version: 0.555.0(react@19.3.1)
@@ -108,9 +105,6 @@ importers:
       tailwind-merge:
         specifier: ^3.4.0
         version: 3.7.1
-      three:
-        specifier: 0.128.0
-        version: 0.128.0
       zod:
         specifier: ^4.1.12
         version: 4.6.7
@@ -148,12 +142,18 @@ importers:
       eslint-config-next:
         specifier: 16.4.6
         version: 16.4.6(@typescript-eslint/parser@8.74.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      gsap:
+        specifier: 3.12.5
+        version: 3.12.5
       jsdom:
         specifier: ^27.1.0
         version: 27.4.0
       tailwindcss:
         specifier: ^4.1.17
         version: 4.3.5
+      three:
+        specifier: 0.128.0
+        version: 0.128.0
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
