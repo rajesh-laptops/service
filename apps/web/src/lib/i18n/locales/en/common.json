@@ -712,7 +712,10 @@
       "invalidDate": "That date is not valid. Please pick a date from the list.",
       "rateLimited": "Too many requests. Please wait a minute and try again.",
       "invalidResponse": "We received an unexpected response from the server. Please try again."
-    }
+    },
+    "duplicateTitle": "You already have a booking that day",
+    "duplicateBody": "This mobile number already has a slot booked for this date. To change the time, use Track Repair with your Repair ID or message us on WhatsApp. You can also pick another date.",
+    "duplicateField": "This number already has a booking on this date — pick another date or contact us to change it."
   },
   "track": {
     "title": "Track your repair",

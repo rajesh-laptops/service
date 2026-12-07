@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { SchemaForm } from "@/components/app/schema-form";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { runCommand, newRequestId } from "@/lib/api/client";
 import { notifyApiError } from "@/lib/feedback/notify";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
@@ -245,6 +246,12 @@ export function BookingForm({
               // Someone else took the last place (or the time passed): show fresh availability and ask for a new slot.
               setSlot("");
               setSlotRefresh((n) => n + 1);
+            }
+            if (!res.ok && res.error.rule === "DUPLICATE_BOOKING") {
+              // Not a failure: this mobile number already has a booking that day. Explain it next to the
+              // mobile field and point to tracking / WhatsApp, without a technical reference code.
+              toast.info(t("booking.duplicateTitle"), { description: t("booking.duplicateBody") });
+              return { phone: [t("booking.duplicateField")] };
             }
             if (!res.ok) notifyApiError(t, res.error);
             else notifyApiError(t, { code: "INTERNAL", message: "Booking could not be confirmed." });
