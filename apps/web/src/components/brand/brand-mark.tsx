@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Rajesh Laptop Repairs brand mark (gear + wrench from the logo) on a white tile.
+ * Rajesh Laptop Repairs logo (the full brand image, unchanged) on a white tile.
  * Used in the website header/footer, the admin/staff/dealer sidebar and sign-in screens.
  */
 export function BrandMark({ className, size = 40 }: { className?: string; size?: number }) {
@@ -13,8 +13,8 @@ export function BrandMark({ className, size = 40 }: { className?: string; size?:
       )}
       style={{ width: size, height: size }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- tiny static SVG, no optimisation needed */}
-      <img src="/brand/mark.svg" alt="" width={size * 0.78} height={size * 0.78} className="pointer-events-none select-none" draggable={false} />
+      {/* eslint-disable-next-line @next/next/no-img-element -- tiny static brand image, no optimisation needed */}
+      <img src="/brand/mark.webp" alt="" width={size} height={size} className="pointer-events-none size-full object-contain select-none" draggable={false} />
     </span>
   );
 }

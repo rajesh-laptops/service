@@ -551,7 +551,7 @@ html.lr-intro-lock, html.lr-intro-lock body { overflow: hidden; }
   filter: blur(18px); animation: lr-aura 1s ease-out both;
 }
 .lr-intro-brand img {
-  position: relative; width: min(92vw, 760px); height: auto; max-height: 80vh; object-fit: contain;
+  position: relative; width: min(82vw, 68vh, 560px); height: auto; aspect-ratio: 1; object-fit: contain;
   opacity: 0.35; transform: translateY(10px) scale(0.96);
   filter: drop-shadow(0 18px 32px rgb(15 35 75 / 0.1));
   will-change: opacity, transform;

@@ -49,7 +49,7 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
       <PageHero eyebrow={t("blog.eyebrow")} title={t("blog.title")} description={t("blog.description")}>
         <div className="mt-6 inline-flex items-center gap-4 rounded-2xl bg-white p-2 pr-5 shadow-card ring-1 ring-border">
           {/* eslint-disable-next-line @next/next/no-img-element -- local static brand asset */}
-          <img src="/brand/logo.webp" width={960} height={640} alt="" aria-hidden="true" decoding="async" className="h-16 w-auto sm:h-20" />
+          <img src="/brand/logo.webp" width={1000} height={1000} alt="" aria-hidden="true" decoding="async" className="size-20 sm:size-24" />
           <p className="max-w-xs text-sm leading-snug font-medium text-slate-700">{t("intro.brandDesc")}</p>
         </div>
       </PageHero>

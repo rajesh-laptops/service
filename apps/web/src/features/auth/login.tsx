@@ -64,7 +64,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <div className="animate-float-soft overflow-hidden rounded-[1.5rem] border border-white/70 bg-white p-4 shadow-elevated dark:border-border">
             <picture>
               <source srcSet="/brand/logo.webp" type="image/webp" />
-              <img src="/brand/logo.jpg" alt="Rajesh Laptop Repairs" width={720} height={480} className="aspect-[3/2] w-full object-contain" />
+              <img src="/brand/logo.jpg" alt="Rajesh Laptop Repairs" width={800} height={800} className="mx-auto aspect-square w-full max-w-[260px] object-contain" />
             </picture>
           </div>
           <div className="mt-7 mb-3 h-1 w-10 rounded-full bg-primary" aria-hidden />

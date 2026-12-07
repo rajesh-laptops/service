@@ -549,12 +549,12 @@ export default async function HomePage() {
             {/* eslint-disable-next-line @next/next/no-img-element -- local static brand asset */}
             <img
               src="/brand/logo.webp"
-              width={960}
-              height={640}
+              width={1000}
+              height={1000}
               alt="Rajesh Laptop Repairs — chip-level laptop repair, Karimnagar"
               loading="lazy"
               decoding="async"
-              className="relative block h-auto w-full max-w-[560px] object-contain transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
+              className="relative block h-auto w-full max-w-[420px] object-contain transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
             />
             <figcaption className="relative mt-2 text-center text-sm font-medium text-slate-600">
               {t("intro.brandDesc")}

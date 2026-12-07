@@ -133,7 +133,7 @@ export function LaptopIntro() {
       <div className="lr-intro-brand" data-gone={phase !== "logo"} aria-hidden={phase !== "logo"}>
         <div className="lr-intro-sweep" aria-hidden="true" />
         {/* eslint-disable-next-line @next/next/no-img-element -- local static brand asset, must paint instantly */}
-        <img src="/brand/logo-intro.webp" width={720} height={480} alt="Rajesh Laptop Repairs" fetchPriority="high" decoding="sync" />
+        <img src="/brand/logo-intro.webp" width={640} height={640} alt="Rajesh Laptop Repairs" fetchPriority="high" decoding="sync" />
       </div>
 
       <button
