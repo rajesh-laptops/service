@@ -17,6 +17,11 @@ const mockRunCommand = vi.fn();
 const mockSetPersistence = vi.fn();
 const mockSignInWithEmailAndPassword = vi.fn();
 const mockCompleteSignIn = vi.fn();
+const mockHardNavigate = vi.fn();
+
+vi.mock("@/lib/navigation/hard-navigate", () => ({
+  hardNavigate: (url: string) => mockHardNavigate(url),
+}));
 
 vi.mock("firebase/auth", async () => {
   const actual = await vi.importActual<typeof FirebaseAuthModule>("firebase/auth");
@@ -167,6 +172,7 @@ describe("LoginScreen", () => {
     mockCompleteSignIn.mockReset();
     navigationState.router.replace.mockReset();
     navigationState.router.refresh.mockReset();
+    mockHardNavigate.mockReset();
   });
 
   it("validates fields, toggles password visibility, and signs in even if setPersistence fails in restricted iframe storage", async () => {
@@ -194,6 +200,6 @@ describe("LoginScreen", () => {
       expect(mockSignInWithEmailAndPassword).toHaveBeenCalledWith({}, "rajeshlaptoprepairs@gmail.com", "Rajesh2026");
     });
     expect(mockCompleteSignIn).toHaveBeenCalledWith({ remember: true });
-    expect(navigationState.router.replace).toHaveBeenCalledWith("/admin/dashboard");
+    expect(mockHardNavigate).toHaveBeenCalledWith("/admin/dashboard");
   });
 });

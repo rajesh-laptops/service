@@ -7,6 +7,7 @@ import { AppShell } from "@/components/layouts/app-shell";
 import { SIDEBAR_COOKIE } from "@/config/shell";
 import { adminRouteAccess, type Portal } from "@/config/navigation";
 import { requirePortal } from "@/lib/session/server";
+import { DevicePolicyGuard } from "./device-policy-guard";
 import { ServerSetupRequired } from "./server-setup-required";
 
 /** Server component: authorizes the request (role + route permission) before any portal UI is rendered. */
@@ -26,6 +27,7 @@ export async function PortalLayout({ portal, roles, path, children }: { portal: 
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
   return (
     <AppShell portal={portal} permissions={caller.role === "staff" ? caller.permissions : null} initialCollapsed={collapsed}>
+      <DevicePolicyGuard />
       {children}
     </AppShell>
   );

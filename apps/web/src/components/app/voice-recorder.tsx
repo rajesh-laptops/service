@@ -16,8 +16,21 @@ type State = "idle" | "requesting" | "recording" | "recorded" | "saving";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+/** False on customer pages, where the site's Permissions-Policy disables the microphone. */
+function microphoneAllowedHere(): boolean {
+  const policy = (document as Document & { featurePolicy?: { allowsFeature: (f: string) => boolean } }).featurePolicy;
+  if (policy?.allowsFeature) return policy.allowsFeature("microphone");
+  // Browsers without the Feature Policy API: only the signed-in work areas record voice.
+  return /^\/(admin|staff|dealer)(\/|$)/.test(window.location.pathname);
+}
+
 export function isRecordingSupported(): boolean {
-  return typeof window !== "undefined" && typeof window.MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+  return (
+    typeof window !== "undefined" &&
+    typeof window.MediaRecorder !== "undefined" &&
+    !!navigator.mediaDevices?.getUserMedia &&
+    microphoneAllowedHere()
+  );
 }
 
 /**

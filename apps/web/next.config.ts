@@ -3,10 +3,15 @@ import type { NextConfig } from "next";
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Camera only for this site (attendance selfie); microphone for voice notes. Never third parties.
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=()" },
+  // Customers (public pages, tracking, booking, login) are never asked for camera or microphone.
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
 ];
+
+// Signed-in work areas only: camera for the attendance selfie / job photos, microphone for voice notes.
+// The browser asks only when that feature is actually used, never on login.
+const ROLE_AREAS = ["/admin/:path*", "/staff/:path*", "/dealer/:path*"];
+const rolePermissions = [{ key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=()" }];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -43,7 +48,11 @@ const nextConfig: NextConfig = {
   // firebase-admin must only ever run on the server.
   serverExternalPackages: ["firebase-admin", "@google-cloud/storage"],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // Later entries override earlier ones for the same header key.
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      ...ROLE_AREAS.map((source) => ({ source, headers: rolePermissions })),
+    ];
   },
   // The customer booking page is now "Slot" at /slot. Keep old links and search results working
   // (query strings such as ?category= and ?brand= are forwarded automatically).

@@ -1,5 +1,6 @@
 "use client";
 
+import { hardNavigate } from "@/lib/navigation/hard-navigate";
 import { FirebaseError } from "firebase/app";
 import { browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { ArrowLeftIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon, Loader2Icon, MailIcon, ShieldAlertIcon } from "lucide-react";
@@ -150,7 +151,9 @@ export function LoginScreen() {
       try {
         const p = await completeSignIn({ remember });
         const safeRoleNext = next && next.startsWith(`/${p.role}`) ? next : null;
-        router.replace(safeRoleNext ?? PORTAL_HOME[p.role]);
+        // Full page load (not client navigation) so the work area gets its own
+        // camera/microphone policy; the login page itself never allows them.
+        hardNavigate(safeRoleNext ?? PORTAL_HOME[p.role]);
         router.refresh();
       } catch (err) {
         await fetch("/api/auth/session", { method: "DELETE" }).catch(() => undefined);

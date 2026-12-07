@@ -237,7 +237,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
                   {uploading === f.name ? <Loader2Icon className="size-4 animate-spin" /> : f.accept === "audio" ? <MicIcon className="size-4" /> : <ImagePlusIcon className="size-4" />}
                   {uploading === f.name ? t("common.uploading") : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
                 </label>
-                <input id={id} type="file" className="sr-only" multiple={f.accept !== "audio"} accept={f.accept === "audio" ? "audio/*" : "image/*"} capture={f.accept === "audio" ? undefined : "environment"} onChange={(e) => void onFiles(f, e.target.files)} />
+                <input id={id} type="file" className="sr-only" multiple={f.accept !== "audio"} accept={f.accept === "audio" ? "audio/*" : "image/*"} onChange={(e) => void onFiles(f, e.target.files)} />
                 {list.length ? (
                   <ul className="flex flex-wrap gap-2">
                     {list.map((p) => (
