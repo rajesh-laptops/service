@@ -70,6 +70,10 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
     if (can("settings.manage")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload blog images.");
   }
+  if (clean === "offers") {
+    if (caller.role === "admin") return;
+    throw new AppError("FORBIDDEN", "Only the admin can upload offer banners.");
+  }
   if (clean.startsWith("gallery/")) {
     if (can("settings.manage")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload website media.");

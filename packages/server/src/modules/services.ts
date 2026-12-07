@@ -1,4 +1,4 @@
-import { calculateEstimate, canStaffActOnJob, canTransitionService, isServiceActive, stagePath, type RepairStage, type ServiceGuardContext } from "@lsc/business-rules";
+import { calculateEstimate, canStaffActOnJob, canTransitionService, isServiceActive, stagePath, statusPath, type RepairStage, type ServiceGuardContext } from "@lsc/business-rules";
 import { COLLECTIONS, type Permission, type ServiceStatus, type TimelineVisibility } from "@lsc/constants";
 import { problemCategoryOf, problemSummary } from "@lsc/constants";
 import type { Actor, BookingDoc, DealerSubmissionDoc, EstimateApprovalTokenDoc, EstimateDoc, ServiceJobDoc } from "@lsc/shared-types";
@@ -133,6 +133,22 @@ const STAGE_LABEL: Record<RepairStage, string> = {
 export function moveJobToStage(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc, stage: RepairStage, ctx: CommandContext, note?: string | null): ServiceJobDoc {
   const path = stagePath(job.status, stage);
   if (path === null) throw new AppError("INVALID_TRANSITION", `This repair can't be moved back to "${STAGE_LABEL[stage]}" from here.`, { rule: "INVALID_TRANSITION", expose: true });
+  return walkJobPath(tx, ref, job, path, ctx, { label: STAGE_LABEL[stage], note: note ?? null });
+}
+
+/**
+ * Applies a chain of status changes inside the caller's transaction, recording every step in the
+ * history (intermediate steps internal, the last one with the chosen visibility). Business guards
+ * (e.g. testing before "ready") apply to staff; an admin's skip is recorded as an audited override.
+ */
+function walkJobPath(
+  tx: Transaction,
+  ref: DocumentReference,
+  job: ServiceJobDoc,
+  path: ServiceStatus[],
+  ctx: CommandContext,
+  o: { label: string; note: string | null; visibility?: TimelineVisibility; overrideReason?: string | null },
+): ServiceJobDoc {
   const actor = actorOf(ctx);
   const isAdmin = ctx.caller?.role === "admin";
   let current = job;
@@ -142,9 +158,9 @@ export function moveJobToStage(tx: Transaction, ref: DocumentReference, job: Ser
     if (!check.ok && !isAdmin) throw new AppError("BUSINESS_RULE", check.message, { rule: check.code, expose: true });
     current = applyTransition(tx, ref, current, to, {
       actor,
-      message: last ? (note ? `${STAGE_LABEL[stage]} — ${note}` : STAGE_LABEL[stage]) : `Moved on to ${STAGE_LABEL[stage]}`,
-      visibility: last ? "customer" : "internal",
-      overrideReason: check.ok ? null : `Stage set to ${STAGE_LABEL[stage]} by ${actor.name}`,
+      message: last ? (o.note ? `${o.label} — ${o.note}` : o.label) : `Moved on to ${o.label}`,
+      visibility: last ? (o.visibility ?? "customer") : "internal",
+      overrideReason: check.ok ? null : (o.overrideReason ?? `Set to ${o.label} by ${actor.name}`),
       patch: to === "DELIVERED" ? { deliveredAt: FieldValue.serverTimestamp() } : to === "TESTING_PASSED" ? { testingPassed: true } : to === "INTAKE_COMPLETED" ? { intakeCompleted: true } : undefined,
       requestId: ctx.requestId,
     });
@@ -454,17 +470,36 @@ export async function assignTechnician(ctx: CommandContext, input: z.output<type
 export async function updateServiceStatus(ctx: CommandContext, input: z.output<typeof updateServiceStatusSchema>) {
   requirePermission(ctx, "services.update");
   if (input.overrideReason && ctx.caller!.role !== "admin") throw forbidden("Only an admin can override business rules.");
-  if (["APPROVED", "REJECTED", "PAID", "PARTIALLY_PAID", "DELIVERED", "TESTING_PASSED", "TESTING_FAILED", "AWAITING_CUSTOMER_APPROVAL"].includes(input.to) && !input.overrideReason) {
-    throw new AppError("BUSINESS_RULE", "This status is set by its dedicated workflow (approval, payment, testing or delivery).", { rule: "USE_WORKFLOW" });
-  }
   const actor = actorOf(ctx);
   const settings = await getSettings();
   return db().runTransaction(async (tx) => {
     const { ref, job } = await loadJob(tx, ctx, input.serviceId);
-    const next = applyTransition(tx, ref, job, input.to, { actor, message: input.note ?? undefined, visibility: input.visibility, overrideReason: input.overrideReason, businessName: settings.profile?.businessName, requestId: ctx.requestId });
-    writeAudit(tx, { action: "service.status", actor, targetType: "serviceJob", targetId: job.id, summary: `${job.code}: ${job.status} → ${input.to}`, reason: input.overrideReason ?? null, requestId: ctx.requestId });
+    if (job.deleted) throw new AppError("NOT_FOUND", "This repair was deleted.", { expose: true });
+    if (job.status === input.to) return { serviceId: job.id, status: job.status };
+    // Money is never skipped silently: delivering with an unpaid balance needs a recorded reason.
+    const due = (job.finance?.chargesTotalPaise ?? 0) - (job.finance?.netPaidPaise ?? 0);
+    if (input.to === "DELIVERED" && due > 0 && !input.overrideReason) {
+      throw new AppError("BUSINESS_RULE", `₹${(due / 100).toLocaleString("en-IN")} is still due. Record the payment first, or enter a reason in “Deliver with balance due”.`, { rule: "BALANCE_DUE", expose: true });
+    }
+    let next: ServiceJobDoc;
+    if (canTransitionService(job.status, input.to, guardContext(job), !!input.overrideReason).ok) {
+      next = applyTransition(tx, ref, job, input.to, { actor, message: input.note ?? undefined, visibility: input.visibility, overrideReason: input.overrideReason, businessName: settings.profile?.businessName, requestId: ctx.requestId });
+    } else {
+      // Not a direct step (e.g. Repair in progress → Delivered): walk the workflow so every stage is
+      // recorded, the same way the one-tap stage update does.
+      const path = statusPath(job.status, input.to);
+      if (!path) throw new AppError("INVALID_TRANSITION", "This status can't be reached from the current one. Use Reopen or Cancel if needed.", { rule: "INVALID_TRANSITION", expose: true });
+      next = walkJobPath(tx, ref, job, path, ctx, { label: statusLabel(input.to), note: input.note ?? null, visibility: input.visibility, overrideReason: input.overrideReason ?? null });
+    }
+    writeAudit(tx, { action: "service.status", actor, targetType: "serviceJob", targetId: job.id, summary: `${job.repairId ?? job.code}: ${job.status} → ${next.status}`, reason: input.overrideReason ?? null, requestId: ctx.requestId });
     return { serviceId: job.id, status: next.status };
   });
+}
+
+/** Readable status name for history entries, e.g. READY_FOR_COLLECTION → "Ready for collection". */
+function statusLabel(s: ServiceStatus): string {
+  const t = s.toLowerCase().replace(/_/g, " ");
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 export async function addServiceTimelineEvent(ctx: CommandContext, input: z.output<typeof timelineNoteSchema>) {

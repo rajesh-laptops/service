@@ -240,3 +240,86 @@ export function formatRupees(paise: number | null | undefined): string {
   const rupees = paise / 100;
   return `₹${rupees.toLocaleString("en-IN", { maximumFractionDigits: rupees % 1 ? 2 : 0 })}`;
 }
+
+/* ---------------------------- offers & promotions ----------------------------- */
+
+export const OFFER_PLACEHOLDERS = ["offerTitle", "discount", "description", "services", "price", "validity", "terms", "shopName", "shopPhone", "shopAddress", "mapLink", "imageLink"] as const;
+export type OfferVariables = Record<(typeof OFFER_PLACEHOLDERS)[number], string>;
+
+export const DEFAULT_OFFER_TEMPLATE =
+  "🎉 *{offerTitle}*\n\n{discount}\n{price}\n\n{description}\n\n*Valid on:* {services}\n*Offer valid:* {validity}\n\n{imageLink}\n\n*Terms:* {terms}\n\nVisit us or reply to this message to book.\n\n*{shopName}*\n📞 {shopPhone}\n📍 {shopAddress}\n🗺️ {mapLink}";
+
+export interface OfferLike {
+  title: string;
+  description?: string | null;
+  discountType: "percent" | "fixed" | "none";
+  discountPercent?: number | null;
+  discountAmountPaise?: number | null;
+  originalPricePaise?: number | null;
+  offerPricePaise?: number | null;
+  startsOn: string;
+  endsOn: string;
+  appliesTo?: readonly string[] | null;
+  imageUrl?: string | null;
+  terms?: string | null;
+  active: boolean;
+  deleted?: boolean;
+}
+
+export type OfferStatus = "active" | "scheduled" | "expired" | "inactive";
+
+/** Status on a given IST date key (YYYY-MM-DD). */
+export function offerStatus(o: Pick<OfferLike, "active" | "startsOn" | "endsOn">, todayKey: string): OfferStatus {
+  if (!o.active) return "inactive";
+  if (todayKey < o.startsOn) return "scheduled";
+  if (todayKey > o.endsOn) return "expired";
+  return "active";
+}
+
+const fmtDate = (key: string) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+};
+
+export function offerDiscountText(o: OfferLike): string {
+  if (o.discountType === "percent" && o.discountPercent) return `*${o.discountPercent}% OFF*`;
+  if (o.discountType === "fixed" && o.discountAmountPaise) return `*Flat ${formatRupees(o.discountAmountPaise)} OFF*`;
+  return "";
+}
+
+export function offerVariables(o: OfferLike, shop: { shopName: string; shopPhone: string; shopAddress: string; mapLink?: string | null }): OfferVariables {
+  const price =
+    o.offerPricePaise && o.originalPricePaise
+      ? `Now ${formatRupees(o.offerPricePaise)} (was ~${formatRupees(o.originalPricePaise)}~)`
+      : o.offerPricePaise
+        ? `Offer price: ${formatRupees(o.offerPricePaise)}`
+        : "";
+  return {
+    offerTitle: o.title,
+    discount: offerDiscountText(o),
+    description: o.description?.trim() ?? "",
+    services: o.appliesTo?.length ? o.appliesTo.join(", ") : "All laptop services",
+    price,
+    validity: o.startsOn === o.endsOn ? fmtDate(o.startsOn) : `${fmtDate(o.startsOn)} – ${fmtDate(o.endsOn)}`,
+    terms: o.terms?.trim() || "Subject to availability.",
+    shopName: shop.shopName,
+    shopPhone: shop.shopPhone,
+    shopAddress: shop.shopAddress,
+    mapLink: shop.mapLink ?? "",
+    imageLink: o.imageUrl ? `📷 ${o.imageUrl}` : "",
+  };
+}
+
+/**
+ * Offer message: placeholders filled, and lines that end up empty (no price, no image, no map link)
+ * removed so the message never shows blank labels.
+ */
+export function renderOfferMessage(template: string, vars: OfferVariables): string {
+  const filled = template.replace(/\{(\w+)\}/g, (m, k: string) => ((vars as Record<string, string>)[k] ?? m));
+  return filled
+    .split("\n")
+    .filter((line) => !/^\s*(🗺️|📷)?\s*$/.test(line) || line === "")
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

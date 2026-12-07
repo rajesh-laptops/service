@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
     title: p.displayName,
     description,
     alternates: { canonical: `/${p.username}` },
-    openGraph: { title: p.displayName, description, url: profileUrl(p.username), type: "profile", images: p.photoUrl ? [{ url: p.photoUrl }] : undefined },
+    openGraph: { title: p.displayName, description, url: profileUrl(p.username), type: "profile", images: p.coverUrl || p.photoUrl ? [{ url: (p.coverUrl || p.photoUrl)! }] : undefined },
   };
 }
 
@@ -46,7 +46,7 @@ export default async function DigitalProfilePage({ params }: { params: Promise<{
   return (
     <div className="bg-[radial-gradient(80%_60%_at_50%_0%,rgb(29_78_216/0.10),transparent)] px-4 py-10 sm:py-16">
       <DigitalProfileCard
-        p={{ username: p.username, displayName: p.displayName, designation: p.designation, company: p.company, about: p.about, photoUrl: p.photoUrl, phone: p.phone, whatsapp: p.whatsapp, email: p.email, website: p.website }}
+        p={{ username: p.username, displayName: p.displayName, designation: p.designation, company: p.company, about: p.about, photoUrl: p.photoUrl, coverUrl: p.coverUrl, phone: p.phone, whatsapp: p.whatsapp, email: p.email, website: p.website }}
         labels={labels}
       />
     </div>

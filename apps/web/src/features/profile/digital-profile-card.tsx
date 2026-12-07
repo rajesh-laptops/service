@@ -12,6 +12,7 @@ export interface DigitalProfileView {
   company: string | null;
   about: string | null;
   photoUrl: string | null;
+  coverUrl?: string | null;
   phone: string | null;
   whatsapp: string | null;
   email: string | null;
@@ -98,8 +99,14 @@ export function DigitalProfileCard({ p, labels }: { p: DigitalProfileView; label
 
   return (
     <article className="animate-card-enter mx-auto w-full max-w-md overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-[0_30px_60px_-30px_rgb(11_46_131/0.45)]" data-testid="digital-profile">
-      <div className="relative h-28 bg-[radial-gradient(120%_140%_at_0%_0%,#0b2e83_0%,#1d4ed8_55%,#f47721_130%)]">
-        <div className="absolute inset-0 bg-[url('/brand/mark.webp')] bg-[length:120px] bg-[right_-20px_center] bg-no-repeat opacity-10" aria-hidden="true" />
+      <div className="relative h-36 overflow-hidden bg-[radial-gradient(120%_140%_at_0%_0%,#0b2e83_0%,#1d4ed8_55%,#f47721_130%)] sm:h-40" data-testid="profile-cover">
+        {p.coverUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- user-uploaded cover photo
+          <img src={p.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
+        ) : (
+          <div className="absolute inset-0 bg-[url('/brand/mark.webp')] bg-[length:120px] bg-[right_-20px_center] bg-no-repeat opacity-10" aria-hidden="true" />
+        )}
+        <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/25 to-transparent" aria-hidden="true" />
       </div>
       <div className="-mt-14 px-6 pb-6 text-center">
         {p.photoUrl ? (

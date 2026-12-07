@@ -1,5 +1,5 @@
 export { formatRepairId } from "./ids";
-export { getPublicDigitalProfile, type PublicDigitalProfile } from "./modules/digital-profile";
+export { getPublicDigitalProfile, ownsProfileMedia, type PublicDigitalProfile } from "./modules/digital-profile";
 export { executeCommand, runCommandSideEffects, COMMANDS, type CommandName, type ExecuteOptions } from "./commands";
 export { AppError, isAppError, toAppError, statusForCode } from "./errors";
 export { db, adminAuth, getAdminApp, isAdminConfigured, diagnoseAdminConfig, resolveAdminCredentials, EMULATOR_PROJECT_ID } from "./firebase";

@@ -182,7 +182,8 @@
       "myHistory": "मेरा इतिहास",
       "serviceRequests": "सर्विस अनुरोध",
       "repairHistory": "रिपेयर इतिहास",
-      "digitalProfile": "डिजिटल प्रोफ़ाइल"
+      "digitalProfile": "डिजिटल प्रोफ़ाइल",
+      "offers": "ऑफ़र और प्रमोशन"
     }
   },
   "shell": {
@@ -3150,7 +3151,11 @@
     "repairIdHint": "ग्राहक ट्रैकिंग ID, जैसे RLR-0042",
     "laptopId": "Laptop ID",
     "laptopIdHint": "आपका लैपटॉप टैग / एसेट नंबर (हटाने के लिए खाली छोड़ें)",
-    "laptopShort": "लैपटॉप"
+    "laptopShort": "लैपटॉप",
+    "removeLaptop": "Laptop ID हटाएँ",
+    "removeLaptopTitle": "Laptop ID {id} हटाएँ?",
+    "removeLaptopHint": "Laptop ID इस रिपेयर से हटेगा और फिर से इस्तेमाल हो सकेगा। रिपेयर, Repair ID और इतिहास बने रहेंगे। बदलाव ऑडिट लॉग में दर्ज होगा।",
+    "laptopRemoved": "Laptop ID हटाया गया"
   },
   "photos": {
     "tab": "फ़ोटो",
@@ -3220,7 +3225,12 @@
     "copied": "लिंक कॉपी हो गया",
     "qr": "प्रोफ़ाइल QR कोड",
     "downloadQr": "QR डाउनलोड",
-    "notFound": "यह प्रोफ़ाइल मौजूद नहीं है या सार्वजनिक नहीं है।"
+    "notFound": "यह प्रोफ़ाइल मौजूद नहीं है या सार्वजनिक नहीं है।",
+    "cover": "कवर फ़ोटो",
+    "addCover": "कवर फ़ोटो जोड़ें",
+    "changeCover": "कवर बदलें",
+    "coverHint": "आपकी दुकान या काम की चौड़ी फ़ोटो (प्रोफ़ाइल के ऊपर दिखेगी)। फ़ोटो अपने-आप छोटी होती है।",
+    "photoReady": "फ़ोटो अपलोड हुई — प्रकाशित करने के लिए Save changes दबाएँ।"
   },
   "repairs": {
     "title": "रिपेयर",
@@ -3280,7 +3290,8 @@
       "estimate": "अनुमान मंज़ूरी",
       "repairing": "रिपेयर जारी",
       "payment": "भुगतान पुष्टि",
-      "thank_you": "धन्यवाद"
+      "thank_you": "धन्यवाद",
+      "offer": "विशेष ऑफ़र"
     },
     "message": "संदेश",
     "reset": "बदलाव हटाएँ",
@@ -3311,5 +3322,70 @@
     "selected": "चुनी गई समस्याएँ",
     "noMatch": "कोई मिलती समस्या नहीं — नीचे बॉक्स में लिखें।",
     "details": "अन्य विवरण / ग्राहक के शब्दों में (वैकल्पिक)"
+  },
+  "offers": {
+    "title": "ऑफ़र और प्रमोशन",
+    "description": "ऑफ़र बनाएँ और WhatsApp पर ग्राहकों से शेयर करें। कुछ भी अपने-आप नहीं जाता — किसे भेजना है आप चुनते हैं।",
+    "create": "ऑफ़र बनाएँ",
+    "editTitle": "ऑफ़र बदलें",
+    "editorHint": "विवरण भरें — दाईं ओर कार्ड और WhatsApp संदेश तुरंत बदलते हैं।",
+    "total": "कुल ऑफ़र",
+    "recent": "हाल में बनाए गए",
+    "empty": "अभी कोई ऑफ़र नहीं",
+    "emptyHint": "पहला ऑफ़र बनाएँ, फिर एक टैप में WhatsApp पर शेयर करें।",
+    "noneInFilter": "इस समूह में कोई ऑफ़र नहीं।",
+    "status": {
+      "active": "चालू",
+      "scheduled": "निर्धारित",
+      "expired": "समाप्त",
+      "inactive": "बंद"
+    },
+    "shareWhatsApp": "WhatsApp पर शेयर",
+    "edit": "बदलें",
+    "activate": "चालू करें",
+    "deactivate": "बंद करें",
+    "delete": "ऑफ़र हटाएँ",
+    "confirmDelete": "हटाएँ",
+    "deleted": "ऑफ़र हटाया गया",
+    "activated": "ऑफ़र चालू हुआ",
+    "deactivated": "ऑफ़र बंद हुआ",
+    "created": "ऑफ़र प्रकाशित हुआ",
+    "updated": "ऑफ़र अपडेट हुआ",
+    "publish": "ऑफ़र प्रकाशित करें",
+    "titlePlaceholder": "जैसे दिवाली लैपटॉप सर्विस ऑफ़र",
+    "fields": {
+      "title": "ऑफ़र का नाम",
+      "description": "विवरण",
+      "discountType": "छूट",
+      "percent": "छूट %",
+      "amount": "छूट राशि (₹)",
+      "originalPrice": "मूल कीमत (₹)",
+      "offerPrice": "ऑफ़र कीमत (₹)",
+      "startsOn": "से",
+      "endsOn": "तक",
+      "appliesTo": "किन सेवाओं पर",
+      "banner": "ऑफ़र बैनर / चित्र",
+      "terms": "नियम और शर्तें",
+      "active": "ऑफ़र चालू है"
+    },
+    "discount": {
+      "percent": "प्रतिशत (%)",
+      "fixed": "निश्चित राशि (₹)",
+      "none": "कोई छूट नहीं"
+    },
+    "servicesPlaceholder": "सेवा लिखें या चुनें, फिर Add",
+    "servicesHint": "सभी सेवाओं के लिए खाली छोड़ें।",
+    "add": "जोड़ें",
+    "uploadBanner": "बैनर अपलोड करें",
+    "changeBanner": "बैनर बदलें",
+    "bannerHint": "चौड़ा चित्र अच्छा रहता है। अपने-आप छोटा होता है; इसका लिंक WhatsApp संदेश में जुड़ता है।",
+    "termsPlaceholder": "जैसे स्टॉक में उपलब्ध पार्ट्स पर ही।",
+    "activeHint": "बंद ऑफ़र सेव रहते हैं पर चालू में नहीं दिखते।",
+    "customer": "ग्राहक",
+    "shareTitle": "ऑफ़र WhatsApp पर शेयर करें",
+    "sendTo": "किसे भेजें (वैकल्पिक)",
+    "searchCustomer": "नाम या मोबाइल से ग्राहक खोजें",
+    "mobileOptional": "ग्राहक मोबाइल (वैकल्पिक)",
+    "noNumberHint": "नंबर न हो तो WhatsApp खुलकर कोई भी चैट या ग्रुप चुनने देगा।"
   }
 }

@@ -478,6 +478,11 @@ function JobActions({
           { name: "reason", label: t("common.reason"), type: "text", required: true },
         ]} />
       ) : null}
+      {(has("services.update") || has("services.create")) && job.laptopId ? (
+        <ActionDialog command="updateRepairIdentifiers" title={t("ids.removeLaptopTitle", { id: job.laptopId })} description={t("ids.removeLaptopHint")} triggerLabel={t("ids.removeLaptop")} triggerVariant="ghost" triggerTestId="action-remove-laptop-id" schema={S.updateRepairIdentifiersSchema} extra={{ serviceId: job.id, laptopId: "" }} success={t("ids.laptopRemoved")} fields={[
+          { name: "reason", label: t("common.reason"), type: "text", required: true },
+        ]} />
+      ) : null}
       {has("services.update") && statusOptions.length ? (
         <ActionDialog command="updateServiceStatus" title={t("job.actions.status")} description={t("job.statusHint")} triggerLabel={t("job.actions.status")} triggerVariant="ghost" triggerTestId="action-status" schema={S.updateServiceStatusSchema} extra={{ serviceId: job.id }} success={t("job.toasts.updated")} initial={{ visibility: "customer" }} fields={[
           { name: "to", label: t("job.newStatus"), type: "select", required: true, options: statusOptions },

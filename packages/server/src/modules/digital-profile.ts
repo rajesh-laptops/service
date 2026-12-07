@@ -24,6 +24,7 @@ export interface PublicDigitalProfile {
   company: string | null;
   about: string | null;
   photoUrl: string | null;
+  coverUrl: string | null;
   phone: string | null;
   whatsapp: string | null;
   email: string | null;
@@ -51,10 +52,26 @@ function suggestUsername(name: string) {
   );
 }
 
+/** True when a media URL points into this user's own profiles/<uid>/ folder (plain or URL-encoded). */
+export function ownsProfileMedia(url: string, uid: string): boolean {
+  let decoded = url;
+  try {
+    decoded = decodeURIComponent(url);
+  } catch {
+    return false;
+  }
+  return decoded.includes(`/profiles/${uid}/`) || decoded.includes(`/o/profiles/${uid}/`) || decoded.startsWith(`profiles/${uid}/`);
+}
+
 export async function saveDigitalProfile(ctx: CommandContext, input: z.output<typeof saveDigitalProfileSchema>) {
   const c = ctx.caller!;
   if (!ROLES.has(c.role)) throw forbidden();
-  if (input.photoUrl && !input.photoUrl.includes(`profiles/${c.uid}/`)) throw new AppError("VALIDATION_FAILED", "Upload the profile photo from this page.", { expose: true });
+  // Storage download URLs encode the path ("profiles%2F<uid>%2F…"), so compare the decoded form.
+  for (const [field, url] of [["photoUrl", input.photoUrl], ["coverUrl", input.coverUrl]] as const) {
+    if (url && !ownsProfileMedia(url, c.uid)) {
+      throw new AppError("VALIDATION_FAILED", "Please upload the photo again from this page.", { expose: true, fieldErrors: { [field]: ["Upload the photo again."] } });
+    }
+  }
   const actor = actorOf(ctx);
   const userRef = db().collection(COLLECTIONS.users).doc(c.uid);
   const newRef = profiles().doc(input.username);
@@ -71,6 +88,7 @@ export async function saveDigitalProfile(ctx: CommandContext, input: z.output<ty
       company: input.company || null,
       about: input.about || null,
       photoUrl: input.photoUrl || null,
+      coverUrl: input.coverUrl || null,
       // Only fields the person chose to show are ever written to the public document.
       phone: input.showPhone && input.phone ? input.phone : null,
       whatsapp: input.showWhatsapp && input.whatsapp ? input.whatsapp : null,
@@ -102,6 +120,7 @@ export async function getPublicDigitalProfile(username: string): Promise<PublicD
     company: d.company ?? null,
     about: d.about ?? null,
     photoUrl: d.photoUrl ?? null,
+    coverUrl: d.coverUrl ?? null,
     phone: d.phone ?? null,
     whatsapp: d.whatsapp ?? null,
     email: d.email ?? null,

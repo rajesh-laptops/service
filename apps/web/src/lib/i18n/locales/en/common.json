@@ -182,7 +182,8 @@
       "myHistory": "My History",
       "serviceRequests": "Service Requests",
       "repairHistory": "Repair History",
-      "digitalProfile": "Digital profile"
+      "digitalProfile": "Digital profile",
+      "offers": "Offers & Promotions"
     }
   },
   "shell": {
@@ -3150,7 +3151,11 @@
     "repairIdHint": "Customer tracking ID, e.g. RLR-0042",
     "laptopId": "Laptop ID",
     "laptopIdHint": "Your laptop tag / asset number (leave empty to clear)",
-    "laptopShort": "Laptop"
+    "laptopShort": "Laptop",
+    "removeLaptop": "Remove Laptop ID",
+    "removeLaptopTitle": "Remove Laptop ID {id}?",
+    "removeLaptopHint": "The Laptop ID is removed from this repair and becomes free to use again. The repair, its Repair ID and history are kept. The change is recorded in the audit log.",
+    "laptopRemoved": "Laptop ID removed"
   },
   "photos": {
     "tab": "Photos",
@@ -3220,7 +3225,12 @@
     "copied": "Link copied",
     "qr": "Profile QR code",
     "downloadQr": "Download QR",
-    "notFound": "This profile doesn't exist or is not public."
+    "notFound": "This profile doesn't exist or is not public.",
+    "cover": "Cover photo",
+    "addCover": "Add cover photo",
+    "changeCover": "Change cover",
+    "coverHint": "Wide photo of your shop or work (shown at the top of your profile). Photos are compressed automatically.",
+    "photoReady": "Photo uploaded — tap Save changes to publish it."
   },
   "repairs": {
     "title": "Repairs",
@@ -3280,7 +3290,8 @@
       "estimate": "Estimate approval",
       "repairing": "Repair in progress",
       "payment": "Payment confirmation",
-      "thank_you": "Thank you"
+      "thank_you": "Thank you",
+      "offer": "Special offers & promotions"
     },
     "message": "Message",
     "reset": "Undo edits",
@@ -3311,5 +3322,70 @@
     "selected": "Selected problems",
     "noMatch": "No matching problem — describe it in the box below.",
     "details": "Other details / customer's words (optional)"
+  },
+  "offers": {
+    "title": "Offers & Promotions",
+    "description": "Create offers and share them with customers on WhatsApp. Nothing is sent automatically — you choose who gets each message.",
+    "create": "Create offer",
+    "editTitle": "Edit offer",
+    "editorHint": "Fill in the details — the card and WhatsApp message on the right update as you type.",
+    "total": "Total offers",
+    "recent": "Recently created",
+    "empty": "No offers yet",
+    "emptyHint": "Create your first offer, then share it on WhatsApp in one tap.",
+    "noneInFilter": "No offers in this group.",
+    "status": {
+      "active": "Active",
+      "scheduled": "Scheduled",
+      "expired": "Expired",
+      "inactive": "Inactive"
+    },
+    "shareWhatsApp": "Share on WhatsApp",
+    "edit": "Edit",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "delete": "Delete offer",
+    "confirmDelete": "Delete",
+    "deleted": "Offer deleted",
+    "activated": "Offer activated",
+    "deactivated": "Offer deactivated",
+    "created": "Offer published",
+    "updated": "Offer updated",
+    "publish": "Publish offer",
+    "titlePlaceholder": "e.g. Diwali Laptop Service Offer",
+    "fields": {
+      "title": "Offer title",
+      "description": "Description",
+      "discountType": "Discount",
+      "percent": "Discount %",
+      "amount": "Discount amount (₹)",
+      "originalPrice": "Original price (₹)",
+      "offerPrice": "Offer price (₹)",
+      "startsOn": "Valid from",
+      "endsOn": "Valid until",
+      "appliesTo": "Applies to",
+      "banner": "Offer banner / image",
+      "terms": "Terms & conditions",
+      "active": "Offer is active"
+    },
+    "discount": {
+      "percent": "Percentage (%)",
+      "fixed": "Fixed amount (₹)",
+      "none": "No discount"
+    },
+    "servicesPlaceholder": "Type or pick a service, then Add",
+    "servicesHint": "Leave empty for all laptop services.",
+    "add": "Add",
+    "uploadBanner": "Upload banner",
+    "changeBanner": "Change banner",
+    "bannerHint": "Wide image works best. It's compressed automatically and its link is added to the WhatsApp message.",
+    "termsPlaceholder": "e.g. Valid on parts in stock. Cannot be combined with other offers.",
+    "activeHint": "Inactive offers stay saved but are hidden from Active.",
+    "customer": "Customer",
+    "shareTitle": "Share offer on WhatsApp",
+    "sendTo": "Send to (optional)",
+    "searchCustomer": "Search customer by name or mobile",
+    "mobileOptional": "Customer mobile (optional)",
+    "noNumberHint": "No number: WhatsApp opens and lets you pick any chat or group."
   }
 }

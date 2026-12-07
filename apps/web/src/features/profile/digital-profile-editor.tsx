@@ -1,7 +1,7 @@
 "use client";
 
 import { saveDigitalProfileSchema } from "@lsc/validation";
-import { CameraIcon, ExternalLinkIcon, Loader2Icon } from "lucide-react";
+import { CameraIcon, ExternalLinkIcon, ImageIcon, Loader2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PortalPage } from "@/components/app/page";
@@ -26,6 +26,7 @@ type Form = {
   email: string;
   website: string;
   photoUrl: string | null;
+  coverUrl: string | null;
   showPhone: boolean;
   showWhatsapp: boolean;
   showEmail: boolean;
@@ -40,8 +41,10 @@ export function DigitalProfileEditor() {
   const [saved, setSaved] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState<"photoUrl" | "coverUrl" | null>(null);
+  const [pct, setPct] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!profile) return;
@@ -60,6 +63,7 @@ export function DigitalProfileEditor() {
         email: p.email ?? profile.email ?? "",
         website: p.website ?? "",
         photoUrl: p.photoUrl ?? null,
+        coverUrl: p.coverUrl ?? null,
         showPhone: p.showPhone ?? true,
         showWhatsapp: p.showWhatsapp ?? true,
         showEmail: p.showEmail ?? true,
@@ -81,16 +85,19 @@ export function DigitalProfileEditor() {
     setErrors((e) => ({ ...e, [k]: "" }));
   };
 
-  const upload = async (file: File | undefined) => {
+  const upload = async (file: File | undefined, field: "photoUrl" | "coverUrl" = "photoUrl") => {
     if (!file) return;
-    setUploading(true);
+    setUploading(field);
+    setPct(0);
     try {
-      const [url] = await uploadFiles([file], `profiles/${profile.uid}`, "image");
-      set("photoUrl", url ?? null);
+      const [url] = await uploadFiles([file], `profiles/${profile.uid}`, "image", (p) => setPct(Math.round(p.fraction * 100)));
+      if (!url) throw new Error(t("photos.failed"));
+      setForm((f) => (f ? { ...f, [field]: url } : f));
+      toast.success(t("dprofile.photoReady"));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("photos.failed"));
     } finally {
-      setUploading(false);
+      setUploading(null);
     }
   };
 
@@ -121,6 +128,7 @@ export function DigitalProfileEditor() {
     company: form.company || null,
     about: form.about || null,
     photoUrl: form.photoUrl,
+    coverUrl: form.coverUrl,
     phone: form.showPhone && form.phone ? form.phone : null,
     whatsapp: form.showWhatsapp && form.whatsapp ? form.whatsapp : null,
     email: form.showEmail && form.email ? form.email : null,
@@ -150,6 +158,23 @@ export function DigitalProfileEditor() {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <p className="text-sm font-medium">{t("dprofile.cover")}</p>
+              <div className="relative h-28 overflow-hidden rounded-xl bg-[radial-gradient(120%_140%_at_0%_0%,#0b2e83_0%,#1d4ed8_55%,#f47721_130%)]">
+                {form.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- cover preview
+                  <img src={form.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
+                ) : null}
+                <div className="absolute right-2 bottom-2 flex gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => coverRef.current?.click()} disabled={!!uploading} data-testid="profile-cover-btn">
+                    {uploading === "coverUrl" ? <><Loader2Icon className="animate-spin" /> {pct}%</> : <><ImageIcon /> {form.coverUrl ? t("dprofile.changeCover") : t("dprofile.addCover")}</>}
+                  </Button>
+                  {form.coverUrl ? <Button size="sm" variant="secondary" onClick={() => set("coverUrl", null)}>{t("common.remove")}</Button> : null}
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">{t("dprofile.coverHint")}</p>
+              <input ref={coverRef} type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => { void upload(e.target.files?.[0], "coverUrl"); e.target.value = ""; }} />
+            </div>
             <div className="flex items-center gap-4">
               {form.photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- profile photo preview
@@ -158,8 +183,8 @@ export function DigitalProfileEditor() {
                 <div className="flex size-20 items-center justify-center rounded-full bg-muted text-muted-foreground"><CameraIcon /></div>
               )}
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={uploading} className="press-effect">
-                  {uploading ? <Loader2Icon className="animate-spin" /> : <CameraIcon />} {t("dprofile.photo")}
+                <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={!!uploading} className="press-effect" data-testid="profile-photo-btn">
+                  {uploading === "photoUrl" ? <><Loader2Icon className="animate-spin" /> {pct}%</> : <><CameraIcon /> {t("dprofile.photo")}</>}
                 </Button>
                 {form.photoUrl ? <Button variant="ghost" onClick={() => set("photoUrl", null)}>{t("common.remove")}</Button> : null}
               </div>
@@ -194,7 +219,7 @@ export function DigitalProfileEditor() {
               <Switch checked={form.published} onCheckedChange={(v) => set("published", v)} />
             </label>
             <div className="flex justify-end">
-              <Button onClick={() => void save()} disabled={saving || uploading} className="press-effect" data-testid="profile-save">
+              <Button onClick={() => void save()} disabled={saving || !!uploading} className="press-effect" data-testid="profile-save">
                 {saving ? <Loader2Icon className="animate-spin" /> : null} {t("common.saveChanges")}
               </Button>
             </div>

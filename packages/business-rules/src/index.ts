@@ -93,6 +93,30 @@ export function stagePath(from: ServiceStatus, stage: RepairStage): ServiceStatu
   return null;
 }
 
+/**
+ * Shortest chain of allowed status changes from `from` to exactly `to` (the "Change status" dialog).
+ * Never passes through on-hold / cancelled / failure states unless that is the target itself.
+ */
+export function statusPath(from: ServiceStatus, to: ServiceStatus): ServiceStatus[] | null {
+  if (from === to) return [];
+  const prev = new Map<ServiceStatus, ServiceStatus | null>([[from, null]]);
+  const queue: ServiceStatus[] = [from];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const n of SERVICE_TRANSITIONS[cur]) {
+      if (prev.has(n) || (n !== to && STAGE_PATH_EXCLUDED.includes(n))) continue;
+      prev.set(n, cur);
+      if (n === to) {
+        const path: ServiceStatus[] = [];
+        for (let at: ServiceStatus | null = n; at && at !== from; at = prev.get(at) ?? null) path.unshift(at);
+        return path;
+      }
+      queue.push(n);
+    }
+  }
+  return null;
+}
+
 /** States from which ON_HOLD / CANCELLED are not allowed. */
 const FINAL_STATES: readonly ServiceStatus[] = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED", "ON_HOLD"];
 

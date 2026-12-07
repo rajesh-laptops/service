@@ -1,6 +1,19 @@
 "use client";
 
-import { DEFAULT_WA_TEMPLATES, GOOGLE_REVIEW_URL, renderWaTemplate, WA_PLACEHOLDERS, WA_REVIEW_TEMPLATES, WA_TEMPLATE_KEYS, type WaTemplateKey } from "@lsc/business-rules";
+import {
+  DEFAULT_OFFER_TEMPLATE,
+  DEFAULT_WA_TEMPLATES,
+  GOOGLE_REVIEW_URL,
+  OFFER_PLACEHOLDERS,
+  offerVariables,
+  renderOfferMessage,
+  renderWaTemplate,
+  WA_PLACEHOLDERS,
+  WA_REVIEW_TEMPLATES,
+  WA_TEMPLATE_KEYS,
+  type OfferLike,
+} from "@lsc/business-rules";
+import { BUSINESS_DEFAULTS } from "@/config/business";
 import { saveWhatsAppTemplatesSchema } from "@lsc/validation";
 import { LayoutGridIcon, Loader2Icon, PencilIcon, RotateCcwIcon, StarIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -28,13 +41,31 @@ const SAMPLE = {
   reviewLink: GOOGLE_REVIEW_URL,
 };
 
+const EDIT_KEYS = [...WA_TEMPLATE_KEYS, "offer"] as const;
+type EditKey = (typeof EDIT_KEYS)[number];
+
+const SAMPLE_OFFER: OfferLike = {
+  title: "Laptop Service Festival Offer",
+  description: "Full laptop cleaning, thermal paste and health check.",
+  discountType: "percent",
+  discountPercent: 20,
+  originalPricePaise: 150000,
+  offerPricePaise: 120000,
+  startsOn: "2026-12-10",
+  endsOn: "2026-12-31",
+  appliesTo: ["Laptop servicing", "Thermal paste"],
+  imageUrl: null,
+  terms: "Valid on walk-in service only.",
+  active: true,
+};
+
 /** Owner edits the four WhatsApp Click-to-Chat templates with a live phone-style preview. */
 export function WhatsAppTemplatesEditor() {
   const { t } = useI18n();
   const { has } = useReady();
   const settings = useBusinessSettings();
-  const [key, setKey] = useState<WaTemplateKey>("received");
-  const [draft, setDraft] = useState<Partial<Record<WaTemplateKey, string>>>({});
+  const [key, setKey] = useState<EditKey>("received");
+  const [draft, setDraft] = useState<Partial<Record<EditKey, string>>>({});
   const [saving, setSaving] = useState(false);
   const [gallery, setGallery] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -47,11 +78,13 @@ export function WhatsAppTemplatesEditor() {
       </PortalPage>
     );
   }
-  const saved = resolveTemplates(settings.data);
-  const all = { ...saved, ...draft } as Record<WaTemplateKey, string>;
-  const dirty = WA_TEMPLATE_KEYS.some((k) => draft[k] !== undefined && draft[k] !== saved[k]);
-  const sampleVars = { ...SAMPLE, ...shopVariables(settings.data) };
-  const preview = renderWaTemplate(all[key], sampleVars);
+  const saved: Record<EditKey, string> = { ...resolveTemplates(settings.data), offer: settings.data?.whatsappTemplates?.offer?.trim() || DEFAULT_OFFER_TEMPLATE };
+  const all = { ...saved, ...draft } as Record<EditKey, string>;
+  const dirty = EDIT_KEYS.some((k) => draft[k] !== undefined && draft[k] !== saved[k]);
+  const shop = shopVariables(settings.data);
+  const render = (k: EditKey) => (k === "offer" ? renderOfferMessage(all.offer, offerVariables(SAMPLE_OFFER, { ...shop, mapLink: settings.data?.profile?.mapUrl || BUSINESS_DEFAULTS.mapUrl })) : renderWaTemplate(all[k], { ...SAMPLE, ...shop }));
+  const defaults: Record<EditKey, string> = { ...DEFAULT_WA_TEMPLATES, offer: DEFAULT_OFFER_TEMPLATE };
+  const preview = render(key);
 
   const insert = (token: string) => {
     const el = area.current;
@@ -66,7 +99,7 @@ export function WhatsAppTemplatesEditor() {
   };
 
   const save = async () => {
-    const parsed = saveWhatsAppTemplatesSchema.safeParse(Object.fromEntries(WA_TEMPLATE_KEYS.filter((k) => draft[k] !== undefined).map((k) => [k, draft[k]])));
+    const parsed = saveWhatsAppTemplatesSchema.safeParse(Object.fromEntries(EDIT_KEYS.filter((k) => draft[k] !== undefined).map((k) => [k, draft[k]])));
     if (!parsed.success) return toast.error(t("wa.templateTooShort"));
     setSaving(true);
     const res = await runCommand("saveWhatsAppTemplates", parsed.data);
@@ -101,16 +134,16 @@ export function WhatsAppTemplatesEditor() {
       </Card>
       {gallery ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="wa-gallery">
-          {WA_TEMPLATE_KEYS.map((k) => (
+          {EDIT_KEYS.map((k) => (
             <div key={k} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold">{t(`wa.templates.${k}`)}</p>
                 <div className="flex items-center gap-1.5">
-                  {WA_REVIEW_TEMPLATES.includes(k) ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700"><StarIcon className="size-3" /> {t("wa.reviewBadge")}</span> : null}
+                  {k !== "offer" && WA_REVIEW_TEMPLATES.includes(k) ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700"><StarIcon className="size-3" /> {t("wa.reviewBadge")}</span> : null}
                   <Button variant="ghost" size="sm" onClick={() => { setKey(k); setGallery(false); }}><PencilIcon /> {t("wa.editOne")}</Button>
                 </div>
               </div>
-              <ChatPreview text={renderWaTemplate(all[k], sampleVars)} name={SAMPLE.customerName} />
+              <ChatPreview text={render(k)} name={SAMPLE.customerName} />
             </div>
           ))}
         </div>
@@ -125,7 +158,7 @@ export function WhatsAppTemplatesEditor() {
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-3" role="tablist">
-              {WA_TEMPLATE_KEYS.map((k) => (
+              {EDIT_KEYS.map((k) => (
                 <button
                   key={k}
                   type="button"
@@ -141,7 +174,7 @@ export function WhatsAppTemplatesEditor() {
               ))}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {WA_PLACEHOLDERS.map((p) => (
+              {(key === "offer" ? OFFER_PLACEHOLDERS : WA_PLACEHOLDERS).map((p) => (
                 <button key={p} type="button" disabled={!canEdit} onClick={() => insert(p)} className="rounded-full border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-primary transition-colors hover:border-primary disabled:opacity-50">
                   {`{${p}}`}
                 </button>
@@ -150,8 +183,8 @@ export function WhatsAppTemplatesEditor() {
             <Textarea ref={area} rows={16} value={all[key]} readOnly={!canEdit} onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))} className="text-sm" data-testid="wa-template-text" />
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>{all[key].length} / 1500</span>
-              {canEdit && all[key] !== DEFAULT_WA_TEMPLATES[key] ? (
-                <Button variant="ghost" size="sm" onClick={() => setDraft((d) => ({ ...d, [key]: DEFAULT_WA_TEMPLATES[key] }))}>
+              {canEdit && all[key] !== defaults[key] ? (
+                <Button variant="ghost" size="sm" onClick={() => setDraft((d) => ({ ...d, [key]: defaults[key] }))}>
                   <RotateCcwIcon /> {t("wa.restoreDefault")}
                 </Button>
               ) : null}

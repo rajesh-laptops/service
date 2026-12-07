@@ -774,8 +774,10 @@ export const updateMyProfileSchema = z.object({
 const waTemplateText = z.string().trim().min(10, V.tooShort).max(1500, V.tooLong);
 /** Keep in sync with WA_TEMPLATE_KEYS in @lsc/business-rules (checked by a unit test). */
 export const WA_TEMPLATE_KEY_VALUES = ["received", "diagnosis", "estimate", "repairing", "repaired", "ready", "payment", "delivered", "thank_you"] as const;
+/** Editable template keys: the nine repair stages plus the offers/promotions message. */
+export const WA_EDITABLE_TEMPLATE_KEYS = [...WA_TEMPLATE_KEY_VALUES, "offer"] as const;
 /** Owner edits the WhatsApp Click-to-Chat templates. Missing keys keep the built-in defaults. */
-export const saveWhatsAppTemplatesSchema = z.object(Object.fromEntries(WA_TEMPLATE_KEY_VALUES.map((k) => [k, waTemplateText.optional()])) as Record<(typeof WA_TEMPLATE_KEY_VALUES)[number], z.ZodOptional<typeof waTemplateText>>);
+export const saveWhatsAppTemplatesSchema = z.object(Object.fromEntries(WA_EDITABLE_TEMPLATE_KEYS.map((k) => [k, waTemplateText.optional()])) as Record<(typeof WA_EDITABLE_TEMPLATE_KEYS)[number], z.ZodOptional<typeof waTemplateText>>);
 /** Activity history: the owner opened WhatsApp with a prefilled message (it is NOT a delivery receipt). */
 export const logWhatsAppOpenedSchema = z.object({
   serviceId: idSchema,
@@ -787,6 +789,37 @@ export const selectGbpLocationSchema = z.object({
   accountId: z.string().trim().regex(/^\d{1,40}$/, V.invalidOption),
   locationId: z.string().trim().regex(/^\d{1,40}$/, V.invalidOption),
 });
+
+/* ---------------------------- offers & promotions ----------------------------- */
+
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, V.invalidOption);
+/** Create or edit an offer (admin). Prices are in paise; a percent discount is 1–95. */
+export const saveOfferSchema = z
+  .object({
+    offerId: idSchema.optional(),
+    title: requiredText(3, 90),
+    description: z.string().trim().max(600, V.tooLong).default(""),
+    discountType: z.enum(["percent", "fixed", "none"], { error: V.invalidOption }).default("none"),
+    discountPercent: z.coerce.number().int().min(1).max(95).optional().nullable(),
+    discountAmountPaise: paiseSchema.optional().nullable(),
+    originalPricePaise: paiseSchema.optional().nullable(),
+    offerPricePaise: paiseSchema.optional().nullable(),
+    startsOn: ymd,
+    endsOn: ymd,
+    appliesTo: z.array(z.string().trim().min(2).max(60)).max(12).default([]),
+    imageUrl: z.string().trim().max(2048).regex(/^https:\/\//, "Upload the banner again.").optional().nullable(),
+    terms: z.string().trim().max(800, V.tooLong).default(""),
+    active: z.boolean().default(true),
+    clientRequestId: requestIdSchema.optional(),
+  })
+  .superRefine((o, ctx) => {
+    if (o.endsOn < o.startsOn) ctx.addIssue({ code: "custom", path: ["endsOn"], message: "The end date must be on or after the start date." });
+    if (o.discountType === "percent" && !o.discountPercent) ctx.addIssue({ code: "custom", path: ["discountPercent"], message: "Enter the discount percentage." });
+    if (o.discountType === "fixed" && !o.discountAmountPaise) ctx.addIssue({ code: "custom", path: ["discountAmountPaise"], message: "Enter the discount amount." });
+    if (o.originalPricePaise && o.offerPricePaise && o.offerPricePaise > o.originalPricePaise) ctx.addIssue({ code: "custom", path: ["offerPricePaise"], message: "The offer price must not be more than the original price." });
+  });
+export const offerIdSchema = z.object({ offerId: idSchema });
+export const setOfferActiveSchema = z.object({ offerId: idSchema, active: z.boolean() });
 
 /* ------------------------------ simple repair flow ----------------------------- */
 
@@ -957,7 +990,8 @@ export const saveDigitalProfileSchema = z.object({
   whatsapp: z.union([indianMobileSchema, z.literal("")]).optional(),
   email: z.union([z.string().trim().toLowerCase().email().max(120), z.literal("")]).optional(),
   website: optUrl,
-  photoUrl: z.string().trim().max(500).regex(/^https:\/\//, "Upload the photo again.").optional().nullable(),
+  photoUrl: z.string().trim().max(2048).regex(/^(https:\/\/|\/api\/media\/)/, "Upload the photo again.").optional().nullable(),
+  coverUrl: z.string().trim().max(2048).regex(/^(https:\/\/|\/api\/media\/)/, "Upload the photo again.").optional().nullable(),
   showPhone: z.boolean().default(true),
   showWhatsapp: z.boolean().default(true),
   showEmail: z.boolean().default(true),

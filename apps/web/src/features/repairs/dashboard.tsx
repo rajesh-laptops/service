@@ -5,7 +5,7 @@ import { problemSummary } from "@lsc/constants";
 import type { ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
-import { CheckIcon, ClipboardListIcon, EyeIcon, HistoryIcon, Loader2Icon, PencilIcon, PlusIcon, RefreshCwIcon, SearchIcon, XIcon } from "lucide-react";
+import { CheckIcon, ClipboardListIcon, EyeIcon, HistoryIcon, Loader2Icon, PencilIcon, PlusIcon, RefreshCwIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -62,7 +62,8 @@ export function matchesRepairSearch(j: Pick<Job, "repairId" | "code" | "previous
  */
 export function RepairDashboard({ basePath, newHref }: { basePath: string; newHref: string }) {
   const { t, locale } = useI18n();
-  const { ready, has } = useReady();
+  const { ready, has, profile } = useReady();
+  const isAdmin = profile?.role === "admin";
   const [max, setMax] = useState(1000);
   const state = useLiveCollection<ServiceJobDoc>(ready ? "serviceJobs" : null, [orderBy("createdAt", "desc")], [ready, max], max);
   const [search, setSearch] = useState("");
@@ -181,7 +182,7 @@ export function RepairDashboard({ basePath, newHref }: { basePath: string; newHr
       ) : (
         <div className="space-y-2.5" data-testid="repair-list">
           {visible.map((j) => (
-            <RepairRow key={j.id} job={j} basePath={basePath} locale={locale} canUpdate={has("services.update")} />
+            <RepairRow key={j.id} job={j} basePath={basePath} locale={locale} canUpdate={has("services.update")} canDelete={isAdmin} />
           ))}
         </div>
       )}
@@ -220,7 +221,7 @@ function StatCard({ label, value, tone, active, onClick, loading }: { label: str
   );
 }
 
-function RepairRow({ job, basePath, locale, canUpdate }: { job: Job; basePath: string; locale: "en" | "te" | "hi"; canUpdate: boolean }) {
+function RepairRow({ job, basePath, locale, canUpdate, canDelete }: { job: Job; basePath: string; locale: "en" | "te" | "hi"; canUpdate: boolean; canDelete: boolean }) {
   const { t } = useI18n();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [stageOpen, setStageOpen] = useState(false);
@@ -258,6 +259,21 @@ function RepairRow({ job, basePath, locale, canUpdate }: { job: Job; basePath: s
             <HistoryIcon />
           </Button>
           <WhatsAppButton job={job} serviceId={job.id} />
+          {canDelete ? (
+            <ActionDialog
+              command="deleteServiceJob"
+              title={t("jobDelete.title")}
+              description={t("jobDelete.body")}
+              triggerLabel={<><Trash2Icon /><span className="sr-only">{t("jobDelete.button")}</span></>}
+              triggerVariant="ghost"
+              triggerSize="icon-sm"
+              triggerTestId="repair-delete"
+              schema={S.deleteServiceJobSchema}
+              extra={{ serviceId: job.id }}
+              success={t("jobDelete.done")}
+              fields={[{ name: "reason", label: t("common.reason"), type: "text", required: true }]}
+            />
+          ) : null}
         </div>
       </div>
       {historyOpen ? <HistoryDialog job={job} open={historyOpen} onOpenChange={setHistoryOpen} /> : null}

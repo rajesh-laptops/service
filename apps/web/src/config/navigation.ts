@@ -1,6 +1,7 @@
 import {
   ActivityIcon,
   QrCodeIcon,
+  TagIcon,
   BarChart3Icon,
   BellRingIcon,
   CalendarCheck2Icon,
@@ -84,7 +85,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
     g("main", [
       i("dashboard", "/admin/dashboard", LayoutDashboardIcon, "dashboard.view"),
       // WhatsApp Click-to-Chat: the four message templates the owner sends from each repair.
-      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
+      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view", [i("offers", "/admin/offers", TagIcon, "settings.manage")]),
       i("allRepairs", "/admin/services", ClipboardListIcon, "services.viewAll", [
         i("estimates", "/admin/estimates", FileTextIcon, "services.viewAll"),
         i("repairTracking", "/admin/tracking", SearchCheckIcon, "services.viewAll"),
