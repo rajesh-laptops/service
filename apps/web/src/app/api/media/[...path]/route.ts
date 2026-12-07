@@ -3,6 +3,7 @@ import { AppError, isPrivateMediaPath, signedMediaUrl } from "@lsc/server";
 import { handleError, newRequestId } from "@/lib/api/server";
 import { getSession } from "@/lib/session/server";
 import { canReadPrivateMedia } from "@/lib/storage/access";
+import { canAccessRepairMedia } from "@/lib/storage/repair-media";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +22,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ path: string[]
     }
     const session = await getSession();
     if (session.kind !== "ok") throw new AppError("UNAUTHENTICATED", "Please sign in to view this file.");
-    if (session.caller.status !== "active" || !canReadPrivateMedia(session.caller, path)) {
+    const allowed = path.startsWith("repairs/") ? await canAccessRepairMedia(session.caller, path.split("/")[1] ?? "", "read") : canReadPrivateMedia(session.caller, path);
+    if (session.caller.status !== "active" || !allowed) {
       throw new AppError("FORBIDDEN", "You do not have access to this file.");
     }
     const url = await signedMediaUrl(path, 300);

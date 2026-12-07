@@ -30,6 +30,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
 import { useOptions, useReady } from "./operations";
+import { AttendancePolicyEditor, AttendanceReports } from "@/features/attendance/attendance-reports";
 
 interface InviteModalState {
   url: string;
@@ -762,20 +763,9 @@ export function AdminAttendance() {
   const { ready, has } = useReady();
   const [date, setDate] = useState(() => toBusinessDateKey(new Date()));
   const day = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", "==", date)], [ready, date]);
-  const month = date.slice(0, 7);
-  const monthly = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", ">=", `${month}-01`), where("date", "<=", `${month}-31`)], [ready, month], 2000);
   const leaves = useLiveCollection<LeaveRequestDoc>(ready ? "leaveRequests" : null, [orderBy("createdAt", "desc")], [ready], 100);
   const canManage = has("attendance.manage");
   const staff = useLiveCollection<StaffProfile>(ready && (canManage || has("staff.view")) ? "staffProfiles" : null, [], [ready, canManage]);
-  const summary = Object.values(
-    (monthly.data ?? []).reduce<Record<string, { name: string; days: number; late: number; minutes: number }>>((acc, a) => {
-      const e = (acc[a.staffId] ??= { name: a.staffName, days: 0, late: 0, minutes: 0 });
-      e.days += 1;
-      e.late += a.late ? 1 : 0;
-      e.minutes += a.workedMinutes;
-      return acc;
-    }, {}),
-  );
   const present = new Set((day.data ?? []).map((a) => a.staffId));
   const onLeave = new Set((leaves.data ?? []).filter((l) => l.status === "approved" && l.from <= date && l.to >= date).map((l) => l.staffId));
   const missing = (staff.data ?? []).filter((s) => s.status === "active" && !present.has(s.id) && !onLeave.has(s.id));
@@ -833,16 +823,8 @@ export function AdminAttendance() {
             </CardContent>
           </Card>
         ) : null}
-        <Card>
-          <CardHeader><CardTitle>{t("attendance.monthly", { month })}</CardTitle></CardHeader>
-          <CardContent>
-            {summary.length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} /> : (
-              <table className="w-full text-sm"><thead><tr className="text-left text-xs text-muted-foreground"><th className="py-1">{t("common.name")}</th><th>{t("attendance.days")}</th><th>{t("attendance.lateDays")}</th><th>{t("attendance.hours")}</th></tr></thead>
-                <tbody>{summary.map((s) => <tr key={s.name} className="border-t border-border"><td className="py-1.5">{s.name}</td><td>{s.days}</td><td>{s.late}</td><td>{(s.minutes / 60).toFixed(1)}</td></tr>)}</tbody></table>
-            )}
-          </CardContent>
-        </Card>
       </div>
+      <AttendanceReports scope="all" />
       <Card>
         <CardHeader><CardTitle>{t("attendance.leaves")}</CardTitle></CardHeader>
         <CardContent>
@@ -861,6 +843,7 @@ export function AdminAttendance() {
           )}
         </CardContent>
       </Card>
+      {has("settings.manage") || canManage ? <AttendancePolicyEditor /> : null}
     </PortalPage>
   );
 }

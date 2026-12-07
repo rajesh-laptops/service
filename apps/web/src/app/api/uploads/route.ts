@@ -1,6 +1,7 @@
 import "@/lib/storage/bucket-default";
 import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES } from "@lsc/constants";
 import { AppError, isActiveDealerWithPermission, loadCaller, verifyIdTokenStrict, type Caller } from "@lsc/server";
+import { canAccessRepairMedia } from "@/lib/storage/repair-media";
 import { bearer, handleError, newRequestId, ok } from "@/lib/api/server";
 import { getSession } from "@/lib/session/server";
 import { getMediaStorageStatus, uploadToConfiguredProvider } from "@/lib/storage/provider";
@@ -68,6 +69,13 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
     const parts = clean.split("/");
     if ((caller.role === "staff" || caller.role === "admin") && parts.length === 3 && parts[1] === caller.uid && /^\d{4}-\d{2}-\d{2}$/.test(parts[2] ?? "")) return;
     throw new AppError("FORBIDDEN", "You can only upload your own attendance photo.");
+  }
+  // Laptop photos for a repair (condition, damage, progress, components, completed):
+  // admin/staff who work on repairs, or the dealer who owns that repair.
+  if (clean.startsWith("repairs/")) {
+    const parts = clean.split("/");
+    if (parts.length === 3 && parts[2] === "photos" && (await canAccessRepairMedia(caller, parts[1] ?? "", "write"))) return;
+    throw new AppError("FORBIDDEN", "You do not have permission to add photos to this repair.");
   }
   if (clean.startsWith("customers/")) {
     if (can("services.create") || can("services.update")) return;

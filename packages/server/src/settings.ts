@@ -20,7 +20,18 @@ export const DEFAULT_SETTINGS: BusinessSettingsDoc = {
   tax: { gstRateBps: 1800, pricesIncludeTax: false, taxLabel: "GST" },
   warranty: { defaultDays: 90, terms: null },
   payments: { allowAdvance: false, methods: ["cash", "upi", "bank_transfer", "card"] },
-  attendance: { shiftStart: "10:00", graceMinutes: 15, shiftEnd: "22:00" },
+  attendance: {
+    shiftStart: "10:00",
+    shiftEnd: "22:00", // 12-hour standard working day
+    graceMinutes: 15,
+    earlyLeaveGraceMinutes: 15,
+    halfDayBelowHours: 6,
+    monthlyWorkingDays: 26,
+    weeklyOffDays: [0], // Sunday
+    includeNationalHolidays: true,
+    workingOnHolidays: [],
+    extraHolidays: [],
+  },
   automation: Object.fromEntries(NOTIFICATION_EVENTS.map((e) => [e, true])),
   invoiceTerms: null,
 };

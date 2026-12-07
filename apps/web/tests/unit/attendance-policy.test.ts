@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { dateKeysBetween, evaluateDay, holidayOn, isWorkingDay, monthRange, resolveAttendancePolicy, summarizeDays, weekRange, weekdayOf } from "@lsc/business-rules";
+
+const policy = resolveAttendancePolicy(undefined);
+const rec = (date: string, inAt: string, outAt: string | null) => {
+  const m = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
+  const checkInMinute = m(inAt);
+  const checkOutMinute = outAt ? m(outAt) : null;
+  return { date, checkInMinute, checkOutMinute, workedMinutes: checkOutMinute === null ? 0 : checkOutMinute - checkInMinute };
+};
+
+describe("attendance policy", () => {
+  it("defaults: 12-hour day 10:00–22:00, Sunday off, 26-day month, national holidays on", () => {
+    expect(policy.standardMinutes).toBe(720);
+    expect(policy.weeklyOffDays).toEqual([0]);
+    expect(policy.monthlyWorkingDays).toBe(26);
+    expect(policy.includeNationalHolidays).toBe(true);
+    expect(policy.halfDayBelowMinutes).toBe(360);
+  });
+
+  it("excludes Sundays and gazetted holidays from working days", () => {
+    expect(weekdayOf("2026-12-06")).toBe(0);
+    expect(isWorkingDay("2026-12-06", policy)).toBe(false); // Sunday
+    expect(holidayOn("2026-12-25", policy)?.name).toBe("Christmas Day");
+    expect(isWorkingDay("2026-12-25", policy)).toBe(false);
+    expect(isWorkingDay("2026-12-07", policy)).toBe(true);
+    expect(holidayOn("2028-08-15", policy)?.name).toBe("Independence Day"); // fixed national days every year
+    const custom = resolveAttendancePolicy({ shiftStart: "10:00", graceMinutes: 15, workingOnHolidays: ["2026-12-25"], extraHolidays: [{ date: "2026-12-31", name: "Year end" }] });
+    expect(isWorkingDay("2026-12-25", custom)).toBe(true);
+    expect(isWorkingDay("2026-12-31", custom)).toBe(false);
+  });
+
+  it("classifies present, half day, late, early departure, leave, absent, holiday", () => {
+    const today = "2026-12-20";
+    expect(evaluateDay("2026-12-07", rec("2026-12-07", "10:05", "22:00"), false, today, policy)).toMatchObject({ status: "present", late: false, earlyDeparture: false, credit: 1 });
+    expect(evaluateDay("2026-12-08", rec("2026-12-08", "10:40", "21:00"), false, today, policy)).toMatchObject({ status: "present", late: true, lateMinutes: 40, earlyDeparture: true, earlyMinutes: 60 });
+    expect(evaluateDay("2026-12-09", rec("2026-12-09", "10:00", "14:00"), false, today, policy)).toMatchObject({ status: "half_day", credit: 0.5 });
+    expect(evaluateDay("2026-12-10", null, true, today, policy)).toMatchObject({ status: "leave", credit: 1 });
+    expect(evaluateDay("2026-12-11", null, false, today, policy)).toMatchObject({ status: "absent", credit: 0 });
+    expect(evaluateDay("2026-12-13", null, false, today, policy)).toMatchObject({ status: "weekly_off" });
+    expect(evaluateDay("2026-12-25", null, false, "2026-12-30", policy)).toMatchObject({ status: "holiday" });
+    expect(evaluateDay("2026-12-21", null, false, today, policy)).toMatchObject({ status: "upcoming" });
+    // Working on a Sunday is recorded (hours) but earns no extra attendance credit.
+    expect(evaluateDay("2026-12-20", rec("2026-12-20", "10:00", "20:00"), false, "2026-12-21", policy)).toMatchObject({ status: "present", working: false, credit: 0, workedMinutes: 600 });
+    expect(evaluateDay("2026-12-19", rec("2026-12-19", "10:00", null), false, "2026-12-19", policy).status).toBe("in_progress");
+  });
+
+  it("monthly attendance is payable days over 26, Sundays/holidays excluded", () => {
+    const { from, to } = monthRange("2026-12");
+    expect([from, to]).toEqual(["2026-12-01", "2026-12-31"]);
+    const days = dateKeysBetween(from, to).map((d) => (isWorkingDay(d, policy) ? evaluateDay(d, rec(d, "10:00", "22:00"), false, "2027-01-05", policy) : evaluateDay(d, null, false, "2027-01-05", policy)));
+    const s = summarizeDays(days, policy, policy.monthlyWorkingDays);
+    // December 2026: 31 days − 4 Sundays − Christmas = 26 working days.
+    expect(s.calendarWorkingDays).toBe(26);
+    expect(s.weeklyOffs).toBe(4);
+    expect(s.holidays).toBe(1);
+    expect(s.present).toBe(26);
+    expect(s.payableDays).toBe(26);
+    expect(s.attendancePercent).toBe(100);
+    expect(s.workedMinutes).toBe(26 * 720);
+    expect(s.expectedMinutes).toBe(26 * 720);
+  });
+
+  it("week runs Monday to Sunday", () => {
+    expect(weekRange("2026-12-09")).toEqual({ from: "2026-12-07", to: "2026-12-13" });
+  });
+});

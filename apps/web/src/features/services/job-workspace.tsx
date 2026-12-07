@@ -34,6 +34,7 @@ import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
+import { RepairPhotos } from "@/features/services/repair-photos";
 
 type Job = ServiceJobDoc & { id: string };
 
@@ -463,6 +464,13 @@ function JobActions({
         ]} />
       ) : null}
       {has("services.update") ? <VoiceNoteDialog job={job} /> : null}
+      {has("services.update") || has("services.create") ? (
+        <ActionDialog command="updateRepairIdentifiers" title={t("ids.title")} description={t("ids.hint")} triggerLabel={t("ids.button")} triggerVariant="ghost" triggerTestId="action-edit-ids" schema={S.updateRepairIdentifiersSchema} extra={{ serviceId: job.id }} success={t("ids.saved")} initial={{ repairId: job.repairId ?? "", laptopId: job.laptopId ?? "" }} fields={[
+          { name: "repairId", label: t("ids.repairId"), type: "text", description: t("ids.repairIdHint") },
+          { name: "laptopId", label: t("ids.laptopId"), type: "text", description: t("ids.laptopIdHint") },
+          { name: "reason", label: t("common.reason"), type: "text", required: true },
+        ]} />
+      ) : null}
       {has("services.update") && statusOptions.length ? (
         <ActionDialog command="updateServiceStatus" title={t("job.actions.status")} description={t("job.statusHint")} triggerLabel={t("job.actions.status")} triggerVariant="ghost" triggerTestId="action-status" schema={S.updateServiceStatusSchema} extra={{ serviceId: job.id }} success={t("job.toasts.updated")} initial={{ visibility: "customer" }} fields={[
           { name: "to", label: t("job.newStatus"), type: "select", required: true, options: statusOptions },
@@ -534,6 +542,11 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
                   {j.repairId}
                 </Badge>
               ) : null}
+              {j.laptopId ? (
+                <Badge tone="info" className="font-mono text-xs" data-testid="job-laptop-id">
+                  {t("ids.laptopShort")} {j.laptopId}
+                </Badge>
+              ) : null}
               <span data-testid="job-status"><ServiceStatusBadge status={j.status} /></span>
             </div>
             <p className="text-sm text-muted-foreground">
@@ -562,6 +575,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
       <Tabs defaultValue="timeline">
         <TabsList className="flex h-auto flex-wrap">
           <TabsTrigger value="timeline">{t("job.tabs.timeline")}</TabsTrigger>
+          <TabsTrigger value="photos" data-testid="tab-photos">{t("photos.tab")}{j.photoCount ? ` (${j.photoCount})` : ""}</TabsTrigger>
           <TabsTrigger value="intake">{t("job.tabs.intake")}</TabsTrigger>
           <TabsTrigger value="diagnosis">{t("job.tabs.diagnosis")}</TabsTrigger>
           <TabsTrigger value="estimates">{t("job.tabs.estimates")}</TabsTrigger>
@@ -570,6 +584,9 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
         </TabsList>
         <TabsContent value="timeline" className="mt-4">
           <Card><CardContent><Timeline events={visibleTimeline} /></CardContent></Card>
+        </TabsContent>
+        <TabsContent value="photos" className="mt-4">
+          <RepairPhotos serviceId={j.id} canAdd={has("services.update") || has("services.create")} />
         </TabsContent>
         <TabsContent value="intake" className="mt-4">
           <Card>

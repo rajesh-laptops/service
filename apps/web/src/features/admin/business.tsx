@@ -367,10 +367,10 @@ export function AdminSettings() {
         <TabsContent value="finance" className="mt-4">
           <Card><CardContent>
             <SchemaForm schema={S.settingsUpdateSchema} submitLabel={t("common.saveChanges")} columns={2}
-              initial={{ "tax.gstRateBps": String((s?.tax?.gstRateBps ?? 1800) / 100), "tax.taxLabel": s?.tax?.taxLabel ?? "GST", "tax.pricesIncludeTax": s?.tax?.pricesIncludeTax ?? false, "warranty.defaultDays": String(s?.warranty?.defaultDays ?? 90), "warranty.terms": s?.warranty?.terms ?? "", "payments.allowAdvance": s?.payments?.allowAdvance ?? false, "attendance.shiftStart": s?.attendance?.shiftStart ?? "10:00", "attendance.graceMinutes": String(s?.attendance?.graceMinutes ?? 15), invoiceTerms: s?.invoiceTerms ?? "" }}
+              initial={{ "tax.gstRateBps": String((s?.tax?.gstRateBps ?? 1800) / 100), "tax.taxLabel": s?.tax?.taxLabel ?? "GST", "tax.pricesIncludeTax": s?.tax?.pricesIncludeTax ?? false, "warranty.defaultDays": String(s?.warranty?.defaultDays ?? 90), "warranty.terms": s?.warranty?.terms ?? "", "payments.allowAdvance": s?.payments?.allowAdvance ?? false, invoiceTerms: s?.invoiceTerms ?? "" }}
               transform={(input) => {
-                const i = input as { tax: { gstRateBps: number; taxLabel: string; pricesIncludeTax: boolean }; warranty: { defaultDays: number; terms?: string }; payments: { allowAdvance: boolean }; attendance: { shiftStart: string; graceMinutes: number }; invoiceTerms?: string };
-                return { tax: { ...i.tax, gstRateBps: Math.round(Number(i.tax.gstRateBps) * 100) }, warranty: i.warranty, payments: { allowAdvance: !!i.payments?.allowAdvance, methods: s?.payments?.methods ?? [...PAYMENT_METHODS] }, attendance: i.attendance, invoiceTerms: i.invoiceTerms };
+                const i = input as { tax: { gstRateBps: number; taxLabel: string; pricesIncludeTax: boolean }; warranty: { defaultDays: number; terms?: string }; payments: { allowAdvance: boolean }; invoiceTerms?: string };
+                return { tax: { ...i.tax, gstRateBps: Math.round(Number(i.tax.gstRateBps) * 100) }, warranty: i.warranty, payments: { allowAdvance: !!i.payments?.allowAdvance, methods: s?.payments?.methods ?? [...PAYMENT_METHODS] }, invoiceTerms: i.invoiceTerms };
               }}
               onSubmit={save}
               fields={[
@@ -379,8 +379,6 @@ export function AdminSettings() {
                 { name: "tax.pricesIncludeTax", label: t("settings.pricesIncludeTax"), type: "switch" },
                 { name: "payments.allowAdvance", label: t("settings.allowAdvance"), type: "switch" },
                 { name: "warranty.defaultDays", label: t("settings.warrantyDays"), type: "number", required: true },
-                { name: "attendance.shiftStart", label: t("settings.shiftStart"), type: "time", required: true },
-                { name: "attendance.graceMinutes", label: t("settings.grace"), type: "number", required: true },
                 { name: "warranty.terms", label: t("settings.warrantyTerms"), type: "textarea", wide: true },
                 { name: "invoiceTerms", label: t("settings.invoiceTerms"), type: "textarea", wide: true },
               ]} />

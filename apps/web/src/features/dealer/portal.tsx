@@ -60,6 +60,7 @@ import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, formatPhone } from "@/lib/utils/format";
+import { RepairPhotos } from "@/features/services/repair-photos";
 
 const ORDER_STATUS_TONE: Record<DealerOrderStatus, "info" | "warning" | "success" | "danger" | "neutral"> = {
   REQUESTED: "info",
@@ -641,6 +642,7 @@ export function DealerSubmissionDetail({ submissionId }: { submissionId: string 
           </CardContent>
         </Card>
       </div>
+      {s.serviceId ? <RepairPhotos serviceId={s.serviceId} canAdd /> : null}
       {(estimates.data ?? []).map((e) => (
         <EstimateCard key={e.id} estimate={e} actions={e.status === "PUBLISHED" && job.data?.currentEstimateId === e.id ? (
           <div className="flex flex-wrap gap-2">

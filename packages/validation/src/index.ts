@@ -822,7 +822,21 @@ export const settingsUpdateSchema = z.object({
   tax: z.object({ gstRateBps: z.number().int().min(0).max(5000), pricesIncludeTax: z.boolean(), taxLabel: requiredText(2, 20) }).optional(),
   warranty: z.object({ defaultDays: z.number().int().min(0).max(730), terms: optionalText(2000) }).optional(),
   payments: z.object({ allowAdvance: z.boolean(), methods: z.array(z.enum(PAYMENT_METHODS)).min(1) }).optional(),
-  attendance: z.object({ shiftStart: timeOfDaySchema, graceMinutes: z.number().int().min(0).max(120), shiftEnd: timeOfDaySchema.optional() }).optional(),
+  attendance: z
+    .object({
+      shiftStart: timeOfDaySchema,
+      graceMinutes: z.number().int().min(0).max(120),
+      shiftEnd: timeOfDaySchema.optional(),
+      earlyLeaveGraceMinutes: z.number().int().min(0).max(240).optional(),
+      halfDayBelowHours: z.number().min(0.5).max(16).optional(),
+      monthlyWorkingDays: z.number().int().min(1).max(31).optional(),
+      weeklyOffDays: z.array(z.number().int().min(0).max(6)).max(6).optional(),
+      includeNationalHolidays: z.boolean().optional(),
+      workingOnHolidays: z.array(dateKeySchema).max(60).optional(),
+      extraHolidays: z.array(z.object({ date: dateKeySchema, name: requiredText(2, 60) })).max(60).optional(),
+    })
+    .refine((a) => !a.shiftEnd || a.shiftEnd > a.shiftStart, { message: "Shift end must be after shift start.", path: ["shiftEnd"] })
+    .optional(),
   automation: z.record(z.enum(NOTIFICATION_EVENTS), z.boolean()).optional(),
   invoiceTerms: optionalText(2000),
 });
@@ -870,6 +884,23 @@ export const reportSchema = z
 export const trackServiceSchema = trackRepairIdSchema;
 export const contactRequestSchema = z.object({ name: requiredText(2, 80), phone: indianMobileSchema, message: requiredText(10, 1000), clientRequestId: requestIdSchema });
 export const notificationReadSchema = z.object({ notificationId: idSchema });
+/** Repair ID / Laptop ID: upper-case letters, digits and dashes (e.g. RLR-AB12-CD34, LT-00042). */
+const businessIdentifier = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9-]{2,23}[A-Z0-9]$/, { message: "Use 4–25 letters, numbers or dashes." });
+export const SERVICE_PHOTO_CATEGORIES = ["condition", "damage", "progress", "component", "completed", "other"] as const;
+export const addServicePhotosSchema = z.object({
+  serviceId: idSchema,
+  category: z.enum(SERVICE_PHOTO_CATEGORIES),
+  caption: optionalText(200),
+  urls: z.array(z.string().trim().min(10).max(500)).min(1).max(20),
+});
+export const removeServicePhotoSchema = z.object({ serviceId: idSchema, photoId: idSchema, reason: optionalText(200) });
+export const updateRepairIdentifiersSchema = z.object({
+  serviceId: idSchema,
+  repairId: businessIdentifier.optional(),
+  /** Empty string clears the Laptop ID. */
+  laptopId: z.union([businessIdentifier, z.literal("")]).optional(),
+  reason: requiredText(3, 300),
+});
 export const pushTokenSchema = z.object({ token: z.string().trim().min(20).max(4096), userAgent: z.string().trim().max(300).optional() });
 export const pushTokenRemoveSchema = z.object({ token: z.string().trim().min(20).max(4096) });
 

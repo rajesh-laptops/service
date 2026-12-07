@@ -67,7 +67,8 @@
     "linkCopied": "Link copied",
     "uploadsDisabled": "File uploads are currently disabled until an external media storage provider is configured on the server.",
     "expand": "Show more",
-    "collapse": "Show less"
+    "collapse": "Show less",
+    "add": "Add"
   },
   "locales": {
     "en": "English",
@@ -175,7 +176,7 @@
       "laptopEnquiries": "Laptop enquiries",
       "staffMoney": "Money entries",
       "blog": "Blog",
-      "allRepairs": "All Repairs",
+      "allRepairs": "All repairs",
       "home": "Home",
       "repairLaptop": "Repair a Laptop",
       "myHistory": "My History",
@@ -1293,7 +1294,8 @@
     },
     "todayLine": "Let's take care of today's repairs.",
     "openJobs": "{count} open jobs assigned to you",
-    "quickActions": "Quick actions"
+    "quickActions": "Quick actions",
+    "allRepairsHint": "Every laptop in the shop, whoever is assigned. Open any repair to view or update it."
   },
   "attendance": {
     "description": "Daily check-ins, monthly summaries and leave.",
@@ -3065,5 +3067,84 @@
     "iosBody": "On iPhone/iPad, tap Share → Add to Home Screen, open the app from your Home Screen, sign in and turn on notifications.",
     "unsupportedTitle": "This browser can't show notifications",
     "unsupportedBody": "Use Chrome, Edge, Firefox or Safari (Home Screen app on iPhone) to receive work alerts. In-app alerts still appear while this page is open."
+  },
+  "attReport": {
+    "title": "Attendance report",
+    "policyLine": "Working day {start}–{end} ({hours} h) · Sundays & holidays excluded · Monthly attendance on {basis} working days",
+    "day": "Day",
+    "week": "Week",
+    "month": "Month",
+    "holidaysInRange": "Holidays",
+    "worked": "Worked",
+    "overtime": "Overtime",
+    "present": "Present",
+    "half_day": "Half day",
+    "leave": "Leave",
+    "absent": "Absent",
+    "late": "Late",
+    "early": "Early out",
+    "holiday": "Holiday",
+    "weekly_off": "Weekly off",
+    "in_progress": "Working",
+    "upcoming": "Upcoming",
+    "percentHint": "Payable days (present + ½ half days + approved leave) ÷ monthly basis"
+  },
+  "attPolicy": {
+    "title": "Attendance policy",
+    "hint": "Working hours, half-day rule, monthly basis and holidays. Changes apply to every report immediately.",
+    "shiftStart": "Shift start",
+    "shiftEnd": "Shift end",
+    "grace": "Late after (minutes)",
+    "earlyGrace": "Early departure after (minutes before end)",
+    "halfDay": "Half day if worked less than (hours)",
+    "basis": "Monthly working days",
+    "weeklyOff": "Weekly off",
+    "national": "Exclude India's national & gazetted holidays",
+    "makeWorking": "Mark as working day",
+    "makeHoliday": "Make holiday again",
+    "extra": "Shop holidays",
+    "extraName": "Holiday name"
+  },
+  "ids": {
+    "title": "Edit Repair ID / Laptop ID",
+    "hint": "IDs must be unique. Every linked record updates automatically, old tracking links keep working, and the change is saved in the audit log.",
+    "button": "Edit IDs",
+    "saved": "IDs updated everywhere",
+    "repairId": "Repair ID",
+    "repairIdHint": "Customer tracking ID, e.g. RLR-AB12-CD34",
+    "laptopId": "Laptop ID",
+    "laptopIdHint": "Your laptop tag / asset number (leave empty to clear)",
+    "laptopShort": "Laptop"
+  },
+  "photos": {
+    "tab": "Photos",
+    "title": "Laptop photos",
+    "hint": "Condition, damage, repair progress, components and completed photos — live for everyone working on this laptop.",
+    "add": "Add photos",
+    "addHint": "Take photos with the camera or choose from this device. Preview, remove any you don't want, then save — you can attach many at once.",
+    "all": "All",
+    "none": "No photos yet",
+    "takePhoto": "Take photo",
+    "upload": "Upload from device",
+    "capture": "Capture",
+    "closeCamera": "Close camera",
+    "cameraPreview": "Camera preview",
+    "caption": "Caption (optional)",
+    "save": "Save {count} photo(s)",
+    "saved": "{count} photo(s) saved",
+    "failed": "Photos could not be saved. Please try again.",
+    "removed": "Photo removed",
+    "max": "You can attach up to {max} photos at a time.",
+    "denied": "Camera access is blocked. Allow the camera for this site in your browser settings, or upload photos from the device instead.",
+    "noCamera": "No camera is available on this device. Use “Upload from device”.",
+    "by": "Added by {name} · {when}",
+    "cat": {
+      "condition": "Condition",
+      "damage": "Damage",
+      "progress": "Repair progress",
+      "component": "Component",
+      "completed": "Completed",
+      "other": "Other"
+    }
   }
 }

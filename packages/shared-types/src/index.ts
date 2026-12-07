@@ -293,6 +293,12 @@ export interface ServiceJobDoc extends Audited {
   code: string;
   /** Unpredictable customer-facing Repair ID (e.g. RLR-7K4M-9P2X) for secure tracking without OTP. */
   repairId?: string | null;
+  /** Earlier Repair IDs (after an authorised change); tracking still accepts them. */
+  previousRepairIds?: string[];
+  /** Shop's own laptop identifier / asset tag (unique). */
+  laptopId?: string | null;
+  /** Live count of laptop photos on this repair. */
+  photoCount?: number;
   source: { type: ServiceSource; refId: string | null; refCode: string | null };
   customerId: string;
   customerName: string;
@@ -605,6 +611,32 @@ export interface SupplierDoc extends Audited {
 
 /* ------------------------------- attendance --------------------------------- */
 
+export interface AttendanceHoliday {
+  date: string; // YYYY-MM-DD
+  name: string;
+}
+
+/** Admin-configurable attendance policy (Settings → Attendance). */
+export interface AttendancePolicySettings {
+  shiftStart: string; // "10:00"
+  shiftEnd?: string; // "22:00" — standard day is shiftEnd − shiftStart (12 h by default)
+  graceMinutes: number; // late after shiftStart + grace
+  /** Leaving earlier than shiftEnd − this many minutes counts as an early departure. */
+  earlyLeaveGraceMinutes?: number;
+  /** Worked less than this many hours on a working day → half day (otherwise present). */
+  halfDayBelowHours?: number;
+  /** Monthly attendance is calculated against this many working days (26). */
+  monthlyWorkingDays?: number;
+  /** Weekly days off (0 = Sunday). */
+  weeklyOffDays?: number[];
+  /** Exclude India's central-government gazetted holidays automatically. */
+  includeNationalHolidays?: boolean;
+  /** Gazetted dates the shop works on anyway (removed from the automatic list). */
+  workingOnHolidays?: string[];
+  /** Extra shop holidays (festivals, local holidays). */
+  extraHolidays?: AttendanceHoliday[];
+}
+
 export interface AttendanceDoc {
   id: string; // `${staffId}_${date}`
   staffId: string;
@@ -768,7 +800,7 @@ export interface BusinessSettingsDoc {
   tax: { gstRateBps: number; pricesIncludeTax: boolean; taxLabel: string };
   warranty: { defaultDays: number; terms: string | null };
   payments: { allowAdvance: boolean; methods: PaymentMethod[] };
-  attendance: { shiftStart: string; graceMinutes: number; shiftEnd?: string };
+  attendance: AttendancePolicySettings;
   automation: Partial<Record<NotificationEvent, boolean>>;
   invoiceTerms: string | null;
   onboardingCompleted?: boolean;
@@ -1165,4 +1197,20 @@ export interface ExpenseDoc extends Audited {
   method: PaymentMethod;
   vendor: string | null;
   notes: string | null;
+}
+
+/** Laptop photo attached to a repair (serviceJobs/{id}/photos). */
+export interface ServicePhotoDoc {
+  id: string;
+  serviceId: string;
+  repairId: string | null;
+  laptopId: string | null;
+  serviceCode: string;
+  dealerId: string | null;
+  url: string;
+  category: "condition" | "damage" | "progress" | "component" | "completed" | "other";
+  caption: string | null;
+  uploadedBy: Actor;
+  removed: boolean;
+  createdAt: TimestampLike;
 }

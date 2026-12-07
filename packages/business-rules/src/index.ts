@@ -215,10 +215,16 @@ export function sanitizePermissions(input: readonly string[]): Permission[] {
 }
 
 /** Staff may only modify jobs assigned to them unless they hold `services.viewAll`. */
-export function canStaffActOnJob(subject: PermissionSubject & { uid: string }, assignedTechnicianId: string | null | undefined): boolean {
+/**
+ * Every active staff member who can view repairs may read and work on every repair — the
+ * assigned technician is a responsibility marker, not an access gate. (The `assignedTechnicianId`
+ * argument is kept for call-site compatibility.)
+ */
+export function canStaffActOnJob(subject: PermissionSubject & { uid: string }, _assignedTechnicianId?: string | null): boolean {
   if (subject.role === "admin") return subject.status === "active";
   if (subject.role !== "staff" || subject.status !== "active") return false;
-  return assignedTechnicianId === subject.uid || (subject.permissions ?? []).includes("services.viewAll");
+  const perms = subject.permissions ?? [];
+  return perms.includes("services.view") || perms.includes("services.viewAll") || perms.includes("services.update");
 }
 
 /* ============================ estimates and tax ============================= */
@@ -481,3 +487,4 @@ export function daysBetween(start: Date, end: Date): number {
   return Math.max(0, (end.getTime() - start.getTime()) / 86_400_000);
 }
 export * from "./sales";
+export * from "./attendance";

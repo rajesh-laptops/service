@@ -18,6 +18,8 @@ import * as website from "./modules/website";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
+import * as identifiers from "./modules/identifiers";
+import * as photos from "./modules/photos";
 import * as invitations from "./modules/invitations";
 import * as media from "./modules/media";
 import * as pub from "./modules/public";
@@ -81,6 +83,9 @@ export const COMMANDS: Record<string, CommandDef> = {
   acceptInvitation: { schema: S.acceptInvitationSchema, access: { kind: "token" }, handler: ((ctx: CommandContext, input: never, token: unknown) => invitations.acceptInvitation(ctx, input, token as never)) as never },
   updateMyProfile: { schema: S.updateMyProfileSchema, access: { kind: "user", roles: ANY }, handler: users.updateMyProfile as never },
   markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
+  addServicePhotos: { schema: S.addServicePhotosSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: photos.addServicePhotos as never },
+  removeServicePhoto: { schema: S.removeServicePhotoSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: photos.removeServicePhoto as never },
+  updateRepairIdentifiers: { schema: S.updateRepairIdentifiersSchema, access: { kind: "user", roles: ["admin", "staff"] }, handler: identifiers.updateRepairIdentifiers as never },
   registerPushToken: { schema: S.pushTokenSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.registerPushToken as never },
   unregisterPushToken: { schema: S.pushTokenRemoveSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.unregisterPushToken as never },
   myPushDevices: { schema: empty, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.myPushDevices as never },

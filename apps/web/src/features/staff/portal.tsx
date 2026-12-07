@@ -46,6 +46,7 @@ import { AttendanceCheckInDialog } from "@/features/staff/attendance-camera";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, greetingKeyFor, hourInBusinessTimezone, toBusinessDateKey } from "@/lib/utils/format";
+import { AttendanceReports } from "@/features/attendance/attendance-reports";
 
 export const STAFF_QUEUES = {
   diagnosis: ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"],
@@ -318,7 +319,7 @@ export function StaffDashboard() {
   );
 }
 
-export function StaffJobs({ queue }: { queue?: keyof typeof STAFF_QUEUES }) {
+export function StaffJobs({ queue, all = false }: { queue?: keyof typeof STAFF_QUEUES; all?: boolean }) {
   const { t } = useI18n();
   const { profile } = useAuth();
   const titles = {
@@ -332,11 +333,12 @@ export function StaffJobs({ queue }: { queue?: keyof typeof STAFF_QUEUES }) {
   } as const;
   return (
     <ServicesTable
-      constraints={[where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")]}
-      deps={[profile?.uid]}
+      // Work queues show every repair in that stage (anyone can pick it up); "My jobs" shows mine.
+      constraints={queue || all ? [orderBy("updatedAt", "desc")] : [where("assignedTechnicianId", "==", profile?.uid ?? "-"), orderBy("updatedAt", "desc")]}
+      deps={[profile?.uid, queue, all]}
       basePath="/staff/job-details"
-      title={queue ? t(titles[queue]) : t("nav.items.myJobs")}
-      description={queue === "history" ? t("staffPortal.historyHint") : queue ? t(`staffPortal.queues.${queue}`) : t("staffPortal.myJobsHint")}
+      title={all ? t("nav.items.allRepairs") : queue ? t(titles[queue]) : t("nav.items.myJobs")}
+      description={all ? t("staffPortal.allRepairsHint") : queue === "history" ? t("staffPortal.historyHint") : queue ? t(`staffPortal.queues.${queue}`) : t("staffPortal.myJobsHint")}
       statuses={queue ? STAFF_QUEUES[queue] : undefined}
       actions={queue === "active" ? <Button asChild><Link href="/staff/repair/new"><PlusIcon /> {t("register.button")}</Link></Button> : queue === "parts" ? <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href="/staff/my-jobs"><PackageIcon className="size-4" />{t("nav.items.myJobs")}</Link> : null}
     />
@@ -349,11 +351,6 @@ export function StaffAttendance() {
   const history = useLiveCollection<AttendanceDoc>(profile ? "attendance" : null, [where("staffId", "==", profile?.uid ?? "-"), orderBy("date", "desc")], [profile?.uid], 62);
   const leaves = useLiveCollection<LeaveRequestDoc>(profile ? "leaveRequests" : null, [where("staffId", "==", profile?.uid ?? "-"), orderBy("createdAt", "desc")], [profile?.uid], 50);
 
-  const month = toBusinessDateKey(new Date()).slice(0, 7);
-  const monthRows = (history.data ?? []).filter((a) => a.date.startsWith(month));
-  const monthDays = monthRows.length;
-  const monthLate = monthRows.filter((a) => a.late).length;
-  const monthMinutes = monthRows.reduce((sum, a) => sum + (a.workedMinutes ?? 0), 0);
 
   return (
     <PortalPage title={t("nav.items.attendance")} description={t("staffPortal.attendanceHint")} actions={
@@ -365,26 +362,8 @@ export function StaffAttendance() {
     }>
       <div className="grid gap-4 lg:grid-cols-2">
         <AttendanceCard />
-        <Card>
-          <CardHeader><CardTitle>{t("staffPortal.monthlySummary", { month })}</CardTitle></CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-xs text-muted-foreground">{t("attendance.days")}</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{monthDays}</p>
-              </div>
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-xs text-muted-foreground">{t("attendance.lateDays")}</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{monthLate}</p>
-              </div>
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-xs text-muted-foreground">{t("attendance.hours")}</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{(monthMinutes / 60).toFixed(1)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
+      {profile ? <AttendanceReports scope="self" selfId={profile.uid} selfName={profile.displayName} /> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>{t("attendance.history")}</CardTitle></CardHeader>

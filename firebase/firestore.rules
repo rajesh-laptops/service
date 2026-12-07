@@ -162,10 +162,8 @@ service cloud.firestore {
       let r = isActiveData(u) ? u.get('role', '') : '';
       let perms = isActiveData(u) ? u.get('permissions', []) : [];
       return r == 'admin'
-        || (r == 'staff' && (
-          'services.viewAll' in perms
-          || ('services.view' in perms && j.assignedTechnicianId == uid())
-        ));
+        // All repairs are visible to every staff member who can view repairs (not only the assignee).
+        || (r == 'staff' && ('services.viewAll' in perms || 'services.view' in perms || 'services.update' in perms));
     }
 
     function canReadJobDoc(j) {
@@ -222,6 +220,12 @@ service cloud.firestore {
     match /serviceJobs/{serviceId} {
       allow read: if canReadJobDoc(resource.data);
       allow create, update, delete: if false;
+
+      // Laptop photos: every staff member who can see repairs, and the owning dealer.
+      match /photos/{photoId} {
+        allow read: if staffCanSeeJob(job(serviceId)) || dealerOwns(job(serviceId).dealerId);
+        allow create, update, delete: if false;
+      }
 
       match /timeline/{eventId} {
         allow read: if staffCanSeeJob(job(serviceId))
