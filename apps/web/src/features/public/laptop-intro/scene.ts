@@ -1145,7 +1145,7 @@ const animLib = gsap;
            6-SCENE GSAP MASTER TIMELINE
         ----------------------------------------------------------------- */
         const masterTL = animLib.timeline({
-          paused: false,
+          paused: hooks.startPaused === true,
           onUpdate: () => {
             const prog = masterTL.progress();
             hooks.onProgress && hooks.onProgress(prog);

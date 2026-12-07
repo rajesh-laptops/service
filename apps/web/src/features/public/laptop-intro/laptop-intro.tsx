@@ -5,13 +5,13 @@ import { useI18n } from "@/lib/i18n/provider";
 
 import { INTRO_SEEN_KEY } from "./gate";
 
-const BRAND_MS = 1400;
+const BRAND_MS = 1000;
 const FADE_MS = 600;
 /** Hard stop: the landing page always opens by ~7 s (6.4 s + fade), even on slow devices. */
 const FAILSAFE_MS = 6400;
 
 type Phase = "brand" | "laptop" | "leaving" | "done";
-type Controller = { dispose: () => void };
+type Controller = { dispose: () => void; play: () => void };
 
 /**
  * Landing-page opening: logo reveal, then the dark 3D laptop teardown,
@@ -62,26 +62,38 @@ export function LaptopIntro() {
     // so slow hydration never stretches the total past ~7 s.
     const elapsed = performance.now();
     const failsafe = window.setTimeout(finish, Math.max(0, FAILSAFE_MS - elapsed));
-    // Start fetching the 3D code while the logo animates.
-    const scenePromise = reduceMotion ? null : import("./scene");
+    // Load and build the 3D scene *behind* the logo (timeline paused), so the heavy
+    // one-off work (parsing three.js, textures, shader compile) overlaps the logo's 1 s.
+    let sceneReady = false;
+    let logoDone = false;
+    const playWhenBothReady = () => {
+      if (cancelled || finishedRef.current || !sceneReady || !logoDone) return;
+      setPhase("laptop");
+      controllerRef.current?.play();
+    };
+    if (!reduceMotion) {
+      import("./scene")
+        .then((scene) => {
+          if (cancelled || finishedRef.current) return;
+          if (!scene.supportsWebGL() || !stageRef.current || !labelsRef.current) return finish();
+          controllerRef.current = scene.startLaptopIntro(stageRef.current, labelsRef.current, {
+            startPaused: true,
+            onProgress: (p: number) => setProgress(p),
+            onReveal: () => finish(),
+            onComplete: () => finish(),
+          });
+          sceneReady = true;
+          playWhenBothReady();
+        })
+        .catch(() => finish());
+    }
 
-    const brandTimer = window.setTimeout(async () => {
-      if (cancelled || finishedRef.current) return;
-      if (!scenePromise) return finish();
-      try {
-        const scene = await scenePromise;
-        if (cancelled || finishedRef.current) return;
-        if (!scene.supportsWebGL() || !stageRef.current || !labelsRef.current) return finish();
-        controllerRef.current = scene.startLaptopIntro(stageRef.current, labelsRef.current, {
-          onProgress: (p: number) => setProgress(p),
-          onReveal: () => finish(),
-          onComplete: () => finish(),
-        });
-        setPhase("laptop");
-      } catch {
-        finish();
-      }
-    }, Math.max(300, (reduceMotion ? 900 : BRAND_MS) - elapsed));
+    // Logo time: ~1 s from first paint (CSS fades it at the same moment).
+    const brandTimer = window.setTimeout(() => {
+      if (reduceMotion) return finish();
+      logoDone = true;
+      playWhenBothReady();
+    }, Math.max(150, (reduceMotion ? 900 : BRAND_MS) - elapsed));
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") finish();
