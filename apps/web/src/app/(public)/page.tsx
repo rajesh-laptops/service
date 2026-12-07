@@ -22,7 +22,6 @@ import {
   SearchIcon,
   ShieldCheckIcon,
   SparklesIcon,
-  StarIcon,
   WrenchIcon,
   ZapIcon,
 } from "lucide-react";
@@ -110,8 +109,6 @@ export default async function HomePage() {
 
   const info = resolveBusinessInfo(profile);
   const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? null;
-  const ratingNumber =
-    reviewsData.summary.average !== null ? `${reviewsData.summary.average.toFixed(1)} ★` : "4.9 ★";
 
   return (
     <>
@@ -142,11 +139,11 @@ export default async function HomePage() {
             </p>
 
             {/* Primary CTAs: Book a Repair, Track Repair, and WhatsApp Number right beside Track Repair */}
-            <div className="mt-7 flex flex-wrap items-center gap-3">
+            <div className="mt-6 grid grid-cols-2 gap-2.5 sm:mt-7 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
               <Button
                 asChild
                 size="lg"
-                className="press-effect h-12 rounded-full px-6 shadow-[0_10px_24px_-12px_rgb(8_117_225/0.8)]"
+                className="press-effect col-span-2 h-12 rounded-full px-6 shadow-[0_10px_24px_-12px_rgb(8_117_225/0.8)]"
                 data-testid="hero-book"
               >
                 <Link href="/slot">
@@ -157,7 +154,7 @@ export default async function HomePage() {
                 asChild
                 size="lg"
                 variant="outline"
-                className="press-effect h-12 rounded-full px-6"
+                className="press-effect h-12 rounded-full px-4 sm:px-6"
               >
                 <Link href="/track">
                   <SearchIcon className="size-4" /> {t("homeV2.track")}
@@ -167,7 +164,7 @@ export default async function HomePage() {
                 asChild
                 size="lg"
                 variant="outline"
-                className="press-effect h-12 rounded-full border-success/40 bg-success-soft/60 px-5 font-semibold text-success-soft-foreground hover:bg-success-soft dark:border-success/50 dark:text-success"
+                className="press-effect h-12 rounded-full border-success/40 bg-success-soft/60 px-3 font-semibold sm:px-5 text-success-soft-foreground hover:bg-success-soft dark:border-success/50 dark:text-success"
                 data-testid="hero-whatsapp"
               >
                 <a
@@ -184,53 +181,32 @@ export default async function HomePage() {
               </Button>
             </div>
 
-            {/* Trust Stats Row: Trusted 4.9★ Stars, Professional Service, Fast Service */}
-            <ul className="mt-8 grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
-              <li className="liquid-card card-interactive flex items-center gap-3 rounded-2xl px-3.5 py-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-500">
-                  <StarIcon className="size-5 fill-amber-400 text-amber-500" aria-hidden="true" />
-                </span>
-                <span className="min-w-0 leading-tight">
-                  <span className="flex items-center gap-1.5 text-sm font-bold text-navy dark:text-foreground">
-                    <span>{ratingNumber}</span>
-                    <span className="inline-flex items-center gap-0.5 text-amber-400" aria-hidden="true">
-                      <StarIcon className="size-3 fill-current" />
-                      <StarIcon className="size-3 fill-current" />
-                      <StarIcon className="size-3 fill-current" />
-                      <StarIcon className="size-3 fill-current" />
-                      <StarIcon className="size-3 fill-current" />
-                    </span>
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs font-medium text-muted-foreground">
-                    {t("homeV2.googleRating")}
-                  </span>
-                </span>
-              </li>
-
-              <li className="liquid-card card-interactive flex items-center gap-3 rounded-2xl px-3.5 py-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+            {/* Trust highlights (no rating claims here; real Google rating lives in the Reviews section) */}
+            <ul className="mt-6 grid max-w-xl grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3">
+              <li className="liquid-card card-interactive flex items-center gap-2.5 rounded-2xl px-3 py-2.5 sm:gap-3 sm:px-3.5 sm:py-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary sm:size-10">
                   <ShieldCheckIcon className="size-5" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 leading-tight">
-                  <span className="block truncate text-sm font-bold text-navy dark:text-foreground">
+                  <span className="block text-sm font-bold sm:truncate text-navy dark:text-foreground">
                     {t("homeV2.trustSupport")}
                   </span>
-                  <span className="mt-0.5 block truncate text-xs font-medium text-muted-foreground">
+                  <span className="mt-0.5 block text-xs font-medium sm:truncate text-muted-foreground">
                     {t("homeV2.trustSupportSub")}
                   </span>
                 </span>
               </li>
 
-              <li className="liquid-card card-interactive flex items-center gap-3 rounded-2xl px-3.5 py-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-accent-soft text-brand-accent">
+              <li className="liquid-card card-interactive flex items-center gap-2.5 rounded-2xl px-3 py-2.5 sm:gap-3 sm:px-3.5 sm:py-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent-soft text-brand-accent sm:size-10">
                   <ZapIcon className="size-5" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 leading-tight">
-                  <span className="block truncate text-sm font-bold text-navy dark:text-foreground">
+                  <span className="block text-sm font-bold sm:truncate text-navy dark:text-foreground">
                     {t("homeV2.trustFast")}
                   </span>
-                  <span className="mt-0.5 block truncate text-xs font-medium text-muted-foreground">
-                    {t("homeV2.trustFastSub")} · {t("homePage.statDaysSub")}
+                  <span className="mt-0.5 block text-xs font-medium sm:truncate text-muted-foreground">
+                    {t("homePage.statDaysSub")}
                   </span>
                 </span>
               </li>
@@ -268,9 +244,6 @@ export default async function HomePage() {
                     <p className="text-[11px] text-white/75">{t("homeV2.trustSupportSub")}</p>
                   </div>
                 </div>
-                <span className=" inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-300 ring-1 ring-amber-400/30">
-                  <StarIcon className="size-3 fill-amber-400 text-amber-400" aria-hidden="true" /> 4.9★
-                </span>
               </div>
             </div>
             <Link
@@ -342,15 +315,15 @@ export default async function HomePage() {
           </div>
 
           {/* Complete 17-Service Animated Grid */}
-          <ul className="mt-6 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <ul className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {HOME_SERVICES.map((svc, i) => (
-              <li key={svc.key} className="animate-card-enter" style={{ animationDelay: `${i * 30}ms` }}>
+              <li key={svc.key} className={`animate-card-enter${i >= 8 ? " max-sm:hidden" : ""}`} style={{ animationDelay: `${i * 30}ms` }}>
                 <Link
                   href={`/services/${svc.slug}`}
-                  className="liquid-card card-interactive group flex h-full items-start gap-3 rounded-2xl p-3.5"
+                  className="liquid-card card-interactive group flex h-full flex-col items-start gap-2 rounded-2xl p-3 sm:flex-row sm:gap-3 sm:p-3.5"
                 >
                   <span
-                    className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-110 ${svc.tone}`}
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-110 sm:size-10 ${svc.tone}`}
                   >
                     <svc.icon className="size-5" aria-hidden="true" />
                   </span>
@@ -358,7 +331,7 @@ export default async function HomePage() {
                     <span className="block text-sm font-semibold text-navy transition-colors group-hover:text-primary dark:text-foreground">
                       {t(`homeV2.svc.${svc.key}.name` as never)}
                     </span>
-                    <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                    <span className="mt-0.5 hidden text-xs leading-snug text-muted-foreground sm:block">
                       {t(`homeV2.svc.${svc.key}.desc` as never)}
                     </span>
                   </span>
@@ -366,13 +339,18 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
+          <Button asChild variant="outline" className="mt-4 h-11 w-full rounded-full sm:hidden">
+            <Link href="/services">
+              {t("homeV2.viewAll")} <ArrowRightIcon className="size-4" />
+            </Link>
+          </Button>
         </div>
       </Section>
 
       {/* 3. WHY CHOOSE US (Zero-gap full-height image container) */}
       <Section tinted>
         <div className="grid items-stretch gap-8 lg:grid-cols-[0.92fr_1.08fr]">
-          <div className="group relative min-h-[260px] overflow-hidden rounded-[1.5rem] shadow-card ring-1 ring-border">
+          <div className="group relative hidden min-h-[260px] overflow-hidden rounded-[1.5rem] shadow-card ring-1 ring-border lg:block">
             {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
             <img
               src="/images/service-screen-display.jpg"
@@ -384,19 +362,21 @@ export default async function HomePage() {
           </div>
           <div className="flex flex-col justify-center">
             <SectionHeading eyebrow={t("homeV2.whyEyebrow")} title={t("homeV2.whyTitle")} />
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <div className="mt-5 grid gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4">
               {[
                 { icon: CpuIcon, title: t("homePage.highlight1Title"), body: t("homePage.highlight1Body") },
                 { icon: ShieldCheckIcon, title: t("homePage.highlight2Title"), body: t("homePage.highlight2Body") },
                 { icon: SearchIcon, title: t("homePage.highlight3Title"), body: t("homePage.highlight3Body") },
                 { icon: ClockIcon, title: t("homePage.highlight4Title"), body: t("homePage.highlight4Body") },
               ].map((item) => (
-                <div key={item.title} className="liquid-card card-interactive rounded-2xl p-5">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                <div key={item.title} className="liquid-card card-interactive flex gap-3 rounded-2xl p-4 sm:block sm:p-5">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
                     <item.icon className="size-5" aria-hidden="true" />
                   </span>
-                  <h3 className="mt-3 text-base font-semibold text-navy dark:text-foreground">{item.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
+                  <div>
+                  <h3 className="text-base sm:mt-3 sm:text-base font-semibold text-navy dark:text-foreground">{item.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground sm:mt-1.5">{item.body}</p>
+                  </div>
                 </div>
               ))}
             </div>
@@ -544,7 +524,7 @@ export default async function HomePage() {
               description={t("homePage.aboutDesc")}
             />
             <p className="text-sm leading-relaxed text-muted-foreground">{t("homePage.aboutP1")}</p>
-            <p className="text-sm leading-relaxed text-muted-foreground">{t("homePage.aboutP2")}</p>
+            <p className="hidden text-sm leading-relaxed text-muted-foreground sm:block">{t("homePage.aboutP2")}</p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button asChild variant="outline">
                 <Link href="/about">

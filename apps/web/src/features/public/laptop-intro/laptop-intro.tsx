@@ -6,9 +6,11 @@ import { useI18n } from "@/lib/i18n/provider";
 import { INTRO_SEEN_KEY } from "./gate";
 
 const BRAND_MS = 1000;
-const FADE_MS = 600;
-/** Hard stop: the landing page always opens by ~7 s (6.4 s + fade), even on slow devices. */
-const FAILSAFE_MS = 6400;
+const FADE_MS = 500;
+/** Hard stop: the landing page always opens by ~5.5 s (5 s + fade), even on slow devices. */
+const FAILSAFE_MS = 5000;
+/** If the device can't get the 3D ready by this point, skip it and open the page. */
+const MAX_LOGO_MS = 2500;
 
 type Phase = "brand" | "laptop" | "leaving" | "done";
 type Controller = { dispose: () => void; play: () => void };
@@ -88,12 +90,17 @@ export function LaptopIntro() {
         .catch(() => finish());
     }
 
-    // Logo time: ~1 s from first paint (CSS fades it at the same moment).
+    // Logo shows for 1 s, then hands straight to the laptop (never an empty stage):
+    // if 3D is still warming up, the logo simply stays until it is ready.
     const brandTimer = window.setTimeout(() => {
       if (reduceMotion) return finish();
       logoDone = true;
       playWhenBothReady();
     }, Math.max(150, (reduceMotion ? 900 : BRAND_MS) - elapsed));
+    // Slow device: don't hold the visitor on the logo, go straight to the page.
+    const slowTimer = window.setTimeout(() => {
+      if (!sceneReady) finish();
+    }, Math.max(0, MAX_LOGO_MS - elapsed));
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") finish();
@@ -104,6 +111,7 @@ export function LaptopIntro() {
       cancelled = true;
       window.clearTimeout(failsafe);
       window.clearTimeout(brandTimer);
+      window.clearTimeout(slowTimer);
       window.removeEventListener("keydown", onKey);
       controllerRef.current?.dispose();
       controllerRef.current = null;

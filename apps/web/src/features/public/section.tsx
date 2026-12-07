@@ -29,12 +29,12 @@ export function Section({
   if (tinted) {
     return (
       <section id={id} className="border-y border-border/60 bg-muted/35">
-        <div data-reveal className={cn("mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20", className)}>{children}</div>
+        <div data-reveal className={cn("mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-20", className)}>{children}</div>
       </section>
     );
   }
   return (
-    <section id={id} data-reveal className={cn("mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20", className)}>
+    <section id={id} data-reveal className={cn("mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-20", className)}>
       {children}
     </section>
   );

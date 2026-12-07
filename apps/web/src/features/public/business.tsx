@@ -56,7 +56,7 @@ export function BrandsStrip() {
   return (
     <div className="space-y-6" aria-label={t("home.brandsTitle")} data-testid="brands-preview-section">
       {/* Brand selector grid */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7" role="tablist" aria-label="Laptop brands">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7" role="tablist" aria-label="Laptop brands">
         {BRANDS_CATALOG.map((b) => {
           const active = !showAllDetails && b.slug === selected.slug;
           return (
@@ -70,7 +70,7 @@ export function BrandsStrip() {
                 setShowAllDetails(false);
               }}
               className={cn(
-                "card-interactive group flex flex-col items-center justify-center rounded-xl border px-3 py-4 text-center transition-all",
+                "card-interactive group flex flex-col items-center justify-center rounded-xl border px-2 py-3 text-center transition-all sm:px-3 sm:py-4",
                 active
                   ? "border-primary bg-primary-soft/65 shadow-sm ring-1 ring-primary/25"
                   : "border-border bg-card hover:border-primary/40",
@@ -79,7 +79,7 @@ export function BrandsStrip() {
             >
               <span
                 className={cn(
-                  "text-base font-semibold tracking-tight transition-colors",
+                  "text-sm font-semibold tracking-tight transition-colors sm:text-base",
                   active ? "text-primary" : "text-foreground group-hover:text-primary",
                 )}
               >
@@ -92,7 +92,7 @@ export function BrandsStrip() {
                   b.name
                 )}
               </span>
-              <span className="mt-1 text-[11px] font-medium text-muted-foreground">
+              <span className="mt-1 hidden text-[11px] font-medium text-muted-foreground sm:block">
                 {active ? "Previewing" : "Preview details"}
               </span>
             </button>

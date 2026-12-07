@@ -1167,7 +1167,7 @@ const animLib = gsap;
 
         // Fast premium reveal: compress the full 20.2s mechanical sequence to ~3.37s.
         // The final website fade adds ~0.65s, keeping the 3D reveal near 4.0s.
-        masterTL.timeScale(5.0);
+        masterTL.timeScale(5.5);
 
         // === SCENE 1: PREMIUM INTRO (0.0s – 2.3s) ===
         masterTL.addLabel('scene0', 0);

@@ -10,7 +10,6 @@ import {
   MenuIcon,
   MessageCircleIcon,
   PhoneIcon,
-  StarIcon,
   XIcon,
   YoutubeIcon,
 } from "lucide-react";
@@ -49,17 +48,6 @@ export function SiteLogo({ inverted = false }: { inverted?: boolean }) {
       <span className="flex min-w-0 flex-col leading-none">
         <span className="flex items-center gap-1.5">
           <BrandWordmark inverted={inverted} className="text-sm min-[380px]:text-[15px]" />
-          <span
-            className={cn(
-              "hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-tight sm:inline-flex",
-              inverted
-                ? "bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/35"
-                : "bg-amber-50 text-amber-700 ring-1 ring-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/30",
-            )}
-          >
-            <StarIcon className="size-2.5 shrink-0 fill-amber-400 text-amber-500" aria-hidden="true" />
-            <span>4.9</span>
-          </span>
         </span>
         <span
           className={cn(
@@ -221,8 +209,8 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
 
   return (
     <footer className="border-t border-white/10 bg-[linear-gradient(180deg,#102447_0%,#0d1e3b_100%)] text-white/75">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
-        <div className="space-y-4">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-8 px-4 py-10 sm:px-6 sm:py-14 md:gap-10 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="col-span-2 space-y-4 lg:col-span-1">
           <SiteLogo inverted />
           <p className="max-w-sm text-sm leading-relaxed text-white/55">
             {info.tagline ?? "Specialist laptop repair, chip-level motherboard diagnostics, upgrades, and quality-checked refurbished laptops in Karimnagar, Telangana."}
