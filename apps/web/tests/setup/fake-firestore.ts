@@ -52,11 +52,21 @@ export class FakeDb {
     const parts = path.split("/");
     return new FakeDocRef(this, parts.slice(0, -1).join("/"), parts.at(-1)!);
   }
-  async runTransaction<T>(fn: (tx: FakeTx) => Promise<T>): Promise<T> {
-    const tx = new FakeTx(this);
-    const result = await fn(tx);
-    tx.commit();
-    return result;
+  /** Firestore transactions are serializable (contending ones are retried); modelled by running them one at a time. */
+  private txQueue: Promise<unknown> = Promise.resolve();
+  runTransaction<T>(fn: (tx: FakeTx) => Promise<T>): Promise<T> {
+    const run = async () => {
+      const tx = new FakeTx(this);
+      const result = await fn(tx);
+      tx.commit();
+      return result;
+    };
+    const next = this.txQueue.then(run, run);
+    this.txQueue = next.catch(() => undefined);
+    return next;
+  }
+  getAll(...refs: FakeDocRef[]) {
+    return Promise.all(refs.map((r) => r.get()));
   }
   batch() {
     const tx = new FakeTx(this);

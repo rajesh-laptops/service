@@ -1,0 +1,115 @@
+/**
+ * Invoice form (admin/staff): multiple products, live totals, validation, and the
+ * Download / Print / WhatsApp buttons after saving. Auth and the command API are replaced.
+ */
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ApiClient from "@/lib/api/client";
+import { renderWithProviders } from "../setup/render";
+
+const state = vi.hoisted(() => ({
+  commands: [] as { name: string; input: Record<string, unknown> }[],
+  profile: { uid: "staff1", role: "staff", permissions: ["invoices.create"], displayName: "TEST – Claude – delete me" } as Record<string, unknown>,
+}));
+vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ profile: state.profile }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/staff/invoices/new" }));
+vi.mock("@/lib/api/client", async (orig) => ({
+  ...(await orig<typeof ApiClient>()),
+  runCommand: vi.fn(async (name: string, input: Record<string, unknown>) => {
+    state.commands.push({ name, input });
+    return { ok: true, data: { invoiceId: "inv1", code: "INV-2026-0007", totalPaise: 436_482, customerName: input.customerName, customerPhone: "+919876543210", shareToken: "tok_abcdefghijklmnopqrstuvwxyz", duplicate: false } };
+  }),
+}));
+
+import { InvoiceBuilderPage, invoiceWhatsappHref, rupeesToPaise } from "@/features/invoices/invoices";
+
+const type = (el: HTMLElement, v: string) => fireEvent.change(el, { target: { value: v } });
+
+beforeEach(() => {
+  state.commands = [];
+  state.profile = { uid: "staff1", role: "staff", permissions: ["invoices.create"], displayName: "TEST – Claude – delete me" };
+});
+
+describe("invoice form", () => {
+  it("parses rupee amounts safely", () => {
+    expect(rupeesToPaise("1,499.50")).toBe(149_950);
+    expect(rupeesToPaise("")).toBe(0);
+    expect(rupeesToPaise("12.345")).toBeNaN();
+    expect(rupeesToPaise("abc")).toBeNaN();
+  });
+
+  it("builds a two-product GST invoice, sends items (not totals) to the server, then offers Download, Print and WhatsApp", async () => {
+    renderWithProviders(<InvoiceBuilderPage historyHref="/staff/invoices" />);
+    type(screen.getByTestId("invoice-customer-name"), "TEST – Claude – delete me");
+    type(screen.getByTestId("invoice-customer-phone"), "98765 43210");
+    const first = screen.getByTestId("invoice-item-0");
+    type(within(first).getByLabelText(/Product name/), "Laptop charger 65W");
+    type(within(first).getByLabelText(/Brand/), "Dell");
+    type(within(first).getByLabelText(/Qty/), "2");
+    type(within(first).getByLabelText(/Unit price/), "1500");
+    type(within(first).getByLabelText(/Discount/), "100");
+    fireEvent.click(screen.getByTestId("invoice-add-item"));
+    const second = screen.getByTestId("invoice-item-1");
+    type(within(second).getByLabelText(/Product name/), "Wireless mouse");
+    type(within(second).getByLabelText(/Brand/), "Logitech");
+    type(within(second).getByLabelText(/Unit price/), "799");
+    fireEvent.change(screen.getByTestId("invoice-gst"), { target: { value: "1800" } });
+
+    const totals = screen.getByTestId("invoice-totals");
+    expect(totals).toHaveTextContent("3,699.00"); // taxable value
+    expect(totals).toHaveTextContent("4,364.82"); // total incl. 18% GST
+
+    fireEvent.click(screen.getByTestId("invoice-submit"));
+    await waitFor(() => expect(screen.getByTestId("invoice-issued")).toBeInTheDocument());
+    const call = state.commands.find((c) => c.name === "createInvoice")!;
+    expect(call.input).toMatchObject({ customerPhone: "9876543210", gstRateBps: 1800, paymentStatus: "paid", items: [{ productName: "Laptop charger 65W", brand: "Dell", quantity: 2, unitPricePaise: 150_000, discountPaise: 10_000 }, { productName: "Wireless mouse", brand: "Logitech", quantity: 1, unitPricePaise: 79_900, discountPaise: 0 }] });
+    expect(call.input).not.toHaveProperty("totalPaise");
+    expect(typeof call.input.clientRequestId).toBe("string");
+
+    expect(screen.getByTestId("invoice-download")).toHaveAttribute("href", "/api/product-invoices/inv1?download=1");
+    expect(screen.getByTestId("invoice-print")).toHaveAttribute("href", "/api/product-invoices/inv1");
+    const wa = screen.getByTestId("invoice-whatsapp").getAttribute("href")!;
+    expect(wa).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/);
+    expect(decodeURIComponent(wa)).toContain("/api/i/inv1/tok_abcdefghijklmnopqrstuvwxyz");
+    expect(decodeURIComponent(wa)).toContain("INV-2026-0007");
+  });
+
+  it("shows field errors and does not submit when required fields are missing", async () => {
+    renderWithProviders(<InvoiceBuilderPage historyHref="/staff/invoices" />);
+    fireEvent.click(screen.getByTestId("invoice-submit"));
+    expect(await screen.findByText("Enter the customer's name.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a valid 10-digit mobile number.")).toBeInTheDocument();
+    expect(screen.getAllByText("Required").length).toBeGreaterThanOrEqual(2);
+    expect(state.commands).toHaveLength(0);
+  });
+
+  it("asks for the amount received on a partial payment", async () => {
+    renderWithProviders(<InvoiceBuilderPage historyHref="/staff/invoices" />);
+    type(screen.getByTestId("invoice-customer-name"), "TEST – Claude – delete me");
+    type(screen.getByTestId("invoice-customer-phone"), "9876543210");
+    const first = screen.getByTestId("invoice-item-0");
+    type(within(first).getByLabelText(/Product name/), "SSD 512GB");
+    type(within(first).getByLabelText(/Brand/), "Samsung");
+    type(within(first).getByLabelText(/Unit price/), "3000");
+    fireEvent.change(screen.getByTestId("invoice-payment-status"), { target: { value: "partial" } });
+    type(screen.getByTestId("invoice-paid"), "3000");
+    fireEvent.click(screen.getByTestId("invoice-submit"));
+    expect(await screen.findByText(/less than the total/)).toBeInTheDocument();
+    expect(state.commands).toHaveLength(0);
+    type(screen.getByTestId("invoice-paid"), "1000");
+    fireEvent.click(screen.getByTestId("invoice-submit"));
+    await waitFor(() => expect(state.commands[0]?.input).toMatchObject({ paymentStatus: "partial", paidPaise: 100_000 }));
+  });
+
+  it("staff without invoice permission see a message, not the form", () => {
+    state.profile = { uid: "s2", role: "staff", permissions: [], displayName: "x" };
+    renderWithProviders(<InvoiceBuilderPage historyHref="/staff/invoices" />);
+    expect(screen.queryByTestId("invoice-form")).toBeNull();
+    expect(screen.getByText(/do not have permission/)).toBeInTheDocument();
+  });
+
+  it("WhatsApp link handles +91 numbers", () => {
+    const href = invoiceWhatsappHref({ customerName: "A", customerPhone: "+919123456789", code: "INV-1", totalPaise: 100, invoiceId: "i", shareToken: "t" });
+    expect(href.startsWith("https://wa.me/919123456789?text=")).toBe(true);
+  });
+});

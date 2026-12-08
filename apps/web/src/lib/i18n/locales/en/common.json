@@ -1125,7 +1125,8 @@
     "reports": "Reports",
     "settings": "Settings",
     "users": "Users",
-    "audit": "Audit"
+    "audit": "Audit",
+    "sales": "Refurbished sales"
   },
   "permissions": {
     "dashboard_view": "View dashboard",
@@ -1160,7 +1161,9 @@
     "reports_view": "View reports",
     "settings_manage": "Manage settings",
     "users_manage": "Manage users",
-    "audit_view": "View audit log"
+    "audit_view": "View audit log",
+    "sales_view": "View refurbished sales",
+    "sales_create": "Record refurbished sales"
   },
   "dealers": {
     "description": "Dealer partners, submissions and account ledger.",

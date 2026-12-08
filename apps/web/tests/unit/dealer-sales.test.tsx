@@ -358,7 +358,7 @@ describe("navigation", () => {
   });
 
   it("staff start with Repair a Laptop; route access still applies to nested screens", () => {
-    expect(NAVIGATION.staff[0]!.items.map((i) => i.href)).toEqual(["/staff/dashboard", "/staff/repair", "/staff/all-repairs", "/staff/my-jobs", "/staff/history", "/staff/payments", "/staff/attendance", "/staff/profile"]);
+    expect(NAVIGATION.staff[0]!.items.map((i) => i.href)).toEqual(["/staff/dashboard", "/staff/repair", "/staff/all-repairs", "/staff/my-jobs", "/staff/history", "/staff/payments", "/staff/invoices", "/staff/attendance", "/staff/profile"]);
     expect(adminRouteAccess("/admin/payments")).toEqual({ permission: "payments.view" });
     expect(adminRouteAccess("/admin/laptops/pending")).toEqual({ permission: "dealers.manage" });
   });

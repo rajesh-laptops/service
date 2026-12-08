@@ -33,3 +33,4 @@ export {
 } from "./modules/invitations";
 export { filterPublicProducts, getPublicProduct, loadPublicProductSnapshot, PUBLIC_SNAPSHOT_LIMIT, type PublicProductPage } from "./modules/dealer-products";
 export { getCustomerReviewSummary, getPublishedPost, listApprovedCustomerReviews, listPublishedPosts, reviewHoldReason, type CustomerReviewSummary, type PublicBlogPost, type PublicCustomerReview } from "./modules/website";
+export { getProductInvoicePdfFor, getSharedInvoicePdf } from "./modules/sales";

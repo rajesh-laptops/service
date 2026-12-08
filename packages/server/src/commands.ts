@@ -33,6 +33,7 @@ import * as reports from "./modules/reports";
 import * as services from "./modules/services";
 import * as settings from "./modules/settings";
 import * as refurbished from "./modules/refurbished";
+import * as productSales from "./modules/sales";
 import * as users from "./modules/users";
 import * as reviews from "./reviews/service";
 import * as push from "./notifications/push";
@@ -205,6 +206,15 @@ export const COMMANDS: Record<string, CommandDef> = {
   recordRefund: { schema: S.refundSchema, access: staff("payments.refund"), handler: finance.recordRefund as never },
   createPaymentAdjustment: { schema: S.reversalSchema, access: admin, handler: finance.createPaymentAdjustment as never },
   generateInvoice: { schema: S.generateInvoiceSchema, access: staff("invoices.create"), handler: finance.generateInvoice as never },
+  // Product invoices & refurbished sales. Handlers check invoices.* / sales.* (admin always allowed).
+  createInvoice: { schema: S.createInvoiceSchema, access: { kind: "user", roles: STAFF }, handler: productSales.createInvoice as never },
+  listInvoices: { schema: S.listInvoicesSchema, access: { kind: "user", roles: STAFF }, handler: productSales.listInvoices as never },
+  getInvoiceShare: { schema: S.invoiceRefSchema, access: { kind: "user", roles: STAFF }, handler: productSales.getInvoiceShare as never },
+  updateInvoicePayment: { schema: S.updateInvoicePaymentSchema, access: { kind: "user", roles: STAFF }, handler: productSales.updateInvoicePayment as never },
+  cancelInvoice: { schema: S.cancelInvoiceSchema, access: admin, handler: productSales.cancelInvoice as never },
+  recordRefurbishedSale: { schema: S.recordRefurbishedSaleSchema, access: { kind: "user", roles: STAFF }, handler: productSales.recordRefurbishedSale as never },
+  listRefurbishedSales: { schema: empty, access: { kind: "user", roles: STAFF }, handler: productSales.listRefurbishedSales as never },
+  cancelRefurbishedSale: { schema: S.cancelRefurbishedSaleSchema, access: admin, handler: productSales.cancelRefurbishedSale as never },
   createExpense: { schema: S.createExpenseSchema, access: staff("payments.create"), handler: expenses.createExpense as never },
   deleteExpense: { schema: S.deleteExpenseSchema, access: admin, handler: expenses.deleteExpense as never },
 
@@ -327,6 +337,9 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
 /** Read-only / lookup commands never create notifications: skip the delivery sweep for them. */
 const NO_SIDE_EFFECTS = new Set<string>([
   "trackByRepairId",
+  "listInvoices",
+  "getInvoiceShare",
+  "listRefurbishedSales",
   "getEstimateByApprovalToken",
   "getInvitationByToken",
   "listInvitations",

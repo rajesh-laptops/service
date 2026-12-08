@@ -145,6 +145,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("myJobs", "/staff/my-jobs", ClipboardListIcon),
       i("myHistory", "/staff/history", HistoryIcon),
       i("payments", "/staff/payments", IndianRupeeIcon, "payments.create"),
+      i("invoices", "/staff/invoices", ReceiptIcon, "invoices.create"),
       i("attendance", "/staff/attendance", UserCheckIcon),
       i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon), i("digitalProfile", "/staff/digital-profile", QrCodeIcon), i("qrStudio", "/staff/qr-studio", ScanQrCodeIcon)]),
     ]),

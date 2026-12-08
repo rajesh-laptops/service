@@ -14,6 +14,8 @@ const CACHE_INVALIDATION: Record<string, string[]> = {
   updateBusinessSettings: ["public:profile"],
   upsertRefurbishedListing: ["public:refurbished"],
   deleteRefurbishedListing: ["public:refurbished"],
+  recordRefurbishedSale: ["public:refurbished"],
+  cancelRefurbishedSale: ["public:refurbished"],
   upsertMediaItem: ["public:media"],
   deleteMediaItem: ["public:media"],
   setReviewHidden: ["public:reviews"],

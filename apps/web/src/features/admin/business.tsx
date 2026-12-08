@@ -71,12 +71,11 @@ export function AdminPayments() {
 
 /* ================================ invoices ================================= */
 
-export function AdminInvoices() {
+export function AdminInvoices({ embedded = false }: { embedded?: boolean } = {}) {
   const { t, locale } = useI18n();
   const { ready } = useReady();
   const state = useLiveCollection<InvoiceDoc>(ready ? "invoices" : null, [orderBy("createdAt", "desc")], [ready]);
-  return (
-    <PortalPage title={t("nav.items.invoices")} description={t("invoices.description")}>
+  const table = (
       <LiveTable
         state={state}
         csvName="invoices"
@@ -92,6 +91,11 @@ export function AdminInvoices() {
           { id: "pdf", header: t("invoices.pdf"), cell: (i) => <Button asChild size="sm" variant="ghost"><a href={`/api/invoices/${i.id}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><FileDownIcon /> PDF</a></Button> },
         ]}
       />
+  );
+  if (embedded) return table;
+  return (
+    <PortalPage title={t("nav.items.invoices")} description={t("invoices.description")}>
+      {table}
     </PortalPage>
   );
 }

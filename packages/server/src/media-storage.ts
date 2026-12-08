@@ -18,7 +18,7 @@ type Env = Record<string, string | undefined>;
  *    lifecycle rule (see ensureMediaLifecycle).
  */
 
-export const PRIVATE_MEDIA_PREFIXES = ["attendance/", "customers/", "repairs/"] as const;
+export const PRIVATE_MEDIA_PREFIXES = ["attendance/", "customers/", "repairs/", "invoices/"] as const;
 export const ATTENDANCE_RETENTION_DAYS = 30;
 export const MEDIA_ROUTE_PREFIX = "/api/media/";
 

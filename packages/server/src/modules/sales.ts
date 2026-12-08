@@ -1,0 +1,465 @@
+/**
+ * Product invoices (manual invoices from the dashboard) and refurbished laptop sales.
+ *
+ * Guarantees:
+ *  - Totals are calculated here (integer paise), never trusted from the browser.
+ *  - Invoice numbers come from the shared invoice counter (same series as repair invoices).
+ *  - A retried submission (same clientRequestId) returns the first result — no duplicates.
+ *  - A laptop is sold inside one transaction that checks it is still available, so it can never
+ *    be sold twice; the sale, its invoice and the stock change are written together.
+ *  - The PDF is stored in Firebase Storage after the record is saved; if that upload fails the
+ *    sale/invoice is still saved and the PDF can be regenerated at any time from the record.
+ */
+import { computeInvoiceTotals, resolveInvoicePayment, type InvoicePaymentStatus } from "@lsc/business-rules";
+import { COLLECTIONS } from "@lsc/constants";
+import type {
+  cancelInvoiceSchema,
+  cancelRefurbishedSaleSchema,
+  createInvoiceSchema,
+  invoiceRefSchema,
+  listInvoicesSchema,
+  recordRefurbishedSaleSchema,
+  updateInvoicePaymentSchema,
+  z,
+} from "@lsc/validation";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { writeAudit } from "../audit";
+import { actorOf, type Caller, type CommandContext } from "../context";
+import { deterministicId, sha256 } from "../crypto";
+import { AppError, forbidden, notFound } from "../errors";
+import { db } from "../firebase";
+import { reserveNumber } from "../ids";
+import { uploadMediaObject } from "../media-storage";
+import { renderProductInvoicePdf, type ProductInvoicePdfInput } from "../pdf/product-invoice";
+import { getSettings } from "../settings";
+import { addTimeline, serviceRef } from "../timeline";
+
+export const PRODUCT_INVOICES = "productInvoices";
+export const REFURBISHED_SALES = "refurbishedSales";
+const invoices = () => db().collection(PRODUCT_INVOICES);
+const sales = () => db().collection(REFURBISHED_SALES);
+
+type Actor = ReturnType<typeof actorOf>;
+
+export interface ProductInvoiceDoc extends Omit<ProductInvoicePdfInput, "issuedAt"> {
+  id: string;
+  issuedAt: Timestamp;
+  serviceId: string | null;
+  saleId: string | null;
+  listingId: string | null;
+  pdfPath: string | null;
+  /** Secret for the customer's PDF link (sent on WhatsApp). */
+  shareToken: string;
+  clientRequestId: string;
+  createdBy: Actor;
+  cancelledReason?: string | null;
+}
+
+/* --------------------------------- access --------------------------------- */
+
+function need(ctx: CommandContext, permission: "invoices.create" | "invoices.view" | "sales.create" | "sales.view") {
+  const c = ctx.caller;
+  if (!c) throw forbidden();
+  if (c.role === "admin") return c;
+  if (c.role === "staff" && c.permissions.includes(permission)) return c;
+  throw forbidden(permission.startsWith("sales") ? "You don't have permission for refurbished sales." : "You don't have permission for invoices.");
+}
+const isAdmin = (c: Caller) => c.role === "admin";
+
+/* -------------------------------- helpers --------------------------------- */
+
+function totalsOrThrow(items: Parameters<typeof computeInvoiceTotals>[0], gst: number) {
+  try {
+    return computeInvoiceTotals(items, gst);
+  } catch (e) {
+    throw new AppError("VALIDATION_FAILED", e instanceof Error ? e.message : "Invalid invoice", { expose: true });
+  }
+}
+function paidOrThrow(status: InvoicePaymentStatus, total: number, paid?: number | null) {
+  try {
+    return resolveInvoicePayment(status, total, paid);
+  } catch (e) {
+    throw new AppError("VALIDATION_FAILED", e instanceof Error ? e.message : "Invalid payment", { expose: true, fieldErrors: { paidPaise: [e instanceof Error ? e.message : "Invalid payment"] } });
+  }
+}
+
+function invoiceDoc(
+  ref: { id: string },
+  code: string,
+  o: {
+    kind: ProductInvoiceDoc["kind"];
+    customerName: string;
+    customerPhone: string;
+    totals: ReturnType<typeof computeInvoiceTotals>;
+    paymentStatus: InvoicePaymentStatus;
+    paidPaise: number;
+    paymentMethod: string | null;
+    notes: string | null;
+    serviceId?: string | null;
+    repairId?: string | null;
+    saleId?: string | null;
+    saleCode?: string | null;
+    listingId?: string | null;
+    warrantyMonths?: number | null;
+    settings: Awaited<ReturnType<typeof getSettings>>;
+    clientRequestId: string;
+    actor: Actor;
+  },
+): ProductInvoiceDoc {
+  const t = o.totals;
+  const p = o.settings.profile;
+  return {
+    id: ref.id,
+    code,
+    kind: o.kind,
+    status: "issued",
+    issuedAt: Timestamp.now(),
+    customerName: o.customerName,
+    customerPhone: o.customerPhone,
+    repairId: o.repairId ?? null,
+    saleCode: o.saleCode ?? null,
+    items: t.items.map((i) => ({ productName: i.productName, brand: i.brand, model: i.model, quantity: i.quantity, unitPricePaise: i.unitPricePaise, discountPaise: i.discountPaise, amountPaise: i.amountPaise })),
+    subtotalPaise: t.subtotalPaise,
+    discountPaise: t.discountPaise,
+    taxableValuePaise: t.taxableValuePaise,
+    gstRateBps: t.gstRateBps,
+    cgstPaise: t.cgstPaise,
+    sgstPaise: t.sgstPaise,
+    totalPaise: t.totalPaise,
+    paymentStatus: o.paymentStatus,
+    paidPaise: o.paidPaise,
+    balancePaise: t.totalPaise - o.paidPaise,
+    paymentMethod: o.paidPaise > 0 ? (o.paymentMethod ?? null) : null,
+    notes: o.notes,
+    warrantyMonths: o.warrantyMonths ?? null,
+    business: { businessName: p?.businessName ?? "Rajesh Laptop Repairs", address: p?.address ?? null, city: p?.city ?? null, pincode: p?.pincode ?? null, phone: p?.phone ?? null, email: p?.email ?? null, gstin: p?.gstin ?? null },
+    terms: o.settings.invoiceTerms ?? null,
+    serviceId: o.serviceId ?? null,
+    saleId: o.saleId ?? null,
+    listingId: o.listingId ?? null,
+    pdfPath: null,
+    shareToken: randomBytes(24).toString("base64url"),
+    clientRequestId: o.clientRequestId,
+    createdBy: o.actor,
+  };
+}
+
+const toPdfInput = (d: ProductInvoiceDoc): ProductInvoicePdfInput => ({ ...d, issuedAt: d.issuedAt?.toDate?.() ?? new Date() });
+
+/** Renders and stores the PDF in Firebase Storage. Never throws: the record is already safe. */
+async function storePdf(invoiceId: string): Promise<string | null> {
+  try {
+    const snap = await invoices().doc(invoiceId).get();
+    if (!snap.exists) return null;
+    const d = snap.data() as ProductInvoiceDoc;
+    const bytes = await renderProductInvoicePdf(toPdfInput(d));
+    const { key } = await uploadMediaObject(Buffer.from(bytes), { contentType: "application/pdf", folder: `invoices/${invoiceId}`, filename: `${d.code}.pdf` });
+    await invoices().doc(invoiceId).update({ pdfPath: key, pdfStoredAt: FieldValue.serverTimestamp() });
+    return key;
+  } catch {
+    // Storage not configured / temporary failure: the PDF is still generated on demand from the record.
+    return null;
+  }
+}
+
+export interface InvoiceSummary {
+  invoiceId: string;
+  code: string;
+  totalPaise: number;
+  paymentStatus: InvoicePaymentStatus;
+  customerName: string;
+  customerPhone: string;
+  shareToken: string;
+  duplicate: boolean;
+}
+const summary = (d: ProductInvoiceDoc, duplicate: boolean): InvoiceSummary => ({ invoiceId: d.id, code: d.code, totalPaise: d.totalPaise, paymentStatus: d.paymentStatus, customerName: d.customerName, customerPhone: d.customerPhone, shareToken: d.shareToken, duplicate });
+
+/* ------------------------------ manual invoices ----------------------------- */
+
+export async function createInvoice(ctx: CommandContext, input: z.output<typeof createInvoiceSchema>): Promise<InvoiceSummary> {
+  const caller = need(ctx, "invoices.create");
+  const actor = actorOf(ctx);
+  const totals = totalsOrThrow(input.items, input.gstRateBps);
+  const paidPaise = paidOrThrow(input.paymentStatus, totals.totalPaise, input.paidPaise);
+  const ref = invoices().doc(deterministicId("pinv", caller.uid, input.clientRequestId));
+  const out = await db().runTransaction(async (tx) => {
+    const existing = await tx.get(ref);
+    if (existing.exists) return summary(existing.data() as ProductInvoiceDoc, true);
+    const settings = await getSettings(tx);
+    const job = input.serviceId ? await tx.get(serviceRef(input.serviceId)) : null;
+    if (input.serviceId && (!job?.exists || job.get("deleted"))) throw notFound("Repair");
+    const number = await reserveNumber(tx, "invoice", settings.numbering.invoice);
+    number.commit();
+    const doc = invoiceDoc(ref, number.code, {
+      kind: "manual",
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      totals,
+      paymentStatus: input.paymentStatus,
+      paidPaise,
+      paymentMethod: input.paymentMethod ?? null,
+      notes: input.notes ?? null,
+      serviceId: input.serviceId ?? null,
+      repairId: (job?.get("repairId") as string | undefined) ?? null,
+      settings,
+      clientRequestId: input.clientRequestId,
+      actor,
+    });
+    tx.create(ref, { ...doc, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    if (job?.exists) addTimeline(tx, { id: job.id, customerId: String(job.get("customerId") ?? ""), dealerId: (job.get("dealerId") as string | null) ?? null }, { type: "invoice", message: `Invoice ${number.code} issued (${input.items.length} item${input.items.length === 1 ? "" : "s"})`, visibility: "internal", actor });
+    writeAudit(tx, { action: "invoice.create", actor, targetType: "productInvoice", targetId: ref.id, summary: `${number.code} · ${input.customerName} · ${totals.totalPaise / 100}`, after: { totalPaise: totals.totalPaise, paymentStatus: input.paymentStatus }, requestId: ctx.requestId });
+    return summary(doc, false);
+  });
+  if (!out.duplicate) await storePdf(out.invoiceId);
+  return out;
+}
+
+export async function updateInvoicePayment(ctx: CommandContext, input: z.output<typeof updateInvoicePaymentSchema>) {
+  need(ctx, "invoices.create");
+  const actor = actorOf(ctx);
+  const ref = invoices().doc(input.invoiceId);
+  const out = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound("Invoice");
+    const d = snap.data() as ProductInvoiceDoc;
+    if (d.status === "cancelled") throw new AppError("BUSINESS_RULE", "This invoice was cancelled.", { expose: true });
+    const paid = paidOrThrow(input.paymentStatus, d.totalPaise, input.paidPaise);
+    if (paid < d.paidPaise && !isAdmin(ctx.caller!)) throw forbidden("Only an admin can reduce the amount paid.");
+    tx.update(ref, { paymentStatus: input.paymentStatus, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentMethod: paid > 0 ? (input.paymentMethod ?? d.paymentMethod ?? null) : null, pdfPath: null, updatedAt: FieldValue.serverTimestamp() });
+    if (d.saleId) tx.update(sales().doc(d.saleId), { paymentStatus: input.paymentStatus, paidPaise: paid, updatedAt: FieldValue.serverTimestamp() });
+    writeAudit(tx, { action: "invoice.payment", actor, targetType: "productInvoice", targetId: ref.id, summary: `${d.code}: ${d.paymentStatus} → ${input.paymentStatus} (${paid / 100})`, requestId: ctx.requestId });
+    return { invoiceId: ref.id, paymentStatus: input.paymentStatus, paidPaise: paid };
+  });
+  await storePdf(input.invoiceId);
+  return out;
+}
+
+export async function cancelInvoice(ctx: CommandContext, input: z.output<typeof cancelInvoiceSchema>) {
+  const caller = need(ctx, "invoices.create");
+  if (!isAdmin(caller)) throw forbidden("Only an admin can cancel an invoice.");
+  const actor = actorOf(ctx);
+  const ref = invoices().doc(input.invoiceId);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound("Invoice");
+    const d = snap.data() as ProductInvoiceDoc;
+    if (d.status === "cancelled") return;
+    if (d.saleId) throw new AppError("BUSINESS_RULE", "This invoice belongs to a laptop sale. Cancel the sale instead.", { expose: true });
+    tx.update(ref, { status: "cancelled", cancelledReason: input.reason, cancelledAt: FieldValue.serverTimestamp(), pdfPath: null, updatedAt: FieldValue.serverTimestamp() });
+    writeAudit(tx, { action: "invoice.cancel", actor, targetType: "productInvoice", targetId: ref.id, summary: `Cancelled ${d.code}`, reason: input.reason, requestId: ctx.requestId });
+  });
+  await storePdf(input.invoiceId);
+  return { invoiceId: input.invoiceId, status: "cancelled" };
+}
+
+export interface InvoiceListRow {
+  id: string;
+  code: string;
+  kind: ProductInvoiceDoc["kind"];
+  status: ProductInvoiceDoc["status"];
+  customerName: string;
+  customerPhone: string;
+  itemCount: number;
+  firstItem: string;
+  totalPaise: number;
+  paidPaise: number;
+  balancePaise: number;
+  paymentStatus: InvoicePaymentStatus;
+  repairId: string | null;
+  saleCode: string | null;
+  createdBy: string;
+  issuedAtMs: number;
+  shareToken: string;
+}
+
+/** Admin / staff with invoices.view: all invoices. Other staff: the invoices they created. */
+export async function listInvoices(ctx: CommandContext, input: z.output<typeof listInvoicesSchema>): Promise<{ invoices: InvoiceListRow[]; scope: "all" | "mine" }> {
+  const c = need(ctx, ctx.caller?.role === "staff" && !ctx.caller.permissions.includes("invoices.view") ? "invoices.create" : "invoices.view");
+  const all = isAdmin(c) || c.permissions.includes("invoices.view");
+  const q = all ? invoices().orderBy("issuedAt", "desc").limit(input.limit) : invoices().where("createdBy.uid", "==", c.uid).limit(input.limit);
+  const snap = await q.get();
+  const rows = snap.docs.map((s) => {
+    const d = s.data() as ProductInvoiceDoc;
+    return {
+      id: s.id, code: d.code, kind: d.kind, status: d.status, customerName: d.customerName, customerPhone: d.customerPhone, itemCount: d.items.length,
+      firstItem: [d.items[0]?.brand, d.items[0]?.productName].filter(Boolean).join(" "), totalPaise: d.totalPaise, paidPaise: d.paidPaise, balancePaise: d.balancePaise,
+      paymentStatus: d.paymentStatus, repairId: d.repairId ?? null, saleCode: d.saleCode ?? null, createdBy: d.createdBy?.name ?? "", issuedAtMs: d.issuedAt?.toMillis?.() ?? 0, shareToken: d.shareToken,
+    };
+  });
+  rows.sort((a, b) => b.issuedAtMs - a.issuedAtMs);
+  return { invoices: rows, scope: all ? "all" : "mine" };
+}
+
+/** PDF for signed-in team members (download / print). */
+export async function getProductInvoicePdfFor(caller: Caller, invoiceId: string): Promise<{ bytes: Uint8Array; filename: string }> {
+  const snap = await invoices().doc(invoiceId).get();
+  if (!snap.exists) throw notFound("Invoice");
+  const d = snap.data() as ProductInvoiceDoc;
+  const ok = isAdmin(caller) || (caller.role === "staff" && (caller.permissions.includes("invoices.view") || caller.permissions.includes("sales.view") || ((caller.permissions.includes("invoices.create") || caller.permissions.includes("sales.create")) && d.createdBy?.uid === caller.uid)));
+  if (!ok) throw notFound("Invoice");
+  return { bytes: await renderProductInvoicePdf(toPdfInput(d)), filename: `${d.code}.pdf` };
+}
+
+/** PDF for the customer's link (from WhatsApp). The token is compared in constant time. */
+export async function getSharedInvoicePdf(invoiceId: string, token: string): Promise<{ bytes: Uint8Array; filename: string }> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(invoiceId) || !/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw notFound("Invoice");
+  const snap = await invoices().doc(invoiceId).get();
+  const d = snap.exists ? (snap.data() as ProductInvoiceDoc) : null;
+  const a = Buffer.from(sha256(token));
+  const b = Buffer.from(sha256(d?.shareToken ?? "x"));
+  if (!d || !timingSafeEqual(a, b)) throw notFound("Invoice");
+  return { bytes: await renderProductInvoicePdf(toPdfInput(d)), filename: `${d.code}.pdf` };
+}
+
+/* ----------------------------- refurbished sales ---------------------------- */
+
+export interface RefurbishedSaleDoc {
+  id: string;
+  code: string;
+  status: "completed" | "cancelled";
+  listingId: string;
+  laptop: { title: string; brand: string; model: string; processor: string | null; ramGb: number | null; storage: string | null; grade: string; warrantyMonths: number };
+  customerName: string;
+  customerPhone: string;
+  listPricePaise: number;
+  sellingPricePaise: number;
+  discountPaise: number;
+  gstRateBps: number;
+  totalPaise: number;
+  paymentStatus: InvoicePaymentStatus;
+  paidPaise: number;
+  paymentMethod: string | null;
+  invoiceId: string;
+  invoiceCode: string;
+  notes: string | null;
+  soldBy: Actor;
+  soldAt: Timestamp;
+  clientRequestId: string;
+  cancelledReason?: string | null;
+}
+
+export async function recordRefurbishedSale(ctx: CommandContext, input: z.output<typeof recordRefurbishedSaleSchema>) {
+  const caller = need(ctx, "sales.create");
+  const actor = actorOf(ctx);
+  const saleRef = sales().doc(deterministicId("rsale", caller.uid, input.clientRequestId));
+  const invRef = invoices().doc(deterministicId("pinv-sale", saleRef.id));
+  const listingRef = db().collection(COLLECTIONS.refurbishedListings).doc(input.listingId);
+  const out = await db().runTransaction(async (tx) => {
+    const [existing, listing] = await Promise.all([tx.get(saleRef), tx.get(listingRef)]);
+    if (existing.exists) {
+      const s = existing.data() as RefurbishedSaleDoc;
+      return { saleId: s.id, code: s.code, invoiceId: s.invoiceId, invoiceCode: s.invoiceCode, totalPaise: s.totalPaise, shareToken: ((await tx.get(invRef)).get("shareToken") as string) ?? "", duplicate: true };
+    }
+    if (!listing.exists || listing.get("deleted")) throw notFound("Laptop");
+    const l = listing.data() as Record<string, unknown>;
+    // The check that makes double-selling impossible: inside the same transaction as the write.
+    if (l.status === "sold" || l.soldSaleId) throw new AppError("CONFLICT", "This laptop has already been sold.", { rule: "ALREADY_SOLD", expose: true });
+    if (l.status !== "available" && l.status !== "reserved") throw new AppError("BUSINESS_RULE", "Only laptops that are available (or reserved) can be sold.", { expose: true });
+    const settings = await getSettings(tx);
+    const saleNo = await reserveNumber(tx, "refurbishedSale", "SALE");
+    const invNo = await reserveNumber(tx, "invoice", settings.numbering.invoice);
+    const totals = totalsOrThrow([{ productName: String(l.title), brand: String(l.brand), model: [l.model, l.processor, l.ramGb ? `${l.ramGb} GB RAM` : null, l.storage].filter(Boolean).join(" · "), quantity: 1, unitPricePaise: input.sellingPricePaise, discountPaise: input.discountPaise ?? 0 }], input.gstRateBps);
+    const paidPaise = paidOrThrow(input.paymentStatus, totals.totalPaise, input.paidPaise);
+    saleNo.commit();
+    invNo.commit();
+    const warrantyMonths = Number(l.warrantyMonths ?? 0);
+    const inv = invoiceDoc(invRef, invNo.code, {
+      kind: "refurbished_sale",
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      totals,
+      paymentStatus: input.paymentStatus,
+      paidPaise,
+      paymentMethod: input.paymentMethod ?? null,
+      notes: input.notes ?? null,
+      saleId: saleRef.id,
+      saleCode: saleNo.code,
+      listingId: listingRef.id,
+      warrantyMonths,
+      settings,
+      clientRequestId: input.clientRequestId,
+      actor,
+    });
+    const sale: RefurbishedSaleDoc = {
+      id: saleRef.id,
+      code: saleNo.code,
+      status: "completed",
+      listingId: listingRef.id,
+      laptop: { title: String(l.title), brand: String(l.brand), model: String(l.model), processor: (l.processor as string) ?? null, ramGb: (l.ramGb as number) ?? null, storage: (l.storage as string) ?? null, grade: String(l.grade), warrantyMonths },
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      listPricePaise: Number(l.pricePaise) - Number(l.discountPaise ?? 0),
+      sellingPricePaise: input.sellingPricePaise,
+      discountPaise: input.discountPaise ?? 0,
+      gstRateBps: input.gstRateBps,
+      totalPaise: totals.totalPaise,
+      paymentStatus: input.paymentStatus,
+      paidPaise,
+      paymentMethod: paidPaise > 0 ? (input.paymentMethod ?? null) : null,
+      invoiceId: invRef.id,
+      invoiceCode: invNo.code,
+      notes: input.notes ?? null,
+      soldBy: actor,
+      soldAt: Timestamp.now(),
+      clientRequestId: input.clientRequestId,
+    };
+    tx.create(saleRef, { ...sale, createdAt: FieldValue.serverTimestamp() });
+    tx.create(invRef, { ...inv, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    // Stock updates automatically: the laptop leaves the website at once.
+    tx.update(listingRef, { status: "sold", soldSaleId: saleRef.id, soldAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    writeAudit(tx, { action: "refurbished.sale", actor, targetType: "refurbishedSale", targetId: saleRef.id, summary: `${saleNo.code}: ${String(l.title)} → ${input.customerName} · ${totals.totalPaise / 100}`, after: { invoice: invNo.code, paymentStatus: input.paymentStatus }, requestId: ctx.requestId });
+    return { saleId: saleRef.id, code: saleNo.code, invoiceId: invRef.id, invoiceCode: invNo.code, totalPaise: totals.totalPaise, shareToken: inv.shareToken, duplicate: false };
+  });
+  if (!out.duplicate) await storePdf(out.invoiceId);
+  return out;
+}
+
+export async function cancelRefurbishedSale(ctx: CommandContext, input: z.output<typeof cancelRefurbishedSaleSchema>) {
+  const caller = need(ctx, "sales.create");
+  if (!isAdmin(caller)) throw forbidden("Only an admin can cancel a sale.");
+  const actor = actorOf(ctx);
+  const saleRef = sales().doc(input.saleId);
+  const result = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(saleRef);
+    if (!snap.exists) throw notFound("Sale");
+    const s = snap.data() as RefurbishedSaleDoc;
+    if (s.status === "cancelled") return { invoiceId: s.invoiceId };
+    const listingRef = db().collection(COLLECTIONS.refurbishedListings).doc(s.listingId);
+    const listing = await tx.get(listingRef);
+    tx.update(saleRef, { status: "cancelled", cancelledReason: input.reason, cancelledAt: FieldValue.serverTimestamp(), cancelledBy: actor });
+    tx.update(invoices().doc(s.invoiceId), { status: "cancelled", cancelledReason: `Sale ${s.code} cancelled: ${input.reason}`, pdfPath: null, updatedAt: FieldValue.serverTimestamp() });
+    // Back in stock (unless the listing was deleted meanwhile).
+    if (listing.exists && listing.get("soldSaleId") === s.id) tx.update(listingRef, { status: listing.get("deleted") ? "hidden" : "available", soldSaleId: null, soldAt: null, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    writeAudit(tx, { action: "refurbished.sale_cancel", actor, targetType: "refurbishedSale", targetId: s.id, summary: `Cancelled ${s.code} (${s.laptop.title})`, reason: input.reason, requestId: ctx.requestId });
+    return { invoiceId: s.invoiceId };
+  });
+  await storePdf(result.invoiceId);
+  return { saleId: input.saleId, status: "cancelled" };
+}
+
+export async function listRefurbishedSales(ctx: CommandContext) {
+  need(ctx, ctx.caller?.role === "staff" && !ctx.caller.permissions.includes("sales.view") ? "sales.create" : "sales.view");
+  const snap = await sales().orderBy("soldAt", "desc").limit(300).get();
+  const invoiceRefs = snap.docs.map((d) => invoices().doc(String(d.get("invoiceId"))));
+  const invs = invoiceRefs.length ? await db().getAll(...invoiceRefs) : [];
+  const tokens = new Map(invs.filter((s) => s.exists).map((s) => [s.id, String(s.get("shareToken") ?? "")]));
+  return {
+    sales: snap.docs.map((d) => {
+      const s = d.data() as RefurbishedSaleDoc;
+      return { ...s, soldAtMs: s.soldAt?.toMillis?.() ?? 0, soldAt: undefined, shareToken: tokens.get(s.invoiceId) ?? "" };
+    }),
+  };
+}
+
+export async function getInvoiceShare(ctx: CommandContext, input: z.output<typeof invoiceRefSchema>) {
+  const c = ctx.caller;
+  if (!c) throw forbidden();
+  const snap = await invoices().doc(input.invoiceId).get();
+  if (!snap.exists) throw notFound("Invoice");
+  const d = snap.data() as ProductInvoiceDoc;
+  const ok = isAdmin(c) || (c.role === "staff" && (c.permissions.includes("invoices.view") || c.permissions.includes("sales.view") || d.createdBy?.uid === c.uid));
+  if (!ok) throw notFound("Invoice");
+  return summary(d, false);
+}
+

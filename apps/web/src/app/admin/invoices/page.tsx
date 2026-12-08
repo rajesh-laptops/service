@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { AdminInvoices } from "@/features/admin/business";
+import { AdminInvoicesHub } from "@/features/invoices/admin-hub";
 
 export default function Page() {
   return (
     <Suspense>
-      <AdminInvoices />
+      <AdminInvoicesHub />
     </Suspense>
   );
 }

@@ -177,6 +177,9 @@ export function AdminDashboard() {
           <Button asChild variant="outline">
             <Link href="/admin/bookings">{t("nav.items.bookings")}</Link>
           </Button>
+          <Button asChild variant="outline" data-testid="dashboard-invoice">
+            <Link href="/admin/invoices/new">Invoice</Link>
+          </Button>
           <Button asChild>
             <Link href="/admin/services/new">{t("register.button")}</Link>
           </Button>

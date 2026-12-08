@@ -35,6 +35,8 @@ export const PERMISSIONS = [
   "payments.refund",
   "invoices.view",
   "invoices.create",
+  "sales.view",
+  "sales.create",
   "inventory.view",
   "inventory.manage",
   "customers.view",

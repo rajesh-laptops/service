@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { refurbishedImageUrl } from "@/features/public/business";
 import { clientEnv } from "@/lib/env/client-env";
 import { useReady } from "@/features/admin/operations";
+import { RefurbishedSalesHistory, SellLaptopDialog } from "@/features/invoices/invoices";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLiveCollection } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -69,8 +71,10 @@ export function AdminRefurbished() {
   // Deleted listings are kept for sales history but not shown here.
   const state = live.data ? { ...live, data: live.data.filter((l) => !l.deleted) } : live;
   const canManage = has("inventory.manage");
-  return (
-    <PortalPage title={t("nav.items.refurbished")} description={t("refurbished.description")} actions={canManage ? <NewListingDialog /> : null}>
+  const canSell = has("sales.create");
+  const canSeeSales = has("sales.view") || canSell;
+  const [salesKey, setSalesKey] = useState(0);
+  const table = (
       <LiveTable
         testId="refurbished-table"
         state={state}
@@ -101,18 +105,29 @@ export function AdminRefurbished() {
             id: "actions",
             header: t("common.actions"),
             cell: (l) =>
-              canManage ? (
+              canManage || canSell ? (
                 <div className="flex items-center gap-1">
+                  {canSell && (l.status === "available" || l.status === "reserved") ? <SellLaptopDialog listing={l} onSold={() => setSalesKey((k) => k + 1)} /> : null}
                   {l.status === "available" ? (
                     <Button asChild size="sm" variant="ghost"><a href={`/refurbished/${l.id}`} target="_blank" rel="noreferrer" aria-label="View on website"><ExternalLinkIcon /></a></Button>
                   ) : null}
-                  <EditListingDialog l={l} />
-                  <CommandButton command="deleteRefurbishedListing" input={{ listingId: l.id }} label={<Trash2Icon />} variant="ghost" confirm={`Delete “${l.title}”? It is removed from the website and this list. Past sales keep their record.`} success={t("common.deleted")} testId={`refurb-delete-${l.id}`} />
+                  {canManage ? <EditListingDialog l={l} /> : null}
+                  {canManage ? <CommandButton command="deleteRefurbishedListing" input={{ listingId: l.id }} label={<Trash2Icon />} variant="ghost" confirm={`Delete “${l.title}”? It is removed from the website and this list. Past sales keep their record.`} success={t("common.deleted")} testId={`refurb-delete-${l.id}`} /> : null}
                 </div>
               ) : null,
           },
         ]}
       />
+  );
+  return (
+    <PortalPage title={t("nav.items.refurbished")} description={t("refurbished.description")} actions={canManage ? <NewListingDialog /> : null}>
+      {canSeeSales ? (
+        <Tabs defaultValue="stock">
+          <TabsList><TabsTrigger value="stock">Stock</TabsTrigger><TabsTrigger value="sales" data-testid="refurb-sales-tab">Sales history</TabsTrigger></TabsList>
+          <TabsContent value="stock" className="mt-4">{table}</TabsContent>
+          <TabsContent value="sales" className="mt-4"><RefurbishedSalesHistory reloadKey={salesKey} /></TabsContent>
+        </Tabs>
+      ) : table}
     </PortalPage>
   );
 }

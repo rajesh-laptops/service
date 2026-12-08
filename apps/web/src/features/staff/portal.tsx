@@ -7,6 +7,7 @@ import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import {
   AlertTriangleIcon,
+  ReceiptIcon,
   CameraIcon,
   CheckCircle2Icon,
   ClockIcon,
@@ -168,6 +169,7 @@ export function StaffDashboard() {
   const overdue = mine.filter((j) => isOverdueJob(j, nowMs));
   const unreadCount = (notifications.data ?? []).filter((item) => !item.read).length;
   const canCreateService = profile?.role === "admin" || Boolean(profile?.permissions?.includes("services.create"));
+  const canInvoice = profile?.role === "admin" || Boolean(profile?.permissions?.includes("invoices.create"));
   const sp = staffProfile.data;
 
   const firstName = (profile?.displayName ?? "").split(" ")[0] ?? "";
@@ -184,7 +186,12 @@ export function StaffDashboard() {
     <PortalPage
       title={t("dashboard.greetingLine", { greeting, name: firstName })}
       description={t("staffPortal.todayLine")}
-      actions={canCreateService ? <Button asChild data-testid="walk-in"><Link href="/staff/repair/new"><PlusIcon /> {t("register.button")}</Link></Button> : null}
+      actions={canCreateService || canInvoice ? (
+        <>
+          {canInvoice ? <Button asChild variant="outline" data-testid="staff-invoice"><Link href="/staff/invoices/new"><ReceiptIcon /> Invoice</Link></Button> : null}
+          {canCreateService ? <Button asChild data-testid="walk-in"><Link href="/staff/repair/new"><PlusIcon /> {t("register.button")}</Link></Button> : null}
+        </>
+      ) : null}
     >
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Badge tone="outline" className="gap-1.5">

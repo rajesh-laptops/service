@@ -518,3 +518,67 @@ export function daysBetween(start: Date, end: Date): number {
 export * from "./sales";
 export * from "./attendance";
 export * from "./whatsapp";
+
+/* ============================ product invoices ============================= */
+
+export const GST_RATES_BPS = [0, 500, 1200, 1800, 2800] as const;
+export const INVOICE_PAYMENT_STATUSES = ["paid", "partial", "unpaid"] as const;
+export type InvoicePaymentStatus = (typeof INVOICE_PAYMENT_STATUSES)[number];
+
+export interface InvoiceItemInput {
+  productName: string;
+  brand: string;
+  model?: string | null;
+  quantity: number;
+  unitPricePaise: number;
+  discountPaise?: number;
+}
+export interface InvoiceItemLine extends InvoiceItemInput {
+  model: string | null;
+  discountPaise: number;
+  grossPaise: number;
+  amountPaise: number;
+}
+export interface InvoiceTotals {
+  items: InvoiceItemLine[];
+  subtotalPaise: number;
+  discountPaise: number;
+  taxableValuePaise: number;
+  gstRateBps: number;
+  taxPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  totalPaise: number;
+}
+
+/**
+ * Invoice arithmetic in integer paise (never floating rupees). GST is added on the discounted
+ * (taxable) value and split equally into CGST + SGST (intra-state).
+ */
+export function computeInvoiceTotals(items: readonly InvoiceItemInput[], gstRateBps: number): InvoiceTotals {
+  if (!items.length) throw new Error("At least one item is required.");
+  if (!(GST_RATES_BPS as readonly number[]).includes(gstRateBps)) throw new Error("Unsupported GST rate.");
+  const lines = items.map((it) => {
+    if (!Number.isInteger(it.quantity) || it.quantity < 1) throw new Error("Quantity must be a whole number of at least 1.");
+    if (!Number.isInteger(it.unitPricePaise) || it.unitPricePaise < 0) throw new Error("Unit price must be a positive amount.");
+    const discountPaise = it.discountPaise ?? 0;
+    const grossPaise = it.quantity * it.unitPricePaise;
+    if (!Number.isInteger(discountPaise) || discountPaise < 0 || discountPaise > grossPaise) throw new Error(`Discount on “${it.productName}” can't be more than its price.`);
+    return { ...it, model: it.model?.trim() || null, discountPaise, grossPaise, amountPaise: grossPaise - discountPaise };
+  });
+  const subtotalPaise = lines.reduce((s, l) => s + l.grossPaise, 0);
+  const discountPaise = lines.reduce((s, l) => s + l.discountPaise, 0);
+  const taxableValuePaise = subtotalPaise - discountPaise;
+  const taxPaise = Math.round((taxableValuePaise * gstRateBps) / 10_000);
+  const cgstPaise = Math.floor(taxPaise / 2);
+  return { items: lines, subtotalPaise, discountPaise, taxableValuePaise, gstRateBps, taxPaise, cgstPaise, sgstPaise: taxPaise - cgstPaise, totalPaise: taxableValuePaise + taxPaise };
+}
+
+/** Paid / partial / unpaid must agree with the amount received. Returns the amount paid. */
+export function resolveInvoicePayment(status: InvoicePaymentStatus, totalPaise: number, paidPaise?: number | null): number {
+  if (status === "paid") return totalPaise;
+  if (status === "unpaid") return 0;
+  const p = paidPaise ?? 0;
+  if (!Number.isInteger(p) || p <= 0 || p >= totalPaise) throw new Error("For a partial payment, enter an amount more than ₹0 and less than the total.");
+  return p;
+}

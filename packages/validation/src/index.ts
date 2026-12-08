@@ -1472,3 +1472,54 @@ export function toFieldErrors(error: z.ZodError): Record<string, string[]> {
 export { z };
 
 export const refurbishedRefSchema = z.object({ listingId: idSchema });
+
+/* ------------------------- product invoices & sales ------------------------- */
+
+const paiseAmount = z.number().int().min(0, V.invalidAmount).max(1_000_000_000, V.invalidAmount);
+export const invoiceItemSchema = z
+  .object({
+    productName: requiredText(1, 120),
+    brand: requiredText(1, 60),
+    model: optionalText(80),
+    quantity: z.number().int().min(1, "Quantity must be at least 1").max(999),
+    unitPricePaise: paiseAmount,
+    discountPaise: paiseAmount.optional().default(0),
+  })
+  .refine((i) => (i.discountPaise ?? 0) <= i.quantity * i.unitPricePaise, { message: "Discount can't be more than the item price.", path: ["discountPaise"] });
+
+const invoicePaymentFields = {
+  gstRateBps: z.union([z.literal(0), z.literal(500), z.literal(1200), z.literal(1800), z.literal(2800)]).default(0),
+  paymentStatus: z.enum(["paid", "partial", "unpaid"], { error: V.invalidOption }),
+  /** Amount received (needed for a partial payment). */
+  paidPaise: paiseAmount.optional(),
+  paymentMethod: z.enum(PAYMENT_METHODS, { error: V.invalidOption }).optional(),
+};
+
+export const createInvoiceSchema = z.object({
+  customerName: requiredText(2, 80),
+  customerPhone: indianMobileSchema,
+  items: z.array(invoiceItemSchema).min(1, "Add at least one product.").max(50, "Up to 50 products per invoice."),
+  ...invoicePaymentFields,
+  /** Optional link to a registered repair. */
+  serviceId: idSchema.optional(),
+  notes: optionalText(500),
+  clientRequestId: requestIdSchema,
+});
+
+export const invoiceRefSchema = z.object({ invoiceId: idSchema });
+export const cancelInvoiceSchema = z.object({ invoiceId: idSchema, reason: requiredText(3, 300) });
+export const updateInvoicePaymentSchema = z.object({ invoiceId: idSchema, paymentStatus: invoicePaymentFields.paymentStatus, paidPaise: invoicePaymentFields.paidPaise, paymentMethod: invoicePaymentFields.paymentMethod });
+export const listInvoicesSchema = z.object({ limit: z.number().int().min(1).max(500).default(200) }).prefault({});
+
+export const recordRefurbishedSaleSchema = z.object({
+  listingId: idSchema,
+  customerName: requiredText(2, 80),
+  customerPhone: indianMobileSchema,
+  /** Price before the sale discount (pre-filled with the listing's price after its discount). */
+  sellingPricePaise: z.number().int().min(100, V.invalidAmount).max(100_000_000, V.invalidAmount),
+  discountPaise: paiseAmount.optional().default(0),
+  ...invoicePaymentFields,
+  notes: optionalText(500),
+  clientRequestId: requestIdSchema,
+}).refine((v) => (v.discountPaise ?? 0) < v.sellingPricePaise, { message: "Discount must be less than the selling price.", path: ["discountPaise"] });
+export const cancelRefurbishedSaleSchema = z.object({ saleId: idSchema, reason: requiredText(3, 300) });

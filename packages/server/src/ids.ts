@@ -6,7 +6,7 @@ import { AppError } from "./errors";
 import { db } from "./firebase";
 import { businessYear } from "./time";
 
-export type NumberedKind = keyof BusinessSettingsDoc["numbering"] | "customer" | "part" | "dealerOrder";
+export type NumberedKind = keyof BusinessSettingsDoc["numbering"] | "customer" | "part" | "dealerOrder" | "refurbishedSale";
 
 /**
  * Concurrency-safe business number allocation. MUST be called in the read phase of a Firestore
