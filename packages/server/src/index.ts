@@ -16,7 +16,7 @@ export { approvalLinkPath } from "./modules/public";
 export { listPublicMedia } from "./modules/media";
 export { inviteUrlFor, randomToken, sha256, trackingPathFor, trackingUrlFor } from "./crypto";
 export { buildStaffInvitationEmail, getEmailProviderStatus, sendTransactionalEmail } from "./email/service";
-export { listPublicRefurbished } from "./modules/refurbished";
+export { getPublicRefurbished, listPublicRefurbished, type PublicRefurbishedItem } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";
 export { parseReviewsText, reviewFingerprint, type ParsedReview } from "./reviews/parse";

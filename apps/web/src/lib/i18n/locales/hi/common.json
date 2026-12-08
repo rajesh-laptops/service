@@ -71,7 +71,8 @@
     "add": "जोड़ें",
     "takePhoto": "फ़ोटो खींचें",
     "choosePhotos": "फ़ोटो चुनें",
-    "photoCount": "{max} में से {count} फ़ोटो"
+    "photoCount": "{max} में से {count} फ़ोटो",
+    "deleted": "हटा दिया गया"
   },
   "locales": {
     "en": "English",
@@ -2038,7 +2039,9 @@
     "storage": "स्टोरेज",
     "title": "शीर्षक",
     "warrantyBadge": "{months} महीने की वारंटी",
-    "warrantyMonths": "वारंटी (महीने)"
+    "warrantyMonths": "वारंटी (महीने)",
+    "viewDetails": "विवरण देखें",
+    "discount": "छूट (₹)"
   },
   "reviews": {
     "allRatings": "सभी रेटिंग",

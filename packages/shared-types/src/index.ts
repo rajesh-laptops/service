@@ -855,9 +855,15 @@ export interface RefurbishedListingDoc extends Audited {
   grade: RefurbishedGrade;
   conditionNotes: string | null;
   pricePaise: Paise;
+  /** Discount off pricePaise; selling price = pricePaise − discountPaise. */
+  discountPaise?: Paise;
   warrantyMonths: number;
   images: string[];
   status: RefurbishedStatus;
+  /** Set when removed by an admin (kept for sales history). */
+  deleted?: boolean;
+  /** Set when sold through Refurbished sales. */
+  soldSaleId?: string | null;
 }
 
 /* ---------------------------- staff money entries --------------------------- */

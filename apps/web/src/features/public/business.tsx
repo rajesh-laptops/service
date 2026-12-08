@@ -394,9 +394,37 @@ export interface RefurbishedItem {
   grade: string;
   conditionNotes: string | null;
   pricePaise: number;
+  discountPaise?: number;
   warrantyMonths: number;
   images: string[];
   status: string;
+}
+
+/**
+ * Saved photos are either full Firebase download links (current uploads) or bare storage paths
+ * (older listings). Both become a working public URL; full links are never wrapped twice.
+ */
+export function refurbishedImageUrl(bucket: string | null, image: string | null | undefined): string | null {
+  if (!image) return null;
+  if (/^https:\/\//i.test(image)) return image;
+  if (image.startsWith("/")) return image;
+  return bucket ? `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(image)}?alt=media` : null;
+}
+
+export function RefurbishedPrice({ pricePaise, discountPaise = 0, size = "md" }: { pricePaise: number; discountPaise?: number; size?: "md" | "lg" }) {
+  const final = pricePaise - (discountPaise > 0 && discountPaise < pricePaise ? discountPaise : 0);
+  const off = final < pricePaise ? Math.round(((pricePaise - final) / pricePaise) * 100) : 0;
+  return (
+    <div>
+      <p className={cn("font-semibold tabular-nums", size === "lg" ? "text-3xl" : "text-xl")} data-testid="refurb-price"><Money paise={final} /></p>
+      {off > 0 ? (
+        <p className="mt-0.5 flex items-center gap-2 text-xs">
+          <span className="text-muted-foreground line-through tabular-nums"><Money paise={pricePaise} /></span>
+          <span className="rounded bg-success-soft px-1.5 py-0.5 font-semibold text-success">{off}% off</span>
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 function RefurbishedImage({ src, alt }: { src: string | null; alt: string }) {
@@ -418,41 +446,43 @@ function RefurbishedImage({ src, alt }: { src: string | null; alt: string }) {
 export function RefurbishedGrid({ items, bucket, whatsapp }: { items: RefurbishedItem[]; bucket: string | null; whatsapp: string | null }) {
   const { t } = useI18n();
   const waNumber = whatsapp || BUSINESS_DEFAULTS.whatsappNumber;
-  const img = (path: string) => (bucket ? `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media` : null);
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="refurbished-grid">
       {items.map((l) => {
-        const src = l.images[0] ? img(l.images[0]) : null;
+        const src = refurbishedImageUrl(bucket, l.images[0]);
+        const href = `/refurbished/${encodeURIComponent(l.id)}`;
         return (
-          <article key={l.id} className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card">
-            <div className="relative aspect-[4/3] overflow-hidden bg-muted">
+          <article key={l.id} className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card" data-testid="refurb-card">
+            <Link href={href} className="relative block aspect-[4/3] overflow-hidden bg-muted" aria-label={`${l.title} — ${t("refurbished.viewDetails")}`}>
               <RefurbishedImage src={src} alt={l.title} />
-              {l.status === "reserved" ? (
-                <span className="absolute top-3 left-3 rounded-md bg-warning px-2.5 py-1 text-xs font-semibold text-warning-foreground shadow-xs">
-                  {t("refurbished.statuses.reserved")}
-                </span>
+              {l.images.length > 1 ? (
+                <span className="absolute right-3 bottom-3 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white">{l.images.length} photos</span>
               ) : null}
-            </div>
+            </Link>
             <div className="flex flex-1 flex-col gap-2 p-5">
               <p className="text-xs font-medium text-primary">
                 {l.brand} · {t(`refurbished.grades.${l.grade}` as TranslationKey)}
               </p>
-              <h3 className="font-semibold text-foreground">{l.title}</h3>
+              <h3 className="font-semibold text-foreground">
+                <Link href={href} className="hover:underline">{l.title}</Link>
+              </h3>
               <p className="text-sm text-muted-foreground">
                 {[l.processor, l.ramGb ? `${l.ramGb} GB RAM` : null, l.storage, l.display].filter(Boolean).join(" · ")}
               </p>
-              {l.conditionNotes ? <p className="text-sm text-muted-foreground">{l.conditionNotes}</p> : null}
               <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-3.5">
                 <div>
-                  <p className="text-xl font-semibold tabular-nums">
-                    <Money paise={l.pricePaise} />
-                  </p>
+                  <RefurbishedPrice pricePaise={l.pricePaise} discountPaise={l.discountPaise} />
                   {l.warrantyMonths > 0 ? (
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-success">
                       <ShieldCheckIcon className="size-3.5" /> {t("refurbished.warrantyBadge", { months: l.warrantyMonths })}
                     </p>
                   ) : null}
                 </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Button asChild size="sm" variant="outline">
+                  <Link href={href}>{t("refurbished.viewDetails")}</Link>
+                </Button>
                 <Button asChild size="sm">
                   <a href={waHref(waNumber, t("refurbished.enquiry", { title: l.title }))} target="_blank" rel="noreferrer">
                     {t("refurbished.enquire")}
@@ -463,6 +493,29 @@ export function RefurbishedGrid({ items, bucket, whatsapp }: { items: Refurbishe
           </article>
         );
       })}
+    </div>
+  );
+}
+
+/** Photo gallery for a refurbished laptop's details page. */
+export function RefurbishedGallery({ images, title }: { images: string[]; title: string }) {
+  const [active, setActive] = useState(0);
+  const current = images[active] ?? null;
+  return (
+    <div className="space-y-3" data-testid="refurb-gallery">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-muted">
+        <RefurbishedImage key={current ?? "none"} src={current} alt={`${title} — photo ${active + 1}`} />
+      </div>
+      {images.length > 1 ? (
+        <div className="grid grid-cols-5 gap-2 sm:grid-cols-6">
+          {images.map((src, i) => (
+            <button key={src} type="button" onClick={() => setActive(i)} aria-label={`Photo ${i + 1}`} aria-pressed={i === active} className={cn("aspect-square overflow-hidden rounded-lg border-2 bg-muted transition-colors", i === active ? "border-primary" : "border-transparent hover:border-border")}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- Firebase Storage URL */}
+              <img src={src} alt="" className="size-full object-cover" loading="lazy" />
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -71,7 +71,8 @@
     "add": "జోడించండి",
     "takePhoto": "ఫోటో తీయండి",
     "choosePhotos": "ఫోటోలు ఎంచుకోండి",
-    "photoCount": "{max} లో {count} ఫోటోలు"
+    "photoCount": "{max} లో {count} ఫోటోలు",
+    "deleted": "తొలగించబడింది"
   },
   "locales": {
     "en": "English",
@@ -2038,7 +2039,9 @@
     "storage": "స్టోరేజ్",
     "title": "శీర్షిక",
     "warrantyBadge": "{months} నెలల వారంటీ",
-    "warrantyMonths": "వారంటీ (నెలలు)"
+    "warrantyMonths": "వారంటీ (నెలలు)",
+    "viewDetails": "వివరాలు చూడండి",
+    "discount": "డిస్కౌంట్ (₹)"
   },
   "reviews": {
     "allRatings": "అన్ని రేటింగ్‌లు",

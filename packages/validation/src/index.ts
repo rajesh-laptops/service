@@ -953,7 +953,8 @@ export type SettingsUpdateInput = z.input<typeof settingsUpdateSchema>;
 
 /* -------------------------------- refurbished ------------------------------- */
 
-export const refurbishedListingSchema = z.object({
+export const refurbishedListingSchema = z
+  .object({
   listingId: idSchema.optional(),
   title: requiredText(3, 120),
   brand: requiredText(1, 40),
@@ -965,6 +966,8 @@ export const refurbishedListingSchema = z.object({
   grade: z.enum(REFURBISHED_GRADES, { error: V.invalidOption }),
   conditionNotes: optionalText(500),
   pricePaise: z.number().int().min(100, V.invalidAmount).max(100_000_000, V.invalidAmount),
+  /** Discount off the price shown to customers (paise). Selling price = price − discount. */
+  discountPaise: z.number().int().min(0, V.invalidAmount).max(100_000_000, V.invalidAmount).optional().default(0),
   warrantyMonths: z.number().int().min(0).max(36),
   images: z
     .array(
@@ -972,12 +975,13 @@ export const refurbishedListingSchema = z.object({
         .string()
         .trim()
         .max(1000)
-        .refine((v) => /^refurbished\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || isSafeMediaReference(v), V.invalidOption),
+        .refine((v) => /^refurbished\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || (isSafeMediaReference(v) && mediaObjectPath(v).startsWith("refurbished/")), V.invalidOption),
     )
     .max(8)
     .default([]),
   status: z.enum(REFURBISHED_STATUSES).default("available"),
-});
+})
+  .refine((v) => (v.discountPaise ?? 0) < v.pricePaise, { message: "Discount must be less than the price.", path: ["discountPaise"] });
 
 export const reportSchema = z
   .object({
@@ -1456,3 +1460,5 @@ export function toFieldErrors(error: z.ZodError): Record<string, string[]> {
 }
 
 export { z };
+
+export const refurbishedRefSchema = z.object({ listingId: idSchema });

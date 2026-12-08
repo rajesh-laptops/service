@@ -1,6 +1,6 @@
 import { COLLECTIONS } from "@lsc/constants";
 import type { RefurbishedListingDoc } from "@lsc/shared-types";
-import { refurbishedListingSchema, type z } from "@lsc/validation";
+import type { refurbishedListingSchema, refurbishedRefSchema, z } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
@@ -15,7 +15,11 @@ export async function upsertRefurbishedListing(ctx: CommandContext, input: z.out
   const ref = input.listingId ? col().doc(input.listingId) : col().doc();
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (input.listingId && !snap.exists) throw new AppError("NOT_FOUND", "Listing not found.");
+    if (input.listingId && (!snap.exists || snap.get("deleted"))) throw new AppError("NOT_FOUND", "Listing not found.");
+    // A laptop sold through Refurbished sales stays sold; cancel the sale to make it available again.
+    if (snap.exists && snap.get("soldSaleId") && input.status !== "sold") {
+      throw new AppError("BUSINESS_RULE", "This laptop was sold (sale recorded). Cancel the sale to put it back on sale.", { rule: "LISTING_SOLD", expose: true, fieldErrors: { status: ["Sold through a recorded sale"] } });
+    }
     const { listingId: _ignored, ...data } = input;
     const doc = {
       ...data,
@@ -25,29 +29,58 @@ export async function upsertRefurbishedListing(ctx: CommandContext, input: z.out
       storage: data.storage ?? null,
       display: data.display ?? null,
       conditionNotes: data.conditionNotes ?? null,
+      discountPaise: data.discountPaise ?? 0,
+      deleted: false,
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: actor.uid,
-      ...(snap.exists ? {} : { createdAt: FieldValue.serverTimestamp(), createdBy: actor.uid }),
+      ...(snap.exists ? {} : { createdAt: FieldValue.serverTimestamp(), createdBy: actor.uid, soldSaleId: null }),
     };
     tx.set(ref, doc, { merge: true });
-    writeAudit(tx, { action: snap.exists ? "refurbished.update" : "refurbished.create", actor, targetType: "refurbished", targetId: ref.id, summary: `${data.title} · ${data.status}`, after: { pricePaise: data.pricePaise, status: data.status }, requestId: ctx.requestId });
+    writeAudit(tx, { action: snap.exists ? "refurbished.update" : "refurbished.create", actor, targetType: "refurbished", targetId: ref.id, summary: `${data.title} · ${data.status}`, after: { pricePaise: data.pricePaise, discountPaise: data.discountPaise ?? 0, status: data.status, images: data.images.length }, requestId: ctx.requestId });
     return { listingId: ref.id };
   });
 }
 
-/** Public catalogue: only listings marked available or reserved, newest first. */
-export async function listPublicRefurbished(): Promise<Omit<RefurbishedListingDoc, "createdBy" | "updatedBy" | "createdAt" | "updatedAt">[]> {
-  const snap = await col().where("status", "in", ["available", "reserved"]).limit(100).get();
-  const sorted = [...snap.docs].sort((a, b) => {
-    const at = (a.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
-    const bt = (b.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
-    return bt - at;
+/** Admin: remove a listing. Kept in the database (hidden) so past sales still show what was sold. */
+export async function deleteRefurbishedListing(ctx: CommandContext, input: z.output<typeof refurbishedRefSchema>) {
+  const actor = actorOf(ctx);
+  const ref = col().doc(input.listingId);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("deleted")) throw new AppError("NOT_FOUND", "Listing not found.");
+    tx.update(ref, { deleted: true, status: snap.get("status") === "sold" ? "sold" : "hidden", deletedAt: FieldValue.serverTimestamp(), deletedBy: actor.uid, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    writeAudit(tx, { action: "refurbished.delete", actor, targetType: "refurbished", targetId: ref.id, summary: `Deleted ${snap.get("title")}`, requestId: ctx.requestId });
+    return { listingId: ref.id };
   });
-  return sorted.slice(0, 24).map((d) => {
-    const x = d.data() as RefurbishedListingDoc;
-    return {
-      id: d.id, title: x.title, brand: x.brand, model: x.model, processor: x.processor, ramGb: x.ramGb, storage: x.storage, display: x.display,
-      grade: x.grade, conditionNotes: x.conditionNotes, pricePaise: x.pricePaise, warrantyMonths: x.warrantyMonths, images: x.images, status: x.status,
-    } as never;
-  });
+}
+
+export type PublicRefurbishedItem = Omit<RefurbishedListingDoc, "createdBy" | "updatedBy" | "createdAt" | "updatedAt" | "deleted" | "soldSaleId"> & { discountPaise: number };
+
+function toPublic(id: string, x: RefurbishedListingDoc): PublicRefurbishedItem {
+  return {
+    id, title: x.title, brand: x.brand, model: x.model, processor: x.processor ?? null, ramGb: x.ramGb ?? null, storage: x.storage ?? null, display: x.display ?? null,
+    grade: x.grade, conditionNotes: x.conditionNotes ?? null, pricePaise: x.pricePaise, discountPaise: x.discountPaise ?? 0, warrantyMonths: x.warrantyMonths,
+    images: Array.isArray(x.images) ? x.images : [], status: x.status,
+  };
+}
+
+/** Public catalogue: only laptops that are available right now, newest first. */
+export async function listPublicRefurbished(): Promise<PublicRefurbishedItem[]> {
+  const snap = await col().where("status", "==", "available").limit(150).get();
+  const sorted = snap.docs
+    .filter((d) => !d.get("deleted"))
+    .sort((a, b) => {
+      const at = (a.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+      const bt = (b.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+      return bt - at;
+    });
+  return sorted.slice(0, 60).map((d) => toPublic(d.id, d.data() as RefurbishedListingDoc));
+}
+
+/** One public listing for its details page; null unless it is currently available. */
+export async function getPublicRefurbished(listingId: string): Promise<PublicRefurbishedItem | null> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(listingId)) return null;
+  const snap = await col().doc(listingId).get();
+  if (!snap.exists || snap.get("deleted") || snap.get("status") !== "available") return null;
+  return toPublic(snap.id, snap.data() as RefurbishedListingDoc);
 }

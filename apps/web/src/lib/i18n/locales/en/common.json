@@ -71,7 +71,8 @@
     "add": "Add",
     "takePhoto": "Take photo",
     "choosePhotos": "Choose photos",
-    "photoCount": "{count} of {max} photos"
+    "photoCount": "{count} of {max} photos",
+    "deleted": "Deleted"
   },
   "locales": {
     "en": "English",
@@ -2038,7 +2039,9 @@
     "storage": "Storage",
     "title": "Title",
     "warrantyBadge": "{months}-month warranty",
-    "warrantyMonths": "Warranty (months)"
+    "warrantyMonths": "Warranty (months)",
+    "viewDetails": "View details",
+    "discount": "Discount (₹)"
   },
   "reviews": {
     "allRatings": "All ratings",

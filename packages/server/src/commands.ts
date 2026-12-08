@@ -219,6 +219,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   deleteMediaItem: { schema: S.deleteMediaItemSchema, access: staff("settings.manage"), handler: media.deleteMediaItem as never },
   updateEnquiry: { schema: pub.updateEnquirySchema, access: staff("customers.manage"), handler: pub.updateEnquiry as never },
   upsertRefurbishedListing: { schema: S.refurbishedListingSchema, access: staff("inventory.manage"), handler: refurbished.upsertRefurbishedListing as never },
+  deleteRefurbishedListing: { schema: S.refurbishedRefSchema, access: staff("inventory.manage"), handler: refurbished.deleteRefurbishedListing as never },
   createInventoryItem: { schema: S.inventoryItemSchema, access: staff("inventory.manage"), handler: inventory.createInventoryItem as never },
   updateInventoryItem: { schema: S.updateInventoryItemSchema, access: staff("inventory.manage"), handler: inventory.updateInventoryItem as never },
   recordStockMovement: { schema: S.stockMovementSchema, access: staff("inventory.view"), handler: inventory.recordStockMovement as never },

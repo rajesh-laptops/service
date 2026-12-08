@@ -14,6 +14,7 @@ import { ProblemPicker } from "@/components/app/problem-picker";
 import { uploadFiles, validateUpload } from "@/lib/data/uploads";
 import { VoiceRecorder } from "@/components/app/voice-recorder";
 import { useI18n } from "@/lib/i18n/provider";
+import { clientEnv } from "@/lib/env/client-env";
 import { cn } from "@/lib/utils";
 
 export type FieldType = "heading" | "text" | "textarea" | "email" | "phone" | "number" | "money" | "date" | "time" | "select" | "switch" | "checkbox" | "files" | "voice" | "password" | "problems";
@@ -83,6 +84,13 @@ export interface SchemaFormProps {
   columns?: 1 | 2;
 }
 
+/** Thumbnails: full links and /api/media paths as-is; older bare storage paths via the public bucket. */
+function mediaSrc(p: string): string {
+  if (/^(https:\/\/|\/|blob:|data:)/.test(p)) return p;
+  const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+  return bucket ? `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(p)}?alt=media` : p;
+}
+
 export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLabel, transform, onSubmit, beforeSubmit, footer, className, testId, columns = 1 }: SchemaFormProps) {
   const { t, tm } = useI18n();
   const formId = useId();
@@ -92,6 +100,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
   // Synchronous guard: a double click / Enter+click can't start a second save of the same form.
   const inFlight = useRef(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [pending, setPending] = useState<Record<string, string[]>>({});
   const [uploadPct, setUploadPct] = useState(0);
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
   const set = (name: string, v: unknown) => {
@@ -156,6 +165,9 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
     const files = Array.from(list).slice(0, (f.maxFiles ?? 6) - ((values[f.name] as string[]) ?? []).length);
     const bad = files.map((x) => validateUpload(x, f.accept ?? "image")).find(Boolean);
     if (bad) return setErrors((p) => ({ ...p, [f.name]: bad }));
+    // Instant local preview while the photos upload (HEIC can't be previewed by most browsers).
+    const previews = f.accept === "audio" ? [] : files.filter((x) => /^image\/(jpeg|png|webp|gif)$/.test(x.type)).map((x) => URL.createObjectURL(x));
+    setPending((p) => ({ ...p, [f.name]: previews }));
     setUploading(f.name);
     setUploadPct(0);
     try {
@@ -168,6 +180,8 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
       setErrors((p) => ({ ...p, [f.name]: msg.startsWith("validation.") ? msg : msg || "validation.uploadFailed" }));
     } finally {
       setUploading(null);
+      setPending((p) => ({ ...p, [f.name]: [] }));
+      previews.forEach((u) => URL.revokeObjectURL(u));
     }
   };
 
@@ -284,7 +298,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
                     <input id={id} type="file" className="sr-only" multiple accept="image/*,.heic,.heif" disabled={full} onChange={pick} />
                   </div>
                 )}
-                {list.length ? (
+                {list.length || (pending[f.name]?.length ?? 0) ? (
                   isAudio ? (
                     <ul className="flex flex-wrap gap-2">
                       {list.map((p) => (
@@ -298,10 +312,17 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
                     </ul>
                   ) : (
                     <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6" data-testid={`${f.name}-list`}>
+                      {(pending[f.name] ?? []).map((u) => (
+                        <li key={u} className="relative" data-testid={`${f.name}-pending`}>
+                          {/* eslint-disable-next-line @next/next/no-img-element -- local preview of a photo being uploaded */}
+                          <img src={u} alt="" className="aspect-square w-full rounded-md border border-border object-cover opacity-60" />
+                          <span className="absolute inset-0 flex items-center justify-center"><Loader2Icon className="size-5 animate-spin text-primary" /></span>
+                        </li>
+                      ))}
                       {list.map((p) => (
                         <li key={p} className="relative">
                           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded media URLs, not static assets */}
-                          <img src={p} alt="" loading="lazy" className="aspect-square w-full rounded-md border border-border bg-muted object-cover" />
+                          <img src={mediaSrc(p)} alt="" loading="lazy" className="aspect-square w-full rounded-md border border-border bg-muted object-cover" />
                           <button type="button" aria-label={t("common.remove")} onClick={() => set(f.name, list.filter((x) => x !== p))} className="absolute -top-1.5 -right-1.5 rounded-full bg-background p-0.5 shadow ring-1 ring-border hover:bg-accent">
                             <XIcon className="size-3" />
                           </button>
