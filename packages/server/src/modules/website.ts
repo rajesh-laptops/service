@@ -7,7 +7,7 @@ import type { blogPostRefSchema, moderateCustomerReviewSchema, saveBlogPostSchem
 import { FieldValue, type Timestamp } from "firebase-admin/firestore";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { deterministicId } from "../crypto";
+import { deterministicId, sha256 } from "../crypto";
 import { AppError, notFound } from "../errors";
 import { db } from "../firebase";
 import { notifyInApp } from "../notifications/outbox";
@@ -17,16 +17,50 @@ import { enforceRateLimit } from "../ratelimit";
 
 const reviews = () => db().collection(COLLECTIONS.customerReviews);
 
+/**
+ * Why a review is held for the admin instead of being published straight away. Links, contact
+ * details and obvious spam are the usual signs of advertising rather than a genuine customer.
+ */
+export function reviewHoldReason(name: string, message: string): string | null {
+  const text = `${name} ${message}`;
+  if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(text)) return "contains an email address";
+  if (/(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|in|net|org|io|xyz|ru|cn|info|biz|top|link)\b)/i.test(text)) return "contains a link";
+  if (/(?:\+?\d[\s-]?){8,}/.test(text)) return "contains a phone number";
+  if (/(.)\1{7,}/.test(message)) return "repeated characters";
+  const letters = message.replace(/[^A-Za-z]/g, "");
+  if (letters.length >= 20 && letters === letters.toUpperCase()) return "all capitals";
+  const words = message.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length >= 6 && new Set(words).size / words.length < 0.35) return "repeated words";
+  return null;
+}
+
+/** Normalised text used to block the same review being posted twice (any visitor). */
+const reviewFingerprint = (message: string) => sha256(message.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim()).slice(0, 40);
+
 export async function submitCustomerReview(ctx: CommandContext, input: z.output<typeof submitCustomerReviewSchema>) {
-  if (input.website) return { received: true }; // honeypot filled: silently drop bot traffic
-  await enforceRateLimit("review:ip", ctx.ip ?? "unknown", 3, 3600);
-  const ref = reviews().doc(deterministicId("crev", ctx.ip ?? "unknown", input.clientRequestId));
-  await db().runTransaction(async (tx) => {
-    if ((await tx.get(ref)).exists) return;
-    tx.create(ref, { id: ref.id, name: input.name, rating: input.rating, message: input.message, status: "PENDING", moderatedBy: null, moderatedAt: null, createdAt: FieldValue.serverTimestamp() });
-    notifyInApp(tx, { recipientRole: "admin", title: `New website review (${input.rating}★) awaiting approval`, body: `${input.name}: ${input.message.slice(0, 120)}`, link: "/admin/reviews" });
+  if (input.website) return { received: true, published: false }; // honeypot filled: silently drop bot traffic
+  const ip = ctx.ip ?? "unknown";
+  const ref = reviews().doc(deterministicId("crev", ip, input.clientRequestId));
+  // A retry of the same submission (double-click, flaky network) returns the first result.
+  const existing = await ref.get();
+  if (existing.exists) return { received: true, published: existing.get("status") === "APPROVED", review: existing.get("status") === "APPROVED" ? publicReview(existing.id, existing.data() as CustomerReviewDoc) : null };
+  await enforceRateLimit("review:ip", ip, 3, 3600);
+  await enforceRateLimit("review:ip:day", ip, 5, 86_400);
+  const fpRef = db().collection("customerReviewFingerprints").doc(reviewFingerprint(input.message));
+  const hold = reviewHoldReason(input.name, input.message);
+  const status = hold ? "PENDING" : "APPROVED";
+  const result = await db().runTransaction(async (tx) => {
+    const [snap, fp] = await Promise.all([tx.get(ref), tx.get(fpRef)]);
+    if (snap.exists) return { published: snap.get("status") === "APPROVED" };
+    if (fp.exists) throw new AppError("CONFLICT", "This review has already been submitted. Thank you!", { rule: "DUPLICATE_REVIEW", expose: true, fieldErrors: { message: ["This review has already been submitted."] } });
+    tx.create(ref, { id: ref.id, name: input.name, rating: input.rating, message: input.message, status, holdReason: hold, autoPublished: !hold, moderatedBy: null, moderatedAt: null, createdAt: FieldValue.serverTimestamp() });
+    tx.create(fpRef, { reviewId: ref.id, createdAt: FieldValue.serverTimestamp() });
+    notifyInApp(tx, hold
+      ? { recipientRole: "admin", title: `New website review (${input.rating}★) awaiting approval`, body: `${input.name}: ${input.message.slice(0, 120)} — held because it ${hold}.`, link: "/admin/reviews" }
+      : { recipientRole: "admin", title: `New website review published (${input.rating}★)`, body: `${input.name}: ${input.message.slice(0, 120)}`, link: "/admin/reviews" });
+    return { published: !hold };
   });
-  return { received: true };
+  return { received: true, published: result.published, review: result.published ? { id: ref.id, name: input.name, rating: input.rating, message: input.message, createdAtMs: Date.now() } : null };
 }
 
 export async function moderateCustomerReview(ctx: CommandContext, input: z.output<typeof moderateCustomerReviewSchema>) {
@@ -50,13 +84,44 @@ export interface PublicCustomerReview {
   createdAtMs: number | null;
 }
 
+function publicReview(id: string, r: CustomerReviewDoc): PublicCustomerReview {
+  return { id, name: r.name, rating: r.rating, message: r.message, createdAtMs: (r.createdAt as Timestamp | null)?.toMillis?.() ?? null };
+}
+
 /** Approved website reviews only, newest first. */
 export async function listApprovedCustomerReviews(limit = 60): Promise<PublicCustomerReview[]> {
   const snap = await reviews().where("status", "==", "APPROVED").orderBy("createdAt", "desc").limit(limit).get();
-  return snap.docs.map((d) => {
-    const r = d.data() as CustomerReviewDoc;
-    return { id: d.id, name: r.name, rating: r.rating, message: r.message, createdAtMs: (r.createdAt as Timestamp | null)?.toMillis?.() ?? null };
-  });
+  return snap.docs.map((d) => publicReview(d.id, d.data() as CustomerReviewDoc));
+}
+
+export interface CustomerReviewSummary {
+  count: number;
+  average: number | null;
+  /** Number of reviews per star, index 0 = 1★ … 4 = 5★. */
+  distribution: [number, number, number, number, number];
+}
+
+/** Exact totals over ALL published website reviews (Firestore aggregation, not a sample). */
+export async function getCustomerReviewSummary(): Promise<CustomerReviewSummary> {
+  const approved = reviews().where("status", "==", "APPROVED");
+  const make = (distribution: number[]): CustomerReviewSummary => {
+    const count = distribution.reduce((a, b) => a + b, 0);
+    const sum = distribution.reduce((a, c, i) => a + c * (i + 1), 0);
+    return { count, average: count ? Math.round((sum / count) * 10) / 10 : null, distribution: distribution as CustomerReviewSummary["distribution"] };
+  };
+  try {
+    const stars = await Promise.all([1, 2, 3, 4, 5].map((n) => approved.where("rating", "==", n).count().get()));
+    return make(stars.map((x) => x.data().count));
+  } catch {
+    // Exact fallback if an aggregation is unavailable: read every published rating.
+    const snap = await approved.select("rating").get();
+    const dist = [0, 0, 0, 0, 0];
+    for (const d of snap.docs) {
+      const r = Number(d.get("rating"));
+      if (r >= 1 && r <= 5) dist[r - 1]! += 1;
+    }
+    return make(dist);
+  }
 }
 
 /* ------------------------------------ blog ---------------------------------- */

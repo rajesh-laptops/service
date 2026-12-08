@@ -109,7 +109,7 @@ export function LiveCustomerReviewList({ initialReviews }: { initialReviews: Pub
   );
 }
 
-export function CustomerReviewForm() {
+export function CustomerReviewForm({ compact = false, onPublished }: { compact?: boolean; onPublished?: (r: PublicCustomerReview) => void } = {}) {
   const { t, locale } = useI18n();
   const uid = useId();
   const [name, setName] = useState("");
@@ -120,6 +120,7 @@ export function CustomerReviewForm() {
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
+  const [published, setPublished] = useState(false);
   const err = (k: string) => {
     const m = errors[k]?.[0];
     return m ? (m.startsWith("validation.") ? t(m as TranslationKey) : m) : null;
@@ -134,8 +135,12 @@ export function CustomerReviewForm() {
     setErrors({});
     setServerError(null);
     setState("sending");
-    const res = await runCommand("submitCustomerReview", input);
-    if (res.ok) return setState("done");
+    const res = await runCommand<{ published?: boolean; review?: PublicCustomerReview | null }>("submitCustomerReview", input);
+    if (res.ok) {
+      setPublished(!!res.data?.published);
+      if (res.data?.published && res.data.review) onPublished?.(res.data.review);
+      return setState("done");
+    }
     setState("idle");
     setErrors(res.error.fieldErrors ?? {});
     setServerError(res.error.message);
@@ -148,7 +153,7 @@ export function CustomerReviewForm() {
   return (
     <div id="review-preview" className="space-y-4" data-testid="review-preview-studio">
       {/* Live interactive review preview card */}
-      <div className="rounded-2xl border border-primary/25 bg-primary-soft/35 p-4 shadow-xs" data-testid="live-review-preview">
+      <div hidden={compact || state === "done"} className="rounded-2xl border border-primary/25 bg-primary-soft/35 p-4 shadow-xs" data-testid="live-review-preview">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-primary">
             <EyeIcon className="size-3.5" aria-hidden="true" />
@@ -192,7 +197,7 @@ export function CustomerReviewForm() {
           className="flex flex-col items-center gap-2 rounded-2xl border border-success/40 bg-success/5 p-6 text-center"
         >
           <CheckCircle2Icon className="size-8 text-success" aria-hidden />
-          <p className="font-medium text-foreground">{t("customerReviews.success")}</p>
+          <p className="font-medium text-foreground" data-testid="review-success">{published ? t("customerReviews.successPublished") : t("customerReviews.success")}</p>
         </div>
       ) : (
         <form onSubmit={onSubmit} noValidate className="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-xs">

@@ -223,10 +223,13 @@ export function GoogleReviewsNotice({ mapUrl }: { mapUrl?: string | null }) {
 export function LiveHomeReviewsSection({
   initialGoogleReviews,
   initialWebsiteReviews,
+  showWebsiteReviews = true,
   mapUrl,
 }: {
   initialGoogleReviews: ReviewItem[];
   initialWebsiteReviews: PublicCustomerReview[];
+  /** The home page shows website reviews in their own section (with totals and the form). */
+  showWebsiteReviews?: boolean;
   mapUrl?: string | null;
 }) {
   const { t, locale } = useI18n();
@@ -236,11 +239,11 @@ export function LiveHomeReviewsSection({
   const refresh = useCallback(async () => {
     const [gRes, wRes] = await Promise.all([
       runCommand<{ reviews?: ReviewItem[] }>("listPublicReviews", {}),
-      runCommand<PublicCustomerReview[]>("listApprovedCustomerReviews", {}),
+      showWebsiteReviews ? runCommand<PublicCustomerReview[]>("listApprovedCustomerReviews", {}) : Promise.resolve(null),
     ]);
     if (gRes.ok && Array.isArray(gRes.data?.reviews)) setGoogleReviews(gRes.data.reviews);
-    if (wRes.ok && Array.isArray(wRes.data)) setWebsiteReviews(wRes.data);
-  }, []);
+    if (wRes?.ok && Array.isArray(wRes.data)) setWebsiteReviews(wRes.data);
+  }, [showWebsiteReviews]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -257,7 +260,7 @@ export function LiveHomeReviewsSection({
         <GoogleReviewsNotice mapUrl={mapUrl} />
       )}
 
-      {websiteReviews.length > 0 ? (
+      {showWebsiteReviews && websiteReviews.length > 0 ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold tracking-wider text-primary uppercase">{t("customerReviews.sectionTitle")}</p>

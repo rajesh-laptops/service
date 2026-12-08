@@ -32,4 +32,4 @@ export {
   hasDealerPermission,
 } from "./modules/invitations";
 export { filterPublicProducts, getPublicProduct, loadPublicProductSnapshot, PUBLIC_SNAPSHOT_LIMIT, type PublicProductPage } from "./modules/dealer-products";
-export { getPublishedPost, listApprovedCustomerReviews, listPublishedPosts, type PublicBlogPost, type PublicCustomerReview } from "./modules/website";
+export { getCustomerReviewSummary, getPublishedPost, listApprovedCustomerReviews, listPublishedPosts, reviewHoldReason, type CustomerReviewSummary, type PublicBlogPost, type PublicCustomerReview } from "./modules/website";

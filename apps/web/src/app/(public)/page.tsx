@@ -38,7 +38,9 @@ import { LandingIntro } from "@/features/public/laptop-intro";
 import { FaqJsonLd } from "@/features/public/seo";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
-import { loadCustomerReviews, loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
+import { loadCustomerReviewSummary, loadCustomerReviews, loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
+import { ReviewShowcase } from "@/features/public/review-showcase";
+import { SocialLinks } from "@/features/public/social-links";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export const dynamic = "force-dynamic";
@@ -99,12 +101,13 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [{ t }, profile, refurbished, reviewsData, websiteReviews] = await Promise.all([
+  const [{ t }, profile, refurbished, reviewsData, websiteReviews, reviewSummary] = await Promise.all([
     getServerTranslator(),
     loadPublicProfile(),
     loadPublicRefurbished(),
     loadPublicReviews(),
     loadCustomerReviews(),
+    loadCustomerReviewSummary(),
   ]);
 
   const info = resolveBusinessInfo(profile);
@@ -445,10 +448,25 @@ export default async function HomePage() {
         <div className="mt-8">
           <LiveHomeReviewsSection
             initialGoogleReviews={reviewsData.reviews}
-            initialWebsiteReviews={websiteReviews}
+            initialWebsiteReviews={[]}
+            showWebsiteReviews={false}
             mapUrl={info.mapUrl}
           />
         </div>
+      </Section>
+
+      {/* 6b. WEBSITE CUSTOMER REVIEWS — genuine submissions only, with exact totals */}
+      <Section id="customer-reviews">
+        <SectionHeading eyebrow={t("customerReviews.sectionTitle")} title={t("customerReviews.summaryTitle")} description={t("customerReviews.writeTitle")} />
+        <div className="mt-8">
+          <ReviewShowcase initialReviews={websiteReviews} initialSummary={reviewSummary} />
+        </div>
+        {info.socialLinks.length ? (
+          <div className="mt-10 flex flex-col items-center gap-3 rounded-2xl border border-border bg-card/60 p-6 text-center" data-testid="landing-socials">
+            <p className="text-sm font-semibold">{t("customerReviews.followUs")}</p>
+            <SocialLinks links={info.socialLinks} size="lg" className="justify-center" />
+          </div>
+        ) : null}
       </Section>
 
       {/* 7. REFURBISHED LAPTOPS & ACCESSORIES (Flush edge-to-edge image with zero padding gap) */}

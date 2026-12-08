@@ -3,24 +3,22 @@
 import {
   ClockIcon,
   ExternalLinkIcon,
-  FacebookIcon,
   LogInIcon,
   MailIcon,
   MapPinIcon,
   MenuIcon,
-  MessageCircleIcon,
   PhoneIcon,
   XIcon,
-  YoutubeIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { SocialLinks } from "@/features/public/social-links";
 import { BrandMark, BrandWordmark } from "@/components/brand/brand-mark";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { ThemeSwitcher } from "@/components/navigation/theme-switcher";
 import { Button } from "@/components/ui/button";
-import { BUSINESS_DEFAULTS, prettyPhone, resolveBusinessInfo, telHref, waHref } from "@/config/business";
+import { BUSINESS_DEFAULTS, prettyPhone, resolveBusinessInfo, telHref } from "@/config/business";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useI18n } from "@/lib/i18n/provider";
 import type { PublicProfile } from "@/lib/public/profile";
@@ -247,27 +245,8 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
               </li>
             ) : null}
           </ul>
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-white/75">
-            <a
-              href={waHref(info.whatsappNumber, "Hello Rajesh Laptop Repairs, I need assistance with my laptop.")}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
-            >
-              <MessageCircleIcon className="size-4 text-primary" /> WhatsApp
-            </a>
-            <a href={info.youtubeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
-              <YoutubeIcon className="size-4 text-primary" /> YouTube
-            </a>
-            {info.facebookUrl ? (
-              <a href={info.facebookUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
-                <FacebookIcon className="size-4 text-primary" /> {info.facebookName}
-              </a>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 text-white/55">
-                <FacebookIcon className="size-4" /> Facebook: {info.facebookName}
-              </span>
-            )}
+          <SocialLinks links={info.socialLinks} size="sm" tone="onDark" className="pt-1" />
+          <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-white/75">
             <a href={info.mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
               Google Maps <ExternalLinkIcon className="size-3.5" />
             </a>

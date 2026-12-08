@@ -327,6 +327,10 @@ export function AdminSettings() {
                   "profile.mapEmbedUrl": p?.mapEmbedUrl ?? "",
                   "profile.youtubeUrl": p?.youtubeUrl ?? "https://www.youtube.com/@Rajeshlaptoprepairs",
                   "profile.facebookUrl": p?.facebookUrl ?? "",
+                  "profile.instagramUrl": p?.instagramUrl ?? "",
+                  "profile.linkedinUrl": p?.linkedinUrl ?? "",
+                  "profile.xUrl": p?.xUrl ?? "",
+                  "profile.telegramUrl": p?.telegramUrl ?? "",
                   "profile.shopNumber": p?.shopNumber ?? "",
                   "profile.shopNumberConfirmed": p?.shopNumberConfirmed ?? false,
                   "profile.defaultLocale": p?.defaultLocale ?? "en",
@@ -354,6 +358,10 @@ export function AdminSettings() {
                   { name: "profile.mapEmbedUrl", label: t("settings.mapEmbedUrl"), type: "text", wide: true, description: t("settings.mapEmbedHint") },
                   { name: "profile.youtubeUrl", label: "YouTube Channel URL", type: "text" },
                   { name: "profile.facebookUrl", label: "Facebook Page URL (Rajesh Laptop Repair)", type: "text" },
+                  { name: "profile.instagramUrl", label: "Instagram", type: "text", description: "@handle or instagram.com link. Shown on the website only when filled in." },
+                  { name: "profile.linkedinUrl", label: "LinkedIn", type: "text", description: "Company or profile link." },
+                  { name: "profile.xUrl", label: "X (Twitter)", type: "text", description: "@handle or x.com link." },
+                  { name: "profile.telegramUrl", label: "Telegram", type: "text", description: "@username or t.me link." },
                   { name: "profile.defaultLocale", label: t("settings.defaultLanguage"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })), required: true },
                 ]} />
             </CardContent>

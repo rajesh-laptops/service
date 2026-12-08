@@ -727,6 +727,10 @@ export interface BusinessSettingsDoc {
     mapEmbedUrl?: string | null;
     youtubeUrl?: string | null;
     facebookUrl?: string | null;
+    instagramUrl?: string | null;
+    linkedinUrl?: string | null;
+    xUrl?: string | null;
+    telegramUrl?: string | null;
     logoPath?: string | null;
     defaultLocale: Locale;
     timezone: string;

@@ -60,6 +60,10 @@ export async function getPublicBusinessProfile() {
     mapEmbedUrl: p?.mapEmbedUrl ?? null,
     youtubeUrl: p?.youtubeUrl ?? null,
     facebookUrl: p?.facebookUrl ?? null,
+    instagramUrl: p?.instagramUrl ?? null,
+    linkedinUrl: p?.linkedinUrl ?? null,
+    xUrl: p?.xUrl ?? null,
+    telegramUrl: p?.telegramUrl ?? null,
     // Facts are published only after the owner saved them — built-in defaults are never shown as real.
     workingHours: raw?.workingHours ?? null,
     holidays: s.holidays,

@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { isAdminConfigured, listApprovedCustomerReviews, listPublicMedia, listPublicRefurbished, listPublicReviews, type PublicCustomerReview } from "@lsc/server";
+import { getCustomerReviewSummary, isAdminConfigured, listApprovedCustomerReviews, listPublicMedia, listPublicRefurbished, listPublicReviews, type CustomerReviewSummary, type PublicCustomerReview } from "@lsc/server";
 import { createLogger } from "@/lib/logging";
 import { getOrFetchPublic } from "./cache";
 
@@ -52,5 +52,18 @@ export const loadCustomerReviews = cache(async (): Promise<PublicCustomerReview[
   } catch (error) {
     log.warn("customerReviews.load_failed", { error: error instanceof Error ? error.message : String(error) });
     return [];
+  }
+});
+
+const EMPTY_SUMMARY: CustomerReviewSummary = { count: 0, average: null, distribution: [0, 0, 0, 0, 0] };
+
+/** Exact totals over all published website reviews (cached briefly). */
+export const loadCustomerReviewSummary = cache(async (): Promise<CustomerReviewSummary> => {
+  if (!isAdminConfigured()) return EMPTY_SUMMARY;
+  try {
+    return await getOrFetchPublic("public:customerReviewSummary", () => getCustomerReviewSummary(), { ttlMs: 60_000, timeoutMs: 4_000 });
+  } catch (error) {
+    log.warn("customerReviewSummary.load_failed", { error: error instanceof Error ? error.message : String(error) });
+    return EMPTY_SUMMARY;
   }
 });

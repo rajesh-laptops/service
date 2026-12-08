@@ -2868,7 +2868,7 @@
     "message": "Your feedback",
     "submit": "Submit feedback",
     "sending": "Sending…",
-    "success": "Thank you! Your feedback will appear here after our team checks it.",
+    "success": "Thank you! Your review will appear after a quick check.",
     "empty": "No website feedback has been published yet.",
     "badge": "Website feedback",
     "adminTitle": "Website feedback",
@@ -2885,7 +2885,12 @@
     "previewHint": "See how your review will appear as you type.",
     "previewNamePlaceholder": "Your Name",
     "previewMsgPlaceholder": "Your review message will appear here as you type...",
-    "realtimeNote": "Approved website reviews refresh automatically in real time."
+    "realtimeNote": "Approved website reviews refresh automatically in real time.",
+    "successPublished": "Thank you! Your review is now live below.",
+    "summaryTitle": "What our customers say",
+    "basedOn": "Based on {count} reviews",
+    "noReviewsYet": "No reviews yet — be the first to share your experience.",
+    "followUs": "Follow us"
   },
   "blog": {
     "eyebrow": "Blog",

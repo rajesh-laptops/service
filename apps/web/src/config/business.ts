@@ -73,6 +73,8 @@ export interface ResolvedBusinessInfo {
   youtubeUrl: string;
   facebookUrl: string | null;
   facebookName: string;
+  /** Configured social profiles only, in display order (WhatsApp from the business number). */
+  socialLinks: { key: "instagram" | "youtube" | "facebook" | "linkedin" | "x" | "telegram" | "whatsapp"; url: string }[];
   workingHours: WorkingHourEntry[];
   warrantyDays: number | null;
 }
@@ -125,6 +127,19 @@ export function resolveBusinessInfo(profile: PublicProfile | null): ResolvedBusi
     youtubeUrl: p?.youtubeUrl || BUSINESS_DEFAULTS.youtubeUrl,
     facebookUrl: p?.facebookUrl ?? null,
     facebookName: BUSINESS_DEFAULTS.facebookName,
+    socialLinks: (
+      [
+        ["instagram", p?.instagramUrl],
+        ["youtube", p?.youtubeUrl || BUSINESS_DEFAULTS.youtubeUrl],
+        ["facebook", p?.facebookUrl],
+        ["linkedin", p?.linkedinUrl],
+        ["x", p?.xUrl],
+        ["telegram", p?.telegramUrl],
+        ["whatsapp", `https://wa.me/${(p?.whatsappNumber || phones[0] || BUSINESS_DEFAULTS.whatsappNumber).replace(/\D/g, "").replace(/^(\d{10})$/, "91$1")}`],
+      ] as const
+    )
+      .filter(([, url]) => typeof url === "string" && /^https:\/\//.test(url))
+      .map(([key, url]) => ({ key, url: url as string })),
     workingHours: p?.workingHours?.length === 7 ? p.workingHours : BUSINESS_DEFAULTS.workingHours,
     warrantyDays: profile?.warrantyDays ?? null,
   };

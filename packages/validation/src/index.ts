@@ -862,6 +862,21 @@ export const updateRepairDetailsSchema = z.object({
 
 /* --------------------------------- settings --------------------------------- */
 
+const socialField = (k: SocialKey) =>
+  z
+    .string()
+    .trim()
+    .max(300)
+    .optional()
+    .transform((v, c) => {
+      if (!v) return undefined;
+      const url = normalizeSocial(k, v);
+      if (!url) {
+        c.addIssue({ code: "custom", message: `Enter a ${k === "x" ? "X" : k} handle or link` });
+        return z.NEVER;
+      }
+      return url;
+    });
 export const businessProfileSchema = z.object({
   businessName: requiredText(2, 80),
   legalName: optionalText(120),
@@ -889,6 +904,11 @@ export const businessProfileSchema = z.object({
     .or(z.literal("").transform(() => undefined)),
   youtubeUrl: z.url().optional().or(z.literal("").transform(() => undefined)),
   facebookUrl: z.url().optional().or(z.literal("").transform(() => undefined)),
+  /** Handle (@name) or link; stored as a clean https link for that platform. */
+  instagramUrl: socialField("instagram"),
+  linkedinUrl: socialField("linkedin"),
+  xUrl: socialField("x"),
+  telegramUrl: socialField("telegram"),
   defaultLocale: localeSchema,
   timezone: z.literal(DEFAULT_TIMEZONE),
   currency: z.literal(DEFAULT_CURRENCY),
@@ -1026,21 +1046,6 @@ export const profileButtonsSchema = z
   .prefault({});
 
 /** Each social accepts a handle ("@name") or a link to that platform; stored as a clean https link. */
-const socialField = (k: SocialKey) =>
-  z
-    .string()
-    .trim()
-    .max(300)
-    .optional()
-    .transform((v, c) => {
-      if (!v) return undefined;
-      const url = normalizeSocial(k, v);
-      if (!url) {
-        c.addIssue({ code: "custom", message: `Enter a ${k === "x" ? "X" : k} handle or link` });
-        return z.NEVER;
-      }
-      return url;
-    });
 export const profileSocialsSchema = z
   .object({ instagram: socialField("instagram"), youtube: socialField("youtube"), facebook: socialField("facebook"), linkedin: socialField("linkedin"), x: socialField("x"), telegram: socialField("telegram") })
   .partial()
