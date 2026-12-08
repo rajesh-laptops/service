@@ -2,7 +2,7 @@ import { getPublicDigitalProfile, isAdminConfigured } from "@lsc/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { DigitalProfileCard } from "@/features/profile/digital-profile-card";
+import { DigitalProfileCard, themeVars } from "@/features/profile/digital-profile-card";
 import { profileUrl } from "@/features/profile/profile-url";
 import { getServerTranslator } from "@/lib/i18n/server";
 
@@ -45,11 +45,8 @@ export default async function DigitalProfilePage({ params }: { params: Promise<{
     downloadQr: t("dprofile.downloadQr"),
   };
   return (
-    <div className="bg-[radial-gradient(80%_60%_at_50%_0%,rgb(29_78_216/0.10),transparent)] px-4 py-10 sm:py-16">
-      <DigitalProfileCard
-        p={{ username: p.username, displayName: p.displayName, designation: p.designation, company: p.company, about: p.about, photoUrl: p.photoUrl, coverUrl: p.coverUrl, phone: p.phone, whatsapp: p.whatsapp, email: p.email, website: p.website }}
-        labels={labels}
-      />
+    <div className="min-h-[70vh] px-4 py-10 sm:py-16" style={{ ...themeVars(p.theme), background: (themeVars(p.theme) as Record<string, string>)["--p-page"] }}>
+      <DigitalProfileCard p={p} labels={labels} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import type { saveDigitalProfileSchema, z } from "@lsc/validation";
+import { DEFAULT_PROFILE_THEME } from "@lsc/constants";
+import { profileButtonsSchema, profileThemeSchema, qrStyleSchema, type saveDigitalProfileSchema, z } from "@lsc/validation";
 import { COLLECTIONS } from "@lsc/constants";
 import { FieldValue } from "firebase-admin/firestore";
 import { writeAudit } from "../audit";
@@ -30,6 +31,12 @@ export interface PublicDigitalProfile {
   email: string | null;
   website: string | null;
   role: string;
+  logoUrl: string | null;
+  theme: z.output<typeof profileThemeSchema>;
+  buttons: z.output<typeof profileButtonsSchema>;
+  socials: Partial<Record<"instagram" | "youtube" | "facebook" | "linkedin" | "x" | "telegram", string>>;
+  customLinks: { id: string; label: string; url: string; icon: string }[];
+  qrStyle: z.output<typeof qrStyleSchema> | null;
 }
 
 export async function getMyDigitalProfile(ctx: CommandContext) {
@@ -71,7 +78,7 @@ export async function saveDigitalProfile(ctx: CommandContext, input: z.output<ty
   const c = ctx.caller!;
   if (!ROLES.has(c.role)) throw forbidden();
   // Storage download URLs encode the path ("profiles%2F<uid>%2F…"), so compare the decoded form.
-  for (const [field, url] of [["photoUrl", input.photoUrl], ["coverUrl", input.coverUrl]] as const) {
+  for (const [field, url] of [["photoUrl", input.photoUrl], ["coverUrl", input.coverUrl], ["logoUrl", input.logoUrl]] as const) {
     if (url && !ownsProfileMedia(url, c.uid)) {
       throw new AppError("VALIDATION_FAILED", "Please upload the photo again from this page.", { expose: true, fieldErrors: { [field]: ["Upload the photo again."] } });
     }
@@ -98,6 +105,12 @@ export async function saveDigitalProfile(ctx: CommandContext, input: z.output<ty
       whatsapp: input.showWhatsapp && input.whatsapp ? input.whatsapp : null,
       email: input.showEmail && input.email ? input.email : null,
       website: input.website || null,
+      logoUrl: input.logoUrl || null,
+      theme: input.theme,
+      buttons: input.buttons,
+      socials: Object.fromEntries(Object.entries(input.socials).filter(([, v]) => !!v)) as PublicDigitalProfile["socials"],
+      customLinks: input.customLinks,
+      qrStyle: input.qrStyle ?? null,
       published: input.published,
       updatedAt: FieldValue.serverTimestamp(),
     };
@@ -130,5 +143,12 @@ export async function getPublicDigitalProfile(username: string): Promise<PublicD
     email: d.email ?? null,
     website: d.website ?? null,
     role: d.role,
+    logoUrl: d.logoUrl ?? null,
+    // Profiles saved before the redesign have no design fields: fall back to the defaults.
+    theme: profileThemeSchema.catch({ ...DEFAULT_PROFILE_THEME }).parse(d.theme ?? {}),
+    buttons: profileButtonsSchema.catch({ call: true, whatsapp: true, email: true, website: true, save: true, share: true }).parse(d.buttons ?? {}),
+    socials: (d.socials ?? {}) as PublicDigitalProfile["socials"],
+    customLinks: Array.isArray(d.customLinks) ? d.customLinks : [],
+    qrStyle: d.qrStyle ? qrStyleSchema.catch(null as never).parse(d.qrStyle) : null,
   };
 }

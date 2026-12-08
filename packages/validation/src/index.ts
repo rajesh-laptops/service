@@ -6,6 +6,23 @@
 import { z } from "zod";
 import {
   ACCOUNT_STATUSES,
+  CUSTOM_LINK_ICONS,
+  DEFAULT_PROFILE_THEME,
+  MAX_CUSTOM_LINKS,
+  normalizeSocial,
+  parseUrl,
+  PROFILE_ALIGNS,
+  PROFILE_AVATAR_SHAPES,
+  PROFILE_BACKGROUNDS,
+  PROFILE_BUTTON_KEYS,
+  PROFILE_BUTTON_SHAPES,
+  PROFILE_BUTTON_STYLES,
+  PROFILE_COVER_HEIGHTS,
+  PROFILE_FONTS,
+  PROFILE_SHADOWS,
+  PROFILE_TEMPLATES,
+  type ProfileButtonKey,
+  type SocialKey,
   REFURBISHED_GRADES,
   REFURBISHED_STATUSES,
   DEALER_ORDER_KINDS,
@@ -985,6 +1002,132 @@ const optUrl = z.preprocess(
   (v) => (typeof v === "string" && v.trim() && !/^[a-z][a-z0-9+.-]*:/i.test(v.trim()) ? `https://${v.trim()}` : v),
   z.union([z.string().trim().max(200).url({ message: "Enter a valid web address, e.g. https://example.com" }).refine((u) => /^https?:\/\/[^\s/]+\.[^\s]+/i.test(u), { message: "Enter a web address starting with https://" }), z.literal("")]).optional(),
 );
+/* ------------------------------ profile design ------------------------------ */
+
+const hexColor = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #1D4ED8");
+export const profileThemeSchema = z
+  .object({
+    template: z.enum(PROFILE_TEMPLATES).default("classic"),
+    accent: hexColor.default(DEFAULT_PROFILE_THEME.accent),
+    background: z.enum(PROFILE_BACKGROUNDS).default("light"),
+    font: z.enum(PROFILE_FONTS).default("sans"),
+    buttonShape: z.enum(PROFILE_BUTTON_SHAPES).default("rounded"),
+    buttonStyle: z.enum(PROFILE_BUTTON_STYLES).default("solid"),
+    shadow: z.enum(PROFILE_SHADOWS).default("soft"),
+    border: z.boolean().default(true),
+    avatarShape: z.enum(PROFILE_AVATAR_SHAPES).default("circle"),
+    align: z.enum(PROFILE_ALIGNS).default("center"),
+    coverHeight: z.enum(PROFILE_COVER_HEIGHTS).default("short"),
+  })
+  .prefault({});
+
+export const profileButtonsSchema = z
+  .object(Object.fromEntries(PROFILE_BUTTON_KEYS.map((k) => [k, z.boolean().default(true)])) as Record<ProfileButtonKey, z.ZodDefault<z.ZodBoolean>>)
+  .prefault({});
+
+/** Each social accepts a handle ("@name") or a link to that platform; stored as a clean https link. */
+const socialField = (k: SocialKey) =>
+  z
+    .string()
+    .trim()
+    .max(300)
+    .optional()
+    .transform((v, c) => {
+      if (!v) return undefined;
+      const url = normalizeSocial(k, v);
+      if (!url) {
+        c.addIssue({ code: "custom", message: `Enter a ${k === "x" ? "X" : k} handle or link` });
+        return z.NEVER;
+      }
+      return url;
+    });
+export const profileSocialsSchema = z
+  .object({ instagram: socialField("instagram"), youtube: socialField("youtube"), facebook: socialField("facebook"), linkedin: socialField("linkedin"), x: socialField("x"), telegram: socialField("telegram") })
+  .partial()
+  .prefault({});
+
+const httpUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((v) => (/^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`))
+  .refine((u) => {
+    const x = parseUrl(u);
+    return !!x && (x.protocol === "https:" || x.protocol === "http:") && x.hostname.includes(".");
+  }, "Enter a web address like https://example.com");
+
+export const customLinkSchema = z.object({
+  id: z.string().trim().regex(/^[A-Za-z0-9_-]{4,40}$/),
+  label: requiredText(1, 40),
+  url: httpUrl,
+  icon: z.enum(CUSTOM_LINK_ICONS).default("link"),
+});
+
+/* --------------------------------- QR style --------------------------------- */
+
+export const QR_DOT_TYPES = ["square", "dots", "rounded", "classy", "classy-rounded", "extra-rounded"] as const;
+export const QR_CORNER_SQUARE_TYPES = ["square", "dot", "extra-rounded", "rounded", "classy", "classy-rounded"] as const;
+export const QR_CORNER_DOT_TYPES = ["square", "dot", "rounded", "classy", "extra-rounded"] as const;
+export const QR_FRAME_STYLES = ["none", "simple", "rounded", "badge", "ticket"] as const;
+export const QR_LOGO_SHAPES = ["none", "circle", "rounded", "square"] as const;
+/** A logo is either a built-in asset or a small image the person uploaded (kept as a data URL). */
+const qrLogoSrc = z
+  .string()
+  .max(200_000, "Logo is too large. Use a smaller image.")
+  .regex(/^(\/brand\/[a-z0-9-]+\.(webp|png|jpg)|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/, "Upload the logo again.");
+
+export const qrStyleSchema = z
+  .object({
+    dotType: z.enum(QR_DOT_TYPES).default("rounded"),
+    cornerSquareType: z.enum(QR_CORNER_SQUARE_TYPES).default("extra-rounded"),
+    cornerDotType: z.enum(QR_CORNER_DOT_TYPES).default("dot"),
+    fg: hexColor.default("#0B2E83"),
+    fg2: hexColor.nullable().default(null),
+    gradientType: z.enum(["linear", "radial"]).default("linear"),
+    gradientRotation: z.number().int().min(0).max(360).default(45),
+    cornerColor: hexColor.nullable().default(null),
+    bg: hexColor.default("#FFFFFF"),
+    transparent: z.boolean().default(false),
+    ecc: z.enum(["L", "M", "Q", "H"]).default("Q"),
+    /** Quiet zone around the code, in modules (2+ keeps it scannable). */
+    quietZone: z.number().int().min(1).max(8).default(3),
+    logo: z
+      .object({
+        src: qrLogoSrc.nullable().default(null),
+        size: z.number().min(0.1).max(0.4).default(0.25),
+        padding: z.number().int().min(0).max(20).default(6),
+        shape: z.enum(QR_LOGO_SHAPES).default("circle"),
+        bg: hexColor.nullable().default("#FFFFFF"),
+      })
+      .prefault({}),
+    frame: z
+      .object({
+        style: z.enum(QR_FRAME_STYLES).default("none"),
+        color: hexColor.default("#0B2E83"),
+        text: z.string().trim().max(32).default("Scan me"),
+        textColor: hexColor.default("#FFFFFF"),
+      })
+      .prefault({}),
+  })
+  .prefault({});
+export type QrStyle = z.output<typeof qrStyleSchema>;
+
+export const QR_CONTENT_TYPES = ["business", "profile", "social", "website", "whatsapp", "vcard", "wifi", "email", "phone", "location", "payment", "event", "app", "text"] as const;
+export type QrContentType = (typeof QR_CONTENT_TYPES)[number];
+
+export const saveQrDesignSchema = z.object({
+  designId: idSchema.optional(),
+  name: requiredText(1, 60),
+  type: z.enum(QR_CONTENT_TYPES),
+  /** The form values for this type (e.g. ssid/password for Wi-Fi). */
+  fields: z.record(z.string().regex(/^[a-zA-Z0-9]{1,30}$/), z.string().max(2000)).refine((r) => Object.keys(r).length <= 20, "Too many fields"),
+  /** The exact text the QR encodes (built in the studio from the fields). */
+  payload: z.string().min(1, "Fill in the QR content first.").max(2000, "Too much content for one QR code."),
+  style: qrStyleSchema,
+  clientRequestId: requestIdSchema,
+});
+export const qrDesignRefSchema = z.object({ designId: idSchema });
+
 export const saveDigitalProfileSchema = z.object({
   username: usernameSchema,
   displayName: requiredText(2, 80),
@@ -1001,6 +1144,13 @@ export const saveDigitalProfileSchema = z.object({
   showWhatsapp: z.boolean().default(true),
   showEmail: z.boolean().default(true),
   published: z.boolean().default(true),
+  logoUrl: z.string().trim().max(2048).regex(/^(https:\/\/|\/api\/media\/)/, "Upload the logo again.").optional().nullable(),
+  theme: profileThemeSchema,
+  buttons: profileButtonsSchema,
+  socials: profileSocialsSchema,
+  customLinks: z.array(customLinkSchema).max(MAX_CUSTOM_LINKS, `Up to ${MAX_CUSTOM_LINKS} links`).default([]),
+  /** Optional styled QR for the profile card (made in the QR Studio). */
+  qrStyle: qrStyleSchema.nullable().optional(),
 });
 
 /** Admin: hide (delete) or restore an Activity log entry. Entries are never erased. */

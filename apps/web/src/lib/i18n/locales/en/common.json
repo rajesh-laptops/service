@@ -186,7 +186,8 @@
       "serviceRequests": "Service Requests",
       "repairHistory": "Repair History",
       "digitalProfile": "Digital profile",
-      "offers": "Offers & Promotions"
+      "offers": "Offers & Promotions",
+      "qrStudio": "QR Studio"
     }
   },
   "shell": {

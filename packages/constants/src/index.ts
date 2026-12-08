@@ -476,3 +476,6 @@ export const DEFAULT_PAGE_SIZE = 10;
 /** Upload constraints, mirrored in storage.rules. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+
+export * from "./brand-icons";
+export * from "./profile-design";

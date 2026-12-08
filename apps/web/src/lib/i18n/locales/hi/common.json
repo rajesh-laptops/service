@@ -186,7 +186,8 @@
       "serviceRequests": "सर्विस अनुरोध",
       "repairHistory": "रिपेयर इतिहास",
       "digitalProfile": "डिजिटल प्रोफ़ाइल",
-      "offers": "ऑफ़र और प्रमोशन"
+      "offers": "ऑफ़र और प्रमोशन",
+      "qrStudio": "QR स्टूडियो"
     }
   },
   "shell": {

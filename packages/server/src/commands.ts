@@ -19,6 +19,7 @@ import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
 import * as digitalProfile from "./modules/digital-profile";
+import * as qrDesigns from "./modules/qr-designs";
 import * as identifiers from "./modules/identifiers";
 import * as auditLog from "./modules/audit-log";
 import * as photos from "./modules/photos";
@@ -90,6 +91,9 @@ export const COMMANDS: Record<string, CommandDef> = {
   removeServicePhoto: { schema: S.removeServicePhotoSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: photos.removeServicePhoto as never },
   getMyDigitalProfile: { schema: empty, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: digitalProfile.getMyDigitalProfile as never },
   saveDigitalProfile: { schema: S.saveDigitalProfileSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: digitalProfile.saveDigitalProfile as never },
+  listMyQrDesigns: { schema: empty, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: qrDesigns.listMyQrDesigns as never },
+  saveQrDesign: { schema: S.saveQrDesignSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: qrDesigns.saveQrDesign as never },
+  deleteQrDesign: { schema: S.qrDesignRefSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: qrDesigns.deleteQrDesign as never },
   listOffers: { schema: empty, access: staff("settings.manage"), handler: offers.listOffers as never },
   saveOffer: { schema: S.saveOfferSchema, access: staff("settings.manage"), handler: offers.saveOffer as never },
   setOfferActive: { schema: S.setOfferActiveSchema, access: staff("settings.manage"), handler: offers.setOfferActive as never },
@@ -334,6 +338,7 @@ const NO_SIDE_EFFECTS = new Set<string>([
   "myPushDevices",
   "markNotificationRead",
   "getMyDigitalProfile",
+  "listMyQrDesigns",
   "listGbpLocations",
   "listOffers",
   "listPromotionRecipients",
