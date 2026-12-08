@@ -1,5 +1,4 @@
 import { connectAuthEmulator, type Auth } from "firebase/auth";
-import { connectFirestoreEmulator, type Firestore } from "firebase/firestore";
 import { clientEnv } from "@/lib/env/client-env";
 import type { EmulatorEndpoints } from "./types";
 
@@ -40,11 +39,9 @@ export function connectAuthToEmulator(auth: Auth, endpoints = getEmulatorEndpoin
   connected.add(auth);
 }
 
-export function connectFirestoreToEmulator(
-  db: Firestore,
-  endpoints = getEmulatorEndpoints(),
-): void {
-  if (connected.has(db)) return;
-  connectFirestoreEmulator(db, endpoints.host, endpoints.firestorePort);
-  connected.add(db);
+/** Lets the Firestore module (loaded separately) share the "connected once" bookkeeping. */
+export function markEmulatorConnected(target: object): boolean {
+  if (connected.has(target)) return false;
+  connected.add(target);
+  return true;
 }

@@ -2,7 +2,7 @@
 
 import { collection, doc, limit as qLimit, onSnapshot, query, type DocumentData, type QueryConstraint } from "firebase/firestore";
 import { useEffect, useState } from "react";
-import { getFirestoreDb } from "@/lib/firebase/client";
+import { getFirestoreDb } from "@/lib/firebase/firestore";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("firestore");
