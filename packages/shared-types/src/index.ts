@@ -698,6 +698,11 @@ export interface AuditLogDoc {
   reason: string | null;
   requestId: string | null;
   at: TimestampLike;
+  /** Admin "Delete": hidden from the Activity log, kept for the record. */
+  hidden?: boolean;
+  hiddenBy?: Actor | null;
+  hiddenAt?: TimestampLike | null;
+  hiddenReason?: string | null;
 }
 
 export interface BusinessSettingsDoc {

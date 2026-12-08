@@ -7,7 +7,7 @@ import { INVENTORY_CATEGORIES, INVENTORY_TXN_TYPES, PAYMENT_METHODS, PAYMENT_TYP
 import type { AuditLogDoc, BusinessSettingsDoc, InventoryItemDoc, InventoryTransactionDoc, InvoiceDoc, PaymentDoc, ReportResult, SupplierDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
-import { BarChart3Icon, DownloadIcon, FileDownIcon, HistoryIcon, IndianRupeeIcon, PackageIcon, PlayIcon, ReceiptIcon } from "lucide-react";
+import { BarChart3Icon, DownloadIcon, FileDownIcon, HistoryIcon, IndianRupeeIcon, PackageIcon, PlayIcon, ReceiptIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { useAuth } from "@/features/auth/auth-provider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommand } from "@/hooks/use-command";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
@@ -234,20 +236,47 @@ export function AdminReports() {
 export function AdminActivityLogs() {
   const { t, locale } = useI18n();
   const { ready } = useReady();
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
+  const [showDeleted, setShowDeleted] = useState(false);
   const state = useLiveCollection<AuditLogDoc>(ready ? "auditLogs" : null, [orderBy("at", "desc")], [ready], 500);
+  // Deleted entries are hidden (kept for the record); the admin can show and restore them.
+  const filtered = state.data ? { ...state, data: state.data.filter((a) => (showDeleted ? a.hidden : !a.hidden)) } : state;
   return (
-    <PortalPage title={t("nav.items.activityLogs")} description={t("audit.description")}>
+    <PortalPage
+      title={t("nav.items.activityLogs")}
+      description={t("audit.description")}
+      actions={isAdmin ? (
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={showDeleted} onCheckedChange={setShowDeleted} data-testid="audit-show-deleted" />
+          {t("audit.showDeleted")}
+        </label>
+      ) : null}
+    >
       <LiveTable
-        state={state}
+        state={filtered}
         csvName="audit-log"
         searchText={(a) => `${a.action} ${a.summary} ${a.actor?.name ?? ""} ${a.targetId ?? ""} ${a.reason ?? ""}`}
-        empty={{ icon: HistoryIcon, title: t("audit.none") }}
+        empty={{ icon: HistoryIcon, title: showDeleted ? t("audit.noneDeleted") : t("audit.none") }}
         columns={[
           { id: "at", header: t("fields.date"), cell: (a) => (a.at ? formatDateTime(a.at.toDate(), locale) : ""), value: (a) => a.at?.toMillis?.() ?? 0, sortable: true },
           { id: "actor", header: t("fields.by"), cell: (a) => <span>{a.actor?.name} <span className="text-xs text-muted-foreground">({a.actor?.role})</span></span>, value: (a) => a.actor?.name ?? "" },
           { id: "action", header: t("audit.action"), cell: (a) => <span className="font-mono text-xs">{a.action}</span>, value: (a) => a.action, sortable: true },
           { id: "summary", header: t("audit.summary"), cell: (a) => <span className="block max-w-md truncate" title={a.summary}>{a.summary}</span>, value: (a) => a.summary },
-          { id: "reason", header: t("common.reason"), cell: (a) => a.reason ?? "", value: (a) => a.reason ?? "" },
+          { id: "reason", header: t("common.reason"), cell: (a) => (showDeleted && a.hiddenBy ? `${t("audit.deletedBy", { name: a.hiddenBy.name })}${a.hiddenReason ? ` · ${a.hiddenReason}` : ""}` : a.reason ?? ""), value: (a) => a.reason ?? "" },
+          ...(isAdmin
+            ? [{
+                id: "actions",
+                header: "",
+                cell: (a: AuditLogDoc) =>
+                  a.action === "audit.hide" || a.action === "audit.restore" ? null : a.hidden ? (
+                    <CommandButton command="setAuditLogHidden" input={{ auditId: a.id, hidden: false }} label={<><RotateCcwIcon /> {t("audit.restore")}</>} success={t("audit.restored")} variant="outline" testId={`audit-restore-${a.id}`} />
+                  ) : (
+                    <CommandButton command="setAuditLogHidden" input={{ auditId: a.id, hidden: true }} label={<><Trash2Icon /> {t("common.delete")}</>} success={t("audit.deleted")} variant="ghost" confirm={t("audit.deleteConfirm")} testId={`audit-delete-${a.id}`} />
+                  ),
+                value: () => "",
+              }]
+            : []),
         ]}
       />
     </PortalPage>

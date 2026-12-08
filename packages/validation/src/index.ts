@@ -1003,6 +1003,9 @@ export const saveDigitalProfileSchema = z.object({
   published: z.boolean().default(true),
 });
 
+/** Admin: hide (delete) or restore an Activity log entry. Entries are never erased. */
+export const setAuditLogHiddenSchema = z.object({ auditId: idSchema, hidden: z.boolean(), reason: z.string().trim().max(300).optional() });
+
 /** Admin: remove a repair created by mistake (soft delete; blocked once money was recorded). */
 export const deleteServiceJobSchema = z.object({ serviceId: idSchema, reason: requiredText(5, 300) });
 export const updateRepairIdentifiersSchema = z.object({

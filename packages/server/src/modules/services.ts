@@ -347,6 +347,32 @@ export async function createServiceFromSource(ctx: CommandContext, spec: SourceS
   });
 }
 
+/**
+ * Intake photos also go into the repair's Photos gallery (serviceJobs/{id}/photos), so admin and
+ * staff see them live with the other laptop photos — not only inside the intake checklist.
+ */
+function recordIntakePhotos(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc, urls: readonly string[], actor: Actor) {
+  if (!urls.length) return;
+  for (const url of urls) {
+    const photoRef = ref.collection("photos").doc();
+    tx.create(photoRef, {
+      id: photoRef.id,
+      serviceId: job.id,
+      repairId: job.repairId ?? null,
+      laptopId: job.laptopId ?? null,
+      serviceCode: job.code,
+      dealerId: job.dealerId ?? null,
+      url,
+      category: "condition",
+      caption: "At registration",
+      uploadedBy: actor,
+      removed: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
+  tx.update(ref, { photoCount: FieldValue.increment(urls.length) });
+}
+
 function intakeDoc(job: { id: string; customerId: string }, intake: z.output<typeof completeIntakeSchema>["intake"], actor: Actor) {
   return {
     serviceId: job.id,
@@ -415,6 +441,7 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
     // Quick counter flow: condition checks are optional ("not checked"); the problem doubles as the reported issue.
     const intake = { ...input.intake, customerReportedIssue: input.intake.customerReportedIssue || problemSummary(input.problems, input.problemDescription) } as z.output<typeof completeIntakeSchema>["intake"];
     tx.create(db().collection(COLLECTIONS.serviceIntake).doc(ref.id), intakeDoc(job, intake, actor));
+    recordIntakePhotos(tx, ref, job, intake.photos ?? [], actor);
     job = applyTransition(tx, ref, job, "LAPTOP_RECEIVED", {
       actor,
       message: "Laptop received at the counter",
@@ -445,6 +472,7 @@ export async function completeServiceIntake(ctx: CommandContext, input: z.output
     validateIntakePhotos(input.intake.photos, job.customerId, job.id);
     if (job.intakeCompleted) throw new AppError("CONFLICT", "Intake is already completed.", { rule: "INTAKE_DONE" });
     tx.set(db().collection(COLLECTIONS.serviceIntake).doc(job.id), intakeDoc(job, input.intake, actor));
+    recordIntakePhotos(tx, ref, job, input.intake.photos ?? [], actor);
     if (input.serialNumber) tx.update(ref, { "laptop.serialNumber": input.serialNumber });
     if (job.status === "SERVICE_CREATED") job = applyTransition(tx, ref, job, "LAPTOP_RECEIVED", { actor, message: "Laptop received", patch: { receivedAt: FieldValue.serverTimestamp() }, requestId: ctx.requestId });
     job = applyTransition(tx, ref, job, "INTAKE_COMPLETED", { actor, message: "Intake checklist completed", patch: { intakeCompleted: true }, guard: { intakeCompleted: true } });

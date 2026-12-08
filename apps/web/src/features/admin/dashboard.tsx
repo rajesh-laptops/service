@@ -78,8 +78,9 @@ export function AdminDashboard() {
     profile?.role === "admin" ? "auditLogs" : null,
     [orderBy("at", "desc")],
     [profile?.role],
-    8,
+    12,
   );
+  const recentActivity = (activity.data ?? []).filter((a) => !a.hidden).slice(0, 8);
   const staff = useLiveCollection<StaffProfile>(
     ready && (has("staff.view") || has("services.assign") || has("bookings.update")) ? "staffProfiles" : null,
     [],
@@ -363,11 +364,11 @@ export function AdminDashboard() {
           )}
         </ChartCard>
         <ChartCard title={t("dashboard.activity")}>
-          {(activity.data ?? []).length === 0 ? (
+          {recentActivity.length === 0 ? (
             <EmptyState size="compact" icon={ActivityIcon} title={t("dashboard.noActivity")} />
           ) : (
             <ul className="divide-y divide-border">
-              {(activity.data ?? []).map((a) => (
+              {recentActivity.map((a) => (
                 <li key={a.id} className="py-2.5 text-[13px]">
                   <p className="font-medium leading-snug">{a.summary}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">

@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth-provider";
 import { runCommand } from "@/lib/api/client";
-import { useLiveCollection } from "@/lib/data/firestore-hooks";
+import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { uploadFiles } from "@/lib/data/uploads";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -41,7 +41,27 @@ export function RepairPhotos({ serviceId, canAdd }: { serviceId: string; canAdd:
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Category | "all">("all");
   const [viewing, setViewing] = useState<ServicePhotoDoc | null>(null);
-  const visible = (photos.data ?? []).filter((p) => !p.removed && (filter === "all" || p.category === filter));
+  // Photos taken at registration before they were copied into this gallery live only on the intake
+  // checklist; show them here too (admin/staff), skipping any already in the gallery.
+  const intake = useLiveDoc<{ photos?: string[]; receivedBy?: string; receivedByUid?: string; receivedAt?: ServicePhotoDoc["createdAt"] }>(profile && profile.role !== "dealer" ? `serviceIntake/${serviceId}` : null, [serviceId, profile?.role]);
+  const fromIntake: ServicePhotoDoc[] = (() => {
+    const known = new Set((photos.data ?? []).map((p) => p.url));
+    return (intake.data?.photos ?? []).filter((url) => !known.has(url)).map((url, i) => ({
+      id: `intake-${i}`,
+      serviceId,
+      repairId: null,
+      laptopId: null,
+      serviceCode: "",
+      dealerId: null,
+      url,
+      category: "condition" as const,
+      caption: t("photos.atRegistration"),
+      uploadedBy: { uid: intake.data?.receivedByUid ?? "", name: intake.data?.receivedBy ?? "—", role: "staff" } as ServicePhotoDoc["uploadedBy"],
+      removed: false,
+      createdAt: (intake.data?.receivedAt ?? null) as ServicePhotoDoc["createdAt"],
+    }));
+  })();
+  const visible = [...(photos.data ?? []), ...fromIntake].filter((p) => !p.removed && (filter === "all" || p.category === filter));
   const when = (p: ServicePhotoDoc) => (p.createdAt?.toDate ? new Intl.DateTimeFormat(locale, { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(p.createdAt.toDate()) : "…");
 
   const remove = async (p: ServicePhotoDoc) => {
@@ -73,7 +93,7 @@ export function RepairPhotos({ serviceId, canAdd }: { serviceId: string; canAdd:
             </button>
           ))}
         </div>
-        {photos.status === "loading" ? (
+        {photos.status === "loading" && !fromIntake.length ? (
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton-shimmer aspect-square rounded-lg bg-muted" />)}</div>
         ) : visible.length === 0 ? (
           <EmptyState size="compact" icon={ImagesIcon} title={t("photos.none")} />
@@ -109,7 +129,7 @@ export function RepairPhotos({ serviceId, canAdd }: { serviceId: string; canAdd:
               </DialogHeader>
               {/* eslint-disable-next-line @next/next/no-img-element -- private repair photo */}
               <img src={viewing.url} alt="" className="max-h-[70vh] w-full rounded-lg object-contain" />
-              {profile && (profile.role === "admin" || viewing.uploadedBy.uid === profile.uid) ? (
+              {profile && !viewing.id.startsWith("intake-") && (profile.role === "admin" || viewing.uploadedBy.uid === profile.uid) ? (
                 <DialogFooter>
                   <Button variant="outline" onClick={() => void remove(viewing)}><Trash2Icon /> {t("common.remove")}</Button>
                 </DialogFooter>

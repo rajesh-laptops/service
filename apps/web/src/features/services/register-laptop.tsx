@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useOptions } from "@/features/admin/operations";
 import { WhatsAppButton } from "@/features/repairs/whatsapp";
+import { RepairPhotos } from "@/features/services/repair-photos";
 import { useCommand } from "@/hooks/use-command";
 import { useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
@@ -139,6 +140,10 @@ function RegisteredCard({ created, basePath, onAnother }: { created: Created; ba
           </div>
         </CardContent>
       </Card>
+      {/* Photos taken while registering show here right away (live), and more can be added. */}
+      <div className="animate-card-enter mx-auto mt-4 w-full max-w-xl">
+        <RepairPhotos serviceId={created.serviceId} canAdd />
+      </div>
     </PortalPage>
   );
 }

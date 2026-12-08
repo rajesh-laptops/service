@@ -20,6 +20,7 @@ import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
 import * as digitalProfile from "./modules/digital-profile";
 import * as identifiers from "./modules/identifiers";
+import * as auditLog from "./modules/audit-log";
 import * as photos from "./modules/photos";
 import * as offers from "./modules/offers";
 import * as repairFlow from "./modules/repair-flow";
@@ -99,6 +100,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   saveWhatsAppTemplates: { schema: S.saveWhatsAppTemplatesSchema, access: staff("whatsapp.manage"), handler: repairFlow.saveWhatsAppTemplates as never },
   logWhatsAppOpened: { schema: S.logWhatsAppOpenedSchema, access: staff("services.view"), handler: repairFlow.logWhatsAppOpened as never },
   deleteServiceJob: { schema: S.deleteServiceJobSchema, access: { kind: "user", roles: ["admin"] }, handler: identifiers.deleteServiceJob as never },
+  setAuditLogHidden: { schema: S.setAuditLogHiddenSchema, access: { kind: "user", roles: ["admin"] }, handler: auditLog.setAuditLogHidden as never },
   updateRepairIdentifiers: { schema: S.updateRepairIdentifiersSchema, access: { kind: "user", roles: ["admin", "staff"] }, handler: identifiers.updateRepairIdentifiers as never },
   registerPushToken: { schema: S.pushTokenSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.registerPushToken as never },
   unregisterPushToken: { schema: S.pushTokenRemoveSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: push.unregisterPushToken as never },

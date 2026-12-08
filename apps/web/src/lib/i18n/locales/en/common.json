@@ -1702,7 +1702,14 @@
     "description": "Every important change, who made it and when.",
     "action": "Action",
     "none": "No activity recorded.",
-    "summary": "Summary"
+    "summary": "Summary",
+    "showDeleted": "Show deleted",
+    "noneDeleted": "No deleted entries.",
+    "deletedBy": "Deleted by {name}",
+    "restore": "Restore",
+    "restored": "Entry restored",
+    "deleted": "Entry deleted",
+    "deleteConfirm": "Delete this activity entry? It is hidden from the log but kept for the record, and the deletion is logged. You can restore it from “Show deleted”."
   },
   "settings": {
     "description": "Business profile, hours, numbering and preferences.",
@@ -3189,7 +3196,8 @@
       "component": "Component",
       "completed": "Completed",
       "other": "Other"
-    }
+    },
+    "atRegistration": "At registration"
   },
   "jobDelete": {
     "button": "Delete record",
