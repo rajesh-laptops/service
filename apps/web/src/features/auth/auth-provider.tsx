@@ -1,14 +1,13 @@
 "use client";
 
-import { onIdTokenChanged, signOut as fbSignOut, type User } from "firebase/auth";
+import type { User } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { UserDoc } from "@lsc/shared-types";
 import { runCommand, setAuthTokenProvider } from "@/lib/api/client";
-import { currentIdToken, getFirebaseAuth } from "@/lib/firebase/client";
 import { isFirebaseClientConfigured } from "@/lib/firebase/config";
 import { createLogger } from "@/lib/logging";
-import { disablePushForSignOut } from "@/lib/notifications/device";
+import { currentIdToken } from "@/lib/firebase/token";
 
 const log = createLogger("auth");
 
@@ -66,22 +65,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadedUid = useRef<string | null>(null);
   useEffect(() => {
     if (!configured) return;
-    const auth = getFirebaseAuth();
     // One token source for every API call: Firebase Auth itself, once it has restored the session.
     setAuthTokenProvider((force) => currentIdToken(force));
-    const unsubscribe = onIdTokenChanged(auth, (u) => {
-      setUser(u);
-      if (!u) {
-        loadedUid.current = null;
-        setProfile(null);
-        setStatus("signed_out");
-      } else if (loadedUid.current !== u.uid) {
-        loadedUid.current = u.uid;
-        void loadProfile(u);
-      }
-    });
+    let unsubscribe: (() => void) | null = null;
+    let cancelled = false;
+    const start = async () => {
+      // Firebase (~190 KB) is downloaded here, not in the first page bundle.
+      const [{ getFirebaseAuth }, { onIdTokenChanged }] = await Promise.all([import("@/lib/firebase/client"), import("firebase/auth")]);
+      if (cancelled) return;
+      unsubscribe = onIdTokenChanged(getFirebaseAuth(), (u) => {
+        setUser(u);
+        if (!u) {
+          loadedUid.current = null;
+          setProfile(null);
+          setStatus("signed_out");
+        } else if (loadedUid.current !== u.uid) {
+          loadedUid.current = u.uid;
+          void loadProfile(u);
+        }
+      });
+    };
+    // Portals and login need the session at once; public pages first finish rendering for the customer.
+    const portal = /^\/(admin|staff|dealer|login|register|invite)/.test(window.location.pathname);
+    let idle: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (portal) void start();
+    else if ("requestIdleCallback" in window) idle = window.requestIdleCallback(() => void start(), { timeout: 2500 });
+    else timer = setTimeout(() => void start(), 1200);
     return () => {
-      unsubscribe();
+      cancelled = true;
+      if (idle !== null) window.cancelIdleCallback(idle);
+      if (timer) clearTimeout(timer);
+      unsubscribe?.();
       setAuthTokenProvider(null);
     };
   }, [configured, loadProfile]);
@@ -89,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const getToken = useCallback(async () => (configured ? currentIdToken() : null), [configured]);
 
   const completeSignIn = useCallback(async (opts?: { remember?: boolean }) => {
+    const { getFirebaseAuth } = await import("@/lib/firebase/client");
     const u = getFirebaseAuth().currentUser;
     if (!u) throw new Error("Not signed in");
     const p = await loadProfile(u);
@@ -104,9 +120,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     // Stop pushes to this device for the account that is signing out (needs the session, so first).
-    await disablePushForSignOut().catch(() => undefined);
+    await import("@/lib/notifications/device").then((m) => m.disablePushForSignOut()).catch(() => undefined);
     await fetch("/api/auth/session", { method: "DELETE" }).catch(() => undefined);
-    if (configured) await fbSignOut(getFirebaseAuth());
+    if (configured) {
+      const [{ getFirebaseAuth }, { signOut: fbSignOut }] = await Promise.all([import("@/lib/firebase/client"), import("firebase/auth")]);
+      await fbSignOut(getFirebaseAuth());
+    }
     router.push("/login");
     router.refresh();
   }, [configured, router]);

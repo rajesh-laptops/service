@@ -5,7 +5,7 @@ import { ChevronLeftIcon, ChevronRightIcon, ImagePlusIcon, StarIcon, Trash2Icon 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ApiResponse } from "@lsc/shared-types";
-import { currentIdToken } from "@/lib/firebase/client";
+import { currentIdToken } from "@/lib/firebase/token";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 import { StorageImage } from "./shared";

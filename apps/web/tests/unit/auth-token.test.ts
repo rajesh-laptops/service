@@ -53,3 +53,15 @@ describe("runCommand authentication", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("language loading", () => {
+  it("ships only English in the client bundle and loads Telugu/Hindi on demand", async () => {
+    const { EN, loadDictionary } = await import("@/lib/i18n/client-dictionaries");
+    expect(EN.app.name).toBeTruthy();
+    const te = await loadDictionary("te");
+    const hi = await loadDictionary("hi");
+    expect(te).not.toBe(EN);
+    expect(hi).not.toBe(EN);
+    expect(await loadDictionary("en")).toBe(EN);
+  });
+});

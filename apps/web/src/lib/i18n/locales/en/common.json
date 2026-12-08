@@ -3276,7 +3276,8 @@
       "delivered": "Delivered"
     },
     "current": "Current",
-    "stageHint": "Moves the repair forward and records each step in its history. After updating, you can send the customer a WhatsApp message."
+    "stageHint": "Moves the repair forward and records each step in its history. After updating, you can send the customer a WhatsApp message.",
+    "showingLatest": "Showing the latest {count} repairs. Search and filters cover these; load older ones to include them."
   },
   "wa": {
     "composeTitle": "WhatsApp message",

@@ -11,8 +11,9 @@ import {
   type ReactNode,
 } from "react";
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, resolveLocale, type Locale } from "./config";
-import { createTranslator, translateMaybe } from "./translate";
-import type { TFunction } from "./types";
+import { EN, loadDictionary } from "./client-dictionaries";
+import { translateMaybeWith, translatorFor } from "./translate-core";
+import type { Dictionary, TFunction } from "./types";
 
 interface I18nContextValue {
   locale: Locale;
@@ -39,18 +40,29 @@ export function persistLocale(locale: Locale): void {
 
 export function I18nProvider({
   initialLocale,
+  initialMessages,
   children,
 }: {
   initialLocale: Locale;
+  /** The active non-English dictionary, sent once by the server so the first paint is translated. */
+  initialMessages?: Dictionary | null;
   children: ReactNode;
 }) {
   const [locale, setLocaleState] = useState<Locale>(resolveLocale(initialLocale));
+  const [messages, setMessages] = useState<Partial<Record<Locale, Dictionary>>>(() => ({
+    en: EN,
+    ...(initialMessages && initialLocale !== "en" ? { [resolveLocale(initialLocale)]: initialMessages } : {}),
+  }));
 
   const router = useRouter();
   const setLocale = useCallback(
     (next: Locale) => {
       const resolved = resolveLocale(next);
-      setLocaleState(resolved);
+      // Download the language first (only Telugu/Hindi), then switch — no flash of missing text.
+      void loadDictionary(resolved).then((dict) => {
+        setMessages((m) => (m[resolved] ? m : { ...m, [resolved]: dict }));
+        setLocaleState(resolved);
+      });
       persistLocale(resolved);
       if (typeof document !== "undefined") {
         document.documentElement.lang = resolved;
@@ -67,11 +79,15 @@ export function I18nProvider({
         const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
         if (!saved) return;
         const resolved = resolveLocale(saved);
-        setLocaleState((curr) => {
-          if (curr === resolved) return curr;
-          persistLocale(resolved);
-          router.refresh();
-          return resolved;
+        if (resolved === locale) return;
+        void loadDictionary(resolved).then((dict) => {
+          setMessages((m) => (m[resolved] ? m : { ...m, [resolved]: dict }));
+          setLocaleState((curr) => {
+            if (curr === resolved) return curr;
+            persistLocale(resolved);
+            router.refresh();
+            return resolved;
+          });
         });
       } catch {
         // Ignore storage access errors in private browsing.
@@ -87,16 +103,17 @@ export function I18nProvider({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("storage", onStorage);
     };
-  }, [router]);
+  }, [router, locale]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
   const value = useMemo<I18nContextValue>(() => {
-    const t = createTranslator(locale);
-    return { locale, setLocale, t, tm: (k) => translateMaybe(t, k, locale) };
-  }, [locale, setLocale]);
+    const dict = messages[locale] ?? EN;
+    const t = translatorFor(locale, dict, EN);
+    return { locale, setLocale, t, tm: (k) => translateMaybeWith(t, k, dict, EN) };
+  }, [locale, messages, setLocale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

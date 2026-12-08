@@ -1,8 +1,8 @@
 "use client";
 
 import { REPAIR_STAGES, repairBucketOf, repairStageOf, templateForStatus, type RepairBucket, type RepairStage, type WaTemplateKey } from "@lsc/business-rules";
-import { problemSummary } from "@lsc/constants";
-import type { ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
+import { AGGREGATE_DOC, problemSummary } from "@lsc/constants";
+import type { DashboardAggregateDoc, ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
 import { CheckIcon, ClipboardListIcon, EyeIcon, HistoryIcon, Loader2Icon, PencilIcon, PlusIcon, RefreshCwIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react";
@@ -20,7 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { useReady } from "@/features/admin/operations";
 import { runCommand } from "@/lib/api/client";
-import { useLiveCollection } from "@/lib/data/firestore-hooks";
+import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 import { formatDate, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
@@ -64,7 +64,10 @@ export function RepairDashboard({ basePath, newHref }: { basePath: string; newHr
   const { t, locale } = useI18n();
   const { ready, has, profile } = useReady();
   const isAdmin = profile?.role === "admin";
-  const [max, setMax] = useState(1000);
+  // Latest 300 repairs live (fast on phones); "Load older repairs" adds 300 more at a time.
+  const [max, setMax] = useState(300);
+  // Exact totals for every status come from the server-maintained counters (not from the loaded rows).
+  const summary = useLiveDoc<DashboardAggregateDoc>(ready && has("dashboard.view") ? `dashboardAggregates/${AGGREGATE_DOC}` : null, [ready]);
   const state = useLiveCollection<ServiceJobDoc>(ready ? "serviceJobs" : null, [orderBy("createdAt", "desc")], [ready, max], max);
   const [search, setSearch] = useState("");
   const query = useDeferredValue(search);
@@ -76,9 +79,15 @@ export function RepairDashboard({ basePath, newHref }: { basePath: string; newHr
   const rows = useMemo(() => state.data ?? [], [state.data]);
   const counts = useMemo(() => {
     const c: Record<RepairBucket, number> = { received: 0, in_progress: 0, repaired: 0, ready: 0, delivered: 0, cancelled: 0 };
-    for (const j of rows) c[repairBucketOf(j.status)]++;
+    const byStatus = summary.data?.servicesByStatus as Partial<Record<ServiceJobDoc["status"], number>> | undefined;
+    if (byStatus) {
+      for (const [st, n] of Object.entries(byStatus)) if (typeof n === "number" && n > 0) c[repairBucketOf(st as ServiceJobDoc["status"])] += n;
+    } else {
+      for (const j of rows) c[repairBucketOf(j.status)]++;
+    }
     return c;
-  }, [rows]);
+  }, [rows, summary.data]);
+  const totalAll = summary.data?.servicesByStatus ? Object.values(counts).reduce((a, b) => a + b, 0) : rows.length;
   const filtered = useMemo(
     () =>
       rows.filter((j) => {
@@ -120,7 +129,7 @@ export function RepairDashboard({ basePath, newHref }: { basePath: string; newHr
     >
       {/* Totals */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" data-testid="repair-stats">
-        <StatCard label={t("repairs.stats.total")} value={rows.length} active={bucket === "all"} onClick={() => { setBucket("all"); setPage(0); }} loading={state.status === "loading"} tone="text-primary bg-primary-soft/60 ring-primary/20" />
+        <StatCard label={t("repairs.stats.total")} value={totalAll} active={bucket === "all"} onClick={() => { setBucket("all"); setPage(0); }} loading={state.status === "loading"} tone="text-primary bg-primary-soft/60 ring-primary/20" />
         {STAT_BUCKETS.map((b) => (
           <StatCard key={b} label={t(`repairs.buckets.${b}`)} value={counts[b]} active={bucket === b} onClick={() => { setBucket(bucket === b ? "all" : b); setPage(0); }} loading={state.status === "loading"} tone={BUCKET_TONE[b]} />
         ))}
@@ -200,7 +209,8 @@ export function RepairDashboard({ basePath, newHref }: { basePath: string; newHr
       ) : null}
       {rows.length >= max ? (
         <div className="text-center">
-          <Button variant="outline" onClick={() => setMax((m) => m + 1000)}>{t("repairs.loadOlder")}</Button>
+          <p className="mb-2 text-xs text-muted-foreground">{t("repairs.showingLatest", { count: rows.length })}</p>
+          <Button variant="outline" onClick={() => setMax((m) => m + 300)} data-testid="repair-load-older">{t("repairs.loadOlder")}</Button>
         </div>
       ) : null}
     </PortalPage>

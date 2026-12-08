@@ -11,6 +11,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppProviders } from "@/components/providers/app-providers";
+import { getDictionary } from "@/lib/i18n/dictionaries";
 import { BUSINESS_DEFAULTS } from "@/config/business";
 import { SITE_URL } from "@/features/public/seo";
 import { getServerTranslator } from "@/lib/i18n/server";
@@ -100,7 +101,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
       </head>
       <body className="min-h-dvh font-sans">
-        <AppProviders locale={locale}>{children}</AppProviders>
+        <AppProviders locale={locale} messages={locale === "en" ? null : getDictionary(locale)}>{children}</AppProviders>
       </body>
     </html>
   );

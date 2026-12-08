@@ -2,7 +2,7 @@
 
 import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES } from "@lsc/constants";
 import type { ApiResponse } from "@lsc/shared-types";
-import { currentIdToken } from "@/lib/firebase/client";
+import { currentIdToken } from "@/lib/firebase/token";
 import { prepareImage } from "./image-prep";
 
 const AUDIO_TYPES = ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/x-m4a"];

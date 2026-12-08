@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Locale } from "@/lib/i18n/config";
+import { getDictionary } from "@/lib/i18n/dictionaries";
 import { I18nProvider } from "@/lib/i18n/provider";
 import { Toaster } from "sonner";
 
@@ -15,7 +16,7 @@ export function Providers({
 }) {
   return (
     <ThemeProvider>
-      <I18nProvider initialLocale={locale}>
+      <I18nProvider initialLocale={locale} initialMessages={locale === "en" ? null : getDictionary(locale)}>
           <TooltipProvider delayDuration={0}>
             {children}
             <Toaster />

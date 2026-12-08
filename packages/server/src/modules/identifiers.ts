@@ -3,6 +3,7 @@ import { COLLECTIONS } from "@lsc/constants";
 import type { z } from "@lsc/validation";
 import type { deleteServiceJobSchema, updateRepairIdentifiersSchema } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
+import { bumpSummary } from "../aggregates";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
 import { AppError, forbidden, notFound } from "../errors";
@@ -112,6 +113,7 @@ export async function deleteServiceJob(ctx: CommandContext, input: z.output<type
     }
     const techId = snap.get("assignedTechnicianId") as string | null;
     tx.update(ref, { deleted: true, deletedAt: FieldValue.serverTimestamp(), deletedBy: actor, deleteReason: input.reason, updatedAt: FieldValue.serverTimestamp() });
+    bumpSummary(tx, { servicesByStatus: { [snap.get("status") as string]: FieldValue.increment(-1) }, totals: { services: FieldValue.increment(-1) } });
     if (techId && isServiceActive(snap.get("status"))) tx.set(db().collection(COLLECTIONS.staffProfiles).doc(techId), { activeJobs: FieldValue.increment(-1) }, { merge: true });
     const job = { id: ref.id, code: snap.get("code") as string, customerId: snap.get("customerId") as string, dealerId: (snap.get("dealerId") as string | null) ?? null };
     addTimeline(tx, job, { type: "note", message: `Repair record deleted by ${actor.name}. Reason: ${input.reason}`, visibility: "internal", actor });

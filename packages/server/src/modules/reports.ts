@@ -149,7 +149,16 @@ export async function rebuildDashboardAggregates(ctx: CommandContext | null) {
   const c = db();
   const counts = async (col: string, field: string, values: readonly string[]) =>
     Object.fromEntries(await Promise.all(values.map(async (v) => [v, (await c.collection(col).where(field, "==", v).count().get()).data().count] as const)));
-  const [bookingsByStatus, servicesByStatus] = await Promise.all([counts(COLLECTIONS.bookings, "status", BOOKING_STATUSES), counts(COLLECTIONS.serviceJobs, "status", SERVICE_STATUSES)]);
+  const [bookingsByStatus, servicesByStatus, deletedJobs] = await Promise.all([
+    counts(COLLECTIONS.bookings, "status", BOOKING_STATUSES),
+    counts(COLLECTIONS.serviceJobs, "status", SERVICE_STATUSES),
+    c.collection(COLLECTIONS.serviceJobs).where("deleted", "==", true).select("status").get(),
+  ]);
+  // Soft-deleted repairs are hidden everywhere, so they don't count either.
+  for (const d of deletedJobs.docs) {
+    const st = d.get("status") as string;
+    if (typeof servicesByStatus[st] === "number" && servicesByStatus[st] > 0) servicesByStatus[st] -= 1;
+  }
   const total = async (col: string, q?: (x: Query) => Query) => (await (q ? q(c.collection(col)) : c.collection(col)).count().get()).data().count;
   // Sum aggregation needs a composite index (firestore.indexes.json). Until it is deployed, fall back
   // to summing the two fields directly so the dashboard still rebuilds instead of failing.
