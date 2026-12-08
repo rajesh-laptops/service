@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { Metadata } from "next";
 import { resolveBusinessInfo } from "@/config/business";
 import { ReviewShowcase } from "@/features/public/review-showcase";
-import { ReviewsExplorer, Stars } from "@/features/public/reviews";
+import { GoogleMark, ReviewsExplorer, Stars } from "@/features/public/reviews";
 import { PageHero, Section } from "@/features/public/section";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { loadCustomerReviewSummary, loadCustomerReviews, loadPublicReviews } from "@/lib/public/content";
@@ -26,12 +26,32 @@ export default async function ReviewsPage() {
     loadCustomerReviewSummary(),
   ]);
   const info = resolveBusinessInfo(profile);
+  const aggregateLd =
+    data.summary.average !== null && data.summary.rated > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "LocalBusiness",
+          name: info.businessName,
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: data.summary.average.toFixed(1),
+            reviewCount: data.summary.rated,
+            bestRating: "5",
+            worstRating: "1",
+          },
+        }
+      : null;
+
   return (
     <>
+      {aggregateLd ? (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(aggregateLd).replace(/</g, "\\u003c") }} />
+      ) : null}
       <PageHero eyebrow={t("reviews.eyebrow")} title={t("reviews.title")} description={t("reviews.pageDescription")}>
         <div className="mt-6 flex flex-wrap items-center gap-6">
           {data.summary.average !== null ? (
-            <div className="flex items-center gap-3 text-sm" data-testid="google-summary">
+            <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm shadow-2xs" data-testid="google-summary">
+              <GoogleMark className="size-7 shrink-0" />
               <span className="text-4xl font-semibold tabular-nums">{data.summary.average.toFixed(1)}</span>
               <div>
                 <Stars rating={Math.round(data.summary.average)} />

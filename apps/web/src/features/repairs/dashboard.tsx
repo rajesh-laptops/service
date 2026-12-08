@@ -5,7 +5,7 @@ import { AGGREGATE_DOC, problemSummary } from "@lsc/constants";
 import type { DashboardAggregateDoc, ServiceJobDoc, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
-import { ClipboardListIcon, EyeIcon, HistoryIcon, PencilIcon, PlusIcon, RefreshCwIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ClipboardListIcon, EyeIcon, HistoryIcon, PencilIcon, PlusIcon, ReceiptIcon, RefreshCwIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { ActionDialog } from "@/components/app/action-dialog";
@@ -120,12 +120,23 @@ export function RepairDashboard({ basePath, newHref }: { basePath: string; newHr
       title={t("repairs.title")}
       description={t("repairs.description")}
       actions={
-        has("services.create") ? (
-          <Button asChild size="lg" className="press-effect" data-testid="walk-in">
-            <Link href={newHref}>
-              <PlusIcon /> {t("register.button")}
-            </Link>
-          </Button>
+        has("services.create") || has("invoices.create") ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {has("invoices.create") ? (
+              <Button asChild size="lg" variant="outline" className="press-effect" data-testid="repair-dashboard-invoice">
+                <Link href={basePath.startsWith("/staff") ? "/staff/invoices/new" : "/admin/invoices/new"}>
+                  <ReceiptIcon /> Invoice
+                </Link>
+              </Button>
+            ) : null}
+            {has("services.create") ? (
+              <Button asChild size="lg" className="press-effect" data-testid="walk-in">
+                <Link href={newHref}>
+                  <PlusIcon /> {t("register.button")}
+                </Link>
+              </Button>
+            ) : null}
+          </div>
         ) : null
       }
     >

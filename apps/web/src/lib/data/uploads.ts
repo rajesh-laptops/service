@@ -11,7 +11,7 @@ const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
 export interface UploadStatus {
   configured: boolean;
-  provider: "cloudinary" | "r2" | "vercel_blob" | "none";
+  provider: "firebase" | "cloudinary" | "r2" | "vercel_blob" | "none";
   missing: string[];
   message: string;
 }
@@ -51,8 +51,8 @@ export function validateUpload(file: File, kind: "image" | "audio" | "video"): s
 }
 
 /**
- * Upload files through the authenticated server route `/api/uploads` (backed by Cloudinary,
- * Cloudflare R2, or Vercel Blob — never Firebase Storage) and return their HTTPS URLs.
+ * Upload files through the authenticated server route `/api/uploads` (backed by Firebase Storage
+ * by default, or Cloudinary / Cloudflare R2 / Vercel Blob) and return their HTTPS URLs.
  */
 export interface UploadProgress {
   /** 0–1 across all files. */

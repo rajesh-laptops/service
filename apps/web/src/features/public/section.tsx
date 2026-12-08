@@ -20,21 +20,23 @@ export function Section({
   className,
   id,
   tinted = false,
+  testId,
 }: {
   children: ReactNode;
   className?: string;
   id?: string;
   tinted?: boolean;
+  testId?: string;
 }) {
   if (tinted) {
     return (
-      <section id={id} className="border-y border-border/60 bg-muted/35">
+      <section id={id} data-testid={testId} className="border-y border-border/60 bg-muted/35">
         <div data-reveal className={cn("mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-20", className)}>{children}</div>
       </section>
     );
   }
   return (
-    <section id={id} data-reveal className={cn("mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-20", className)}>
+    <section id={id} data-testid={testId} data-reveal className={cn("mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-20", className)}>
       {children}
     </section>
   );

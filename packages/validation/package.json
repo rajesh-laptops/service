@@ -9,7 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lsc/constants": "workspace:*",
+    "@lsc/constants": "*",
     "zod": "^4.1.12"
   },
   "scripts": {

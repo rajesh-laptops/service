@@ -6,6 +6,7 @@ import { prettyPhone, resolveBusinessInfo, telHref, waHref } from "@/config/busi
 import { RefurbishedGrid } from "@/features/public/business";
 import { RefurbishedShowcaseImage } from "@/features/public/refurbished-hero-image";
 import { PageHero, Section, SectionHeading } from "@/features/public/section";
+import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { loadPublicRefurbished } from "@/lib/public/content";
@@ -27,7 +28,7 @@ export default async function RefurbishedPage() {
     loadPublicRefurbished(),
   ]);
   const info = resolveBusinessInfo(profile);
-  const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? null;
+  const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? FIREBASE_WEB_DEFAULTS.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
 
   return (
     <>

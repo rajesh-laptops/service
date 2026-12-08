@@ -1,3 +1,4 @@
+import "@/lib/storage/bucket-default";
 import { newRequestId, ok } from "@/lib/api/server";
 import { getMediaStorageStatus } from "@/lib/storage/provider";
 

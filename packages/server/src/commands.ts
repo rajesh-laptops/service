@@ -210,6 +210,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   createInvoice: { schema: S.createInvoiceSchema, access: { kind: "user", roles: STAFF }, handler: productSales.createInvoice as never },
   listInvoices: { schema: S.listInvoicesSchema, access: { kind: "user", roles: STAFF }, handler: productSales.listInvoices as never },
   getInvoiceShare: { schema: S.invoiceRefSchema, access: { kind: "user", roles: STAFF }, handler: productSales.getInvoiceShare as never },
+  retryInvoiceWhatsApp: { schema: S.invoiceRefSchema, access: { kind: "user", roles: STAFF }, handler: productSales.retryInvoiceWhatsApp as never },
   updateInvoicePayment: { schema: S.updateInvoicePaymentSchema, access: { kind: "user", roles: STAFF }, handler: productSales.updateInvoicePayment as never },
   cancelInvoice: { schema: S.cancelInvoiceSchema, access: admin, handler: productSales.cancelInvoice as never },
   recordRefurbishedSale: { schema: S.recordRefurbishedSaleSchema, access: { kind: "user", roles: STAFF }, handler: productSales.recordRefurbishedSale as never },

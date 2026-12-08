@@ -2,8 +2,9 @@
 
 import { computeInvoiceTotals, GST_RATES_BPS, type InvoicePaymentStatus } from "@lsc/business-rules";
 import { LAPTOP_BRANDS, PAYMENT_METHODS } from "@lsc/constants";
-import { CheckCircle2Icon, FileDownIcon, Loader2Icon, PlusIcon, PrinterIcon, ReceiptIcon, RefreshCwIcon, SendIcon, Trash2Icon, XCircleIcon } from "lucide-react";
+import { AlertCircleIcon, CheckCircle2Icon, FileDownIcon, Loader2Icon, PlusIcon, PrinterIcon, ReceiptIcon, RefreshCwIcon, SendIcon, Trash2Icon, XCircleIcon } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Money } from "@/components/app/money";
@@ -119,30 +120,172 @@ function TotalsBox({ totals }: { totals: ReturnType<typeof computeInvoiceTotals>
   );
 }
 
-interface Issued { invoiceId: string; code: string; totalPaise: number; customerName: string; customerPhone: string; shareToken: string; duplicate?: boolean }
+export type WhatsAppDeliveryStatus = "not_configured" | "sending" | "sent" | "delivered" | "read" | "failed";
 
-/** Shown after an invoice is created: download, print and send to the customer on WhatsApp. */
-export function InvoiceIssuedPanel({ issued, onNew, historyHref, title = "Invoice created" }: { issued: Issued; onNew?: () => void; historyHref?: string; title?: string }) {
+export interface WhatsAppDeliveryState {
+  status: WhatsAppDeliveryStatus;
+  templateName?: string;
+  templateLanguage?: string;
+  recipientPhone?: string | null;
+  messageId?: string | null;
+  mediaId?: string | null;
+  attempts?: number;
+  lastAttemptAtMs?: number | null;
+  sentAtMs?: number | null;
+  deliveredAtMs?: number | null;
+  readAtMs?: number | null;
+  lastError?: string | null;
+}
+
+interface Issued {
+  invoiceId: string;
+  code: string;
+  totalPaise: number;
+  customerName: string;
+  customerPhone: string;
+  shareToken: string;
+  duplicate?: boolean;
+  whatsappDelivery?: WhatsAppDeliveryState | null;
+}
+
+function WhatsAppStatusBadge({ delivery }: { delivery?: WhatsAppDeliveryState | null }) {
+  if (!delivery) return <Badge tone="neutral">Pending</Badge>;
+  switch (delivery.status) {
+    case "read":
+      return <Badge tone="success" data-testid="wa-status-badge">PDF read</Badge>;
+    case "delivered":
+      return <Badge tone="success" data-testid="wa-status-badge">PDF delivered</Badge>;
+    case "sent":
+      return <Badge tone="success" data-testid="wa-status-badge">PDF sent</Badge>;
+    case "sending":
+      return <Badge tone="warning" data-testid="wa-status-badge">Sending PDF…</Badge>;
+    case "failed":
+      return <Badge tone="danger" data-testid="wa-status-badge">Send failed</Badge>;
+    case "not_configured":
+    default:
+      return <Badge tone="neutral" data-testid="wa-status-badge">Manual link only</Badge>;
+  }
+}
+
+function RetryWhatsAppButton({
+  invoiceId,
+  delivery,
+  onRetried,
+  label = "Retry WhatsApp PDF",
+  size = "sm",
+  testId,
+}: {
+  invoiceId: string;
+  delivery?: WhatsAppDeliveryState | null;
+  onRetried: (next: WhatsAppDeliveryState) => void;
+  label?: string;
+  size?: "sm" | "default";
+  testId?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const canRetry = !delivery || delivery.status === "failed" || delivery.status === "not_configured";
+  if (!canRetry) return null;
+  async function retry() {
+    setBusy(true);
+    const res = await runCommand<{ invoiceId: string; whatsappDelivery: WhatsAppDeliveryState }>("retryInvoiceWhatsApp", { invoiceId });
+    setBusy(false);
+    if (!res.ok) {
+      toast.error(res.error.message);
+      return;
+    }
+    const next = res.data.whatsappDelivery;
+    onRetried(next);
+    if (next.status === "sent" || next.status === "delivered" || next.status === "read") {
+      toast.success("Invoice PDF sent on WhatsApp");
+    } else {
+      toast.error(next.lastError ?? "WhatsApp delivery is not ready.");
+    }
+  }
+  return (
+    <Button type="button" size={size} variant="outline" onClick={retry} disabled={busy} data-testid={testId ?? `invoice-wa-retry-${invoiceId}`}>
+      {busy ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} {label}
+    </Button>
+  );
+}
+
+/** Shown after an invoice is created: automatic WhatsApp PDF status, download, print and manual fallback. */
+export function InvoiceIssuedPanel({
+  issued,
+  onNew,
+  historyHref,
+  title = "Invoice created",
+  onWhatsAppChange,
+}: {
+  issued: Issued;
+  onNew?: () => void;
+  historyHref?: string;
+  title?: string;
+  onWhatsAppChange?: (next: WhatsAppDeliveryState) => void;
+}) {
   const pdf = `/api/product-invoices/${issued.invoiceId}`;
+  const [override, setOverride] = useState<{ invoiceId: string; delivery: WhatsAppDeliveryState } | null>(null);
+  const delivery = override?.invoiceId === issued.invoiceId ? override.delivery : (issued.whatsappDelivery ?? null);
+
+  const sentOk = delivery?.status === "sent" || delivery?.status === "delivered" || delivery?.status === "read";
   return (
     <div className="space-y-4 rounded-2xl border border-success/30 bg-success-soft/40 p-5" data-testid="invoice-issued">
       <div className="flex items-start gap-3">
         <CheckCircle2Icon className="mt-0.5 size-6 shrink-0 text-success" />
-        <div>
-          <p className="text-lg font-semibold">{title}{issued.duplicate ? " (already saved)" : ""}</p>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-lg font-semibold">{title}{issued.duplicate ? " (already saved)" : ""}</p>
+            {delivery ? <WhatsAppStatusBadge delivery={delivery} /> : null}
+          </div>
           <p className="text-sm text-muted-foreground"><span className="font-mono">{issued.code}</span> · {issued.customerName} · <Money paise={issued.totalPaise} /></p>
         </div>
       </div>
+
+      {delivery ? (
+        <div
+          className={cn(
+            "rounded-xl border px-3.5 py-2.5 text-xs",
+            sentOk
+              ? "border-success/30 bg-success-soft/50 text-foreground"
+              : delivery.status === "failed"
+                ? "border-destructive/30 bg-destructive/10 text-destructive"
+                : "border-border bg-background/70 text-muted-foreground",
+          )}
+          data-testid="invoice-whatsapp-status"
+        >
+          {sentOk ? (
+            <p>
+              Automatic WhatsApp PDF delivered using template <span className="font-mono font-medium">{delivery.templateName ?? "invoice_generated"}</span>
+              {delivery.messageId ? <> · ID <span className="font-mono">{delivery.messageId}</span></> : null}.
+            </p>
+          ) : delivery.status === "failed" ? (
+            <p className="flex items-start gap-2">
+              <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+              <span>Automatic WhatsApp delivery failed: {delivery.lastError ?? "Unknown error."} You can retry below or send manually.</span>
+            </p>
+          ) : (
+            <p>{delivery.lastError ?? "WhatsApp Cloud API is not configured yet — use the manual WhatsApp link below."}</p>
+          )}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-2">
+        <RetryWhatsAppButton
+          invoiceId={issued.invoiceId}
+          delivery={delivery}
+          onRetried={(next) => {
+            setOverride({ invoiceId: issued.invoiceId, delivery: next });
+            onWhatsAppChange?.(next);
+          }}
+          testId="invoice-whatsapp-retry"
+        />
         <Button asChild className="bg-[#25D366] text-white hover:bg-[#1ebe5a]" data-testid="invoice-whatsapp">
-          <a href={invoiceWhatsappHref(issued)} target="_blank" rel="noopener noreferrer"><SendIcon /> Send PDF on WhatsApp</a>
+          <a href={invoiceWhatsappHref(issued)} target="_blank" rel="noopener noreferrer"><SendIcon /> {sentOk ? "Open WhatsApp chat" : "Send PDF on WhatsApp"}</a>
         </Button>
         <Button asChild variant="outline"><a href={`${pdf}?download=1`} data-testid="invoice-download"><FileDownIcon /> Download</a></Button>
         <Button asChild variant="outline"><a href={pdf} target="_blank" rel="noreferrer" data-testid="invoice-print"><PrinterIcon /> Print</a></Button>
         {onNew ? <Button variant="ghost" onClick={onNew}><PlusIcon /> New invoice</Button> : null}
         {historyHref ? <Button asChild variant="ghost"><Link href={historyHref}><ReceiptIcon /> Invoice history</Link></Button> : null}
       </div>
-      <p className="text-xs text-muted-foreground">WhatsApp opens with the message and the invoice link ready — press Send in WhatsApp. Nothing is sent until you do.</p>
     </div>
   );
 }
@@ -154,10 +297,12 @@ const blankItem = (): ItemRow => ({ key: newRequestId(), productName: "", brand:
 
 export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
   const { profile } = useAuth();
+  const searchParams = useSearchParams();
   const allowed = profile?.role === "admin" || (profile?.role === "staff" && profile.permissions.includes("invoices.create" as never));
   const [requestId, setRequestId] = useState(newRequestId);
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerName, setCustomerName] = useState(() => searchParams?.get("customerName") ?? "");
+  const [customerPhone, setCustomerPhone] = useState(() => searchParams?.get("customerPhone") ?? "");
+  const [serviceId] = useState(() => searchParams?.get("serviceId") ?? "");
   const [items, setItems] = useState<ItemRow[]>(() => [blankItem()]);
   const [gst, setGst] = useState(0);
   const [status, setStatus] = useState<InvoicePaymentStatus>("paid");
@@ -212,6 +357,7 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
       paymentStatus: status,
       paidPaise,
       paymentMethod: status === "unpaid" ? undefined : method,
+      serviceId: serviceId || undefined,
       notes: notes.trim() || undefined,
       clientRequestId: requestId,
     });
@@ -302,6 +448,7 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
 interface InvoiceRow {
   id: string; code: string; kind: "manual" | "refurbished_sale"; status: "issued" | "cancelled"; customerName: string; customerPhone: string; itemCount: number; firstItem: string;
   totalPaise: number; paidPaise: number; balancePaise: number; paymentStatus: InvoicePaymentStatus; repairId: string | null; saleCode: string | null; createdBy: string; issuedAtMs: number; shareToken: string;
+  whatsappDelivery?: WhatsAppDeliveryState | null;
 }
 
 function useCommandList<T>(command: string, pick: (d: never) => T[], enabled: boolean) {
@@ -406,7 +553,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">Invoice</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Items</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Payment</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Actions</th></tr>
+              <tr><th className="px-3 py-2">Invoice</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Items</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Payment</th><th className="px-3 py-2">WhatsApp</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Actions</th></tr>
             </thead>
             <tbody>
               {filtered.map((r) => (
@@ -416,11 +563,20 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
                   <td className="px-3 py-2">{r.firstItem}{r.itemCount > 1 ? <span className="text-xs text-muted-foreground"> +{r.itemCount - 1} more</span> : null}</td>
                   <td className="px-3 py-2 text-right"><Money paise={r.totalPaise} />{r.balancePaise > 0 && r.status !== "cancelled" ? <p className="text-xs text-warning">Due <Money paise={r.balancePaise} /></p> : null}</td>
                   <td className="px-3 py-2"><PaymentStatusBadge status={r.paymentStatus} /></td>
+                  <td className="px-3 py-2">
+                    <div className="space-y-1">
+                      <WhatsAppStatusBadge delivery={r.whatsappDelivery} />
+                      {r.whatsappDelivery?.status === "failed" && r.whatsappDelivery.lastError ? (
+                        <p className="max-w-[200px] truncate text-[11px] text-destructive" title={r.whatsappDelivery.lastError}>{r.whatsappDelivery.lastError}</p>
+                      ) : null}
+                    </div>
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap text-xs">{r.issuedAtMs ? new Date(r.issuedAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}<p className="text-muted-foreground">{r.createdBy}</p></td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1">
                       <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.id}?download=1`} aria-label={`Download ${r.code}`}><FileDownIcon /></a></Button>
                       <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.id}`} target="_blank" rel="noreferrer" aria-label={`Print ${r.code}`}><PrinterIcon /></a></Button>
+                      {r.status !== "cancelled" && canCreate ? <RetryWhatsAppButton invoiceId={r.id} delivery={r.whatsappDelivery} label="Retry" onRetried={() => void reload()} /> : null}
                       {r.status !== "cancelled" ? (
                         <Button asChild size="sm" variant="ghost" className="text-[#128C7E]"><a href={invoiceWhatsappHref({ ...r, invoiceId: r.id })} target="_blank" rel="noopener noreferrer" aria-label={`Send ${r.code} on WhatsApp`}><SendIcon /></a></Button>
                       ) : null}
@@ -449,13 +605,22 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
 
 export interface SellableListing { id: string; title: string; brand: string; model: string; pricePaise: number; discountPaise?: number | null; warrantyMonths: number; status: string }
 
-export function SellLaptopDialog({ listing, onSold }: { listing: SellableListing; onSold?: () => void }) {
-  const [open, setOpen] = useState(false);
+function SellLaptopForm({
+  listing,
+  onClose,
+  onSold,
+  onBusyChange,
+}: {
+  listing: SellableListing;
+  onClose: () => void;
+  onSold?: () => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
   const listPrice = listing.pricePaise - (listing.discountPaise ?? 0);
-  const [requestId, setRequestId] = useState(newRequestId);
+  const [requestId] = useState(newRequestId);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [price, setPrice] = useState((listPrice / 100).toFixed(2));
+  const [price, setPrice] = useState(() => (listPrice / 100).toFixed(2));
   const [discount, setDiscount] = useState("");
   const [gst, setGst] = useState(0);
   const [status, setStatus] = useState<InvoicePaymentStatus>("paid");
@@ -489,11 +654,13 @@ export function SellLaptopDialog({ listing, onSold }: { listing: SellableListing
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
-    const res = await runCommand<{ saleId: string; code: string; invoiceId: string; invoiceCode: string; totalPaise: number; shareToken: string; duplicate: boolean }>("recordRefurbishedSale", {
+    onBusyChange(true);
+    const res = await runCommand<{ saleId: string; code: string; invoiceId: string; invoiceCode: string; totalPaise: number; shareToken: string; whatsappDelivery?: WhatsAppDeliveryState | null; duplicate: boolean }>("recordRefurbishedSale", {
       listingId: listing.id, customerName: customerName.trim(), customerPhone: customerPhone.replace(/[\s-]/g, ""), sellingPricePaise: pricePaise, discountPaise,
       gstRateBps: gst, paymentStatus: status, paidPaise, paymentMethod: status === "unpaid" ? undefined : method, notes: notes.trim() || undefined, clientRequestId: requestId,
     });
     setBusy(false);
+    onBusyChange(false);
     if (!res.ok) {
       const fe: Record<string, string> = {};
       for (const [k, v] of Object.entries(res.error.fieldErrors ?? {})) fe[k] = v[0] ?? "";
@@ -502,43 +669,62 @@ export function SellLaptopDialog({ listing, onSold }: { listing: SellableListing
       return;
     }
     const d = res.data;
-    setIssued({ invoiceId: d.invoiceId, code: d.invoiceCode, totalPaise: d.totalPaise, customerName: customerName.trim(), customerPhone: customerPhone.replace(/[\s-]/g, ""), shareToken: d.shareToken, duplicate: d.duplicate, saleCode: d.code });
+    setIssued({ invoiceId: d.invoiceId, code: d.invoiceCode, totalPaise: d.totalPaise, customerName: customerName.trim(), customerPhone: customerPhone.replace(/[\s-]/g, ""), shareToken: d.shareToken, whatsappDelivery: d.whatsappDelivery ?? null, duplicate: d.duplicate, saleCode: d.code });
     toast.success(`Sold — ${d.code}`);
     onSold?.();
   }
 
-  const close = (v: boolean) => {
-    setOpen(v);
-    if (!v && issued) { setIssued(null); setRequestId(newRequestId()); }
-  };
+  return (
+    <>
+      <DialogHeader><DialogTitle>Sell · {listing.title}</DialogTitle><DialogDescription>{listing.brand} {listing.model} · listed at <Money paise={listPrice} /> · {listing.warrantyMonths} month warranty</DialogDescription></DialogHeader>
+      {issued ? (
+        <InvoiceIssuedPanel issued={issued} title={`Sale ${issued.saleCode} recorded`} onWhatsAppChange={() => onSold?.()} />
+      ) : (
+        <div className="space-y-4" data-testid="sell-form">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Customer name *" error={errors.customerName}><Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} data-testid="sell-customer-name" /></Field>
+            <Field label="Mobile number *" error={errors.customerPhone}><Input inputMode="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} data-testid="sell-customer-phone" /></Field>
+            <Field label="Selling price (₹) *" error={errors.sellingPricePaise}><Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} data-testid="sell-price" /></Field>
+            <Field label="Discount (₹)" error={errors.discountPaise}><Input inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" data-testid="sell-discount" /></Field>
+          </div>
+          <PaymentFields gst={gst} setGst={setGst} status={status} setStatus={setStatus} paid={paid} setPaid={setPaid} method={method} setMethod={setMethod} totalPaise={totals?.totalPaise ?? 0} errors={errors} />
+          <Field label="Notes (optional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} /></Field>
+          <TotalsBox totals={totals} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={onClose} disabled={busy}>Close</Button>
+            <Button onClick={sell} disabled={busy} data-testid="sell-submit">{busy ? <Loader2Icon className="animate-spin" /> : null} Record sale &amp; create invoice</Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 
+export function SellLaptopModal({
+  listing,
+  onClose,
+  onSold,
+}: {
+  listing: SellableListing | null;
+  onClose: () => void;
+  onSold?: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open={!!listing} onOpenChange={(v) => { if (!v && !busy) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        {listing ? <SellLaptopForm key={listing.id} listing={listing} onClose={onClose} onSold={onSold} onBusyChange={setBusy} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function SellLaptopDialog({ listing, onSold }: { listing: SellableListing; onSold?: () => void }) {
+  const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" onClick={() => setOpen(true)} data-testid={`refurb-sell-${listing.id}`}>Sell</Button>
-      <Dialog open={open} onOpenChange={close}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader><DialogTitle>Sell · {listing.title}</DialogTitle><DialogDescription>{listing.brand} {listing.model} · listed at <Money paise={listPrice} /> · {listing.warrantyMonths} month warranty</DialogDescription></DialogHeader>
-          {issued ? (
-            <InvoiceIssuedPanel issued={issued} title={`Sale ${issued.saleCode} recorded`} />
-          ) : (
-            <div className="space-y-4" data-testid="sell-form">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Customer name *" error={errors.customerName}><Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} data-testid="sell-customer-name" /></Field>
-                <Field label="Mobile number *" error={errors.customerPhone}><Input inputMode="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} data-testid="sell-customer-phone" /></Field>
-                <Field label="Selling price (₹) *" error={errors.sellingPricePaise}><Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} data-testid="sell-price" /></Field>
-                <Field label="Discount (₹)" error={errors.discountPaise}><Input inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" data-testid="sell-discount" /></Field>
-              </div>
-              <PaymentFields gst={gst} setGst={setGst} status={status} setStatus={setStatus} paid={paid} setPaid={setPaid} method={method} setMethod={setMethod} totalPaise={totals?.totalPaise ?? 0} errors={errors} />
-              <Field label="Notes (optional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} /></Field>
-              <TotalsBox totals={totals} />
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => close(false)}>Close</Button>
-                <Button onClick={sell} disabled={busy} data-testid="sell-submit">{busy ? <Loader2Icon className="animate-spin" /> : null} Record sale &amp; create invoice</Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <SellLaptopModal listing={open ? listing : null} onClose={() => setOpen(false)} onSold={onSold} />
     </>
   );
 }
@@ -546,11 +732,13 @@ export function SellLaptopDialog({ listing, onSold }: { listing: SellableListing
 interface SaleRow {
   id: string; code: string; status: "completed" | "cancelled"; laptop: { title: string; brand: string; model: string }; customerName: string; customerPhone: string;
   sellingPricePaise: number; discountPaise: number; totalPaise: number; paymentStatus: InvoicePaymentStatus; invoiceId: string; invoiceCode: string; soldBy: { name: string }; soldAtMs: number; shareToken: string;
+  whatsappDelivery?: WhatsAppDeliveryState | null;
 }
 
 export function RefurbishedSalesHistory({ reloadKey = 0 }: { reloadKey?: number }) {
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
+  const canSell = isAdmin || (profile?.role === "staff" && profile.permissions.includes("sales.create" as never));
   const allowed = isAdmin || (profile?.role === "staff" && (profile.permissions.includes("sales.view" as never) || profile.permissions.includes("sales.create" as never)));
   const { rows, error, reload } = useCommandList<SaleRow>("listRefurbishedSales", (d: { sales: SaleRow[] }) => d.sales, !!allowed);
   useEffect(() => { if (reloadKey) void reload(); }, [reloadKey, reload]);
@@ -568,7 +756,7 @@ export function RefurbishedSalesHistory({ reloadKey = 0 }: { reloadKey?: number 
       {rows?.length ? (
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Sale</th><th className="px-3 py-2">Laptop</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Payment</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Actions</th></tr></thead>
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Sale</th><th className="px-3 py-2">Laptop</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Payment</th><th className="px-3 py-2">WhatsApp</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Actions</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className={cn("border-t border-border align-top", r.status === "cancelled" && "opacity-60")} data-testid={`sale-row-${r.id}`}>
@@ -577,10 +765,12 @@ export function RefurbishedSalesHistory({ reloadKey = 0 }: { reloadKey?: number 
                   <td className="px-3 py-2"><p>{r.customerName}</p><p className="text-xs text-muted-foreground">{r.customerPhone}</p></td>
                   <td className="px-3 py-2 text-right"><Money paise={r.totalPaise} />{r.discountPaise ? <p className="text-xs text-muted-foreground">incl. <Money paise={r.discountPaise} /> off</p> : null}</td>
                   <td className="px-3 py-2"><PaymentStatusBadge status={r.paymentStatus} /></td>
+                  <td className="px-3 py-2"><WhatsAppStatusBadge delivery={r.whatsappDelivery} /></td>
                   <td className="px-3 py-2 text-xs whitespace-nowrap">{r.soldAtMs ? new Date(r.soldAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}<p className="text-muted-foreground">{r.soldBy?.name}</p></td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1">
                       <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.invoiceId}`} target="_blank" rel="noreferrer" aria-label={`Invoice ${r.invoiceCode}`}><FileDownIcon /></a></Button>
+                      {r.status === "completed" && canSell ? <RetryWhatsAppButton invoiceId={r.invoiceId} delivery={r.whatsappDelivery} label="Retry" onRetried={() => void reload()} /> : null}
                       {r.status === "completed" && r.shareToken ? <Button asChild size="sm" variant="ghost" className="text-[#128C7E]"><a href={invoiceWhatsappHref({ customerName: r.customerName, customerPhone: r.customerPhone, code: r.invoiceCode, totalPaise: r.totalPaise, invoiceId: r.invoiceId, shareToken: r.shareToken })} target="_blank" rel="noopener noreferrer" aria-label="Send invoice on WhatsApp"><SendIcon /></a></Button> : null}
                       {r.status === "completed" && isAdmin ? <ReasonDialog label="Cancel sale" title={`Cancel sale ${r.code}?`} command="cancelRefurbishedSale" input={{ saleId: r.id }} onDone={() => void reload()} testId={`sale-cancel-${r.id}`} /> : null}
                     </div>

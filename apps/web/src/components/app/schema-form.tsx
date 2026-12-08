@@ -14,6 +14,7 @@ import { ProblemPicker } from "@/components/app/problem-picker";
 import { uploadFiles, validateUpload } from "@/lib/data/uploads";
 import { VoiceRecorder } from "@/components/app/voice-recorder";
 import { useI18n } from "@/lib/i18n/provider";
+import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
 import { cn } from "@/lib/utils";
 
@@ -86,9 +87,32 @@ export interface SchemaFormProps {
 
 /** Thumbnails: full links and /api/media paths as-is; older bare storage paths via the public bucket. */
 function mediaSrc(p: string): string {
-  if (/^(https:\/\/|\/|blob:|data:)/.test(p)) return p;
-  const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+  if (/^(https:\/\/|http:\/\/|\/|blob:|data:)/.test(p)) return p;
+  const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || FIREBASE_WEB_DEFAULTS.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
   return bucket ? `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(p)}?alt=media` : p;
+}
+
+function canLocalPreview(file: File): boolean {
+  if (/^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.type)) return true;
+  if (!file.type || file.type === "application/octet-stream") {
+    return /\.(jpe?g|png|webp|gif)$/i.test(file.name);
+  }
+  return false;
+}
+
+function UploadedThumb({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div className="flex aspect-square w-full items-center justify-center rounded-md border border-border bg-muted text-[10px] text-muted-foreground">
+        Preview N/A
+      </div>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- uploaded media URLs, not static assets
+    <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="aspect-square w-full rounded-md border border-border bg-muted object-cover" />
+  );
 }
 
 export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLabel, transform, onSubmit, beforeSubmit, footer, className, testId, columns = 1 }: SchemaFormProps) {
@@ -166,7 +190,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
     const bad = files.map((x) => validateUpload(x, f.accept ?? "image")).find(Boolean);
     if (bad) return setErrors((p) => ({ ...p, [f.name]: bad }));
     // Instant local preview while the photos upload (HEIC can't be previewed by most browsers).
-    const previews = f.accept === "audio" ? [] : files.filter((x) => /^image\/(jpeg|png|webp|gif)$/.test(x.type)).map((x) => URL.createObjectURL(x));
+    const previews = f.accept === "audio" ? [] : files.filter(canLocalPreview).map((x) => URL.createObjectURL(x));
     setPending((p) => ({ ...p, [f.name]: previews }));
     setUploading(f.name);
     setUploadPct(0);
@@ -321,8 +345,7 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
                       ))}
                       {list.map((p) => (
                         <li key={p} className="relative">
-                          {/* eslint-disable-next-line @next/next/no-img-element -- uploaded media URLs, not static assets */}
-                          <img src={mediaSrc(p)} alt="" loading="lazy" className="aspect-square w-full rounded-md border border-border bg-muted object-cover" />
+                          <UploadedThumb src={mediaSrc(p)} />
                           <button type="button" aria-label={t("common.remove")} onClick={() => set(f.name, list.filter((x) => x !== p))} className="absolute -top-1.5 -right-1.5 rounded-full bg-background p-0.5 shadow ring-1 ring-border hover:bg-accent">
                             <XIcon className="size-3" />
                           </button>

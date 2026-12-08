@@ -5,7 +5,7 @@
 import { computeInvoiceTotals, resolveInvoicePayment } from "@lsc/business-rules";
 // pdf-lib is a dependency of the server package only.
 import { PDFDocument } from "../../../../packages/server/node_modules/pdf-lib";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "../setup/fake-firestore";
 
 type TestCaller = { uid: string; role: "admin" | "staff"; displayName: string; permissions: string[]; status: "active" };
@@ -30,7 +30,19 @@ vi.mock("../../../../packages/server/src/media-storage", async (orig) => ({
   },
 }));
 
-import { executeCommand, getProductInvoicePdfFor, getSharedInvoicePdf } from "@lsc/server";
+import {
+  buildInvoiceTemplatePayload,
+  executeCommand,
+  formatWhatsAppAmount,
+  getProductInvoicePdfFor,
+  getSharedInvoicePdf,
+  INVOICE_WHATSAPP_TEMPLATE_CATEGORY,
+  INVOICE_WHATSAPP_TEMPLATE_LANGUAGE,
+  INVOICE_WHATSAPP_TEMPLATE_NAME,
+  processWhatsAppWebhookPayload,
+} from "@lsc/server";
+import { GET as whatsappWebhookGet, POST as whatsappWebhookPost } from "@/app/api/whatsapp/webhook/route";
+import { createHmac } from "node:crypto";
 
 const NAME = "TEST – Claude – delete me";
 const ADMIN: TestCaller = { uid: "admin1", role: "admin", displayName: NAME, permissions: [], status: "active" };
@@ -59,11 +71,37 @@ const invoiceInput = (over: Record<string, unknown> = {}) => ({
 
 const listing = { title: `${NAME} ThinkPad T480`, brand: "Lenovo", model: "T480", processor: "Intel i5", ramGb: 16, storage: "512 GB SSD", display: "14", grade: "A", status: "available", pricePaise: 2_500_000, discountPaise: 100_000, warrantyMonths: 6, images: [] };
 
+const SAVED_ENV = {
+  token: process.env.WHATSAPP_ACCESS_TOKEN,
+  phoneId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+  secret: process.env.WHATSAPP_APP_SECRET,
+  verify: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+};
+const origFetch = globalThis.fetch;
+
 beforeEach(() => {
   h.db = new FakeDb();
   h.uploads = [];
   h.uploadFails = false;
+  delete process.env.WHATSAPP_ACCESS_TOKEN;
+  delete process.env.WHATSAPP_PHONE_NUMBER_ID;
+  delete process.env.WHATSAPP_APP_SECRET;
+  delete process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+  globalThis.fetch = origFetch;
   as(ADMIN);
+});
+
+afterEach(() => {
+  globalThis.fetch = origFetch;
+  for (const [k, v] of [
+    ["WHATSAPP_ACCESS_TOKEN", SAVED_ENV.token],
+    ["WHATSAPP_PHONE_NUMBER_ID", SAVED_ENV.phoneId],
+    ["WHATSAPP_APP_SECRET", SAVED_ENV.secret],
+    ["WHATSAPP_WEBHOOK_VERIFY_TOKEN", SAVED_ENV.verify],
+  ] as const) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
 });
 
 describe("invoice maths", () => {
@@ -259,5 +297,174 @@ describe("refurbished laptop sales", () => {
     expect(sales).toHaveLength(1);
     expect(sales[0]!.laptop.title).toBe(listing.title);
     expect(sales[0]!.shareToken.length).toBeGreaterThan(20);
+  });
+});
+
+describe("WhatsApp invoice_generated automatic PDF delivery", () => {
+  it("formats amount without leading ₹ because template literal contains ₹{{4}}", () => {
+    expect(INVOICE_WHATSAPP_TEMPLATE_NAME).toBe("invoice_generated");
+    expect(INVOICE_WHATSAPP_TEMPLATE_CATEGORY).toBe("UTILITY");
+    expect(INVOICE_WHATSAPP_TEMPLATE_LANGUAGE).toBe("en");
+    expect(formatWhatsAppAmount(2_450_000)).toBe("24,500.00");
+    expect(formatWhatsAppAmount(436_482)).toBe("4,364.82");
+
+    const payload = buildInvoiceTemplatePayload({
+      to: "919876543210",
+      mediaId: "media_123",
+      filename: "INV-2026-0001.pdf",
+      customerName: "Ravi Kumar",
+      invoiceNumber: "INV-2026-0001",
+      productLabel: "Lenovo ThinkPad T480",
+      totalPaise: 2_450_000,
+      paymentStatus: "paid",
+    });
+    expect(payload.template.name).toBe("invoice_generated");
+    expect(payload.template.language.code).toBe("en");
+    expect(payload.template.components[0]!.parameters[0]).toEqual({
+      type: "document",
+      document: { id: "media_123", filename: "INV-2026-0001.pdf" },
+    });
+    const bodyTexts = payload.template.components[1]!.parameters.map((p) => (p.type === "text" ? p.text : ""));
+    expect(bodyTexts).toEqual(["Ravi Kumar", "INV-2026-0001", "Lenovo ThinkPad T480", "24,500.00", "Paid"]);
+    expect(bodyTexts[3]).not.toContain("₹");
+  });
+
+  it("uploads PDF to WhatsApp Cloud API, sends invoice_generated, records messageId and blocks duplicate sends", async () => {
+    process.env.WHATSAPP_ACCESS_TOKEN = "wa-test-token";
+    process.env.WHATSAPP_PHONE_NUMBER_ID = "1029384756";
+    const calls: { url: string; body?: unknown; isFormData: boolean }[] = [];
+    globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      const isFormData = init?.body instanceof FormData;
+      calls.push({ url: u, body: isFormData ? "FormData" : JSON.parse(String(init?.body ?? "{}")), isFormData });
+      if (u.endsWith("/media")) {
+        return new Response(JSON.stringify({ id: "meta_media_999" }), { status: 200 });
+      }
+      if (u.endsWith("/messages")) {
+        return new Response(JSON.stringify({ messages: [{ id: "wamid.HBgMOTE5ODc2" }] }), { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    }) as never;
+
+    const inv = await run<{ invoiceId: string; code: string; whatsappDelivery: { status: string; messageId: string; mediaId: string; attempts: number } }>(
+      "createInvoice",
+      invoiceInput(),
+    );
+    expect(inv.whatsappDelivery).toMatchObject({
+      status: "sent",
+      messageId: "wamid.HBgMOTE5ODc2",
+      mediaId: "meta_media_999",
+      attempts: 1,
+      templateName: "invoice_generated",
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toBe("https://graph.facebook.com/v21.0/1029384756/media");
+    expect(calls[0]!.isFormData).toBe(true);
+    expect(calls[1]!.url).toBe("https://graph.facebook.com/v21.0/1029384756/messages");
+    const sentPayload = calls[1]!.body as ReturnType<typeof buildInvoiceTemplatePayload>;
+    expect(sentPayload.to).toBe("919876543210");
+    expect(sentPayload.template.name).toBe("invoice_generated");
+    const fourthParam = sentPayload.template.components[1]!.parameters[3]!;
+    expect(fourthParam.type === "text" ? fourthParam.text : "").toBe("4,364.82");
+
+    // Retrying an already sent invoice never sends a duplicate message.
+    const retry = await run<{ whatsappDelivery: { status: string; attempts: number } }>("retryInvoiceWhatsApp", { invoiceId: inv.invoiceId });
+    expect(retry.whatsappDelivery).toMatchObject({ status: "sent", attempts: 1 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("saves the invoice even if WhatsApp API fails, records failure, and succeeds on retry", async () => {
+    process.env.WHATSAPP_ACCESS_TOKEN = "wa-test-token";
+    process.env.WHATSAPP_PHONE_NUMBER_ID = "1029384756";
+    let failSend = true;
+    globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.endsWith("/media")) return new Response(JSON.stringify({ id: "meta_media_1" }), { status: 200 });
+      if (failSend) {
+        return new Response(JSON.stringify({ error: { message: "Template paused", code: 132015 } }), { status: 400 });
+      }
+      return new Response(JSON.stringify({ messages: [{ id: "wamid.RETRY_OK" }] }), { status: 200 });
+    }) as never;
+
+    const inv = await run<{ invoiceId: string; code: string; whatsappDelivery: { status: string; lastError: string; attempts: number } }>(
+      "createInvoice",
+      invoiceInput(),
+    );
+    expect(inv.invoiceId).toBeTruthy();
+    expect(h.db.all("productInvoices")).toHaveLength(1);
+    expect(inv.whatsappDelivery).toMatchObject({ status: "failed", attempts: 1 });
+    expect(inv.whatsappDelivery.lastError).toContain("Template paused");
+
+    failSend = false;
+    const retried = await run<{ whatsappDelivery: { status: string; messageId: string; attempts: number; lastError: string | null } }>(
+      "retryInvoiceWhatsApp",
+      { invoiceId: inv.invoiceId },
+    );
+    expect(retried.whatsappDelivery).toMatchObject({
+      status: "sent",
+      messageId: "wamid.RETRY_OK",
+      attempts: 2,
+      lastError: null,
+    });
+  });
+
+  it("auto-delivers PDF via WhatsApp on refurbished laptop sale too", async () => {
+    process.env.WHATSAPP_ACCESS_TOKEN = "wa-test-token";
+    process.env.WHATSAPP_PHONE_NUMBER_ID = "1029384756";
+    globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.endsWith("/media")) return new Response(JSON.stringify({ id: "sale_media_1" }), { status: 200 });
+      return new Response(JSON.stringify({ messages: [{ id: "wamid.SALE_OK" }] }), { status: 200 });
+    }) as never;
+
+    const listingId = (await run<{ listingId: string }>("upsertRefurbishedListing", listing)).listingId;
+    const sale = await run<{ saleId: string; invoiceId: string; whatsappDelivery: { status: string; messageId: string } }>(
+      "recordRefurbishedSale",
+      { listingId, customerName: NAME, customerPhone: "9123456789", sellingPricePaise: 2_400_000, discountPaise: 50_000, paymentStatus: "paid", paymentMethod: "cash", clientRequestId: rid() },
+    );
+    expect(sale.whatsappDelivery).toMatchObject({ status: "sent", messageId: "wamid.SALE_OK" });
+    const list = await run<{ sales: { invoiceId: string; whatsappDelivery: { status: string } }[] }>("listRefurbishedSales", {});
+    expect(list.sales[0]!.whatsappDelivery).toMatchObject({ status: "sent" });
+  });
+
+  it("verifies WhatsApp webhook token/HMAC signature and updates delivered/read receipt status", async () => {
+    process.env.WHATSAPP_ACCESS_TOKEN = "wa-test-token";
+    process.env.WHATSAPP_PHONE_NUMBER_ID = "1029384756";
+    process.env.WHATSAPP_APP_SECRET = "super_app_secret";
+    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = "verify_123";
+    globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.endsWith("/media")) return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
+      return new Response(JSON.stringify({ messages: [{ id: "wamid.WEBHOOK_1" }] }), { status: 200 });
+    }) as never;
+
+    const inv = await run<{ invoiceId: string }>("createInvoice", invoiceInput());
+
+    // Verify challenge GET
+    expect((await whatsappWebhookGet(new Request("https://laptoprefix.in/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=abc"))).status).toBe(403);
+    const okGet = await whatsappWebhookGet(new Request("https://laptoprefix.in/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=verify_123&hub.challenge=challenge_xyz"));
+    expect(okGet.status).toBe(200);
+    expect(await okGet.text()).toBe("challenge_xyz");
+
+    // Verify HMAC POST
+    const body = JSON.stringify({
+      entry: [{ changes: [{ value: { statuses: [{ id: "wamid.WEBHOOK_1", status: "delivered", timestamp: "1796740000" }] } }] }],
+    });
+    const badSig = await whatsappWebhookPost(new Request("https://laptoprefix.in/api/whatsapp/webhook", { method: "POST", headers: { "x-hub-signature-256": "sha256=deadbeef" }, body }));
+    expect(badSig.status).toBe(403);
+
+    const sig = `sha256=${createHmac("sha256", "super_app_secret").update(body, "utf8").digest("hex")}`;
+    const okPost = await whatsappWebhookPost(new Request("https://laptoprefix.in/api/whatsapp/webhook", { method: "POST", headers: { "x-hub-signature-256": sig }, body }));
+    expect(okPost.status).toBe(200);
+    expect(h.db.all("productInvoices").find((d) => d.id === inv.invoiceId)).toMatchObject({
+      whatsappDelivery: expect.objectContaining({ status: "delivered", messageId: "wamid.WEBHOOK_1" }),
+    });
+
+    await processWhatsAppWebhookPayload({
+      entry: [{ changes: [{ value: { statuses: [{ id: "wamid.WEBHOOK_1", status: "read", timestamp: "1796740060" }] } }] }],
+    });
+    expect(h.db.all("productInvoices").find((d) => d.id === inv.invoiceId)).toMatchObject({
+      whatsappDelivery: expect.objectContaining({ status: "read" }),
+    });
   });
 });

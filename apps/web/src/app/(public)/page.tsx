@@ -33,10 +33,11 @@ import { HOME_FAQS } from "@/config/services-catalog";
 import { BrandsStrip, RefurbishedGrid, VisitUs } from "@/features/public/business";
 import { FaqAccordion } from "@/features/public/faq-accordion";
 import { RefurbishedShowcaseImage } from "@/features/public/refurbished-hero-image";
-import { LiveHomeReviewsSection, Stars } from "@/features/public/reviews";
+import { GoogleMark, LiveHomeReviewsSection, Stars } from "@/features/public/reviews";
 import { Section, SectionHeading } from "@/features/public/section";
 import { LandingIntro } from "@/features/public/laptop-intro";
 import { FaqJsonLd } from "@/features/public/seo";
+import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
@@ -113,7 +114,7 @@ export default async function HomePage() {
   ]);
 
   const info = resolveBusinessInfo(profile);
-  const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? null;
+  const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? FIREBASE_WEB_DEFAULTS.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
 
   return (
     <>
@@ -271,8 +272,115 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 2. SERVICES (All 17 Specialist Laptop Repair Services + Zero-Gap Visual Strip) */}
-      <Section>
+      {/* 2. QUALITY REFURBISHED LAPTOPS — immediately after Hero */}
+      <Section id="refurbished-laptops" testId="landing-refurbished-section" tinted>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <SectionHeading
+            eyebrow={t("homeHero.refurbishedEyebrow")}
+            title={t("homeHero.refurbishedTitle")}
+            description={t("homePage.refurbishedDesc")}
+          />
+          <Button asChild variant="outline">
+            <Link href="/refurbished">
+              {t("homePage.viewCatalogue")} <ArrowRightIcon className="size-4" />
+            </Link>
+          </Button>
+        </div>
+        <div className="mt-8">
+          {refurbished.length > 0 ? (
+            <RefurbishedGrid items={refurbished.slice(0, 6)} bucket={bucket} whatsapp={info.whatsappNumber} />
+          ) : (
+            <div className="grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
+              <RefurbishedShowcaseImage
+                src="/images/service-refurbished-laptops.jpg"
+                alt="Quality-checked refurbished business laptops"
+                className="h-full min-h-[260px] rounded-none border-0"
+              />
+              <div className="flex flex-col justify-center space-y-4 p-6 sm:p-8">
+                <h3 className="text-xl font-semibold text-foreground">{t("homePage.refurbEmptyTitle")}</h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {t("homePage.refurbEmptyBody")}
+                </p>
+                <ul className="space-y-2 text-sm text-foreground">
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet1")}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet2")}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet3")}
+                  </li>
+                </ul>
+                <div className="flex flex-wrap gap-2.5 pt-2">
+                  <Button asChild>
+                    <a
+                      href={waHref(
+                        info.whatsappNumber,
+                        "Hello Rajesh Laptop Repairs, please share current refurbished laptop availability.",
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <MessageCircleIcon className="size-4" /> {t("homePage.enquireWhatsapp")}
+                    </a>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link href="/refurbished">{t("homePage.refurbishedPage")}</Link>
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </Section>
+
+      {/* 3. GOOGLE CUSTOMER REVIEWS — immediately after Refurbished Laptops (synced from Google Business Profile) */}
+      <Section id="google-reviews" testId="landing-google-reviews-section">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-2xs">
+              <GoogleMark className="size-3.5" />
+              <span>{t("reviews.eyebrow")}</span>
+            </p>
+            <SectionHeading
+              title={t("homeHero.reviewsTitle")}
+              description={t("homePage.reviewsDesc")}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {reviewsData.summary.average !== null ? (
+              <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-sm shadow-2xs" data-testid="landing-google-rating">
+                <GoogleMark className="size-4 shrink-0" />
+                <span className="text-xl font-bold tabular-nums">{reviewsData.summary.average.toFixed(1)}</span>
+                <Stars rating={Math.round(reviewsData.summary.average)} />
+                <span className="text-xs text-muted-foreground">({reviewsData.summary.rated})</span>
+              </div>
+            ) : null}
+            <Button asChild variant="outline" size="sm">
+              <Link href="/reviews" data-testid="view-all-reviews">
+                {t("homePage.allReviews")} <ArrowRightIcon className="size-4" />
+              </Link>
+            </Button>
+            <Button asChild size="sm">
+              <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noreferrer" data-testid="write-google-review">
+                <StarIcon className="size-4" /> {t("reviews.writeGoogle")}
+              </a>
+            </Button>
+          </div>
+        </div>
+        <div className="mt-8">
+          <LiveHomeReviewsSection
+            initialGoogleReviews={reviewsData.reviews}
+            initialWebsiteReviews={[]}
+            showWebsiteReviews={false}
+            mapUrl={info.mapUrl}
+          />
+        </div>
+      </Section>
+
+      {/* 4. SERVICES (All 17 Specialist Laptop Repair Services + Zero-Gap Visual Strip) */}
+      <Section tinted>
         <div>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -352,46 +460,8 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 2b. GENUINE GOOGLE REVIEWS — right after Services (synced from Google Business Profile) */}
+      {/* 5. WHY CHOOSE US (Zero-gap full-height image container) */}
       <Section>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <SectionHeading
-            eyebrow={t("homeHero.reviewsEyebrow")}
-            title={t("homeHero.reviewsTitle")}
-            description={t("homePage.reviewsDesc")}
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            {reviewsData.summary.average !== null ? (
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-xl font-bold tabular-nums">{reviewsData.summary.average.toFixed(1)}</span>
-                <Stars rating={Math.round(reviewsData.summary.average)} />
-                <span className="text-xs text-muted-foreground">({reviewsData.summary.rated})</span>
-              </div>
-            ) : null}
-            <Button asChild variant="outline" size="sm">
-              <Link href="/reviews" data-testid="view-all-reviews">
-                {t("homePage.allReviews")} <ArrowRightIcon className="size-4" />
-              </Link>
-            </Button>
-            <Button asChild size="sm">
-              <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noreferrer" data-testid="write-google-review">
-                <StarIcon className="size-4" /> {t("reviews.writeGoogle")}
-              </a>
-            </Button>
-          </div>
-        </div>
-        <div className="mt-8">
-          <LiveHomeReviewsSection
-            initialGoogleReviews={reviewsData.reviews}
-            initialWebsiteReviews={[]}
-            showWebsiteReviews={false}
-            mapUrl={info.mapUrl}
-          />
-        </div>
-      </Section>
-
-      {/* 3. WHY CHOOSE US (Zero-gap full-height image container) */}
-      <Section tinted>
         <div className="grid items-stretch gap-8 lg:grid-cols-[0.92fr_1.08fr]">
           <div className="group relative hidden min-h-[260px] overflow-hidden rounded-[1.5rem] shadow-card ring-1 ring-border lg:block">
             {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
@@ -427,8 +497,8 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 4. SUPPORTED LAPTOP BRANDS */}
-      <Section id="supported-brands">
+      {/* 6. SUPPORTED LAPTOP BRANDS */}
+      <Section id="supported-brands" tinted>
         <SectionHeading
           align="center"
           eyebrow={t("homeHero.brandsEyebrow")}
@@ -440,8 +510,8 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 5. LAPTOP REPAIR PROCESS */}
-      <Section tinted>
+      {/* 7. LAPTOP REPAIR PROCESS */}
+      <Section>
         <SectionHeading
           eyebrow={t("homeHero.processEyebrow")}
           title={t("homeHero.processTitle")}
@@ -462,8 +532,8 @@ export default async function HomePage() {
         </ol>
       </Section>
 
-      {/* 6b. WEBSITE CUSTOMER REVIEWS — genuine submissions only, with exact totals */}
-      <Section id="customer-reviews">
+      {/* 8. WEBSITE CUSTOMER REVIEWS — genuine submissions only, with exact totals */}
+      <Section id="customer-reviews" tinted>
         <SectionHeading eyebrow={t("customerReviews.sectionTitle")} title={t("customerReviews.summaryTitle")} description={t("customerReviews.writeTitle")} />
         <div className="mt-8">
           <ReviewShowcase initialReviews={websiteReviews} initialSummary={reviewSummary} />
@@ -476,70 +546,7 @@ export default async function HomePage() {
         ) : null}
       </Section>
 
-      {/* 7. REFURBISHED LAPTOPS & ACCESSORIES (Flush edge-to-edge image with zero padding gap) */}
-      <Section tinted>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <SectionHeading
-            eyebrow={t("homeHero.refurbishedEyebrow")}
-            title={t("homeHero.refurbishedTitle")}
-            description={t("homePage.refurbishedDesc")}
-          />
-          <Button asChild variant="outline">
-            <Link href="/refurbished">
-              {t("homePage.viewCatalogue")} <ArrowRightIcon className="size-4" />
-            </Link>
-          </Button>
-        </div>
-        <div className="mt-8">
-          {refurbished.length > 0 ? (
-            <RefurbishedGrid items={refurbished.slice(0, 6)} bucket={bucket} whatsapp={info.whatsappNumber} />
-          ) : (
-            <div className="grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
-              <RefurbishedShowcaseImage
-                src="/images/service-refurbished-laptops.jpg"
-                alt="Quality-checked refurbished business laptops"
-                className="h-full min-h-[260px] rounded-none border-0"
-              />
-              <div className="flex flex-col justify-center space-y-4 p-6 sm:p-8">
-                <h3 className="text-xl font-semibold text-foreground">{t("homePage.refurbEmptyTitle")}</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {t("homePage.refurbEmptyBody")}
-                </p>
-                <ul className="space-y-2 text-sm text-foreground">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet1")}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet2")}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet3")}
-                  </li>
-                </ul>
-                <div className="flex flex-wrap gap-2.5 pt-2">
-                  <Button asChild>
-                    <a
-                      href={waHref(
-                        info.whatsappNumber,
-                        "Hello Rajesh Laptop Repairs, please share current refurbished laptop availability.",
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <MessageCircleIcon className="size-4" /> {t("homePage.enquireWhatsapp")}
-                    </a>
-                  </Button>
-                  <Button asChild variant="outline">
-                    <Link href="/refurbished">{t("homePage.refurbishedPage")}</Link>
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </Section>
-
-      {/* 8. ABOUT RAJESH LAPTOP REPAIRS (Zero-gap full-height lab image) */}
+      {/* 9. ABOUT RAJESH LAPTOP REPAIRS (Zero-gap full-height lab image) */}
       <Section>
         <div className="grid items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="flex flex-col justify-center space-y-4">

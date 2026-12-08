@@ -2044,6 +2044,10 @@
     "warrantyBadge": "{months} महीने की वारंटी",
     "warrantyMonths": "वारंटी (महीने)",
     "viewDetails": "विवरण देखें",
+    "enquireWhatsapp": "WhatsApp पर पूछें",
+    "noWarranty": "बेंच-टेस्टेड यूनिट",
+    "originalPrice": "मूल कीमत",
+    "sellingPrice": "बिक्री मूल्य",
     "discount": "छूट (₹)"
   },
   "reviews": {
@@ -2165,7 +2169,7 @@
     "reviewsEyebrow": "रिव्यू",
     "reviewsTitle": "ग्राहक समीक्षाएँ",
     "refurbishedEyebrow": "रिफ़र्बिश्ड लैपटॉप और एक्सेसरीज़",
-    "refurbishedTitle": "गुणवत्ता-जाँचे गए लैपटॉप, चार्जर और अपग्रेड",
+    "refurbishedTitle": "क्वालिटी रिफ़र्बिश्ड लैपटॉप",
     "aboutEyebrow": "राजेश लैपटॉप रिपेयर्स के बारे में",
     "aboutTitle": "करीमनगर में ईमानदार जाँच और चिप-लेवल दक्षता",
     "faqEyebrow": "अक्सर पूछे जाने वाले प्रश्न",

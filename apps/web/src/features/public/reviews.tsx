@@ -23,6 +23,17 @@ export interface ReviewItem {
   ownerReply: { text: string; dateLabel: string | null } | null;
 }
 
+export function GoogleMark({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.27v3.09A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.28 14.29A7.19 7.19 0 0 1 4.9 12c0-.79.14-1.57.38-2.29V6.62H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4.01-3.09Z" />
+      <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4.01 3.09c.95-2.85 3.6-4.96 6.72-4.96Z" />
+    </svg>
+  );
+}
+
 export function Stars({ rating, className }: { rating: number | null; className?: string }) {
   const { t } = useI18n();
   if (rating === null) return <span className={cn("text-xs text-muted-foreground", className)}>{t("reviews.ratingNotStated")}</span>;
@@ -54,14 +65,20 @@ export function ReviewCard({ review, clamp = false, className }: { review: Revie
         : null;
 
   return (
-    <article className={cn("flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-xs", className)} data-testid="review-card">
+    <article className={cn("liquid-card flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-xs", className)} data-testid="review-card">
       <header className="flex items-start gap-3">
         <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">
           {review.reviewerName.trim().charAt(0).toUpperCase() || "?"}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-foreground">{review.reviewerName}</p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate font-semibold text-foreground">{review.reviewerName}</p>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground" title="Google Review">
+              <GoogleMark className="size-3" />
+              Google
+            </span>
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2">
             <Stars rating={review.rating} />
             {date ? <span className="text-xs text-muted-foreground">{date}</span> : null}
           </div>
@@ -95,7 +112,12 @@ export function ReviewCard({ review, clamp = false, className }: { review: Revie
         </div>
       ) : null}
 
-      {sourceLabel ? <p className="mt-auto pt-3 text-[11px] text-muted-foreground">{sourceLabel}</p> : null}
+      {sourceLabel ? (
+        <p className="mt-auto flex items-center gap-1.5 pt-3 text-[11px] text-muted-foreground">
+          <GoogleMark className="size-3 shrink-0" />
+          <span>{sourceLabel}</span>
+        </p>
+      ) : null}
     </article>
   );
 }
@@ -198,9 +220,12 @@ export function GoogleReviewsNotice({ mapUrl }: { mapUrl?: string | null }) {
   return (
     <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs sm:flex-row sm:items-center">
       <div className="max-w-xl">
-        <p className="font-semibold text-foreground">Verified Customer Reviews</p>
+        <p className="flex items-center gap-2 font-semibold text-foreground">
+          <GoogleMark className="size-4 shrink-0" />
+          <span>Google Customer Reviews</span>
+        </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Verified reviews appear here automatically once synced from Google Business Profile or approved in our review moderation queue. Preview and share your review anytime.
+          Genuine reviews appear here once synced from Google Business Profile. We never display fabricated ratings or sample reviews.
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap gap-2.5">

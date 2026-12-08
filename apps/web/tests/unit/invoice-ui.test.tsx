@@ -10,18 +10,59 @@ import { renderWithProviders } from "../setup/render";
 const state = vi.hoisted(() => ({
   commands: [] as { name: string; input: Record<string, unknown> }[],
   profile: { uid: "staff1", role: "staff", permissions: ["invoices.create"], displayName: "TEST – Claude – delete me" } as Record<string, unknown>,
+  createResponse: {
+    whatsappDelivery: {
+      status: "sent",
+      templateName: "invoice_generated",
+      templateLanguage: "en",
+      messageId: "wamid.UI_123",
+      attempts: 1,
+      lastError: null,
+    },
+  } as Record<string, unknown>,
+  retryResponse: {
+    invoiceId: "inv1",
+    whatsappDelivery: {
+      status: "sent",
+      templateName: "invoice_generated",
+      templateLanguage: "en",
+      messageId: "wamid.RETRY_UI",
+      attempts: 2,
+      lastError: null,
+    },
+  } as Record<string, unknown>,
 }));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ profile: state.profile }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/staff/invoices/new" }));
+vi.mock("@/lib/data/firestore-hooks", () => ({
+  useLiveCollection: () => ({ status: "success", data: [] }),
+  useLiveDoc: () => ({ status: "success", data: null }),
+}));
 vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof ApiClient>()),
   runCommand: vi.fn(async (name: string, input: Record<string, unknown>) => {
     state.commands.push({ name, input });
-    return { ok: true, data: { invoiceId: "inv1", code: "INV-2026-0007", totalPaise: 436_482, customerName: input.customerName, customerPhone: "+919876543210", shareToken: "tok_abcdefghijklmnopqrstuvwxyz", duplicate: false } };
+    if (name === "retryInvoiceWhatsApp") {
+      return { ok: true, data: state.retryResponse };
+    }
+    return {
+      ok: true,
+      data: {
+        invoiceId: "inv1",
+        code: "INV-2026-0007",
+        totalPaise: 436_482,
+        customerName: input.customerName,
+        customerPhone: "+919876543210",
+        shareToken: "tok_abcdefghijklmnopqrstuvwxyz",
+        duplicate: false,
+        ...state.createResponse,
+      },
+    };
   }),
 }));
 
-import { InvoiceBuilderPage, invoiceWhatsappHref, rupeesToPaise } from "@/features/invoices/invoices";
+import { InvoiceBuilderPage, InvoiceIssuedPanel, invoiceWhatsappHref, rupeesToPaise } from "@/features/invoices/invoices";
+import { RepairDashboard } from "@/features/repairs/dashboard";
 
 const type = (el: HTMLElement, v: string) => fireEvent.change(el, { target: { value: v } });
 
@@ -111,5 +152,70 @@ describe("invoice form", () => {
   it("WhatsApp link handles +91 numbers", () => {
     const href = invoiceWhatsappHref({ customerName: "A", customerPhone: "+919123456789", code: "INV-1", totalPaise: 100, invoiceId: "i", shareToken: "t" });
     expect(href.startsWith("https://wa.me/919123456789?text=")).toBe(true);
+  });
+
+  it("shows failed WhatsApp delivery status and retries cleanly via retryInvoiceWhatsApp", async () => {
+    renderWithProviders(
+      <InvoiceIssuedPanel
+        issued={{
+          invoiceId: "inv1",
+          code: "INV-2026-0009",
+          totalPaise: 250_000,
+          customerName: "Kiran",
+          customerPhone: "+919876543210",
+          shareToken: "tok_abc",
+          whatsappDelivery: { status: "failed", lastError: "Meta rate limit", templateName: "invoice_generated" },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("wa-status-badge")).toHaveTextContent("Send failed");
+    expect(screen.getByTestId("invoice-whatsapp-status")).toHaveTextContent("Meta rate limit");
+    fireEvent.click(screen.getByTestId("invoice-whatsapp-retry"));
+    await waitFor(() => expect(state.commands.some((c) => c.name === "retryInvoiceWhatsApp" && c.input.invoiceId === "inv1")).toBe(true));
+    expect(screen.getByTestId("wa-status-badge")).toHaveTextContent("PDF sent");
+    expect(screen.queryByTestId("invoice-whatsapp-retry")).toBeNull();
+  });
+
+  it("renders the Invoice button beside Register a laptop on RepairDashboard only when permitted", () => {
+    state.profile = { uid: "staff1", role: "staff", permissions: ["services.create", "invoices.create"], displayName: "Staff" };
+    const { unmount } = renderWithProviders(<RepairDashboard basePath="/staff/job-details" newHref="/staff/repair/new" />);
+    expect(screen.getByTestId("repair-dashboard-invoice")).toHaveAttribute("href", "/staff/invoices/new");
+    expect(screen.getByTestId("walk-in")).toHaveAttribute("href", "/staff/repair/new");
+    unmount();
+
+    state.profile = { uid: "staff2", role: "staff", permissions: ["services.create"], displayName: "Tech" };
+    renderWithProviders(<RepairDashboard basePath="/admin/services" newHref="/admin/services/new" />);
+    expect(screen.queryByTestId("repair-dashboard-invoice")).toBeNull();
+    expect(screen.getByTestId("walk-in")).toHaveAttribute("href", "/admin/services/new");
+  });
+
+  it("SellLaptopModal pre-fills listed price, submits recordRefurbishedSale and stays open with invoice/WhatsApp panel", async () => {
+    const { SellLaptopModal } = await import("@/features/invoices/invoices");
+    const onSold = vi.fn();
+    const { rerender } = renderWithProviders(
+      <SellLaptopModal
+        listing={{ id: "ref1", title: "Lenovo ThinkPad T480", brand: "Lenovo", model: "T480", pricePaise: 2_500_000, discountPaise: 200_000, warrantyMonths: 6, status: "available" }}
+        onClose={vi.fn()}
+        onSold={onSold}
+      />,
+    );
+    expect(screen.getByTestId("sell-price")).toHaveValue("23000.00");
+    type(screen.getByTestId("sell-customer-name"), "Kiran Rao");
+    type(screen.getByTestId("sell-customer-phone"), "9876543210");
+    fireEvent.click(screen.getByTestId("sell-submit"));
+    await waitFor(() => expect(state.commands.some((c) => c.name === "recordRefurbishedSale")).toBe(true));
+    expect(onSold).toHaveBeenCalled();
+
+    // Even when live Firestore snapshot flips listing.status -> "sold", the confirmation panel remains visible
+    rerender(
+      <SellLaptopModal
+        listing={{ id: "ref1", title: "Lenovo ThinkPad T480", brand: "Lenovo", model: "T480", pricePaise: 2_500_000, discountPaise: 200_000, warrantyMonths: 6, status: "sold" }}
+        onClose={vi.fn()}
+        onSold={onSold}
+      />,
+    );
+    expect(await screen.findByTestId("invoice-issued")).toBeInTheDocument();
+    expect(screen.getByTestId("wa-status-badge")).toHaveTextContent("PDF sent");
+    expect(screen.getByTestId("invoice-download")).toBeInTheDocument();
   });
 });

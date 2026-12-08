@@ -395,7 +395,7 @@ service cloud.firestore {
     }
 
     match /refurbishedListings/{id} {
-      allow read: if staffCan('inventory.view') || (resource.data.status == 'available' && dealerCan('dealer.catalogue.view'));
+      allow read: if staffCan('inventory.view') || staffCan('sales.create') || staffCan('sales.view') || (resource.data.status == 'available' && dealerCan('dealer.catalogue.view'));
       allow create, update, delete: if false;
     }
 

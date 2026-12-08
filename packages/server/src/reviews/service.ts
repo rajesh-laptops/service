@@ -5,7 +5,7 @@ import { FieldValue, type Timestamp } from "firebase-admin/firestore";
 import historical from "../data/historical-reviews.json";
 import { writeAuditNow } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { explainGoogleError, gbpAccessToken, gbpRedirectUri, resolveGbpConfig } from "./gbp";
+import { explainGoogleError, gbpAccessToken, gbpDiagnostics, gbpRedirectUri, resolveGbpConfig } from "./gbp";
 import { AppError } from "../errors";
 import { db, isAdminConfigured } from "../firebase";
 import { reviewFingerprint, type ParsedReview } from "./parse";
@@ -250,5 +250,6 @@ export async function getReviewSyncStatus() {
     removed: d?.removed ?? 0,
     needsReconnect: !!d?.needsReconnect,
     historicalCount: (historical as unknown[]).length,
+    diagnostics: gbpDiagnostics(),
   };
 }

@@ -14,13 +14,18 @@ import type { FieldDef } from "@/components/app/schema-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { refurbishedImageUrl } from "@/features/public/business";
+import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
 import { useReady } from "@/features/admin/operations";
-import { RefurbishedSalesHistory, SellLaptopDialog } from "@/features/invoices/invoices";
+import { RefurbishedSalesHistory, SellLaptopModal, type SellableListing } from "@/features/invoices/invoices";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLiveCollection } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
+
+function newFolderKey() {
+  return (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).replace(/-/g, "");
+}
 
 function useListingFields(folder: string): FieldDef[] {
   const { t } = useI18n();
@@ -44,11 +49,11 @@ function useListingFields(folder: string): FieldDef[] {
 
 function NewListingDialog() {
   const { t } = useI18n();
-  const [key] = useState(() => (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, ""));
+  const [key, setKey] = useState(newFolderKey);
   const fields = useListingFields(`refurbished/${key}`);
   return (
     <ActionDialog command="upsertRefurbishedListing" wide title={t("refurbished.add")} triggerLabel={t("refurbished.add")} triggerSize="default" triggerTestId="add-refurbished" schema={S.refurbishedListingSchema} success={t("common.saved")}
-      initial={{ grade: "A", status: "available", warrantyMonths: 3 }} fields={fields} />
+      initial={{ grade: "A", status: "available", warrantyMonths: 3 }} onDone={() => setKey(newFolderKey())} fields={fields} />
   );
 }
 
@@ -62,18 +67,31 @@ function EditListingDialog({ l }: { l: RefurbishedListingDoc }) {
   );
 }
 
-const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? null;
+function AdminThumb({ src }: { src: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return <div className="flex size-12 items-center justify-center rounded-md bg-muted text-[10px] text-muted-foreground">No photo</div>;
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- Firebase Storage URL
+    <img src={src} alt="" className="size-12 rounded-md border border-border object-cover" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} data-testid="refurb-thumb" />
+  );
+}
+
+const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || FIREBASE_WEB_DEFAULTS.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
 
 export function AdminRefurbished() {
   const { t } = useI18n();
   const { ready, has } = useReady();
-  const live = useLiveCollection<RefurbishedListingDoc>(ready && has("inventory.view") ? "refurbishedListings" : null, [orderBy("updatedAt", "desc")], [ready]);
-  // Deleted listings are kept for sales history but not shown here.
-  const state = live.data ? { ...live, data: live.data.filter((l) => !l.deleted) } : live;
   const canManage = has("inventory.manage");
   const canSell = has("sales.create");
   const canSeeSales = has("sales.view") || canSell;
+  const canViewStock = has("inventory.view") || canSeeSales;
+  const live = useLiveCollection<RefurbishedListingDoc>(ready && canViewStock ? "refurbishedListings" : null, [orderBy("updatedAt", "desc")], [ready]);
+  // Deleted listings are kept for sales history but not shown here.
+  const state = live.data ? { ...live, data: live.data.filter((l) => !l.deleted) } : live;
   const [salesKey, setSalesKey] = useState(0);
+  const [selling, setSelling] = useState<SellableListing | null>(null);
   const table = (
       <LiveTable
         testId="refurbished-table"
@@ -87,12 +105,7 @@ export function AdminRefurbished() {
             header: "",
             cell: (l) => {
               const src = refurbishedImageUrl(bucket, l.images[0]);
-              return src ? (
-                // eslint-disable-next-line @next/next/no-img-element -- Firebase Storage URL
-                <img src={src} alt="" className="size-12 rounded-md border border-border object-cover" loading="lazy" data-testid="refurb-thumb" />
-              ) : (
-                <div className="flex size-12 items-center justify-center rounded-md bg-muted text-[10px] text-muted-foreground">No photo</div>
-              );
+              return <AdminThumb key={src ?? "none"} src={src} />;
             },
           },
           { id: "title", header: t("refurbished.title"), cell: (l) => <div><p className="font-medium">{l.title}</p><p className="text-xs text-muted-foreground">{l.brand} {l.model} · {l.images.length} photo{l.images.length === 1 ? "" : "s"}</p></div>, value: (l) => l.title, sortable: true },
@@ -107,7 +120,9 @@ export function AdminRefurbished() {
             cell: (l) =>
               canManage || canSell ? (
                 <div className="flex items-center gap-1">
-                  {canSell && (l.status === "available" || l.status === "reserved") ? <SellLaptopDialog listing={l} onSold={() => setSalesKey((k) => k + 1)} /> : null}
+                  {canSell && (l.status === "available" || l.status === "reserved") ? (
+                    <Button size="sm" onClick={() => setSelling(l)} data-testid={`refurb-sell-${l.id}`}>Sell</Button>
+                  ) : null}
                   {l.status === "available" ? (
                     <Button asChild size="sm" variant="ghost"><a href={`/refurbished/${l.id}`} target="_blank" rel="noreferrer" aria-label="View on website"><ExternalLinkIcon /></a></Button>
                   ) : null}
@@ -128,6 +143,7 @@ export function AdminRefurbished() {
           <TabsContent value="sales" className="mt-4"><RefurbishedSalesHistory reloadKey={salesKey} /></TabsContent>
         </Tabs>
       ) : table}
+      <SellLaptopModal listing={selling} onClose={() => setSelling(null)} onSold={() => setSalesKey((k) => k + 1)} />
     </PortalPage>
   );
 }

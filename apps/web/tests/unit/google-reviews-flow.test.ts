@@ -53,12 +53,31 @@ describe("Connect Google", () => {
     expect(u.searchParams.get("state")).toBe("state123");
   });
 
-  it("callback rejects a missing or forged state", async () => {
+  it("start route canonicalizes www host and sets signed state cookie matching exact redirect_uri", async () => {
+    const { GET } = await import("@/app/api/google/oauth/start/route");
+    const wwwReq = new NextRequest("https://www.laptoprefix.in/api/google/oauth/start", { headers: { host: "www.laptoprefix.in" } });
+    const wwwRes = await GET(wwwReq);
+    expect(wwwRes.headers.get("location")).toBe("https://laptoprefix.in/api/google/oauth/start");
+
+    const apexReq = new NextRequest("https://laptoprefix.in/api/google/oauth/start", { headers: { host: "laptoprefix.in" } });
+    const apexRes = await GET(apexReq);
+    const authUrl = new URL(apexRes.headers.get("location")!);
+    expect(authUrl.origin + authUrl.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(authUrl.searchParams.get("redirect_uri")).toBe("https://laptoprefix.in/api/google/oauth/callback");
+    expect(authUrl.searchParams.get("state")?.startsWith("v1.")).toBe(true);
+    expect(apexRes.cookies.get("gbp_oauth_state")?.value).toBe(authUrl.searchParams.get("state"));
+  });
+
+  it("callback rejects a missing or forged state and surfaces redirect_uri_mismatch details", async () => {
     const { GET } = await import("@/app/api/google/oauth/callback/route");
     const forged = new NextRequest("https://laptoprefix.in/api/google/oauth/callback?code=abc&state=evil", { headers: { cookie: "gbp_oauth_state=good" } });
     const res = await GET(forged);
     expect(res.headers.get("location")).toContain("gbp=error&reason=state_mismatch");
     expect(h.db.docs.has("serverSecrets/gbp")).toBe(false);
+
+    const mismatch = new NextRequest("https://laptoprefix.in/api/google/oauth/callback?error=redirect_uri_mismatch&error_description=Bad+URI");
+    const mRes = await GET(mismatch);
+    expect(mRes.headers.get("location")).toContain("redirect_uri_mismatch");
   });
 
   it("callback stores the refresh token server-side and picks the only location", async () => {

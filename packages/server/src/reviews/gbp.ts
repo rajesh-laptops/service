@@ -1,3 +1,4 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { FieldValue, type Timestamp } from "firebase-admin/firestore";
 import { writeAuditNow } from "../audit";
 import { actorOf, type CommandContext } from "../context";
@@ -15,6 +16,7 @@ import { db } from "../firebase";
  */
 
 export const GBP_SCOPE = "https://www.googleapis.com/auth/business.manage";
+export const EXPECTED_PRODUCTION_REDIRECT_URI = "https://laptoprefix.in/api/google/oauth/callback";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 
@@ -43,25 +45,149 @@ export interface GbpResolvedConfig {
   configured: boolean;
 }
 
+export interface GbpOAuthDiagnostics {
+  redirectUri: string;
+  redirectUriSource: "GBP_REDIRECT_URI" | "NEXT_PUBLIC_APP_URL" | "NEXT_PUBLIC_SITE_URL" | "default";
+  expectedProductionRedirectUri: string;
+  matchesExpectedProduction: boolean;
+  clientIdPreview: string | null;
+  clientSecretConfigured: boolean;
+  scope: string;
+  issues: string[];
+}
+
+function cleanEnvValue(raw?: string): string | null {
+  if (!raw) return null;
+  let v = raw.replace(/[\r\n]+/g, "").trim();
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+    v = v.slice(1, -1).trim();
+  }
+  return v || null;
+}
+
+function normalizeUrlOrigin(raw: string): URL | null {
+  const withScheme = /^https?:\/\//i.test(raw)
+    ? raw
+    : /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(raw)
+      ? `http://${raw}`
+      : `https://${raw}`;
+  try {
+    const u = new URL(withScheme);
+    // Prevent apex vs www and http vs https mismatch on production domain.
+    if (u.hostname.toLowerCase() === "www.laptoprefix.in" || u.hostname.toLowerCase() === "laptoprefix.in") {
+      u.protocol = "https:";
+      u.hostname = "laptoprefix.in";
+      u.port = "";
+    }
+    return u;
+  } catch {
+    return null;
+  }
+}
+
 export function gbpClient(env: Record<string, string | undefined> = process.env) {
-  return { clientId: env.GBP_CLIENT_ID?.trim() || null, clientSecret: env.GBP_CLIENT_SECRET?.trim() || null };
+  return { clientId: cleanEnvValue(env.GBP_CLIENT_ID), clientSecret: cleanEnvValue(env.GBP_CLIENT_SECRET) };
 }
 
 /** OAuth redirect URI registered in Google Cloud Console (exactly this value). */
 export function gbpRedirectUri(env: Record<string, string | undefined> = process.env): string {
-  const explicit = env.GBP_REDIRECT_URI?.trim();
-  if (explicit) return explicit;
-  const base = (env.NEXT_PUBLIC_APP_URL || env.NEXT_PUBLIC_SITE_URL || "https://laptoprefix.in").trim().replace(/\/+$/, "");
-  return `${base}/api/google/oauth/callback`;
+  const explicit = cleanEnvValue(env.GBP_REDIRECT_URI);
+  if (explicit) {
+    const parsed = normalizeUrlOrigin(explicit);
+    if (!parsed) return explicit.replace(/\/+$/, "");
+    let pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+    if (parsed.hostname === "laptoprefix.in" && pathname === "/") {
+      pathname = "/api/google/oauth/callback";
+    }
+    return `${parsed.origin}${pathname}`;
+  }
+  const rawBase = cleanEnvValue(env.NEXT_PUBLIC_APP_URL) || cleanEnvValue(env.NEXT_PUBLIC_SITE_URL) || "https://laptoprefix.in";
+  const parsed = normalizeUrlOrigin(rawBase);
+  const origin = parsed ? parsed.origin : "https://laptoprefix.in";
+  return `${origin}/api/google/oauth/callback`;
+}
+
+/** Non-secret diagnostic snapshot showing the exact URI and OAuth client settings sent to Google. */
+export function gbpDiagnostics(env: Record<string, string | undefined> = process.env): GbpOAuthDiagnostics {
+  const { clientId, clientSecret } = gbpClient(env);
+  const redirectUri = gbpRedirectUri(env);
+  const redirectUriSource: GbpOAuthDiagnostics["redirectUriSource"] = cleanEnvValue(env.GBP_REDIRECT_URI)
+    ? "GBP_REDIRECT_URI"
+    : cleanEnvValue(env.NEXT_PUBLIC_APP_URL)
+      ? "NEXT_PUBLIC_APP_URL"
+      : cleanEnvValue(env.NEXT_PUBLIC_SITE_URL)
+        ? "NEXT_PUBLIC_SITE_URL"
+        : "default";
+
+  const issues: string[] = [];
+  if (!clientId) issues.push("Missing GBP_CLIENT_ID in server environment.");
+  else if (!clientId.endsWith(".apps.googleusercontent.com")) {
+    issues.push("GBP_CLIENT_ID does not look like a Google Web OAuth Client ID (*.apps.googleusercontent.com).");
+  }
+  if (!clientSecret) issues.push("Missing GBP_CLIENT_SECRET in server environment.");
+  if (redirectUri !== EXPECTED_PRODUCTION_REDIRECT_URI) {
+    issues.push(`Active redirect_uri (${redirectUri}) differs from ${EXPECTED_PRODUCTION_REDIRECT_URI}. Ensure Google Cloud Console Authorized redirect URIs matches character-for-character.`);
+  }
+
+  const clientIdPreview = clientId
+    ? clientId.length > 24
+      ? `${clientId.slice(0, 12)}…${clientId.slice(-26)}`
+      : `${clientId.slice(0, 6)}…`
+    : null;
+
+  return {
+    redirectUri,
+    redirectUriSource,
+    expectedProductionRedirectUri: EXPECTED_PRODUCTION_REDIRECT_URI,
+    matchesExpectedProduction: redirectUri === EXPECTED_PRODUCTION_REDIRECT_URI,
+    clientIdPreview,
+    clientSecretConfigured: !!clientSecret,
+    scope: GBP_SCOPE,
+    issues,
+  };
+}
+
+function oauthStateKey(env: Record<string, string | undefined> = process.env): string {
+  return cleanEnvValue(env.GBP_CLIENT_SECRET) || cleanEnvValue(env.SESSION_SECRET) || cleanEnvValue(env.CRON_SECRET) || "lsc-gbp-oauth-state";
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+/** Creates an HMAC-bound OAuth state token tied to the exact redirect_uri. */
+export function createGbpOAuthState(redirectUri: string = gbpRedirectUri(), env: Record<string, string | undefined> = process.env): string {
+  const nonce = randomBytes(20).toString("base64url");
+  const sig = createHmac("sha256", oauthStateKey(env)).update(`${nonce}|${redirectUri}`).digest("base64url").slice(0, 24);
+  return `v1.${nonce}.${sig}`;
+}
+
+/** Constant-time cookie equality + HMAC state verification bound to redirect_uri. */
+export function verifyGbpOAuthState(
+  state: string,
+  expectedCookie: string,
+  redirectUri: string = gbpRedirectUri(),
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!state || !expectedCookie || !safeEqual(state, expectedCookie)) return false;
+  if (state.startsWith("v1.")) {
+    const parts = state.split(".");
+    if (parts.length !== 3 || !parts[1] || !parts[2]) return false;
+    const expectedSig = createHmac("sha256", oauthStateKey(env)).update(`${parts[1]}|${redirectUri}`).digest("base64url").slice(0, 24);
+    return safeEqual(parts[2], expectedSig);
+  }
+  return true;
 }
 
 export async function resolveGbpConfig(env: Record<string, string | undefined> = process.env): Promise<GbpResolvedConfig> {
   const { clientId, clientSecret } = gbpClient(env);
-  const envToken = env.GBP_REFRESH_TOKEN?.trim() || null;
+  const envToken = cleanEnvValue(env.GBP_REFRESH_TOKEN);
   const stored = envToken ? null : ((await secretRef().get()).data() as StoredGbp | undefined) ?? null;
   const refreshToken = envToken ?? stored?.refreshToken ?? null;
-  const accountId = env.GBP_ACCOUNT_ID?.trim() || stored?.accountId || null;
-  const locationId = env.GBP_LOCATION_ID?.trim() || stored?.locationId || null;
+  const accountId = cleanEnvValue(env.GBP_ACCOUNT_ID) || stored?.accountId || null;
+  const locationId = cleanEnvValue(env.GBP_LOCATION_ID) || stored?.locationId || null;
   const clientConfigured = !!(clientId && clientSecret);
   return {
     clientId,
@@ -81,9 +207,10 @@ export async function resolveGbpConfig(env: Record<string, string | undefined> =
 export function buildGbpAuthUrl(state: string, env: Record<string, string | undefined> = process.env): string {
   const { clientId } = gbpClient(env);
   if (!clientId) throw new AppError("NOT_CONFIGURED", "Set GBP_CLIENT_ID and GBP_CLIENT_SECRET in Vercel first.", { expose: true });
+  const redirectUri = gbpRedirectUri(env);
   const url = new URL(AUTH_URL);
   url.searchParams.set("client_id", clientId);
-  url.searchParams.set("redirect_uri", gbpRedirectUri(env));
+  url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", GBP_SCOPE);
   url.searchParams.set("access_type", "offline");
@@ -104,6 +231,12 @@ export function explainGoogleError(status: number, body: string): string {
       return body.slice(0, 200);
     }
   })();
+  if (/redirect_uri_mismatch/.test(reason)) {
+    return `redirect_uri_mismatch: Google Cloud Console must authorise the exact redirect URI ${gbpRedirectUri()}.`;
+  }
+  if (/invalid_client/.test(reason)) {
+    return "invalid_client: Verify GBP_CLIENT_ID and GBP_CLIENT_SECRET in Vercel match the Web OAuth Client in Google Cloud Console.";
+  }
   if (status === 400 && /invalid_grant/.test(reason)) return "Google access has expired or was removed. Click “Connect Google” again.";
   if (status === 401) return "Google rejected the access token. Click “Connect Google” again.";
   if (status === 403) return `Google denied access (${reason || "permission denied"}). Make sure the Google account manages this Business Profile and the Business Profile APIs are enabled and approved for your Cloud project.`;
@@ -145,10 +278,11 @@ export async function gbpAccessToken(cfg: GbpResolvedConfig, fetcher: typeof fet
 export async function completeGbpOAuth(code: string, actor: { uid: string; name: string }, fetcher: typeof fetch = fetch) {
   const { clientId, clientSecret } = gbpClient();
   if (!clientId || !clientSecret) throw new AppError("NOT_CONFIGURED", "Set GBP_CLIENT_ID and GBP_CLIENT_SECRET in Vercel first.", { expose: true });
+  const redirectUri = gbpRedirectUri();
   const res = await googleFetch(fetcher, TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: gbpRedirectUri(), grant_type: "authorization_code" }),
+    body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
   });
   const tokens = (await res.json()) as { refresh_token?: string; scope?: string };
   if (!tokens.refresh_token) throw new AppError("INTERNAL", "Google did not return a refresh token. Remove the app's access at myaccount.google.com/permissions and connect again.", { expose: true });

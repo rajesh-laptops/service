@@ -20,11 +20,11 @@ export const loadPublicReviews = cache(async (): Promise<PublicReviews> => {
   }
 });
 
-/** Refurbished laptops currently on sale (empty when the database is not reachable). */
+/** Refurbished laptops currently on sale (fetched live on SSR so adds/sales reflect immediately). */
 export const loadRefurbished = cache(async (): Promise<PublicRefurbished> => {
   if (!isAdminConfigured()) return [];
   try {
-    return await getOrFetchPublic("public:refurbished", () => listPublicRefurbished(), { ttlMs: 60_000, timeoutMs: 4_000 });
+    return await getOrFetchPublic("public:refurbished", () => listPublicRefurbished(), { ttlMs: 0, timeoutMs: 4_000 });
   } catch (error) {
     log.warn("refurbished.load_failed", { error: error instanceof Error ? error.message : String(error) });
     return [];

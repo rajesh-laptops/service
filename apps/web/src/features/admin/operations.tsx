@@ -6,7 +6,7 @@ import { BOOKING_STATUSES, ESTIMATE_STATUSES, LAPTOP_BRANDS, PROBLEM_CATEGORIES,
 import type { BookingDoc, CustomerProfile, EstimateDoc, InvoiceDoc, PaymentDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
-import { CalendarCheck2Icon, ChevronLeftIcon, ChevronRightIcon, ClipboardListIcon, FileTextIcon, LaptopIcon, UsersIcon } from "lucide-react";
+import { CalendarCheck2Icon, ChevronLeftIcon, ChevronRightIcon, ClipboardListIcon, FileTextIcon, LaptopIcon, ReceiptIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -351,7 +351,29 @@ export function ServicesTable({ constraints, deps, basePath, title, description,
 export function AdminServices() {
   const { t } = useI18n();
   const { has } = useReady();
-  return <ServicesTable constraints={[orderBy("updatedAt", "desc")]} deps={[]} basePath="/admin/services" title={t("nav.items.services")} description={t("services.description")} actions={has("services.create") ? <Button asChild data-testid="walk-in"><Link href="/admin/services/new">{t("register.button")}</Link></Button> : null} />;
+  return (
+    <ServicesTable
+      constraints={[orderBy("updatedAt", "desc")]}
+      deps={[]}
+      basePath="/admin/services"
+      title={t("nav.items.services")}
+      description={t("services.description")}
+      actions={
+        has("services.create") || has("invoices.create") ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {has("invoices.create") ? (
+              <Button asChild variant="outline" data-testid="admin-services-invoice">
+                <Link href="/admin/invoices/new"><ReceiptIcon /> Invoice</Link>
+              </Button>
+            ) : null}
+            {has("services.create") ? (
+              <Button asChild data-testid="walk-in"><Link href="/admin/services/new">{t("register.button")}</Link></Button>
+            ) : null}
+          </div>
+        ) : null
+      }
+    />
+  );
 }
 
 /* ================================ customers ================================ */

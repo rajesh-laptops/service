@@ -2044,6 +2044,10 @@
     "warrantyBadge": "{months}-month warranty",
     "warrantyMonths": "Warranty (months)",
     "viewDetails": "View details",
+    "enquireWhatsapp": "Enquire on WhatsApp",
+    "noWarranty": "Bench-tested · Seller check",
+    "originalPrice": "Original",
+    "sellingPrice": "Selling price",
     "discount": "Discount (₹)"
   },
   "reviews": {
@@ -2165,7 +2169,7 @@
     "reviewsEyebrow": "Reviews",
     "reviewsTitle": "Customer Reviews",
     "refurbishedEyebrow": "Refurbished Laptops & Accessories",
-    "refurbishedTitle": "Quality-Checked Laptops, Chargers & Upgrades",
+    "refurbishedTitle": "Quality Refurbished Laptops",
     "aboutEyebrow": "About Rajesh Laptop Repairs",
     "aboutTitle": "Honest Diagnostics & Chip-Level Craftsmanship in Karimnagar",
     "faqEyebrow": "Frequently Asked Questions",
@@ -2343,7 +2347,7 @@
     "step5Title": "Collection & Support",
     "step5Body": "Track progress with your Service ID and collect your tested laptop with a documented invoice.",
     "reviewsDesc": "Verified customer feedback from Google Business Profile and our official review archive—never fabricated ratings.",
-    "allReviews": "All Reviews",
+    "allReviews": "View All Reviews",
     "refurbishedDesc": "Pre-owned business laptops, original-spec adapters, SSD/RAM upgrades, and accessories tested by our technicians in Karimnagar.",
     "viewCatalogue": "View Catalogue",
     "refurbEmptyTitle": "Inspect Tested Laptops & Accessories In-Store",

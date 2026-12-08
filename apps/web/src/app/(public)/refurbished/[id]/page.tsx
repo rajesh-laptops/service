@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { prettyPhone, resolveBusinessInfo, telHref, waHref } from "@/config/business";
 import { RefurbishedGallery, RefurbishedPrice, refurbishedImageUrl } from "@/features/public/business";
 import { Section } from "@/features/public/section";
+import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -16,7 +17,7 @@ import { loadPublicProfile } from "@/lib/public/profile";
 export const dynamic = "force-dynamic";
 
 const load = cache(async (id: string) => (isAdminConfigured() ? getPublicRefurbished(id).catch(() => null) : null));
-const bucket = () => clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? null;
+const bucket = () => clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? FIREBASE_WEB_DEFAULTS.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -47,7 +48,7 @@ export default async function RefurbishedDetailsPage({ params }: { params: Promi
     [t("refurbished.storage"), l.storage],
     [t("refurbished.display"), l.display],
     [t("refurbished.grade"), t(`refurbished.grades.${l.grade}` as TranslationKey)],
-    [t("refurbished.warrantyMonths"), l.warrantyMonths ? `${l.warrantyMonths} months` : "—"],
+    [t("refurbished.warrantyMonths"), l.warrantyMonths ? `${l.warrantyMonths} months` : t("refurbished.noWarranty")],
   ];
   const jsonLd = {
     "@context": "https://schema.org",
@@ -69,13 +70,20 @@ export default async function RefurbishedDetailsPage({ params }: { params: Promi
         <RefurbishedGallery images={images} title={l.title} />
         <div className="space-y-5">
           <div>
-            <p className="text-sm font-medium text-primary">{l.brand} · {t(`refurbished.grades.${l.grade}` as TranslationKey)}</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{l.title}</h1>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-primary">{l.brand} · {l.model} · {t(`refurbished.grades.${l.grade}` as TranslationKey)}</p>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success" data-testid="refurb-availability">
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t(`refurbished.statuses.${l.status}` as TranslationKey)}
+              </span>
+            </div>
+            <h1 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">{l.title}</h1>
           </div>
           <RefurbishedPrice pricePaise={l.pricePaise} discountPaise={l.discountPaise} size="lg" />
-          {l.warrantyMonths > 0 ? (
-            <p className="flex items-center gap-1.5 text-sm font-medium text-success"><ShieldCheckIcon className="size-4" /> {t("refurbished.warrantyBadge", { months: l.warrantyMonths })}</p>
-          ) : null}
+          <p className="flex items-center gap-1.5 text-sm font-medium text-success">
+            <ShieldCheckIcon className="size-4" />{" "}
+            {l.warrantyMonths > 0 ? t("refurbished.warrantyBadge", { months: l.warrantyMonths }) : t("refurbished.noWarranty")}
+          </p>
           <dl className="divide-y divide-border rounded-xl border border-border bg-card text-sm">
             {rows.filter(([, v]) => !!v).map(([k, v]) => (
               <div key={k} className="grid grid-cols-[9rem_1fr] gap-3 px-4 py-2.5">
@@ -91,8 +99,8 @@ export default async function RefurbishedDetailsPage({ params }: { params: Promi
             </div>
           ) : null}
           <div className="grid gap-2 sm:grid-cols-2">
-            <Button asChild size="lg">
-              <a href={waHref(info.whatsappNumber, t("refurbished.enquiry", { title: l.title }))} target="_blank" rel="noreferrer"><MessageCircleIcon className="size-4" /> {t("refurbished.enquire")}</a>
+            <Button asChild size="lg" className="bg-success text-success-foreground hover:bg-success/90">
+              <a href={waHref(info.whatsappNumber, t("refurbished.enquiry", { title: l.title }))} target="_blank" rel="noreferrer"><MessageCircleIcon className="size-4" /> {t("refurbished.enquireWhatsapp")}</a>
             </Button>
             <Button asChild size="lg" variant="outline">
               <a href={telHref(info.primaryPhone)}><PhoneIcon className="size-4" /> {prettyPhone(info.primaryPhone)}</a>

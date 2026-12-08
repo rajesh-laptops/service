@@ -20,7 +20,17 @@ export { getPublicRefurbished, listPublicRefurbished, type PublicRefurbishedItem
 export { renderInvoicePdf } from "./pdf/invoice";
 export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";
 export { parseReviewsText, reviewFingerprint, type ParsedReview } from "./reviews/parse";
-export { buildGbpAuthUrl, completeGbpOAuth, GBP_SCOPE, gbpRedirectUri, resolveGbpConfig } from "./reviews/gbp";
+export {
+  buildGbpAuthUrl,
+  completeGbpOAuth,
+  createGbpOAuthState,
+  EXPECTED_PRODUCTION_REDIRECT_URI,
+  GBP_SCOPE,
+  gbpDiagnostics,
+  gbpRedirectUri,
+  resolveGbpConfig,
+  verifyGbpOAuthState,
+} from "./reviews/gbp";
 export { cleanupExpiredRateLimits } from "./ratelimit";
 export { uploadMediaObject, signedMediaUrl, ensureMediaLifecycle, isPrivateMediaPath, mediaBucketName, publicDownloadUrl, MEDIA_ROUTE_PREFIX, ATTENDANCE_RETENTION_DAYS, PRIVATE_MEDIA_PREFIXES } from "./media-storage";
 export { computeApprovalTokenExpiry, DEFAULT_APPROVAL_TOKEN_TTL_HOURS, isAllowedAttachment } from "./modules/services";
@@ -33,4 +43,24 @@ export {
 } from "./modules/invitations";
 export { filterPublicProducts, getPublicProduct, loadPublicProductSnapshot, PUBLIC_SNAPSHOT_LIMIT, type PublicProductPage } from "./modules/dealer-products";
 export { getCustomerReviewSummary, getPublishedPost, listApprovedCustomerReviews, listPublishedPosts, reviewHoldReason, type CustomerReviewSummary, type PublicBlogPost, type PublicCustomerReview } from "./modules/website";
-export { getProductInvoicePdfFor, getSharedInvoicePdf } from "./modules/sales";
+export { getProductInvoicePdfFor, getSharedInvoicePdf, retryInvoiceWhatsApp } from "./modules/sales";
+export {
+  buildInvoiceTemplatePayload,
+  deliverInvoiceWhatsApp,
+  formatWhatsAppAmount,
+  formatWhatsAppPaymentStatusLabel,
+  formatWhatsAppPhoneDigits,
+  formatWhatsAppProductLabel,
+  INVOICE_WHATSAPP_TEMPLATE_CATEGORY,
+  INVOICE_WHATSAPP_TEMPLATE_LANGUAGE,
+  INVOICE_WHATSAPP_TEMPLATE_NAME,
+  processWhatsAppWebhookPayload,
+  sendInvoiceGeneratedTemplate,
+  uploadPdfToWhatsAppMedia,
+  verifyWhatsAppWebhookSignature,
+  whatsappCloudConfig,
+  whatsappCloudHealth,
+  type WhatsAppCloudConfig,
+  type WhatsAppDeliveryState,
+  type WhatsAppDeliveryStatus,
+} from "./whatsapp/invoice-delivery";

@@ -2044,6 +2044,10 @@
     "warrantyBadge": "{months} నెలల వారంటీ",
     "warrantyMonths": "వారంటీ (నెలలు)",
     "viewDetails": "వివరాలు చూడండి",
+    "enquireWhatsapp": "WhatsApp లో అడగండి",
+    "noWarranty": "బెంచ్-టెస్ట్ చేయబడింది",
+    "originalPrice": "అసలు ధర",
+    "sellingPrice": "అమ్మకపు ధర",
     "discount": "డిస్కౌంట్ (₹)"
   },
   "reviews": {
@@ -2165,7 +2169,7 @@
     "reviewsEyebrow": "రివ్యూలు",
     "reviewsTitle": "కస్టమర్ రివ్యూలు",
     "refurbishedEyebrow": "రీఫర్బిష్డ్ ల్యాప్‌టాప్‌లు & యాక్సెసరీలు",
-    "refurbishedTitle": "పరీక్షించిన ల్యాప్‌టాప్‌లు, ఛార్జర్లు & అప్‌గ్రేడ్‌లు",
+    "refurbishedTitle": "నాణ్యమైన రీఫర్బిష్డ్ ల్యాప్‌టాప్‌లు",
     "aboutEyebrow": "రాజేష్ లాప్‌టాప్ రిపేర్స్ గురించి",
     "aboutTitle": "కరీంనగర్‌లో నిజాయితీ డయాగ్నోసిస్ & చిప్-లెవల్ నైపుణ్యం",
     "faqEyebrow": "తరచుగా అడిగే ప్రశ్నలు",

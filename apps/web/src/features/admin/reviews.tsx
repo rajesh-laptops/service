@@ -36,6 +36,16 @@ interface SyncStatus {
   removed?: number;
   imported: number;
   historicalCount: number;
+  diagnostics?: {
+    redirectUri: string;
+    redirectUriSource: string;
+    expectedProductionRedirectUri: string;
+    matchesExpectedProduction: boolean;
+    clientIdPreview: string | null;
+    clientSecretConfigured: boolean;
+    scope: string;
+    issues: string[];
+  };
 }
 
 export function AdminReviews() {
@@ -190,13 +200,38 @@ function GbpCard({ status, onChange }: { status: SyncStatus | null; onChange: ()
               </Badge>
               {status.locationTitle ? <span className="font-medium">{status.locationTitle}</span> : null}
             </div>
-            <p className="text-muted-foreground">{t("adminReviews.lastSuccess")}: {status.lastSuccessAt ? formatDateTime(status.lastSuccessAt, locale) : "—"} · {t("adminReviews.lastAttempt")}: {status.lastAttemptAt ? formatDateTime(status.lastAttemptAt, locale) : "—"}</p>
+            <p className="text-muted-foreground">
+              {t("adminReviews.lastSuccess")}: {status.lastSuccessAt ? formatDateTime(status.lastSuccessAt, locale) : "—"} · {t("adminReviews.lastAttempt")}: {status.lastAttemptAt ? formatDateTime(status.lastAttemptAt, locale) : "—"}
+            </p>
+            {status.configured ? (
+              <p className="text-xs text-success" data-testid="gbp-auto-sync-indicator">
+                Automatic daily sync enabled (runs daily via /api/cron/sync-reviews).
+              </p>
+            ) : null}
+            {result === "error" && reason ? (
+              <div className="rounded-md border border-destructive/40 bg-destructive-soft px-3 py-2 text-xs text-destructive-soft-foreground" role="alert" data-testid="gbp-oauth-error">
+                <p className="font-semibold">Google OAuth error: {reason}</p>
+                {/redirect_uri_mismatch/i.test(reason) ? (
+                  <p className="mt-1">
+                    In Google Cloud Console → APIs &amp; Services → Credentials → Web OAuth Client → Authorised redirect URIs, add this exact URL:{" "}
+                    <code className="rounded bg-background/80 px-1 py-0.5 font-mono">{status.redirectUri}</code>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {status.needsReconnect ? (
               <p className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 font-medium text-warning-soft-foreground" role="alert" data-testid="gbp-reconnect-banner">
                 Google access has expired or was removed. Click “Reconnect” below and sign in with the Google account that manages the Business Profile.
               </p>
             ) : null}
-            {status.lastError ? <p className="rounded-md bg-destructive-soft px-3 py-2 text-destructive-soft-foreground">{status.lastError}</p> : null}
+            {status.lastError ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-destructive-soft px-3 py-2 text-destructive-soft-foreground" role="alert">
+                <span className="min-w-0 flex-1">{status.lastError}</span>
+                {status.configured ? (
+                  <CommandButton command="syncGoogleReviews" input={{}} label={<><RefreshCwIcon /> {t("common.retry")}</>} success={t("adminReviews.synced")} variant="outline" onDone={onChange} testId="gbp-retry-sync" />
+                ) : null}
+              </div>
+            ) : null}
             {status.lastSuccessAt && typeof status.imported === "number" ? (
               <p className="text-muted-foreground" data-testid="gbp-sync-result">Last sync: {status.imported} reviews from Google{status.removed ? `, ${status.removed} removed on Google (hidden from the website)` : ""}. Syncs automatically every day.</p>
             ) : null}
@@ -225,15 +260,29 @@ function GbpCard({ status, onChange }: { status: SyncStatus | null; onChange: ()
                 ))}
               </ul>
             ) : null}
-            {!status.clientConfigured ? (
-              <div className="space-y-1.5 rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
-                <p>{t("adminReviews.gbpSetupHint")}</p>
-                <p className="flex items-center gap-2">
-                  <code className="rounded bg-muted px-1.5 py-0.5 break-all text-foreground">{status.redirectUri}</code>
+            <details className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground" open={!status.clientConfigured || result === "error" || (status.diagnostics?.issues.length ?? 0) > 0}>
+              <summary className="cursor-pointer font-medium text-foreground">OAuth configuration &amp; callback URI diagnostics</summary>
+              <div className="mt-2 space-y-1.5">
+                {!status.clientConfigured ? <p>{t("adminReviews.gbpSetupHint")}</p> : null}
+                <p className="flex flex-wrap items-center gap-2">
+                  <span>Redirect URI sent to Google:</span>
+                  <code className="rounded bg-muted px-1.5 py-0.5 break-all text-foreground" data-testid="gbp-redirect-uri">{status.redirectUri}</code>
                   <button type="button" aria-label={t("dprofile.copy")} onClick={() => void navigator.clipboard?.writeText(status.redirectUri).then(() => toast.success(t("dprofile.copied")))}><CopyIcon className="size-3.5" /></button>
                 </p>
+                {status.diagnostics ? (
+                  <>
+                    <p>
+                      Source: <code className="text-foreground">{status.diagnostics.redirectUriSource}</code> · Client ID:{" "}
+                      <code className="text-foreground">{status.diagnostics.clientIdPreview ?? "missing"}</code> · Scope:{" "}
+                      <code className="text-foreground">business.manage</code>
+                    </p>
+                    {status.diagnostics.issues.map((issue) => (
+                      <p key={issue} className="text-warning-soft-foreground">• {issue}</p>
+                    ))}
+                  </>
+                ) : null}
               </div>
-            ) : null}
+            </details>
           </>
         )}
       </CardContent>

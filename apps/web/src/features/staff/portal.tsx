@@ -340,6 +340,8 @@ export function StaffJobs({ queue, all = false }: { queue?: keyof typeof STAFF_Q
     history: "nav.items.myHistory",
     active: "nav.items.repairLaptop",
   } as const;
+  const canCreateService = profile?.role === "admin" || Boolean(profile?.permissions?.includes("services.create"));
+  const canInvoice = profile?.role === "admin" || Boolean(profile?.permissions?.includes("invoices.create"));
   return (
     <ServicesTable
       // Work queues show every repair in that stage (anyone can pick it up); "My jobs" shows mine.
@@ -349,7 +351,22 @@ export function StaffJobs({ queue, all = false }: { queue?: keyof typeof STAFF_Q
       title={all ? t("nav.items.allRepairs") : queue ? t(titles[queue]) : t("nav.items.myJobs")}
       description={all ? t("staffPortal.allRepairsHint") : queue === "history" ? t("staffPortal.historyHint") : queue ? t(`staffPortal.queues.${queue}`) : t("staffPortal.myJobsHint")}
       statuses={queue ? STAFF_QUEUES[queue] : undefined}
-      actions={queue === "active" ? <Button asChild><Link href="/staff/repair/new"><PlusIcon /> {t("register.button")}</Link></Button> : queue === "parts" ? <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href="/staff/my-jobs"><PackageIcon className="size-4" />{t("nav.items.myJobs")}</Link> : null}
+      actions={
+        queue === "active" && (canCreateService || canInvoice) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {canInvoice ? (
+              <Button asChild variant="outline" data-testid="staff-jobs-invoice">
+                <Link href="/staff/invoices/new"><ReceiptIcon /> Invoice</Link>
+              </Button>
+            ) : null}
+            {canCreateService ? (
+              <Button asChild><Link href="/staff/repair/new"><PlusIcon /> {t("register.button")}</Link></Button>
+            ) : null}
+          </div>
+        ) : queue === "parts" ? (
+          <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href="/staff/my-jobs"><PackageIcon className="size-4" />{t("nav.items.myJobs")}</Link>
+        ) : null
+      }
     />
   );
 }

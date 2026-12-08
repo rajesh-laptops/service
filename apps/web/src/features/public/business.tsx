@@ -412,13 +412,23 @@ export function refurbishedImageUrl(bucket: string | null, image: string | null 
 }
 
 export function RefurbishedPrice({ pricePaise, discountPaise = 0, size = "md" }: { pricePaise: number; discountPaise?: number; size?: "md" | "lg" }) {
-  const final = pricePaise - (discountPaise > 0 && discountPaise < pricePaise ? discountPaise : 0);
-  const off = final < pricePaise ? Math.round(((pricePaise - final) / pricePaise) * 100) : 0;
+  const { t } = useI18n();
+  const hasDiscount = discountPaise > 0 && discountPaise < pricePaise;
+  const final = pricePaise - (hasDiscount ? discountPaise : 0);
+  const off = hasDiscount ? Math.round(((pricePaise - final) / pricePaise) * 100) : 0;
   return (
     <div>
-      <p className={cn("font-semibold tabular-nums", size === "lg" ? "text-3xl" : "text-xl")} data-testid="refurb-price"><Money paise={final} /></p>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <p className={cn("font-bold tracking-tight tabular-nums text-navy dark:text-foreground", size === "lg" ? "text-3xl" : "text-xl")} data-testid="refurb-price">
+          <Money paise={final} />
+        </p>
+        {hasDiscount ? (
+          <span className="text-[11px] font-medium text-muted-foreground">{t("refurbished.sellingPrice")}</span>
+        ) : null}
+      </div>
       {off > 0 ? (
-        <p className="mt-0.5 flex items-center gap-2 text-xs">
+        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">{t("refurbished.originalPrice")}:</span>
           <span className="text-muted-foreground line-through tabular-nums"><Money paise={pricePaise} /></span>
           <span className="rounded bg-success-soft px-1.5 py-0.5 font-semibold text-success">{off}% off</span>
         </p>
@@ -433,13 +443,13 @@ function RefurbishedImage({ src, alt }: { src: string | null; alt: string }) {
     return (
       <div className="flex size-full flex-col items-center justify-center gap-2 bg-muted text-muted-foreground">
         <LaptopIcon className="size-10 opacity-60" />
-        <span className="text-xs">In-store inspection photo available</span>
+        <span className="text-xs">Photo unavailable</span>
       </div>
     );
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- Firebase Storage URL, no image optimizer configured
-    <img src={src} alt={alt} className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" loading="lazy" onError={() => setFailed(true)} />
+    <img src={src} alt={alt} className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
   );
 }
 
@@ -451,41 +461,65 @@ export function RefurbishedGrid({ items, bucket, whatsapp }: { items: Refurbishe
       {items.map((l) => {
         const src = refurbishedImageUrl(bucket, l.images[0]);
         const href = `/refurbished/${encodeURIComponent(l.id)}`;
+        const ramAndStorage = [l.ramGb ? `${l.ramGb} GB RAM` : null, l.storage].filter(Boolean).join(" · ");
         return (
-          <article key={l.id} className="card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card" data-testid="refurb-card">
+          <article key={l.id} className="liquid-card card-interactive group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs" data-testid="refurb-card">
             <Link href={href} className="relative block aspect-[4/3] overflow-hidden bg-muted" aria-label={`${l.title} — ${t("refurbished.viewDetails")}`}>
-              <RefurbishedImage src={src} alt={l.title} />
+              <RefurbishedImage key={src ?? "none"} src={src} alt={`${l.brand} ${l.model} — ${l.title}`} />
+              <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-background/90 px-2.5 py-0.5 text-[11px] font-semibold text-success shadow-xs backdrop-blur-xs" data-testid="refurb-availability">
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t(`refurbished.statuses.${l.status}` as TranslationKey)}
+              </span>
               {l.images.length > 1 ? (
-                <span className="absolute right-3 bottom-3 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white">{l.images.length} photos</span>
+                <span className="absolute right-3 bottom-3 rounded-md bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white">{l.images.length} photos</span>
               ) : null}
             </Link>
-            <div className="flex flex-1 flex-col gap-2 p-5">
-              <p className="text-xs font-medium text-primary">
-                {l.brand} · {t(`refurbished.grades.${l.grade}` as TranslationKey)}
-              </p>
-              <h3 className="font-semibold text-foreground">
-                <Link href={href} className="hover:underline">{l.title}</Link>
+            <div className="flex flex-1 flex-col gap-2.5 p-5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <p className="font-semibold text-primary">
+                  {l.brand} · {l.model}
+                </p>
+                <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  {t(`refurbished.grades.${l.grade}` as TranslationKey)}
+                </span>
+              </div>
+              <h3 className="text-base font-bold leading-snug text-foreground">
+                <Link href={href} className="hover:text-primary hover:underline">{l.title}</Link>
               </h3>
-              <p className="text-sm text-muted-foreground">
-                {[l.processor, l.ramGb ? `${l.ramGb} GB RAM` : null, l.storage, l.display].filter(Boolean).join(" · ")}
-              </p>
-              <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-3.5">
-                <div>
-                  <RefurbishedPrice pricePaise={l.pricePaise} discountPaise={l.discountPaise} />
-                  {l.warrantyMonths > 0 ? (
-                    <p className="mt-0.5 flex items-center gap-1 text-xs text-success">
-                      <ShieldCheckIcon className="size-3.5" /> {t("refurbished.warrantyBadge", { months: l.warrantyMonths })}
-                    </p>
-                  ) : null}
-                </div>
+              <dl className="grid gap-1 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs">
+                {l.processor ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">{t("refurbished.processor")}</dt>
+                    <dd className="font-medium text-foreground text-right">{l.processor}</dd>
+                  </div>
+                ) : null}
+                {ramAndStorage ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">RAM &amp; {t("refurbished.storage")}</dt>
+                    <dd className="font-medium text-foreground text-right">{ramAndStorage}</dd>
+                  </div>
+                ) : null}
+                {l.display ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">{t("refurbished.display")}</dt>
+                    <dd className="font-medium text-foreground text-right">{l.display}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              <div className="mt-auto space-y-1.5 border-t border-border/70 pt-3.5">
+                <RefurbishedPrice pricePaise={l.pricePaise} discountPaise={l.discountPaise} />
+                <p className="flex items-center gap-1.5 text-xs font-medium text-success">
+                  <ShieldCheckIcon className="size-3.5 shrink-0" />
+                  {l.warrantyMonths > 0 ? t("refurbished.warrantyBadge", { months: l.warrantyMonths }) : t("refurbished.noWarranty")}
+                </p>
               </div>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <Button asChild size="sm" variant="outline">
                   <Link href={href}>{t("refurbished.viewDetails")}</Link>
                 </Button>
-                <Button asChild size="sm">
+                <Button asChild size="sm" className="bg-success text-success-foreground hover:bg-success/90">
                   <a href={waHref(waNumber, t("refurbished.enquiry", { title: l.title }))} target="_blank" rel="noreferrer">
-                    {t("refurbished.enquire")}
+                    <MessageCircleIcon className="size-3.5" /> {t("refurbished.enquireWhatsapp")}
                   </a>
                 </Button>
               </div>
