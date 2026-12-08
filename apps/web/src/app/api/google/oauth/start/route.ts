@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { buildGbpAuthUrl } from "@lsc/server";
+import { buildGbpAuthUrl, gbpRedirectUri } from "@lsc/server";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/lib/session/server";
 
@@ -9,6 +9,13 @@ const back = (req: NextRequest, q: string) => NextResponse.redirect(new URL(`/ad
 
 /** Admin starts "Connect Google": redirect to Google's consent screen (business.manage, offline). */
 export async function GET(req: NextRequest) {
+  // The state cookie must be set on the same host Google returns to (the redirect URI's host),
+  // otherwise starting from www./preview URLs fails with "state mismatch" after sign-in.
+  const callbackHost = new URL(gbpRedirectUri()).host;
+  if (req.nextUrl.host !== callbackHost && !req.nextUrl.host.startsWith("localhost")) {
+    const canonical = new URL(gbpRedirectUri());
+    return NextResponse.redirect(new URL("/api/google/oauth/start", canonical.origin));
+  }
   const session = await getSession();
   if (session.kind !== "ok" || (session.caller.role !== "admin" && !session.caller.permissions.includes("settings.manage"))) {
     return NextResponse.redirect(new URL("/login?next=/admin/reviews", req.nextUrl.origin));
