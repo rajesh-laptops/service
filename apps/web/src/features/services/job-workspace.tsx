@@ -1,6 +1,6 @@
 "use client";
 
-import { calculateEstimate, SERVICE_TRANSITIONS } from "@lsc/business-rules";
+import { calculateEstimate, planStatusChange, SERVICE_TRANSITIONS } from "@lsc/business-rules";
 import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, SERVICE_STATUSES, type EstimateLineType, type ServiceStatus } from "@lsc/constants";
 import type { BusinessSettingsDoc, DiagnosisDoc, EstimateDoc, IntakeDoc, InventoryItemDoc, PaymentDoc, ServiceJobDoc, StaffProfile, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
@@ -374,7 +374,10 @@ function JobActions({
   const s = job.status;
   const outstanding = Math.max(0, job.finance.chargesTotalPaise - job.finance.netPaidPaise);
   const next: ServiceStatus[] = s === "ON_HOLD" ? (job.holdFromStatus ? [job.holdFromStatus] : []) : [...SERVICE_TRANSITIONS[s], ...(ETA_LOCKED_STATUSES.includes(s) ? [] : (["ON_HOLD", "CANCELLED"] as ServiceStatus[]))];
-  const statusOptions = (isAdmin ? SERVICE_STATUSES.filter((x) => x !== s) : next).map((x) => ({ value: x, label: t(`status.service.${x}`) }));
+  // Staff: direct next steps plus anything reachable forward (the server walks the steps in between).
+  // Admin: every status; backward moves are saved as audited corrections.
+  const reachable = SERVICE_STATUSES.filter((x) => x !== s && (next.includes(x) || planStatusChange(s, x, false, job.holdFromStatus ?? null).kind === "walk"));
+  const statusOptions = (isAdmin ? SERVICE_STATUSES.filter((x) => x !== s) : reachable).map((x) => ({ value: x, label: t(`status.service.${x}`) }));
   const collection = ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"].includes(s);
   return (
     <div className="flex flex-wrap gap-2" data-testid="job-actions">

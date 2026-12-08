@@ -1,3 +1,4 @@
+import { planStatusChange } from "@lsc/business-rules";
 import { COLLECTIONS } from "@lsc/constants";
 import { beforeAll, describe, expect, it } from "vitest";
 import { adminAuth, autoCloseAttendance, bootstrapFirstAdmin, db, getInvoicePdf, rebuildDashboardAggregates, sha256 } from "../src/index";
@@ -101,9 +102,12 @@ describe("complete customer journey: booking → delivery", () => {
     expect(await call(adminToken, "convertBookingToService", { bookingId })).toMatchObject({ serviceId, duplicate: true });
   });
 
-  it("cannot skip intake, approval or testing", async () => {
-    await expectError(call(adminToken, "updateServiceStatus", { serviceId, to: "REPAIR_IN_PROGRESS" }), "INVALID_TRANSITION");
-    await expectError(call(adminToken, "updateServiceStatus", { serviceId, to: "DELIVERED" }), "BUSINESS_RULE", "USE_WORKFLOW");
+  it("Change status walks forward through the workflow; only an admin may move backwards", () => {
+    // Admin "Change status" now records every step in between (or an audited correction), so this
+    // journey keeps using the dedicated workflow actions below instead of jumping ahead.
+    expect(planStatusChange("SERVICE_CREATED", "REPAIR_IN_PROGRESS", false).kind).toBe("walk");
+    expect(planStatusChange("DELIVERED", "REPAIR_PENDING", false).kind).toBe("blocked");
+    expect(planStatusChange("DELIVERED", "REPAIR_PENDING", true).kind).toBe("correction");
   });
 
   it("intake, assignment and diagnosis", async () => {

@@ -1,4 +1,4 @@
-import { calculateEstimate, canStaffActOnJob, canTransitionService, isServiceActive, stagePath, statusPath, type RepairStage, type ServiceGuardContext } from "@lsc/business-rules";
+import { calculateEstimate, canStaffActOnJob, canTransitionService, isServiceActive, planStatusChange, stagePath, statusPath, type RepairStage, type ServiceGuardContext } from "@lsc/business-rules";
 import { COLLECTIONS, type Permission, type ServiceStatus, type TimelineVisibility } from "@lsc/constants";
 import { problemCategoryOf, problemSummary } from "@lsc/constants";
 import type { Actor, BookingDoc, DealerSubmissionDoc, EstimateApprovalTokenDoc, EstimateDoc, ServiceJobDoc } from "@lsc/shared-types";
@@ -87,10 +87,12 @@ export function applyTransition(
   ref: DocumentReference,
   job: ServiceJobDoc,
   to: ServiceStatus,
-  o: { actor: Actor; message?: string; visibility?: TimelineVisibility; overrideReason?: string | null; patch?: Record<string, unknown>; guard?: Partial<ServiceGuardContext>; notify?: boolean; businessName?: string; vars?: Record<string, string>; requestId?: string },
+  o: { actor: Actor; message?: string; visibility?: TimelineVisibility; overrideReason?: string | null; patch?: Record<string, unknown>; guard?: Partial<ServiceGuardContext>; notify?: boolean; businessName?: string; vars?: Record<string, string>; requestId?: string; adminCorrection?: boolean },
 ): ServiceJobDoc {
   const from = job.status;
-  assertRule(canTransitionService(from, to, guardContext(job, o.guard), !!o.overrideReason));
+  // An admin correction (e.g. moving a repair back a step) skips the workflow graph; it always
+  // carries a reason and is written to the audit log below.
+  if (!o.adminCorrection) assertRule(canTransitionService(from, to, guardContext(job, o.guard), !!o.overrideReason));
   const patch: Record<string, unknown> = { status: to, lastStatusAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), updatedBy: o.actor.uid, ...o.patch };
   if (to === "ON_HOLD") patch.holdFromStatus = from;
   if (from === "ON_HOLD") patch.holdFromStatus = null;
@@ -479,17 +481,31 @@ export async function updateServiceStatus(ctx: CommandContext, input: z.output<t
     // Money is never skipped silently: delivering with an unpaid balance needs a recorded reason.
     const due = (job.finance?.chargesTotalPaise ?? 0) - (job.finance?.netPaidPaise ?? 0);
     if (input.to === "DELIVERED" && due > 0 && !input.overrideReason) {
-      throw new AppError("BUSINESS_RULE", `₹${(due / 100).toLocaleString("en-IN")} is still due. Record the payment first, or enter a reason in “Deliver with balance due”.`, { rule: "BALANCE_DUE", expose: true });
+      throw new AppError("BUSINESS_RULE", `₹${(due / 100).toLocaleString("en-IN")} is still due. Record the payment first, or enter an admin reason to deliver anyway.`, { rule: "BALANCE_DUE", expose: true });
     }
     let next: ServiceJobDoc;
-    if (canTransitionService(job.status, input.to, guardContext(job), !!input.overrideReason).ok) {
+    const direct = canTransitionService(job.status, input.to, guardContext(job), !!input.overrideReason).ok;
+    const plan = direct ? null : planStatusChange(job.status, input.to, ctx.caller!.role === "admin", job.holdFromStatus ?? null);
+    if (direct) {
       next = applyTransition(tx, ref, job, input.to, { actor, message: input.note ?? undefined, visibility: input.visibility, overrideReason: input.overrideReason, businessName: settings.profile?.businessName, requestId: ctx.requestId });
+    } else if (plan!.kind === "walk") {
+      // Not a direct step (e.g. Repair in progress → Delivered): walk the workflow so every stage is recorded.
+      next = walkJobPath(tx, ref, job, (plan as { path: ServiceStatus[] }).path, ctx, { label: statusLabel(input.to), note: input.note ?? null, visibility: input.visibility, overrideReason: input.overrideReason ?? null });
+    } else if (plan!.kind === "correction") {
+      // Admin correction: going back a step or fixing a wrong status. Recorded with a reason.
+      const reason = input.overrideReason || `Corrected by admin: ${statusLabel(job.status)} → ${statusLabel(input.to)}`;
+      next = applyTransition(tx, ref, job, input.to, {
+        actor,
+        message: input.note ? `${statusLabel(input.to)} — ${input.note}` : statusLabel(input.to),
+        visibility: input.visibility,
+        overrideReason: reason,
+        adminCorrection: true,
+        patch: input.to === "DELIVERED" ? { deliveredAt: FieldValue.serverTimestamp() } : undefined,
+        businessName: settings.profile?.businessName,
+        requestId: ctx.requestId,
+      });
     } else {
-      // Not a direct step (e.g. Repair in progress → Delivered): walk the workflow so every stage is
-      // recorded, the same way the one-tap stage update does.
-      const path = statusPath(job.status, input.to);
-      if (!path) throw new AppError("INVALID_TRANSITION", "This status can't be reached from the current one. Use Reopen or Cancel if needed.", { rule: "INVALID_TRANSITION", expose: true });
-      next = walkJobPath(tx, ref, job, path, ctx, { label: statusLabel(input.to), note: input.note ?? null, visibility: input.visibility, overrideReason: input.overrideReason ?? null });
+      throw new AppError("INVALID_TRANSITION", `A repair can't go from “${statusLabel(job.status)}” to “${statusLabel(input.to)}”. Ask an admin to correct it.`, { rule: "INVALID_TRANSITION", expose: true });
     }
     writeAudit(tx, { action: "service.status", actor, targetType: "serviceJob", targetId: job.id, summary: `${job.repairId ?? job.code}: ${job.status} → ${next.status}`, reason: input.overrideReason ?? null, requestId: ctx.requestId });
     return { serviceId: job.id, status: next.status };

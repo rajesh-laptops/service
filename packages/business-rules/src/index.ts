@@ -117,6 +117,25 @@ export function statusPath(from: ServiceStatus, to: ServiceStatus): ServiceStatu
   return null;
 }
 
+/**
+ * How a "Change status" request is carried out:
+ *  - walk: the target is reachable forward; every step in between is recorded (a direct step is a 1-step walk)
+ *  - correction: not reachable forward (e.g. moving back a step); only an admin may do this, with an audit entry
+ *  - blocked: staff asked for a move the workflow does not allow
+ */
+export type StatusChangePlan = { kind: "walk"; path: ServiceStatus[] } | { kind: "correction" } | { kind: "blocked" };
+export function planStatusChange(from: ServiceStatus, to: ServiceStatus, isAdmin: boolean, holdFromStatus: ServiceStatus | null = null): StatusChangePlan {
+  if (from === to) return { kind: "walk", path: [] };
+  if (from === "ON_HOLD") {
+    if (holdFromStatus && (to === holdFromStatus)) return { kind: "walk", path: [to] };
+    return isAdmin ? { kind: "correction" } : { kind: "blocked" };
+  }
+  if ((to === "ON_HOLD" || to === "CANCELLED") && !FINAL_STATES.includes(from)) return { kind: "walk", path: [to] };
+  const path = statusPath(from, to);
+  if (path) return { kind: "walk", path };
+  return isAdmin ? { kind: "correction" } : { kind: "blocked" };
+}
+
 /** States from which ON_HOLD / CANCELLED are not allowed. */
 const FINAL_STATES: readonly ServiceStatus[] = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED", "ON_HOLD"];
 

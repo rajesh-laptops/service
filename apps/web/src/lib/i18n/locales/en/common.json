@@ -1517,15 +1517,15 @@
     "balanceWarning": "There is an outstanding balance on this job.",
     "collectedBy": "Collected by",
     "note": "Delivery note",
-    "override": "Deliver with balance due",
-    "overrideHint": "Requires a reason and is recorded in the audit log.",
+    "override": "Admin reason (optional)",
+    "overrideHint": "Needed to deliver with a balance due. Saved in the audit log.",
     "warrantyDays": "Warranty days"
   },
   "job": {
     "addInternalNote": "Add internal note",
     "internalNotes": "Internal notes",
     "newStatus": "New status",
-    "statusHint": "Workflow steps are applied through their own actions.",
+    "statusHint": "Pick the new status. Steps in between are recorded automatically; an admin can also move a repair back.",
     "technician": "Technician",
     "unassigned": "Unassigned",
     "viaDealer": "Via dealer {dealer}",
