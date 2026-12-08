@@ -49,7 +49,7 @@ jobs:
         run: pnpm exec firebase deploy --only firestore:rules,firestore:indexes,storage,database --project rajesh-laptop-service --non-interactive --force
       - name: Deploy Cloud Functions
         if: github.event_name == 'push' || inputs.functions
-        run: pnpm exec firebase deploy --only functions:storageMaintenance,functions:rebuildAggregates,functions:health --project rajesh-laptop-service --non-interactive --force
+        run: pnpm exec firebase deploy --only functions:onInAppNotificationCreated,functions:attendanceReminder,functions:attendanceAutoCheckIn,functions:storageMaintenance,functions:rebuildAggregates,functions:health --project rajesh-laptop-service --non-interactive --force
       - name: Remove credentials
         if: always()
         run: rm -f "$GOOGLE_APPLICATION_CREDENTIALS"

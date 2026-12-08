@@ -157,7 +157,8 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/serviceJobs/$(serviceId)).data;
     }
 
-    function staffCanSeeJob(j) {
+    // Every staff member who can view repairs sees all repairs, so no repair document is needed here.
+    function staffCanSeeJob() {
       let u = activeUserData();
       let r = isActiveData(u) ? u.get('role', '') : '';
       let perms = isActiveData(u) ? u.get('permissions', []) : [];
@@ -167,7 +168,7 @@ service cloud.firestore {
     }
 
     function canReadJobDoc(j) {
-      return staffCanSeeJob(j)
+      return staffCanSeeJob()
         || customerOwns(j.customerId, j.dealerId)
         || dealerOwns(j.dealerId);
     }
@@ -223,12 +224,12 @@ service cloud.firestore {
 
       // Laptop photos: every staff member who can see repairs, and the owning dealer.
       match /photos/{photoId} {
-        allow read: if staffCanSeeJob(job(serviceId)) || dealerOwns(job(serviceId).dealerId);
+        allow read: if staffCanSeeJob() || dealerOwns(job(serviceId).dealerId);
         allow create, update, delete: if false;
       }
 
       match /timeline/{eventId} {
-        allow read: if staffCanSeeJob(job(serviceId))
+        allow read: if staffCanSeeJob()
           || (resource.data.visibility == 'customer' && (
             customerOwns(resource.data.customerId, resource.data.dealerId)
             || dealerOwns(resource.data.dealerId)
@@ -237,17 +238,17 @@ service cloud.firestore {
       }
 
       match /internalNotes/{noteId} {
-        allow read: if staffCanSeeJob(job(serviceId));
+        allow read: if staffCanSeeJob();
         allow create, update, delete: if false;
       }
 
       match /tests/{testId} {
-        allow read: if staffCanSeeJob(job(serviceId));
+        allow read: if staffCanSeeJob();
         allow create, update, delete: if false;
       }
 
       match /partRequests/{requestId} {
-        allow read: if staffCanSeeJob(job(serviceId)) || staffCan('inventory.view');
+        allow read: if staffCanSeeJob() || staffCan('inventory.view');
         allow create, update, delete: if false;
       }
     }
