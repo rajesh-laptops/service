@@ -980,7 +980,11 @@ export const usernameSchema = z
   .toLowerCase()
   .regex(/^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])$/, { message: "Use 3–30 letters, numbers, dots, dashes or underscores (start and end with a letter or number)." })
   .refine((u) => !(RESERVED_USERNAMES as readonly string[]).includes(u), { message: "This username is reserved. Please choose another." });
-const optUrl = z.union([z.string().trim().url().max(200), z.literal("")]).optional();
+/** Website: only http(s) links (never javascript:/data:). "example.com" becomes "https://example.com". */
+const optUrl = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() && !/^[a-z][a-z0-9+.-]*:/i.test(v.trim()) ? `https://${v.trim()}` : v),
+  z.union([z.string().trim().max(200).url({ message: "Enter a valid web address, e.g. https://example.com" }).refine((u) => /^https?:\/\/[^\s/]+\.[^\s]+/i.test(u), { message: "Enter a web address starting with https://" }), z.literal("")]).optional(),
+);
 export const saveDigitalProfileSchema = z.object({
   username: usernameSchema,
   displayName: requiredText(2, 80),

@@ -2,7 +2,8 @@ import { getPublicDigitalProfile, isAdminConfigured } from "@lsc/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { DigitalProfileCard, profileUrl } from "@/features/profile/digital-profile-card";
+import { DigitalProfileCard } from "@/features/profile/digital-profile-card";
+import { profileUrl } from "@/features/profile/profile-url";
 import { getServerTranslator } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";

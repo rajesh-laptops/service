@@ -60,7 +60,11 @@ export function ownsProfileMedia(url: string, uid: string): boolean {
   } catch {
     return false;
   }
-  return decoded.includes(`/profiles/${uid}/`) || decoded.includes(`/o/profiles/${uid}/`) || decoded.startsWith(`profiles/${uid}/`);
+  if (decoded.includes("..")) return false;
+  // Public profile photos are Firebase Storage download URLs; private-route paths are also accepted.
+  if (/^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\//.test(decoded)) return decoded.includes(`/o/profiles/${uid}/`);
+  if (/^https:\/\/storage\.googleapis\.com\/[^/]+\//.test(decoded)) return /^https:\/\/storage\.googleapis\.com\/[^/]+\/profiles\/[^/]+\//.test(decoded) && decoded.split("/")[5] === uid;
+  return decoded.startsWith(`/api/media/profiles/${uid}/`) || decoded.startsWith(`profiles/${uid}/`);
 }
 
 export async function saveDigitalProfile(ctx: CommandContext, input: z.output<typeof saveDigitalProfileSchema>) {

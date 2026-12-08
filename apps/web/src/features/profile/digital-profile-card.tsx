@@ -4,6 +4,7 @@ import { CheckIcon, CopyIcon, DownloadIcon, GlobeIcon, MailIcon, PhoneIcon, Shar
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { profileUrl } from "./profile-url";
 
 export interface DigitalProfileView {
   username: string;
@@ -19,8 +20,6 @@ export interface DigitalProfileView {
   website: string | null;
 }
 
-export const PROFILE_ORIGIN = "https://laptoprefix.in";
-export const profileUrl = (username: string) => `${PROFILE_ORIGIN}/${username}`;
 
 const WhatsAppIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
@@ -44,6 +43,13 @@ export function useProfileQr(url: string | null): string | null {
   return url ? png : null;
 }
 
+/** 10-digit Indian mobile from any saved form: "+919876543210", "919876543210", "98765 43210". */
+export function mobile10(v: string | null | undefined): string | null {
+  const d = (v ?? "").replace(/\D/g, "");
+  const ten = d.length > 10 ? d.slice(-10) : d;
+  return /^[6-9]\d{9}$/.test(ten) ? ten : null;
+}
+
 function vcard(p: DigitalProfileView) {
   const esc = (s: string) => s.replace(/[,;\\]/g, (m) => `\\${m}`);
   return [
@@ -52,7 +58,7 @@ function vcard(p: DigitalProfileView) {
     `FN:${esc(p.displayName)}`,
     p.company ? `ORG:${esc(p.company)}` : null,
     p.designation ? `TITLE:${esc(p.designation)}` : null,
-    p.phone ? `TEL;TYPE=CELL:+91${p.phone}` : null,
+    mobile10(p.phone) ? `TEL;TYPE=CELL:+91${mobile10(p.phone)}` : null,
     p.email ? `EMAIL:${p.email}` : null,
     `URL:${profileUrl(p.username)}`,
     "END:VCARD",
@@ -74,6 +80,8 @@ function download(href: string, name: string) {
  */
 export function DigitalProfileCard({ p, labels }: { p: DigitalProfileView; labels: Record<"call" | "whatsapp" | "email" | "website" | "save" | "share" | "copy" | "copied" | "qr" | "downloadQr", string> }) {
   const url = profileUrl(p.username);
+  const phone = mobile10(p.phone);
+  const whatsapp = mobile10(p.whatsapp);
   const qr = useProfileQr(url);
   const [copied, setCopied] = useState(false);
   const initials = p.displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -121,14 +129,14 @@ export function DigitalProfileCard({ p, labels }: { p: DigitalProfileView; label
         {p.about ? <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">{p.about}</p> : null}
 
         <div className="mt-5 grid gap-2">
-          {p.phone ? (
+          {phone ? (
             <Button asChild size="lg" className="press-effect h-12 rounded-xl">
-              <a href={`tel:+91${p.phone}`}><PhoneIcon /> {labels.call} · +91 {p.phone.slice(0, 5)} {p.phone.slice(5)}</a>
+              <a href={`tel:+91${phone}`}><PhoneIcon /> {labels.call} · +91 {phone.slice(0, 5)} {phone.slice(5)}</a>
             </Button>
           ) : null}
-          {p.whatsapp ? (
+          {whatsapp ? (
             <Button asChild size="lg" variant="outline" className="press-effect h-12 rounded-xl border-success/40 bg-success-soft/60 text-success hover:bg-success-soft">
-              <a href={`https://wa.me/91${p.whatsapp}`} target="_blank" rel="noreferrer"><WhatsAppIcon className="size-5" /> {labels.whatsapp}</a>
+              <a href={`https://wa.me/91${whatsapp}`} target="_blank" rel="noreferrer"><WhatsAppIcon className="size-5" /> {labels.whatsapp}</a>
             </Button>
           ) : null}
           {p.email ? (
@@ -138,7 +146,7 @@ export function DigitalProfileCard({ p, labels }: { p: DigitalProfileView; label
           ) : null}
           {p.website ? (
             <Button asChild size="lg" variant="outline" className="press-effect h-12 rounded-xl">
-              <a href={p.website} target="_blank" rel="noreferrer noopener"><GlobeIcon /> {labels.website}</a>
+              <a href={/^https?:\/\//i.test(p.website) ? p.website : `https://${p.website.replace(/^[a-z][a-z0-9+.-]*:/i, "")}`} target="_blank" rel="noreferrer noopener"><GlobeIcon /> {labels.website}</a>
             </Button>
           ) : null}
         </div>
