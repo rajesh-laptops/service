@@ -1,18 +1,20 @@
 "use client";
 
 import {
+  DEFAULT_LAPTOP_PROMO_TEMPLATE,
   DEFAULT_OFFER_TEMPLATE,
+  laptopPromoVariables,
+  renderPromoMessage,
+  type LaptopForPromo,
   formatRupees,
-  normalizeWaPhone,
   offerStatus,
   offerVariables,
   renderOfferMessage,
   type OfferLike,
   type OfferStatus,
 } from "@lsc/business-rules";
-import type { CustomerProfile as CustomerProfileDoc } from "@lsc/shared-types";
-import { orderBy } from "firebase/firestore";
-import { CalendarIcon, CopyIcon, ImageIcon, Loader2Icon, MonitorIcon, PencilIcon, PlusIcon, PowerIcon, Share2Icon, SmartphoneIcon, TagIcon, Trash2Icon, XIcon } from "lucide-react";
+import { where } from "firebase/firestore";
+import { CalendarIcon, ImageIcon, Loader2Icon, PencilIcon, PlusIcon, PowerIcon, TagIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PortalPage } from "@/components/app/page";
@@ -24,6 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { BUSINESS_DEFAULTS } from "@/config/business";
 import { SERVICES_CATALOG } from "@/config/services-catalog";
 import { ChatPreview, shopVariables, useBusinessSettings, WhatsAppGlyph } from "@/features/repairs/whatsapp";
+import { PromoShareDialog } from "./promo-share";
 import { runCommand } from "@/lib/api/client";
 import { useLiveCollection } from "@/lib/data/firestore-hooks";
 import { uploadFiles } from "@/lib/data/uploads";
@@ -54,6 +57,64 @@ export function useOfferMessage() {
   );
 }
 
+/** WhatsApp message for a laptop listed for sale, from the owner's "laptop" template (or the default). */
+export function useLaptopPromoMessage() {
+  const settings = useBusinessSettings();
+  return useCallback(
+    (p: LaptopForPromo) => {
+      const tpl = settings.data?.whatsappTemplates?.laptop?.trim() || DEFAULT_LAPTOP_PROMO_TEMPLATE;
+      const site = typeof window !== "undefined" ? window.location.origin : BUSINESS_DEFAULTS.website;
+      return renderPromoMessage(tpl, laptopPromoVariables(p, { ...shopVariables(settings.data), mapLink: settings.data?.profile?.mapUrl || BUSINESS_DEFAULTS.mapUrl, siteUrl: site }));
+    },
+    [settings.data],
+  );
+}
+
+type SaleLaptop = LaptopForPromo & { id: string; availability?: string; publicationStatus?: string; deleted?: boolean };
+
+/** Published laptops that are still available, each with a "Promote on WhatsApp" button. */
+function LaptopPromotions() {
+  const { t } = useI18n();
+  const products = useLiveCollection<SaleLaptop>("dealerProducts", [where("publicationStatus", "==", "published")], [], 200);
+  const message = useLaptopPromoMessage();
+  const [promoting, setPromoting] = useState<SaleLaptop | null>(null);
+  const available = (products.data ?? []).filter((p) => p.availability !== "sold");
+  return (
+    <section className="space-y-3 pt-4" data-testid="laptop-promotions">
+      <div>
+        <h2 className="text-lg font-semibold">{t("promo.laptopsTitle")}</h2>
+        <p className="text-sm text-muted-foreground">{t("promo.laptopsHint")}</p>
+      </div>
+      {products.status === "loading" ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton-shimmer h-28 rounded-2xl bg-muted" />)}</div>
+      ) : !available.length ? (
+        <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{t("promo.noLaptops")}</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {available.map((p) => (
+            <div key={p.id} className="flex gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm">
+              {p.images?.[0] ? (
+                // eslint-disable-next-line @next/next/no-img-element -- listing photo
+                <img src={p.images[0]} alt="" className="size-20 shrink-0 rounded-xl object-cover" loading="lazy" />
+              ) : (
+                <div className="size-20 shrink-0 rounded-xl bg-muted" />
+              )}
+              <div className="flex min-w-0 flex-1 flex-col">
+                <p className="line-clamp-2 text-sm font-semibold">{p.title}</p>
+                <p className="text-sm font-bold text-primary">{formatRupees(p.pricePaise)}</p>
+                <Button size="sm" className="press-effect mt-auto w-fit bg-[#25D366] text-white hover:bg-[#1ebe5b]" onClick={() => setPromoting(p)} data-testid="laptop-promote">
+                  <WhatsAppGlyph className="size-4" /> {t("promo.promote")}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {promoting ? <PromoShareDialog title={t("promo.promoteTitle")} subtitle={promoting.title} message={message(promoting)} progressKey={`laptop-${promoting.id}`} onClose={() => setPromoting(null)} /> : null}
+    </section>
+  );
+}
+
 /** Admin → Offers & Promotions. */
 export function OffersPage() {
   const { t } = useI18n();
@@ -63,6 +124,7 @@ export function OffersPage() {
   const [editing, setEditing] = useState<Offer | "new" | null>(null);
   const [sharing, setSharing] = useState<Offer | null>(null);
   const today = toBusinessDateKey(new Date());
+  const offerMessage = useOfferMessage();
 
   const load = useCallback(async () => {
     const res = await runCommand<{ offers: Offer[] }>("listOffers");
@@ -132,7 +194,8 @@ export function OffersPage() {
         </>
       )}
       {editing ? <OfferEditor offer={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} /> : null}
-      {sharing ? <OfferShareDialog offer={sharing} onClose={() => setSharing(null)} /> : null}
+      {sharing ? <PromoShareDialog title={t("offers.shareTitle")} subtitle={sharing.title} message={offerMessage(sharing)} progressKey={`offer-${sharing.id}`} onClose={() => setSharing(null)} /> : null}
+      <LaptopPromotions />
     </PortalPage>
   );
 }
@@ -399,80 +462,6 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
           <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
           <Button onClick={() => void save()} disabled={saving || uploadPct !== null} className="press-effect" data-testid="offer-save">
             {saving ? <Loader2Icon className="animate-spin" /> : null} {offer ? t("common.saveChanges") : t("offers.publish")}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/**
- * Share an offer: pick a customer (or none, to choose a chat/group in WhatsApp), review/edit the
- * message, then open WhatsApp / WhatsApp Web, copy it, or use the phone's share sheet. Nothing is sent
- * automatically.
- */
-function OfferShareDialog({ offer, onClose }: { offer: Offer; onClose: () => void }) {
-  const { t } = useI18n();
-  const message = useOfferMessage();
-  const [text, setText] = useState<string | null>(null);
-  const [phone, setPhone] = useState("");
-  const [q, setQ] = useState("");
-  const customers = useLiveCollection<CustomerProfileDoc>("customerProfiles", [orderBy("updatedAt", "desc")], [], 300);
-  const body = text ?? message(offer);
-  const digits = normalizeWaPhone(phone);
-  const appLink = digits ? `https://wa.me/91${digits}?text=${encodeURIComponent(body)}` : `https://wa.me/?text=${encodeURIComponent(body)}`;
-  const webLink = digits ? `https://web.whatsapp.com/send?phone=91${digits}&text=${encodeURIComponent(body)}` : `https://web.whatsapp.com/send?text=${encodeURIComponent(body)}`;
-  const matches = useMemo(() => {
-    const w = q.trim().toLowerCase();
-    if (!w) return [];
-    const qd = w.replace(/\D/g, "");
-    return (customers.data ?? []).filter((c) => c.name?.toLowerCase().includes(w) || (qd.length >= 3 && c.phone?.includes(qd))).slice(0, 6);
-  }, [customers.data, q]);
-  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto" closeLabel={t("common.close")}>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><WhatsAppGlyph className="size-5 text-[#25D366]" /> {t("offers.shareTitle")}</DialogTitle>
-          <DialogDescription>{offer.title}</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 md:grid-cols-[1fr_minmax(0,300px)]">
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="offer-customer">{t("offers.sendTo")}</label>
-              <Input id="offer-customer" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("offers.searchCustomer")} />
-              {matches.length ? (
-                <ul className="divide-y divide-border rounded-lg border border-border">
-                  {matches.map((c) => (
-                    <li key={c.id}>
-                      <button type="button" className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { setPhone(c.phone); setQ(""); }}>
-                        <span className="font-medium">{c.name}</span><span className="text-xs text-muted-foreground">{c.phone}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("offers.mobileOptional")} data-testid="offer-phone" />
-              <p className={cn("text-xs", phone && !digits ? "text-destructive" : "text-muted-foreground")}>{phone && !digits ? t("wa.invalidPhone") : digits ? t("wa.manualSend", { phone: `+91 ${digits}` }) : t("offers.noNumberHint")}</p>
-            </div>
-            <Textarea rows={12} value={body} onChange={(e) => setText(e.target.value)} className="text-sm" data-testid="offer-text" />
-          </div>
-          <ChatPreview text={body} name={t("offers.customer")} />
-        </div>
-        <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs">{t("wa.accountNote", { number: "+91 91824 57516" })}</p>
-        <div className="grid gap-2 sm:grid-cols-4">
-          <Button asChild size="lg" className="h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b] sm:col-span-1" disabled={!!phone && !digits} data-testid="offer-open-app">
-            <a href={appLink} target="_blank" rel="noopener noreferrer"><SmartphoneIcon className="size-4" /> {t("wa.open")}</a>
-          </Button>
-          <Button asChild size="lg" variant="outline" className="h-11 border-[#25D366] text-[#128C7E]" data-testid="offer-open-web">
-            <a href={webLink} target="_blank" rel="noopener noreferrer"><MonitorIcon className="size-4" /> {t("wa.openWeb")}</a>
-          </Button>
-          <Button size="lg" variant="outline" className="h-11" onClick={() => void navigator.clipboard?.writeText(body).then(() => toast.success(t("wa.copied")), () => toast.error(t("wa.copyFailed")))} data-testid="offer-copy">
-            <CopyIcon /> {t("wa.copy")}
-          </Button>
-          <Button size="lg" variant="outline" className="h-11" disabled={!canShare} onClick={() => void navigator.share?.({ title: offer.title, text: body }).catch(() => undefined)} data-testid="offer-native-share">
-            <Share2Icon /> {t("dprofile.share")}
           </Button>
         </div>
       </DialogContent>

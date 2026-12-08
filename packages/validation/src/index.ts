@@ -775,7 +775,7 @@ const waTemplateText = z.string().trim().min(10, V.tooShort).max(1500, V.tooLong
 /** Keep in sync with WA_TEMPLATE_KEYS in @lsc/business-rules (checked by a unit test). */
 export const WA_TEMPLATE_KEY_VALUES = ["received", "diagnosis", "estimate", "repairing", "repaired", "ready", "payment", "delivered", "thank_you"] as const;
 /** Editable template keys: the nine repair stages plus the offers/promotions message. */
-export const WA_EDITABLE_TEMPLATE_KEYS = [...WA_TEMPLATE_KEY_VALUES, "offer"] as const;
+export const WA_EDITABLE_TEMPLATE_KEYS = [...WA_TEMPLATE_KEY_VALUES, "offer", "laptop"] as const;
 /** Owner edits the WhatsApp Click-to-Chat templates. Missing keys keep the built-in defaults. */
 export const saveWhatsAppTemplatesSchema = z.object(Object.fromEntries(WA_EDITABLE_TEMPLATE_KEYS.map((k) => [k, waTemplateText.optional()])) as Record<(typeof WA_EDITABLE_TEMPLATE_KEYS)[number], z.ZodOptional<typeof waTemplateText>>);
 /** Activity history: the owner opened WhatsApp with a prefilled message (it is NOT a delivery receipt). */
@@ -819,6 +819,7 @@ export const saveOfferSchema = z
     if (o.originalPricePaise && o.offerPricePaise && o.offerPricePaise > o.originalPricePaise) ctx.addIssue({ code: "custom", path: ["offerPricePaise"], message: "The offer price must not be more than the original price." });
   });
 export const offerIdSchema = z.object({ offerId: idSchema });
+export const promotionRecipientsSchema = z.object({ consentedOnly: z.boolean().default(true) });
 export const setOfferActiveSchema = z.object({ offerId: idSchema, active: z.boolean() });
 
 /* ------------------------------ simple repair flow ----------------------------- */

@@ -318,8 +318,80 @@ export function renderOfferMessage(template: string, vars: OfferVariables): stri
   const filled = template.replace(/\{(\w+)\}/g, (m, k: string) => ((vars as Record<string, string>)[k] ?? m));
   return filled
     .split("\n")
-    .filter((line) => !/^\s*(🗺️|📷)?\s*$/.test(line) || line === "")
+    .filter((line) => !/^\s*(🗺️|📷|🔗[^:]*:|✅)?\s*$/.test(line) || line === "")
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/* --------------------------- laptops for sale promo ---------------------------- */
+
+export const LAPTOP_PROMO_PLACEHOLDERS = ["laptopTitle", "specs", "condition", "price", "warranty", "link", "imageLink", "shopName", "shopPhone", "shopAddress", "mapLink"] as const;
+export type LaptopPromoVariables = Record<(typeof LAPTOP_PROMO_PLACEHOLDERS)[number], string>;
+
+export const DEFAULT_LAPTOP_PROMO_TEMPLATE =
+  "💻 *{laptopTitle}* — now available!\n\n{specs}\n*Condition:* {condition}\n{price}\n{warranty}\n\n📷 {imageLink}\n🔗 Full details & photos: {link}\n\nReply to this message or call us to reserve it.\n\n*{shopName}*\n📞 {shopPhone}\n📍 {shopAddress}\n🗺️ {mapLink}";
+
+const CONDITION_TEXT: Record<string, string> = {
+  brand_new: "Brand new",
+  like_new: "Like new",
+  excellent: "Excellent",
+  good: "Good",
+  fair: "Fair",
+  refurbished: "Refurbished",
+};
+
+export interface LaptopForPromo {
+  title: string;
+  slug: string;
+  condition: string;
+  pricePaise: number;
+  originalPricePaise?: number | null;
+  priceNegotiable?: boolean;
+  images?: readonly string[];
+  specifications?: {
+    processorBrand?: string | null;
+    processorModel?: string | null;
+    processorGeneration?: string | null;
+    ramGb?: number | null;
+    storageType?: string | null;
+    storageGb?: number | null;
+    displaySizeInches?: number | null;
+    graphics?: string | null;
+    operatingSystem?: string | null;
+  };
+  warranty?: { available: boolean; durationMonths: number | null; description: string | null } | null;
+}
+
+export function laptopPromoVariables(p: LaptopForPromo, shop: { shopName: string; shopPhone: string; shopAddress: string; mapLink?: string | null; siteUrl: string }): LaptopPromoVariables {
+  const s = p.specifications ?? {};
+  const cpu = [s.processorBrand, s.processorModel, s.processorGeneration].filter(Boolean).join(" ");
+  const storage = s.storageGb ? `${s.storageGb >= 1000 ? `${s.storageGb / 1000}TB` : `${s.storageGb}GB`}${s.storageType ? ` ${s.storageType.toUpperCase()}` : ""}` : "";
+  const specs = [cpu && `⚙️ ${cpu}`, s.ramGb && `🧠 ${s.ramGb}GB RAM`, storage && `💾 ${storage}`, s.displaySizeInches && `🖥️ ${s.displaySizeInches}" display`, s.graphics && `🎮 ${s.graphics}`, s.operatingSystem && `🪟 ${s.operatingSystem}`].filter(Boolean).join("\n");
+  const price =
+    p.originalPricePaise && p.originalPricePaise > p.pricePaise
+      ? `*Price:* ${formatRupees(p.pricePaise)} (was ~${formatRupees(p.originalPricePaise)}~)${p.priceNegotiable ? " · negotiable" : ""}`
+      : `*Price:* ${formatRupees(p.pricePaise)}${p.priceNegotiable ? " · negotiable" : ""}`;
+  const w = p.warranty;
+  const warranty = w?.available ? `✅ *Warranty:* ${w.durationMonths ? `${w.durationMonths} month${w.durationMonths > 1 ? "s" : ""}` : (w.description ?? "Included")}` : "";
+  const base = shop.siteUrl.replace(/\/+$/, "");
+  const img = p.images?.find((u) => /^https:\/\//.test(u)) ?? "";
+  return {
+    laptopTitle: p.title,
+    specs,
+    condition: CONDITION_TEXT[p.condition] ?? p.condition,
+    price,
+    warranty,
+    link: `${base}/laptops/${p.slug}`,
+    imageLink: img,
+    shopName: shop.shopName,
+    shopPhone: shop.shopPhone,
+    shopAddress: shop.shopAddress,
+    mapLink: shop.mapLink ?? "",
+  };
+}
+
+/** Fills a promotion template and drops lines left empty (no warranty, image, map…). */
+export function renderPromoMessage(template: string, vars: Record<string, string>): string {
+  return renderOfferMessage(template, vars as OfferVariables);
 }

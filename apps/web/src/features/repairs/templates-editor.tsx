@@ -1,8 +1,13 @@
 "use client";
 
 import {
+  DEFAULT_LAPTOP_PROMO_TEMPLATE,
   DEFAULT_OFFER_TEMPLATE,
   DEFAULT_WA_TEMPLATES,
+  LAPTOP_PROMO_PLACEHOLDERS,
+  laptopPromoVariables,
+  renderPromoMessage,
+  type LaptopForPromo,
   GOOGLE_REVIEW_URL,
   OFFER_PLACEHOLDERS,
   offerVariables,
@@ -41,8 +46,20 @@ const SAMPLE = {
   reviewLink: GOOGLE_REVIEW_URL,
 };
 
-const EDIT_KEYS = [...WA_TEMPLATE_KEYS, "offer"] as const;
+const EDIT_KEYS = [...WA_TEMPLATE_KEYS, "offer", "laptop"] as const;
 type EditKey = (typeof EDIT_KEYS)[number];
+
+const SAMPLE_LAPTOP: LaptopForPromo = {
+  title: "Dell Latitude 5420 — i5 11th Gen",
+  slug: "dell-latitude-5420",
+  condition: "excellent",
+  pricePaise: 3200000,
+  originalPricePaise: 3800000,
+  priceNegotiable: true,
+  images: [],
+  specifications: { processorBrand: "Intel", processorModel: "Core i5-1145G7", processorGeneration: "11th Gen", ramGb: 16, storageType: "ssd", storageGb: 512, displaySizeInches: 14, operatingSystem: "Windows 11 Pro" },
+  warranty: { available: true, durationMonths: 3, description: null },
+};
 
 const SAMPLE_OFFER: OfferLike = {
   title: "Laptop Service Festival Offer",
@@ -78,12 +95,22 @@ export function WhatsAppTemplatesEditor() {
       </PortalPage>
     );
   }
-  const saved: Record<EditKey, string> = { ...resolveTemplates(settings.data), offer: settings.data?.whatsappTemplates?.offer?.trim() || DEFAULT_OFFER_TEMPLATE };
+  const saved: Record<EditKey, string> = {
+    ...resolveTemplates(settings.data),
+    offer: settings.data?.whatsappTemplates?.offer?.trim() || DEFAULT_OFFER_TEMPLATE,
+    laptop: settings.data?.whatsappTemplates?.laptop?.trim() || DEFAULT_LAPTOP_PROMO_TEMPLATE,
+  };
   const all = { ...saved, ...draft } as Record<EditKey, string>;
   const dirty = EDIT_KEYS.some((k) => draft[k] !== undefined && draft[k] !== saved[k]);
   const shop = shopVariables(settings.data);
-  const render = (k: EditKey) => (k === "offer" ? renderOfferMessage(all.offer, offerVariables(SAMPLE_OFFER, { ...shop, mapLink: settings.data?.profile?.mapUrl || BUSINESS_DEFAULTS.mapUrl })) : renderWaTemplate(all[k], { ...SAMPLE, ...shop }));
-  const defaults: Record<EditKey, string> = { ...DEFAULT_WA_TEMPLATES, offer: DEFAULT_OFFER_TEMPLATE };
+  const mapLink = settings.data?.profile?.mapUrl || BUSINESS_DEFAULTS.mapUrl;
+  const render = (k: EditKey) =>
+    k === "offer"
+      ? renderOfferMessage(all.offer, offerVariables(SAMPLE_OFFER, { ...shop, mapLink }))
+      : k === "laptop"
+        ? renderPromoMessage(all.laptop, laptopPromoVariables(SAMPLE_LAPTOP, { ...shop, mapLink, siteUrl: "https://laptoprefix.in" }))
+        : renderWaTemplate(all[k], { ...SAMPLE, ...shop });
+  const defaults: Record<EditKey, string> = { ...DEFAULT_WA_TEMPLATES, offer: DEFAULT_OFFER_TEMPLATE, laptop: DEFAULT_LAPTOP_PROMO_TEMPLATE };
   const preview = render(key);
 
   const insert = (token: string) => {
@@ -139,7 +166,7 @@ export function WhatsAppTemplatesEditor() {
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold">{t(`wa.templates.${k}`)}</p>
                 <div className="flex items-center gap-1.5">
-                  {k !== "offer" && WA_REVIEW_TEMPLATES.includes(k) ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700"><StarIcon className="size-3" /> {t("wa.reviewBadge")}</span> : null}
+                  {k !== "offer" && k !== "laptop" && WA_REVIEW_TEMPLATES.includes(k) ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700"><StarIcon className="size-3" /> {t("wa.reviewBadge")}</span> : null}
                   <Button variant="ghost" size="sm" onClick={() => { setKey(k); setGallery(false); }}><PencilIcon /> {t("wa.editOne")}</Button>
                 </div>
               </div>
@@ -174,7 +201,7 @@ export function WhatsAppTemplatesEditor() {
               ))}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {(key === "offer" ? OFFER_PLACEHOLDERS : WA_PLACEHOLDERS).map((p) => (
+              {(key === "offer" ? OFFER_PLACEHOLDERS : key === "laptop" ? LAPTOP_PROMO_PLACEHOLDERS : WA_PLACEHOLDERS).map((p) => (
                 <button key={p} type="button" disabled={!canEdit} onClick={() => insert(p)} className="rounded-full border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-primary transition-colors hover:border-primary disabled:opacity-50">
                   {`{${p}}`}
                 </button>

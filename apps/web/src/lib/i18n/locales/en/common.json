@@ -3291,7 +3291,8 @@
       "repairing": "Repair in progress",
       "payment": "Payment confirmation",
       "thank_you": "Thank you",
-      "offer": "Special offers & promotions"
+      "offer": "Special offers & promotions",
+      "laptop": "Laptop for sale"
     },
     "message": "Message",
     "reset": "Undo edits",
@@ -3387,5 +3388,32 @@
     "searchCustomer": "Search customer by name or mobile",
     "mobileOptional": "Customer mobile (optional)",
     "noNumberHint": "No number: WhatsApp opens and lets you pick any chat or group."
+  },
+  "promo": {
+    "modes": {
+      "all": "All customers",
+      "one": "One customer",
+      "group": "Group / Status"
+    },
+    "consentedOnly": "Only customers who agreed to WhatsApp updates",
+    "consentedHint": "Recommended. Customers who opted out are never included.",
+    "greet": "Start each message with the customer's name",
+    "loading": "Loading customers…",
+    "none": "No customers with a valid mobile number yet.",
+    "noneConsented": "No customers have agreed to WhatsApp updates yet. Turn off the switch above to include everyone who hasn't opted out.",
+    "progress": "Opened {done} of {total}",
+    "restart": "Start again",
+    "openNext": "Open WhatsApp for {name}",
+    "allOpened": "You've opened WhatsApp for every customer in this list.",
+    "howAll": "Each tap opens that customer's chat with the message ready — press Send in WhatsApp, come back and tap again for the next customer. WhatsApp doesn't allow sending to everyone at once from a link. For one message to many people, use “Group / Status” with a WhatsApp broadcast list.",
+    "opened": "Opened",
+    "open": "Open",
+    "groupHint": "WhatsApp opens with the message ready — choose a group, a broadcast list (reaches everyone on it, each as a private chat) or post it to your Status.",
+    "noAuto": "Nothing is sent automatically, and the app doesn't mark messages as sent.",
+    "laptopsTitle": "Promote laptops for sale",
+    "laptopsHint": "Published laptops that are still available. Share one on WhatsApp with all customers, one customer or a group.",
+    "noLaptops": "No published laptops are available right now. Publish a listing under Laptops to promote it here.",
+    "promote": "Promote on WhatsApp",
+    "promoteTitle": "Promote laptop on WhatsApp"
   }
 }

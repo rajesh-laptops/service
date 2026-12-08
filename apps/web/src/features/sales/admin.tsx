@@ -6,6 +6,10 @@ import { orderBy, where } from "firebase/firestore";
 import { ArrowLeftIcon, CheckIcon, EyeOffIcon, GlobeIcon, MessageSquareWarningIcon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useLaptopPromoMessage } from "@/features/offers/offers";
+import { PromoShareDialog } from "@/features/offers/promo-share";
+import { WhatsAppGlyph } from "@/features/repairs/whatsapp";
 import { ActionDialog } from "@/components/app/action-dialog";
 import { PortalPage } from "@/components/app/page";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -51,6 +55,20 @@ export function AdminLaptopsPending() {
   );
 }
 
+function PromoteLaptopButton({ p }: { p: ProductRow }) {
+  const { t } = useI18n();
+  const message = useLaptopPromoMessage();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button className="press-effect bg-[#25D366] text-white hover:bg-[#1ebe5b]" onClick={() => setOpen(true)} data-testid="promote-listing">
+        <WhatsAppGlyph className="size-4" /> {t("promo.promote")}
+      </Button>
+      {open ? <PromoShareDialog title={t("promo.promoteTitle")} subtitle={p.title} message={message(p as never)} progressKey={`laptop-${p.id}`} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
 function ReviewActions({ p }: { p: ProductRow }) {
   const { t } = useI18n();
   const router = useRouter();
@@ -71,6 +89,7 @@ function ReviewActions({ p }: { p: ProductRow }) {
         <ActionDialog command="setDealerProductPublication" schema={dealerProductPublicationSchema} title={t("sales.actions.unpublishTitle")} triggerLabel={<><EyeOffIcon /> {t("sales.actions.unpublish")}</>} triggerVariant="outline" extra={{ productId: p.id, publish: false }} fields={[reasonField]} submitLabel={t("sales.actions.unpublish")} success={t("sales.actions.done")} />
       ) : null}
       <ProductActions product={p} portal="admin" variant="buttons" />
+      {p.publicationStatus === "published" && p.availability !== "sold" ? <PromoteLaptopButton p={p} /> : null}
       {p.availability !== "sold" ? (
         <ActionDialog command="deleteDealerProduct" schema={deleteDealerProductSchema} title={t("sales.actions.deleteTitle")} description={t("sales.actions.deleteBody")} triggerLabel={<><Trash2Icon /> {t("sales.actions.delete")}</>} triggerVariant="destructive" triggerTestId="delete-listing" extra={{ productId: p.id }} fields={[{ name: "reason", label: t("sales.actions.reason"), type: "textarea", required: true }]} submitLabel={t("sales.actions.delete")} success={t("sales.actions.deleted")} onDone={() => router.push("/admin/laptops")} />
       ) : null}

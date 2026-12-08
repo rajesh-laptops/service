@@ -117,3 +117,27 @@ export async function deleteOffer(ctx: CommandContext, input: z.output<typeof of
     return { offerId: ref.id, deleted: true };
   });
 }
+
+/**
+ * Customers who can receive promotions on WhatsApp: valid mobile number and not opted out. With
+ * `consentedOnly`, only customers who agreed to WhatsApp updates. Admin only; names and numbers
+ * are used to open WhatsApp chats one by one (nothing is sent by the server).
+ */
+export async function listPromotionRecipients(ctx: CommandContext, input: { consentedOnly?: boolean }) {
+  requireAdmin(ctx);
+  const snap = await db().collection("customerProfiles").select("name", "phone", "whatsapp").limit(5000).get();
+  const seen = new Set<string>();
+  const recipients: { id: string; name: string; phone: string; consent: string }[] = [];
+  for (const d of snap.docs) {
+    const phone = String(d.get("phone") ?? "");
+    const digits = phone.replace(/\D/g, "").slice(-10);
+    const wa = (d.get("whatsapp") ?? {}) as { consent?: string; optedOut?: boolean };
+    if (!/^[6-9]\d{9}$/.test(digits) || seen.has(digits)) continue;
+    if (wa.optedOut || wa.consent === "revoked") continue;
+    if (input.consentedOnly && wa.consent !== "granted") continue;
+    seen.add(digits);
+    recipients.push({ id: d.id, name: String(d.get("name") ?? "Customer"), phone: digits, consent: wa.consent ?? "unknown" });
+  }
+  recipients.sort((a, b) => a.name.localeCompare(b.name));
+  return { recipients, total: snap.size };
+}

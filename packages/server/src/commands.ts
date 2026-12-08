@@ -92,6 +92,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   listOffers: { schema: empty, access: staff("settings.manage"), handler: offers.listOffers as never },
   saveOffer: { schema: S.saveOfferSchema, access: staff("settings.manage"), handler: offers.saveOffer as never },
   setOfferActive: { schema: S.setOfferActiveSchema, access: staff("settings.manage"), handler: offers.setOfferActive as never },
+  listPromotionRecipients: { schema: S.promotionRecipientsSchema, access: staff("settings.manage"), handler: offers.listPromotionRecipients as never },
   deleteOffer: { schema: S.offerIdSchema, access: staff("settings.manage"), handler: offers.deleteOffer as never },
   setRepairStage: { schema: S.setRepairStageSchema, access: staff("services.update"), handler: repairFlow.setRepairStage as never },
   updateRepairDetails: { schema: S.updateRepairDetailsSchema, access: staff("services.update"), handler: repairFlow.updateRepairDetails as never },
@@ -333,6 +334,7 @@ const NO_SIDE_EFFECTS = new Set<string>([
   "getMyDigitalProfile",
   "listGbpLocations",
   "listOffers",
+  "listPromotionRecipients",
   "getReviewSyncStatus",
   "logWhatsAppOpened",
 ]);
