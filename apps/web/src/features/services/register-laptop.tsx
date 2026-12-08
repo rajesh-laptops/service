@@ -48,6 +48,8 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
     { name: "initialStage", label: t("register.status"), type: "select", options: stages, required: true },
     { name: "intake.chargerReceived", label: t("intake.charger"), type: "switch" },
     { name: "intake.bagReceived", label: t("intake.bag"), type: "switch" },
+    // Photos are taken before the repair exists, so they go to a pending folder keyed by this request.
+    { name: "intake.photos", label: t("intake.photos"), type: "files", accept: "image", maxFiles: 12, folder: `customers/pending/${requestId}/intake`, wide: true },
   ];
 
   if (created) return <RegisteredCard created={created} basePath={basePath} onAnother={() => { setCreated(null); setRequestId(newId()); }} />;
@@ -75,6 +77,7 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
               problems: [],
               "intake.chargerReceived": false,
               "intake.bagReceived": false,
+              "intake.photos": [],
             }}
             transform={(input) => ({
               ...input,

@@ -68,7 +68,10 @@
     "uploadsDisabled": "File uploads are currently disabled until an external media storage provider is configured on the server.",
     "expand": "Show more",
     "collapse": "Show less",
-    "add": "Add"
+    "add": "Add",
+    "takePhoto": "Take photo",
+    "choosePhotos": "Choose photos",
+    "photoCount": "{count} of {max} photos"
   },
   "locales": {
     "en": "English",

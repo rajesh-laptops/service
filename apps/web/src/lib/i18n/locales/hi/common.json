@@ -68,7 +68,10 @@
     "uploadsDisabled": "सर्वर पर बाहरी मीडिया स्टोरेज कॉन्फ़िगर होने तक फ़ाइल अपलोड बंद हैं।",
     "expand": "और दिखाएँ",
     "collapse": "कम दिखाएँ",
-    "add": "जोड़ें"
+    "add": "जोड़ें",
+    "takePhoto": "फ़ोटो खींचें",
+    "choosePhotos": "फ़ोटो चुनें",
+    "photoCount": "{max} में से {count} फ़ोटो"
   },
   "locales": {
     "en": "English",

@@ -527,7 +527,12 @@ export async function addInternalNote(ctx: CommandContext, input: z.output<typeo
 
 
 /** Uploaded media: an object path under the expected folder, or an HTTPS URL returned by the configured media provider. */
-function isAllowedAttachment(value: string, legacyPrefix: string): boolean {
+export function isAllowedAttachment(value: string, legacyPrefix: string): boolean {
+  // Private uploads (customer/service photos) are stored as "/api/media/<object path>".
+  if (value.startsWith("/api/media/")) {
+    const path = value.slice("/api/media/".length);
+    return !path.includes("..") && path.startsWith(legacyPrefix);
+  }
   return value.startsWith(legacyPrefix) || (/^https:\/\//i.test(value) && isSafeMediaReference(value));
 }
 

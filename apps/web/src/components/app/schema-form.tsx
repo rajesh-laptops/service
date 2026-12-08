@@ -1,7 +1,7 @@
 "use client";
 
-import { EyeIcon, EyeOffIcon, ImagePlusIcon, Loader2Icon, MicIcon, XIcon } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { CameraIcon, EyeIcon, EyeOffIcon, ImagePlusIcon, Loader2Icon, MicIcon, XIcon } from "lucide-react";
+import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
 import { FormError } from "@/components/forms/form-field";
 import { Button } from "@/components/ui/button";
@@ -245,25 +245,72 @@ export function SchemaForm({ fields, schema, initial = {}, extra = {}, submitLab
             );
           case "files": {
             const list = (v as string[]) ?? [];
+            const isAudio = f.accept === "audio";
+            const busyHere = uploading === f.name;
+            const full = list.length >= (f.maxFiles ?? 6);
+            const pick = (e: ChangeEvent<HTMLInputElement>) => {
+              const files = e.target.files;
+              void onFiles(f, files);
+              e.target.value = ""; // allow taking/choosing the same photo again
+            };
+            const tile = "flex min-h-[72px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input bg-muted/40 px-3 py-3 text-sm text-muted-foreground transition-[color,background-color,border-color] duration-150 hover:border-primary/50 hover:bg-primary-soft/40 hover:text-foreground";
             control = (
               <div className="space-y-2">
-                <label htmlFor={id} className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/40 px-4 py-4 text-sm text-muted-foreground transition-[color,background-color,border-color] duration-150 hover:border-primary/50 hover:bg-primary-soft/40 hover:text-foreground", uploading === f.name && "pointer-events-none opacity-60")}>
-                  {uploading === f.name ? <Loader2Icon className="size-4 animate-spin" /> : f.accept === "audio" ? <MicIcon className="size-4" /> : <ImagePlusIcon className="size-4" />}
-                  {uploading === f.name ? `${t("common.uploading")} ${uploadPct}%` : f.accept === "audio" ? t("common.addAudio") : t("common.addPhotos")}
-                </label>
-                <input id={id} type="file" className="sr-only" multiple={f.accept !== "audio"} accept={f.accept === "audio" ? "audio/*" : "image/*,.heic,.heif"} onChange={(e) => void onFiles(f, e.target.files)} />
+                {isAudio ? (
+                  <>
+                    <label htmlFor={id} className={cn(tile, busyHere && "pointer-events-none opacity-60")}>
+                      {busyHere ? <Loader2Icon className="size-4 animate-spin" /> : <MicIcon className="size-4" />}
+                      {busyHere ? `${t("common.uploading")} ${uploadPct}%` : t("common.addAudio")}
+                    </label>
+                    <input id={id} type="file" className="sr-only" accept="audio/*" onChange={pick} />
+                  </>
+                ) : busyHere ? (
+                  <div className={cn(tile, "pointer-events-none")} role="status">
+                    <Loader2Icon className="size-4 animate-spin" />
+                    {`${t("common.uploading")} ${uploadPct}%`}
+                  </div>
+                ) : (
+                  <div className={cn("flex gap-2", full && "pointer-events-none opacity-50")}>
+                    {/* Opens the phone's rear camera directly; on desktop it falls back to a file picker. */}
+                    <label htmlFor={`${id}-camera`} className={cn(tile, "border-primary/40 text-foreground")} data-testid={`${f.name}-camera`}>
+                      <CameraIcon className="size-5 text-primary" />
+                      <span className="font-medium">{t("common.takePhoto")}</span>
+                    </label>
+                    <input id={`${id}-camera`} type="file" className="sr-only" accept="image/*" capture="environment" disabled={full} onChange={pick} />
+                    <label htmlFor={id} className={tile}>
+                      <ImagePlusIcon className="size-5" />
+                      <span>{t("common.choosePhotos")}</span>
+                    </label>
+                    <input id={id} type="file" className="sr-only" multiple accept="image/*,.heic,.heif" disabled={full} onChange={pick} />
+                  </div>
+                )}
                 {list.length ? (
-                  <ul className="flex flex-wrap gap-2">
-                    {list.map((p) => (
-                      <li key={p} className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
-                        <span className="max-w-[160px] truncate">{p.split("/").pop()}</span>
-                        <button type="button" aria-label={t("common.remove")} onClick={() => set(f.name, list.filter((x) => x !== p))} className="rounded p-0.5 hover:bg-accent">
-                          <XIcon className="size-3" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  isAudio ? (
+                    <ul className="flex flex-wrap gap-2">
+                      {list.map((p) => (
+                        <li key={p} className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+                          <span className="max-w-[160px] truncate">{p.split("/").pop()}</span>
+                          <button type="button" aria-label={t("common.remove")} onClick={() => set(f.name, list.filter((x) => x !== p))} className="rounded p-0.5 hover:bg-accent">
+                            <XIcon className="size-3" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6" data-testid={`${f.name}-list`}>
+                      {list.map((p) => (
+                        <li key={p} className="relative">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- uploaded media URLs, not static assets */}
+                          <img src={p} alt="" loading="lazy" className="aspect-square w-full rounded-md border border-border bg-muted object-cover" />
+                          <button type="button" aria-label={t("common.remove")} onClick={() => set(f.name, list.filter((x) => x !== p))} className="absolute -top-1.5 -right-1.5 rounded-full bg-background p-0.5 shadow ring-1 ring-border hover:bg-accent">
+                            <XIcon className="size-3" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )
                 ) : null}
+                {!isAudio ? <p className="text-xs text-muted-foreground">{t("common.photoCount", { count: list.length, max: f.maxFiles ?? 6 })}</p> : null}
               </div>
             );
             break;

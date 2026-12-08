@@ -23,7 +23,7 @@ export { parseReviewsText, reviewFingerprint, type ParsedReview } from "./review
 export { buildGbpAuthUrl, completeGbpOAuth, GBP_SCOPE, gbpRedirectUri, resolveGbpConfig } from "./reviews/gbp";
 export { cleanupExpiredRateLimits } from "./ratelimit";
 export { uploadMediaObject, signedMediaUrl, ensureMediaLifecycle, isPrivateMediaPath, mediaBucketName, publicDownloadUrl, MEDIA_ROUTE_PREFIX, ATTENDANCE_RETENTION_DAYS, PRIVATE_MEDIA_PREFIXES } from "./media-storage";
-export { computeApprovalTokenExpiry, DEFAULT_APPROVAL_TOKEN_TTL_HOURS } from "./modules/services";
+export { computeApprovalTokenExpiry, DEFAULT_APPROVAL_TOKEN_TTL_HOURS, isAllowedAttachment } from "./modules/services";
 export {
   computeEffectiveInvitationStatus,
   buildInviteUrl,
