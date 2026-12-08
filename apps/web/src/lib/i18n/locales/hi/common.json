@@ -2067,7 +2067,8 @@
     "stars": "{count} स्टार",
     "title": "ग्राहक रिव्यू",
     "viewAll": "सभी रिव्यू",
-    "withReply": "मालिक के जवाब के साथ"
+    "withReply": "मालिक के जवाब के साथ",
+    "writeGoogle": "Google पर समीक्षा लिखें"
   },
   "visit": {
     "addressOnMap": "Google Maps पर हमारी लोकेशन देखें।",

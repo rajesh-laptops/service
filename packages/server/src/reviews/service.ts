@@ -31,30 +31,48 @@ export function historicalReviews(): PublicReview[] {
   return (historical as ParsedReview[]).map((r) => ({ id: r.fingerprint, reviewerName: r.reviewerName, rating: r.rating, text: r.text, dateLabel: r.dateLabel, publishedAt: null, ownerReply: r.ownerReply, source: "historical_import" as const }));
 }
 
+export interface PublicReviewSummary {
+  count: number;
+  rated: number;
+  average: number | null;
+  /** Reviews per star, index 0 = 1★ … 4 = 5★. */
+  distribution: [number, number, number, number, number];
+}
+
+export function summarizeReviews(list: PublicReview[]): PublicReviewSummary {
+  const rated = list.filter((r) => typeof r.rating === "number");
+  const distribution: PublicReviewSummary["distribution"] = [0, 0, 0, 0, 0];
+  for (const r of rated) if (r.rating! >= 1 && r.rating! <= 5) distribution[r.rating! - 1] = (distribution[r.rating! - 1] ?? 0) + 1;
+  const average = rated.length ? Math.round((rated.reduce((s, r) => s + (r.rating ?? 0), 0) / rated.length) * 10) / 10 : null;
+  return { count: list.length, rated: rated.length, average, distribution };
+}
+
 /**
- * Website reviews: live/imported reviews from Firestore (minus hidden ones). When the database has
- * none or is unreachable, falls back to the committed historical import.
+ * Website Google reviews. Once reviews have been synced from Google Business Profile, ONLY those
+ * are shown (they are the complete, current set — no duplicates with the old import). Before the
+ * first sync, the reviews imported from the owner's Google export are shown instead.
  */
-export async function listPublicReviews(): Promise<{ reviews: PublicReview[]; source: "database" | "historical"; summary: { count: number; rated: number; average: number | null } }> {
+export async function listPublicReviews(): Promise<{ reviews: PublicReview[]; source: "google" | "database" | "historical"; summary: PublicReviewSummary }> {
   let list: PublicReview[] = [];
-  let source: "database" | "historical" = "historical";
+  let source: "google" | "database" | "historical" = "historical";
   if (isAdminConfigured()) {
     try {
-      const snap = await reviews().where("hidden", "==", false).limit(1000).get();
-      list = snap.docs.map((d) => {
+      const snap = await reviews().where("hidden", "==", false).limit(2000).get();
+      const all = snap.docs.map((d) => {
         const r = d.data() as GoogleReviewDoc;
         return { id: d.id, reviewerName: r.reviewerName, rating: r.rating, text: r.text, dateLabel: r.dateLabel, publishedAt: r.publishedAt, ownerReply: r.ownerReply, source: r.source };
       });
-      if (list.length) source = "database";
+      const synced = all.filter((r) => r.source === "google_business_profile");
+      list = synced.length ? synced : all;
+      if (synced.length) source = "google";
+      else if (list.length) source = "database";
     } catch {
       list = [];
     }
   }
   if (!list.length) list = historicalReviews();
   list.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
-  const rated = list.filter((r) => typeof r.rating === "number");
-  const average = rated.length ? Math.round((rated.reduce((s, r) => s + (r.rating ?? 0), 0) / rated.length) * 10) / 10 : null;
-  return { reviews: list, source, summary: { count: list.length, rated: rated.length, average } };
+  return { reviews: list, source, summary: summarizeReviews(list) };
 }
 
 /** Copies the committed historical reviews into Firestore, keeping existing moderation flags. */
@@ -128,16 +146,18 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
     const access_token = await gbpAccessToken(cfg, fetcher);
     let pageToken: string | undefined;
     let count = 0;
+    const seen = new Set<string>();
     do {
       const url = new URL(`https://mybusiness.googleapis.com/v4/accounts/${cfg.accountId}/locations/${cfg.locationId}/reviews`);
       url.searchParams.set("pageSize", "50");
       if (pageToken) url.searchParams.set("pageToken", pageToken);
-      const res = await fetcher(url, { headers: { Authorization: `Bearer ${access_token}` } });
-      if (!res.ok) throw new Error(explainGoogleError(res.status, await res.text().catch(() => "")));
+      const res = await fetchWithRetry(fetcher, url, { headers: { Authorization: `Bearer ${access_token}` } });
+      if (!res.ok) throw new GoogleApiError(res.status, explainGoogleError(res.status, await res.text().catch(() => "")));
       const page = (await res.json()) as { reviews?: GbpReview[]; nextPageToken?: string };
       const batch = db().batch();
       for (const r of page.reviews ?? []) {
         const id = `gbp_${r.reviewId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100)}`;
+        seen.add(id);
         const name = r.reviewer?.isAnonymous ? "Google user" : (r.reviewer?.displayName ?? "Google user");
         batch.set(
           reviews().doc(id),
@@ -151,6 +171,7 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
             publishedAt: r.createTime ?? null,
             ownerReply: r.reviewReply?.comment ? { text: r.reviewReply.comment, dateLabel: r.reviewReply.updateTime ?? null } : null,
             fingerprint: reviewFingerprint(name, r.comment ?? null),
+            removedOnGoogle: false,
             updatedAt: FieldValue.serverTimestamp(),
           },
           { merge: true },
@@ -160,24 +181,60 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
       await batch.commit();
       pageToken = page.nextPageToken;
     } while (pageToken);
-    // New documents default to visible.
-    const missingFlag = await reviews().where("source", "==", "google_business_profile").get();
+    // New reviews are visible; reviews deleted on Google are hidden; ones that came back are shown again.
+    const existing = await reviews().where("source", "==", "google_business_profile").get();
     const fix = db().batch();
-    missingFlag.docs.filter((d) => typeof d.get("hidden") !== "boolean").forEach((d) => fix.update(d.ref, { hidden: false }));
+    let removed = 0;
+    for (const d of existing.docs) {
+      if (!seen.has(d.id)) {
+        if (!d.get("removedOnGoogle")) {
+          fix.update(d.ref, { removedOnGoogle: true, hidden: true, hiddenReason: "removed_on_google", updatedAt: FieldValue.serverTimestamp() });
+          removed++;
+        }
+      } else if (typeof d.get("hidden") !== "boolean" || d.get("hiddenReason") === "removed_on_google") {
+        fix.update(d.ref, { hidden: false, hiddenReason: null });
+      }
+    }
     await fix.commit();
-    await statusRef().set({ lastSuccessAt: FieldValue.serverTimestamp(), lastError: null, imported: count }, { merge: true });
-    if (ctx) await writeAuditNow({ action: "reviews.sync", actor: actorOf(ctx), targetType: "reviews", targetId: "gbp", summary: `Synced ${count} reviews from Google Business Profile`, requestId: ctx.requestId });
-    return { synced: count };
+    await statusRef().set({ lastSuccessAt: FieldValue.serverTimestamp(), lastError: null, needsReconnect: false, imported: count, removed }, { merge: true });
+    if (ctx) await writeAuditNow({ action: "reviews.sync", actor: actorOf(ctx), targetType: "reviews", targetId: "gbp", summary: `Synced ${count} reviews from Google Business Profile${removed ? ` (${removed} removed on Google)` : ""}`, requestId: ctx.requestId });
+    return { synced: count, removed };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    await statusRef().set({ lastError: message }, { merge: true });
+    const status = error instanceof GoogleApiError ? error.status : null;
+    // Expired / revoked access needs the owner to connect again; say so on the Reviews screen.
+    const needsReconnect = /expired or was removed|rejected the access token|Connect Google/.test(message) || status === 401;
+    await statusRef().set({ lastError: message, needsReconnect }, { merge: true });
     throw new AppError("INTERNAL", `Google review sync failed: ${message}`, { cause: error, expose: true });
+  }
+}
+
+class GoogleApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+/** Retries Google's temporary failures (429 / 5xx / network) twice with back-off; others fail at once. */
+export async function fetchWithRetry(fetcher: typeof fetch, url: URL | string, init: RequestInit, delays = [600, 1800]): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetcher(url, init);
+      if ((res.status === 429 || res.status >= 500) && attempt < delays.length) {
+        await new Promise((r) => setTimeout(r, delays[attempt]));
+        continue;
+      }
+      return res;
+    } catch (e) {
+      if (attempt >= delays.length) throw e;
+      await new Promise((r) => setTimeout(r, delays[attempt]));
+    }
   }
 }
 
 export async function getReviewSyncStatus() {
   const snap = await statusRef().get();
-  const d = snap.data() as { lastAttemptAt?: Timestamp; lastSuccessAt?: Timestamp; lastError?: string | null; imported?: number } | undefined;
+  const d = snap.data() as { lastAttemptAt?: Timestamp; lastSuccessAt?: Timestamp; lastError?: string | null; imported?: number; removed?: number; needsReconnect?: boolean } | undefined;
   const cfg = await resolveGbpConfig();
   return {
     configured: cfg.configured,
@@ -190,6 +247,8 @@ export async function getReviewSyncStatus() {
     lastSuccessAt: d?.lastSuccessAt?.toDate().toISOString() ?? null,
     lastError: d?.lastError ?? null,
     imported: d?.imported ?? 0,
+    removed: d?.removed ?? 0,
+    needsReconnect: !!d?.needsReconnect,
     historicalCount: (historical as unknown[]).length,
   };
 }

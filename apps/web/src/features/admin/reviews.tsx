@@ -32,6 +32,8 @@ interface SyncStatus {
   lastAttemptAt: string | null;
   lastSuccessAt: string | null;
   lastError: string | null;
+  needsReconnect?: boolean;
+  removed?: number;
   imported: number;
   historicalCount: number;
 }
@@ -189,7 +191,15 @@ function GbpCard({ status, onChange }: { status: SyncStatus | null; onChange: ()
               {status.locationTitle ? <span className="font-medium">{status.locationTitle}</span> : null}
             </div>
             <p className="text-muted-foreground">{t("adminReviews.lastSuccess")}: {status.lastSuccessAt ? formatDateTime(status.lastSuccessAt, locale) : "—"} · {t("adminReviews.lastAttempt")}: {status.lastAttemptAt ? formatDateTime(status.lastAttemptAt, locale) : "—"}</p>
+            {status.needsReconnect ? (
+              <p className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 font-medium text-warning-soft-foreground" role="alert" data-testid="gbp-reconnect-banner">
+                Google access has expired or was removed. Click “Reconnect” below and sign in with the Google account that manages the Business Profile.
+              </p>
+            ) : null}
             {status.lastError ? <p className="rounded-md bg-destructive-soft px-3 py-2 text-destructive-soft-foreground">{status.lastError}</p> : null}
+            {status.lastSuccessAt && typeof status.imported === "number" ? (
+              <p className="text-muted-foreground" data-testid="gbp-sync-result">Last sync: {status.imported} reviews from Google{status.removed ? `, ${status.removed} removed on Google (hidden from the website)` : ""}. Syncs automatically every day.</p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               {status.clientConfigured && status.source !== "env" ? (
                 <Button asChild variant={status.connected ? "outline" : "default"} size="sm">

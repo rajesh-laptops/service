@@ -112,7 +112,19 @@ export function explainGoogleError(status: number, body: string): string {
 }
 
 async function googleFetch(fetcher: typeof fetch, input: string | URL, init?: RequestInit) {
-  const res = await fetcher(input, init);
+  // Retry Google's temporary failures (429 / 5xx / network) before giving up.
+  let res: Response | null = null;
+  for (const wait of [0, 600, 1800]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      res = await fetcher(input, init);
+    } catch (e) {
+      if (wait === 1800) throw e;
+      continue;
+    }
+    if (res.status !== 429 && res.status < 500) break;
+  }
+  if (!res) throw new AppError("INTERNAL", "Could not reach Google. Try again.", { expose: true });
   if (!res.ok) throw new AppError(res.status === 429 ? "RATE_LIMITED" : "INTERNAL", explainGoogleError(res.status, await res.text().catch(() => "")), { expose: true });
   return res;
 }

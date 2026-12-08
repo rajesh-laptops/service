@@ -1,3 +1,6 @@
+import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
+import { StarIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Metadata } from "next";
 import { resolveBusinessInfo } from "@/config/business";
 import { ReviewShowcase } from "@/features/public/review-showcase";
@@ -26,13 +29,34 @@ export default async function ReviewsPage() {
   return (
     <>
       <PageHero eyebrow={t("reviews.eyebrow")} title={t("reviews.title")} description={t("reviews.pageDescription")}>
-        {data.summary.average !== null ? (
-          <p className="mt-6 flex items-center gap-3 text-sm">
-            <span className="text-3xl font-semibold">{data.summary.average.toFixed(1)}</span>
-            <Stars rating={Math.round(data.summary.average)} />
-            <span className="text-muted-foreground">{t("reviews.basedOn", { count: data.summary.rated })}</span>
-          </p>
-        ) : null}
+        <div className="mt-6 flex flex-wrap items-center gap-6">
+          {data.summary.average !== null ? (
+            <div className="flex items-center gap-3 text-sm" data-testid="google-summary">
+              <span className="text-4xl font-semibold tabular-nums">{data.summary.average.toFixed(1)}</span>
+              <div>
+                <Stars rating={Math.round(data.summary.average)} />
+                <span className="text-muted-foreground">{t("reviews.basedOn", { count: data.summary.rated })}</span>
+              </div>
+            </div>
+          ) : null}
+          {data.summary.rated > 0 ? (
+            <ul className="w-full max-w-xs space-y-1" aria-label="Rating breakdown">
+              {[5, 4, 3, 2, 1].map((n) => {
+                const c = data.summary.distribution[n - 1] ?? 0;
+                return (
+                  <li key={n} className="flex items-center gap-2 text-xs">
+                    <span className="w-6 tabular-nums">{n}★</span>
+                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-warning" style={{ width: `${Math.round((c / data.summary.rated) * 100)}%` }} /></span>
+                    <span className="w-8 text-right tabular-nums text-muted-foreground">{c}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          <Button asChild size="lg">
+            <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noreferrer" data-testid="write-google-review"><StarIcon className="size-4" /> {t("reviews.writeGoogle")}</a>
+          </Button>
+        </div>
       </PageHero>
       <Section className="pt-10 sm:pt-12">
         <ReviewsExplorer reviews={data.reviews} mapUrl={info.mapUrl} />

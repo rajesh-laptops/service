@@ -2067,7 +2067,8 @@
     "stars": "{count} stars",
     "title": "Customer reviews",
     "viewAll": "All reviews",
-    "withReply": "With owner response"
+    "withReply": "With owner response",
+    "writeGoogle": "Write a Google review"
   },
   "visit": {
     "addressOnMap": "See our location on Google Maps.",

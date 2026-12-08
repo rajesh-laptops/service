@@ -24,6 +24,7 @@ import {
   SparklesIcon,
   WrenchIcon,
   ZapIcon,
+  StarIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ import { LandingIntro } from "@/features/public/laptop-intro";
 import { FaqJsonLd } from "@/features/public/seo";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
+import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
 import { loadCustomerReviewSummary, loadCustomerReviews, loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
 import { ReviewShowcase } from "@/features/public/review-showcase";
 import { SocialLinks } from "@/features/public/social-links";
@@ -350,6 +352,44 @@ export default async function HomePage() {
         </div>
       </Section>
 
+      {/* 2b. GENUINE GOOGLE REVIEWS — right after Services (synced from Google Business Profile) */}
+      <Section>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <SectionHeading
+            eyebrow={t("homeHero.reviewsEyebrow")}
+            title={t("homeHero.reviewsTitle")}
+            description={t("homePage.reviewsDesc")}
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            {reviewsData.summary.average !== null ? (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-xl font-bold tabular-nums">{reviewsData.summary.average.toFixed(1)}</span>
+                <Stars rating={Math.round(reviewsData.summary.average)} />
+                <span className="text-xs text-muted-foreground">({reviewsData.summary.rated})</span>
+              </div>
+            ) : null}
+            <Button asChild variant="outline" size="sm">
+              <Link href="/reviews" data-testid="view-all-reviews">
+                {t("homePage.allReviews")} <ArrowRightIcon className="size-4" />
+              </Link>
+            </Button>
+            <Button asChild size="sm">
+              <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noreferrer" data-testid="write-google-review">
+                <StarIcon className="size-4" /> {t("reviews.writeGoogle")}
+              </a>
+            </Button>
+          </div>
+        </div>
+        <div className="mt-8">
+          <LiveHomeReviewsSection
+            initialGoogleReviews={reviewsData.reviews}
+            initialWebsiteReviews={[]}
+            showWebsiteReviews={false}
+            mapUrl={info.mapUrl}
+          />
+        </div>
+      </Section>
+
       {/* 3. WHY CHOOSE US (Zero-gap full-height image container) */}
       <Section tinted>
         <div className="grid items-stretch gap-8 lg:grid-cols-[0.92fr_1.08fr]">
@@ -420,39 +460,6 @@ export default async function HomePage() {
             </li>
           ))}
         </ol>
-      </Section>
-
-      {/* 6. AUTHENTIC GOOGLE CUSTOMER REVIEWS */}
-      <Section>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <SectionHeading
-            eyebrow={t("homeHero.reviewsEyebrow")}
-            title={t("homeHero.reviewsTitle")}
-            description={t("homePage.reviewsDesc")}
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            {reviewsData.summary.average !== null ? (
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-xl font-bold tabular-nums">{reviewsData.summary.average.toFixed(1)}</span>
-                <Stars rating={Math.round(reviewsData.summary.average)} />
-                <span className="text-xs text-muted-foreground">({reviewsData.summary.rated})</span>
-              </div>
-            ) : null}
-            <Button asChild variant="outline" size="sm">
-              <Link href="/reviews">
-                {t("homePage.allReviews")} <ArrowRightIcon className="size-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
-        <div className="mt-8">
-          <LiveHomeReviewsSection
-            initialGoogleReviews={reviewsData.reviews}
-            initialWebsiteReviews={[]}
-            showWebsiteReviews={false}
-            mapUrl={info.mapUrl}
-          />
-        </div>
       </Section>
 
       {/* 6b. WEBSITE CUSTOMER REVIEWS — genuine submissions only, with exact totals */}

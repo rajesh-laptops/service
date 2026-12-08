@@ -16,7 +16,7 @@ export const loadPublicReviews = cache(async (): Promise<PublicReviews> => {
     return await getOrFetchPublic("public:reviews", () => listPublicReviews(), { ttlMs: 60_000, timeoutMs: 4_000 });
   } catch (error) {
     log.warn("reviews.load_failed", { error: error instanceof Error ? error.message : String(error) });
-    return { reviews: [], source: "historical", summary: { count: 0, rated: 0, average: null } };
+    return { reviews: [], source: "historical", summary: { count: 0, rated: 0, average: null, distribution: [0, 0, 0, 0, 0] } };
   }
 });
 

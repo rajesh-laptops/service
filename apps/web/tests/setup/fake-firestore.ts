@@ -60,7 +60,8 @@ export class FakeDb {
   }
   batch() {
     const tx = new FakeTx(this);
-    return Object.assign(tx, { commit: async () => tx.commit() });
+    const apply = tx.commit.bind(tx);
+    return Object.assign(tx, { commit: async () => apply() });
   }
   /** Test helper: all docs of a collection path. */
   all(collection: string): Data[] {
