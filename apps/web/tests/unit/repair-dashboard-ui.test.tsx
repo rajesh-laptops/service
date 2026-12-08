@@ -21,7 +21,7 @@ vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof ApiClient>()),
   runCommand: vi.fn(async (name: string, input: unknown) => {
     state.commands.push({ name, input });
-    return { ok: true, data: { status: "READY_FOR_COLLECTION", changed: true } };
+    return { ok: true, data: { status: "READY_FOR_COLLECTION", customerStatus: "repaired", changed: true } };
   }),
 }));
 
@@ -62,9 +62,12 @@ describe("repair dashboard", () => {
     renderWithProviders(<RepairDashboard basePath="/admin/services" newHref="/admin/services/new" />);
     const stats = screen.getByTestId("repair-stats");
     expect(within(stats).getByText("Total repairs").nextSibling?.textContent).toBe("3");
-    expect(within(stats).getByText("In progress").nextSibling?.textContent).toBe("1");
-    expect(within(stats).getByText("Ready to collect").nextSibling?.textContent).toBe("1");
+    // Four customer-facing statuses only.
+    expect(within(stats).getByText("Received").nextSibling?.textContent).toBe("0");
+    expect(within(stats).getByText("Estimation").nextSibling?.textContent).toBe("1");
+    expect(within(stats).getByText("Repaired").nextSibling?.textContent).toBe("1");
     expect(within(stats).getByText("Delivered").nextSibling?.textContent).toBe("1");
+    expect(within(stats).queryByText("In progress")).toBeNull();
     expect(ids()).toEqual(["RLR-103", "RLR-102", "RLR-101"]);
   });
 
@@ -105,9 +108,13 @@ describe("repair dashboard", () => {
     renderWithProviders(<RepairDashboard basePath="/admin/services" newHref="/admin/services/new" />);
     const row = screen.getAllByTestId("repair-row")[1]!; // RLR-102, repair in progress
     fireEvent.click(within(row).getByTestId("repair-update-status"));
-    fireEvent.click(await screen.findByTestId("stage-ready"));
-    await waitFor(() => expect(state.commands).toContainEqual({ name: "setRepairStage", input: { serviceId: "102", stage: "ready" } }));
-    // Composer opens with the "Ready to collect" template selected.
+    // Only the four statuses are offered.
+    const options = await screen.findByTestId("customer-status-options");
+    expect(within(options).getAllByRole("radio").map((b) => b.querySelector(".font-semibold")?.textContent)).toEqual(["Received", "Estimation", "Repaired", "Delivered"]);
+    fireEvent.click(screen.getByTestId("customer-status-repaired"));
+    fireEvent.click(screen.getByTestId("customer-status-save"));
+    await waitFor(() => expect(state.commands).toContainEqual({ name: "setCustomerStatus", input: { serviceId: "102", status: "repaired" } }));
+    // Composer opens with the matching "ready to collect" template selected.
     const tab = await screen.findByTestId("wa-template-ready");
     expect(tab.getAttribute("aria-selected")).toBe("true");
   });

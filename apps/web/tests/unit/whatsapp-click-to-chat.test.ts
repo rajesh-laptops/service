@@ -123,7 +123,10 @@ describe("message templates", () => {
     expect(templateForStatus("PAID")).toBe("payment");
     expect(templateForStatus("DELIVERED")).toBe("delivered");
     expect(templateForStatus("CLOSED")).toBe("thank_you");
-    expect(customerStatusText("READY_FOR_COLLECTION")).toBe("Ready to collect");
+    // Customers see one of the four statuses.
+    expect(customerStatusText("READY_FOR_COLLECTION")).toBe("Repaired");
+    expect(customerStatusText("REPAIR_IN_PROGRESS")).toBe("Estimation");
+    expect(customerStatusText("CANCELLED")).toBe("Cancelled");
   });
   it("formats rupees for messages", () => {
     expect(formatRupees(250000)).toBe("₹2,500");

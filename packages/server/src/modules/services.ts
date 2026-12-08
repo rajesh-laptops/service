@@ -1,4 +1,4 @@
-import { calculateEstimate, canStaffActOnJob, canTransitionService, isServiceActive, planStatusChange, stagePath, statusPath, type RepairStage, type ServiceGuardContext } from "@lsc/business-rules";
+import { calculateEstimate, canStaffActOnJob, canTransitionService, CUSTOMER_STATUSES, CUSTOMER_STATUS_LABEL, CUSTOMER_STATUS_TARGET, customerStatusOf, customerStepOf, isServiceActive, planStatusChange, stagePath, statusPath, type RepairStage, type ServiceGuardContext } from "@lsc/business-rules";
 import { COLLECTIONS, type Permission, type ServiceStatus, type TimelineVisibility } from "@lsc/constants";
 import { problemCategoryOf, problemSummary } from "@lsc/constants";
 import type { Actor, BookingDoc, DealerSubmissionDoc, EstimateApprovalTokenDoc, EstimateDoc, ServiceJobDoc } from "@lsc/shared-types";
@@ -22,6 +22,7 @@ import {
   timelineNoteSchema,
   updateEstimatedDeliverySchema,
   updateServiceStatusSchema,
+  type setCustomerStatusSchema,
   type z,
 } from "@lsc/validation";
 import { FieldValue, Timestamp, type DocumentReference, type Transaction } from "firebase-admin/firestore";
@@ -93,7 +94,7 @@ export function applyTransition(
   // An admin correction (e.g. moving a repair back a step) skips the workflow graph; it always
   // carries a reason and is written to the audit log below.
   if (!o.adminCorrection) assertRule(canTransitionService(from, to, guardContext(job, o.guard), !!o.overrideReason));
-  const patch: Record<string, unknown> = { status: to, lastStatusAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), updatedBy: o.actor.uid, ...o.patch };
+  const patch: Record<string, unknown> = { status: to, customerStatus: customerStatusOf(to), lastStatusAt: FieldValue.serverTimestamp(), lastStatusBy: { uid: o.actor.uid, name: o.actor.name, role: o.actor.role }, updatedAt: FieldValue.serverTimestamp(), updatedBy: o.actor.uid, ...o.patch };
   if (to === "ON_HOLD") patch.holdFromStatus = from;
   if (from === "ON_HOLD") patch.holdFromStatus = null;
   tx.update(ref, patch);
@@ -149,10 +150,10 @@ function walkJobPath(
   job: ServiceJobDoc,
   path: ServiceStatus[],
   ctx: CommandContext,
-  o: { label: string; note: string | null; visibility?: TimelineVisibility; overrideReason?: string | null },
+  o: { label: string; note: string | null; visibility?: TimelineVisibility; overrideReason?: string | null; allowSkip?: boolean },
 ): ServiceJobDoc {
   const actor = actorOf(ctx);
-  const isAdmin = ctx.caller?.role === "admin";
+  const isAdmin = ctx.caller?.role === "admin" || !!o.allowSkip;
   let current = job;
   path.forEach((to, i) => {
     const last = i === path.length - 1;
@@ -1223,5 +1224,59 @@ export async function completeServiceDelivery(ctx: CommandContext, input: z.outp
     }
     writeAudit(tx, { action: "service.deliver", actor, targetType: "serviceJob", targetId: job.id, summary: `${job.code} delivered`, reason: input.overrideReason ?? null, requestId: ctx.requestId });
     return { status: job.status };
+  });
+}
+
+
+/**
+ * "Update status" with the four customer-facing statuses (Received / Estimation / Repaired /
+ * Delivered), for admin and staff alike. Moves the repair to the matching internal status,
+ * recording every step in between (time + staff) in the history. Choosing the current status
+ * changes nothing, so no duplicate update or message. Going back is admin-only (audited).
+ * Delivering with money still due needs an admin reason.
+ */
+export async function setCustomerStatus(ctx: CommandContext, input: z.output<typeof setCustomerStatusSchema>) {
+  requirePermission(ctx, "services.update");
+  const isAdmin = ctx.caller!.role === "admin";
+  if (input.overrideReason && !isAdmin) throw forbidden("Only an admin can deliver with money still due.");
+  const actor = actorOf(ctx);
+  const settings = await getSettings();
+  const target = CUSTOMER_STATUS_TARGET[input.status];
+  const label = CUSTOMER_STATUS_LABEL[input.status];
+  return db().runTransaction(async (tx) => {
+    const { ref, job } = await loadJob(tx, ctx, input.serviceId);
+    if (job.deleted) throw new AppError("NOT_FOUND", "This repair was deleted.", { expose: true });
+    const fromStep = job.status === "ON_HOLD" ? null : customerStepOf(job.status);
+    if (fromStep === input.status && !(input.status === "estimation" && input.estimatedAmountPaise != null && input.estimatedAmountPaise !== job.estimatedAmountPaise)) {
+      return { serviceId: job.id, status: job.status, customerStatus: input.status, changed: false };
+    }
+    if (input.status === "delivered") {
+      const due = (job.finance?.chargesTotalPaise ?? 0) - (job.finance?.netPaidPaise ?? 0);
+      if (due > 0 && !input.overrideReason) {
+        throw new AppError("BUSINESS_RULE", `₹${(due / 100).toLocaleString("en-IN")} is still due. Record the payment first${isAdmin ? ", or enter a reason to deliver anyway" : ", or ask an admin"}.`, { rule: "BALANCE_DUE", expose: true, fieldErrors: { overrideReason: ["Reason needed: money is still due"] } });
+      }
+    }
+    const order = CUSTOMER_STATUSES.indexOf(input.status);
+    const backwards = fromStep !== null && order < CUSTOMER_STATUSES.indexOf(fromStep);
+    if (backwards && !isAdmin) {
+      throw new AppError("INVALID_TRANSITION", `This repair is already “${CUSTOMER_STATUS_LABEL[fromStep!]}”. Only an admin can move it back to “${label}”.`, { rule: "INVALID_TRANSITION", expose: true });
+    }
+    const patch: Record<string, unknown> = {};
+    if (input.status === "estimation" && input.estimatedAmountPaise != null) patch.estimatedAmountPaise = input.estimatedAmountPaise;
+    if (input.status === "delivered") patch.deliveredAt = FieldValue.serverTimestamp();
+    let next: ServiceJobDoc = job;
+    if (fromStep !== input.status) {
+      const plan = backwards ? ({ kind: "correction" } as const) : planStatusChange(job.status, target, true, job.holdFromStatus ?? null);
+      if (plan.kind === "walk" && plan.path.length) {
+        next = walkJobPath(tx, ref, job, plan.path, ctx, { label, note: input.note ?? null, visibility: "customer", overrideReason: input.overrideReason ?? `Status set to ${label} by ${actor.name}`, allowSkip: true });
+        if (Object.keys(patch).length) tx.update(ref, patch);
+      } else {
+        next = applyTransition(tx, ref, job, target, { actor, message: input.note ? `${label} — ${input.note}` : label, visibility: "customer", overrideReason: input.overrideReason || `Status corrected to ${label} by ${actor.name}`, adminCorrection: true, patch, businessName: settings.profile?.businessName, requestId: ctx.requestId });
+      }
+    } else if (Object.keys(patch).length) {
+      tx.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    }
+    writeAudit(tx, { action: "service.customer_status", actor, targetType: "serviceJob", targetId: job.id, summary: `${job.repairId ?? job.code}: ${fromStep ?? job.status} → ${input.status}${backwards ? " (correction)" : ""}`, reason: input.overrideReason ?? null, requestId: ctx.requestId });
+    return { serviceId: job.id, status: next.status, customerStatus: input.status, changed: true };
   });
 }

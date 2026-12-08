@@ -22,7 +22,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Money } from "@/components/app/money";
-import { BookingStatusBadge, ServiceStatusBadge } from "@/components/feedback/status-badge";
+import { BookingStatusBadge } from "@/components/feedback/status-badge";
+import { CustomerStatusBadge, CustomerStatusSteps } from "@/features/repairs/customer-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -412,13 +413,17 @@ export function TrackRepair({
                 </p>
               </div>
               {result.kind === "service" ? (
-                <ServiceStatusBadge status={result.status as ServiceStatus} />
+                <CustomerStatusBadge status={result.status as ServiceStatus} className="text-sm" />
               ) : (
                 <BookingStatusBadge status={result.status as BookingStatus} />
               )}
             </div>
 
-            {!terminalNegative ? (
+            {result.kind === "service" ? (
+              <div className="mt-5">
+                <CustomerStatusSteps status={result.status as ServiceStatus} />
+              </div>
+            ) : !terminalNegative ? (
               <div className="mt-4 space-y-1.5">
                 <div
                   className="h-2 w-full overflow-hidden rounded-full bg-muted"
@@ -679,7 +684,7 @@ export function TrackRepair({
                     />
                     {e.toStatus ? (
                       result.kind === "service" ? (
-                        <ServiceStatusBadge status={e.toStatus as never} />
+                        <CustomerStatusBadge status={e.toStatus as ServiceStatus} />
                       ) : (
                         <BookingStatusBadge status={e.toStatus as never} />
                       )

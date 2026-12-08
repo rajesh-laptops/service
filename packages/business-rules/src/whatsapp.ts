@@ -190,10 +190,10 @@ export const STATUS_TEXT: Record<RepairBucket, string> = {
 };
 
 export function customerStatusText(status: ServiceStatus): string {
-  if (status === "ON_HOLD") return "On hold";
-  if (status === "AWAITING_CUSTOMER_APPROVAL") return "Waiting for your approval";
-  if (status === "PAYMENT_PENDING" || status === "PARTIALLY_PAID") return "Ready to collect (payment pending)";
-  return STATUS_TEXT[repairBucketOf(status)];
+  const s = CUSTOMER_STATUS_OF[status] ?? "received";
+  if (s === "on_hold") return "On hold";
+  if (s === "cancelled") return "Cancelled";
+  return CUSTOMER_STATUS_LABEL[s];
 }
 
 const TEMPLATE_OF: Partial<Record<ServiceStatus, WaTemplateKey>> = {
@@ -395,3 +395,69 @@ export function laptopPromoVariables(p: LaptopForPromo, shop: { shopName: string
 export function renderPromoMessage(template: string, vars: Record<string, string>): string {
   return renderOfferMessage(template, vars as OfferVariables);
 }
+
+/* ------------------- the four customer-facing repair statuses ------------------- */
+
+/**
+ * What customers see and what staff choose in "Update status". The detailed internal workflow
+ * (diagnosis, parts, testing, payment …) still runs underneath and is kept in the history.
+ */
+export const CUSTOMER_STATUSES = ["received", "estimation", "repaired", "delivered"] as const;
+export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
+export const CUSTOMER_STATUS_LABEL: Record<CustomerStatus, string> = { received: "Received", estimation: "Estimation", repaired: "Repaired", delivered: "Delivered" };
+
+/** The internal status each customer status moves a repair to. */
+export const CUSTOMER_STATUS_TARGET: Record<CustomerStatus, ServiceStatus> = {
+  received: "LAPTOP_RECEIVED",
+  estimation: "ESTIMATE_PREPARED",
+  repaired: "READY_FOR_COLLECTION",
+  delivered: "DELIVERED",
+};
+
+const CUSTOMER_STATUS_OF: Record<ServiceStatus, CustomerStatus | "on_hold" | "cancelled"> = {
+  SERVICE_CREATED: "received",
+  LAPTOP_RECEIVED: "received",
+  INTAKE_COMPLETED: "received",
+  ASSIGNED_TO_TECHNICIAN: "received",
+  DIAGNOSIS_PENDING: "received",
+  DIAGNOSIS_IN_PROGRESS: "received",
+  REOPENED: "received",
+  DIAGNOSIS_COMPLETED: "estimation",
+  ESTIMATE_PREPARED: "estimation",
+  AWAITING_CUSTOMER_APPROVAL: "estimation",
+  APPROVED: "estimation",
+  REPAIR_PENDING: "estimation",
+  REPAIR_IN_PROGRESS: "estimation",
+  PARTS_REQUIRED: "estimation",
+  PARTS_ORDERED: "estimation",
+  PARTS_RECEIVED: "estimation",
+  QUALITY_TESTING: "estimation",
+  TESTING_FAILED: "estimation",
+  REPAIR_COMPLETED: "repaired",
+  TESTING_PASSED: "repaired",
+  READY_FOR_COLLECTION: "repaired",
+  PAYMENT_PENDING: "repaired",
+  PARTIALLY_PAID: "repaired",
+  PAID: "repaired",
+  DELIVERED: "delivered",
+  WARRANTY_ACTIVE: "delivered",
+  CLOSED: "delivered",
+  ON_HOLD: "on_hold",
+  REJECTED: "cancelled",
+  CANCELLED: "cancelled",
+};
+
+/** Maps any internal (including legacy) status to the customer-facing one. On hold keeps the step it paused at. */
+export function customerStatusOf(status: ServiceStatus): CustomerStatus | "on_hold" | "cancelled" {
+  return CUSTOMER_STATUS_OF[status] ?? "received";
+}
+/** The 1–4 step a repair is at (on hold: the step it was paused at; cancelled: null). */
+export function customerStepOf(status: ServiceStatus, holdFrom?: ServiceStatus | null): CustomerStatus | null {
+  const s = CUSTOMER_STATUS_OF[status];
+  if (s === "on_hold") return holdFrom ? customerStepOf(holdFrom) : "received";
+  if (s === "cancelled") return null;
+  return s ?? "received";
+}
+
+/** WhatsApp template for each customer status. */
+export const CUSTOMER_STATUS_TEMPLATE: Record<CustomerStatus, WaTemplateKey> = { received: "received", estimation: "estimate", repaired: "ready", delivered: "delivered" };

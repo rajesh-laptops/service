@@ -1,6 +1,6 @@
 "use client";
 
-import { RepairProgress } from "@/features/services/repair-progress";
+import { CustomerStatusSteps } from "@/features/repairs/customer-status";
 import { DEALER_ORDER_STATUSES, INVENTORY_CATEGORIES, PROBLEM_CATEGORIES, SUPPORTED_LOCALES, type DealerOrderStatus, type DealerTxnType } from "@lsc/constants";
 import type {
   DealerOrderDoc,
@@ -637,7 +637,7 @@ export function DealerSubmissionDetail({ submissionId }: { submissionId: string 
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle>{t("dealerPortal.progress")}</CardTitle>{job.data ? <ServiceStatusBadge status={job.data.status} /> : null}</CardHeader>
           <CardContent className="space-y-4">
-            {job.data ? <RepairProgress status={job.data.status} holdFromStatus={job.data.holdFromStatus ?? null} /> : null}
+            {job.data ? <CustomerStatusSteps status={job.data.status} holdFromStatus={job.data.holdFromStatus ?? null} /> : null}
             {!s.serviceId ? <EmptyState size="compact" icon={LaptopIcon} title={t("dealerPortal.notConverted")} /> : <Timeline events={timeline.data ?? []} />}
             {job.data?.finance.invoiceId ? <Button asChild variant="outline" size="sm"><a href={`/api/invoices/${job.data.finance.invoiceId}`} target="_blank" rel="noreferrer"><FileDownIcon /> {job.data.finance.invoiceCode}</a></Button> : null}
           </CardContent>

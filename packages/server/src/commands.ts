@@ -146,6 +146,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   completeServiceIntake: { schema: S.completeIntakeSchema, access: staff("services.update"), handler: services.completeServiceIntake as never },
   assignTechnician: { schema: S.assignTechnicianSchema, access: staff("services.assign"), handler: services.assignTechnician as never },
   updateServiceStatus: { schema: S.updateServiceStatusSchema, access: staff("services.update"), handler: services.updateServiceStatus as never },
+  setCustomerStatus: { schema: S.setCustomerStatusSchema, access: staff("services.update"), handler: services.setCustomerStatus as never },
   updateEstimatedDelivery: { schema: S.updateEstimatedDeliverySchema, access: staff("services.update"), handler: services.updateEstimatedDelivery as never },
   addServiceTimelineEvent: { schema: S.timelineNoteSchema, access: staff("services.update"), handler: services.addServiceTimelineEvent as never },
   addInternalNote: { schema: S.internalNoteSchema, access: staff("services.view"), handler: services.addInternalNote as never },

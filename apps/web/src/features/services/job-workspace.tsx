@@ -1,7 +1,7 @@
 "use client";
 
-import { calculateEstimate, planStatusChange, SERVICE_TRANSITIONS } from "@lsc/business-rules";
-import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, SERVICE_STATUSES, type EstimateLineType, type ServiceStatus } from "@lsc/constants";
+import { calculateEstimate } from "@lsc/business-rules";
+import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, type EstimateLineType, type ServiceStatus } from "@lsc/constants";
 import type { BusinessSettingsDoc, DiagnosisDoc, EstimateDoc, IntakeDoc, InventoryItemDoc, PaymentDoc, ServiceJobDoc, StaffProfile, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { VoiceNoteDialog } from "@/features/services/voice-note-dialog";
 import { Money } from "@/components/app/money";
-import { RepairProgress } from "@/features/services/repair-progress";
+import { CustomerStatusDialog, CustomerStatusSteps } from "@/features/repairs/customer-status";
 import { Timeline } from "@/components/app/timeline";
 import { DetailList } from "@/components/dialogs/detail-drawer";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -373,11 +373,6 @@ function JobActions({
   const { has, isAdmin } = usePerms();
   const s = job.status;
   const outstanding = Math.max(0, job.finance.chargesTotalPaise - job.finance.netPaidPaise);
-  const next: ServiceStatus[] = s === "ON_HOLD" ? (job.holdFromStatus ? [job.holdFromStatus] : []) : [...SERVICE_TRANSITIONS[s], ...(ETA_LOCKED_STATUSES.includes(s) ? [] : (["ON_HOLD", "CANCELLED"] as ServiceStatus[]))];
-  // Staff: direct next steps plus anything reachable forward (the server walks the steps in between).
-  // Admin: every status; backward moves are saved as audited corrections.
-  const reachable = SERVICE_STATUSES.filter((x) => x !== s && (next.includes(x) || planStatusChange(s, x, false, job.holdFromStatus ?? null).kind === "walk"));
-  const statusOptions = (isAdmin ? SERVICE_STATUSES.filter((x) => x !== s) : reachable).map((x) => ({ value: x, label: t(`status.service.${x}`) }));
   const collection = ["READY_FOR_COLLECTION", "PAYMENT_PENDING", "PARTIALLY_PAID", "PAID"].includes(s);
   return (
     <div className="flex flex-wrap gap-2" data-testid="job-actions">
@@ -486,14 +481,7 @@ function JobActions({
           { name: "reason", label: t("common.reason"), type: "text", required: true },
         ]} />
       ) : null}
-      {has("services.update") && statusOptions.length ? (
-        <ActionDialog command="updateServiceStatus" title={t("job.actions.status")} description={t("job.statusHint")} triggerLabel={t("job.actions.status")} triggerVariant="ghost" triggerTestId="action-status" schema={S.updateServiceStatusSchema} extra={{ serviceId: job.id }} success={t("job.toasts.updated")} initial={{ visibility: "customer" }} fields={[
-          { name: "to", label: t("job.newStatus"), type: "select", required: true, options: statusOptions },
-          { name: "note", label: t("common.notes"), type: "text" },
-          { name: "visibility", label: t("repair.visibility"), type: "select", options: [{ value: "customer", label: t("repair.visibleToCustomer") }, { value: "internal", label: t("repair.internalOnly") }] },
-          ...(isAdmin ? [{ name: "overrideReason", label: t("delivery.override"), type: "text" as const, description: t("delivery.overrideHint") }] : []),
-        ]} />
-      ) : null}
+      {has("services.update") ? <UpdateStatusButton job={job} /> : null}
     </div>
   );
 }
@@ -595,7 +583,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
           {j.problemDescription ? <span className="text-sm text-muted-foreground">{j.problemDescription}</span> : null}
         </div>
         <div className="mt-5">
-          <RepairProgress status={j.status} holdFromStatus={j.holdFromStatus ?? null} />
+          <CustomerStatusSteps status={j.status} holdFromStatus={j.holdFromStatus ?? null} />
         </div>
         <div className="mt-4 border-t border-border pt-4">
           <JobActions job={j} staff={staff.data ?? []} items={items.data ?? []} gstBps={gstBps} onApprovalLink={setApprovalLink} />
@@ -786,5 +774,17 @@ export function EstimateCard({ estimate: e, actions }: { estimate: EstimateDoc &
         {actions}
       </CardContent>
     </Card>
+  );
+}
+
+/** "Update status": the four customer-facing statuses, same for admin and staff. */
+function UpdateStatusButton({ job }: { job: ServiceJobDoc & { id: string } }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} data-testid="action-status">{t("job.actions.status")}</Button>
+      {open ? <CustomerStatusDialog job={job} open={open} onOpenChange={setOpen} /> : null}
+    </>
   );
 }

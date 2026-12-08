@@ -320,6 +320,16 @@ export const updateServiceStatusSchema = z.object({
   visibility: z.enum(TIMELINE_VISIBILITY).default("customer"),
   overrideReason: optionalText(500),
 });
+/** "Update status" with the four customer-facing statuses. */
+export const setCustomerStatusSchema = z.object({
+  serviceId: idSchema,
+  status: z.enum(["received", "estimation", "repaired", "delivered"], { error: V.invalidOption }),
+  note: optionalText(500),
+  /** Estimate amount to share with the customer (Estimation). */
+  estimatedAmountPaise: z.number().int().min(0).max(100_000_000).optional(),
+  /** Admin only: deliver with money still due. */
+  overrideReason: optionalText(500),
+});
 export const timelineNoteSchema = z.object({
   serviceId: idSchema,
   note: requiredText(2, 1000),
