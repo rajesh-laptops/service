@@ -175,6 +175,8 @@ describe("refurbished laptops: admin → website", () => {
       const { unmount } = renderWithProviders(await HomePage());
       const section2 = screen.getByTestId("landing-refurbished-section");
       expect(within(section2).queryByText(listing.title)).toBeNull();
+      expect(within(section2).getByTestId("landing-refurbished-empty")).toBeInTheDocument();
+      expect(section2.querySelectorAll("img")).toHaveLength(0);
       unmount();
 
       // Duplicate sale blocked & manual un-sell blocked

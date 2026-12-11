@@ -3,7 +3,6 @@ import {
   ArrowRightIcon,
   BatteryChargingIcon,
   CalendarCheck2Icon,
-  CheckCircle2Icon,
   ClockIcon,
   CpuIcon,
   DatabaseBackupIcon,
@@ -32,7 +31,6 @@ import { prettyPhone, resolveBusinessInfo, waHref } from "@/config/business";
 import { HOME_FAQS } from "@/config/services-catalog";
 import { BrandsStrip, RefurbishedGrid, VisitUs } from "@/features/public/business";
 import { FaqAccordion } from "@/features/public/faq-accordion";
-import { RefurbishedShowcaseImage } from "@/features/public/refurbished-hero-image";
 import { GoogleMark, LiveHomeReviewsSection, Stars } from "@/features/public/reviews";
 import { Section, SectionHeading } from "@/features/public/section";
 import { LandingIntro } from "@/features/public/laptop-intro";
@@ -41,9 +39,7 @@ import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
-import { loadCustomerReviewSummary, loadCustomerReviews, loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
-import { ReviewShowcase } from "@/features/public/review-showcase";
-import { SocialLinks } from "@/features/public/social-links";
+import { loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export const dynamic = "force-dynamic";
@@ -104,13 +100,11 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [{ t }, profile, refurbished, reviewsData, websiteReviews, reviewSummary] = await Promise.all([
+  const [{ t }, profile, refurbished, reviewsData] = await Promise.all([
     getServerTranslator(),
     loadPublicProfile(),
     loadPublicRefurbished(),
     loadPublicReviews(),
-    loadCustomerReviews(),
-    loadCustomerReviewSummary(),
   ]);
 
   const info = resolveBusinessInfo(profile);
@@ -290,45 +284,37 @@ export default async function HomePage() {
           {refurbished.length > 0 ? (
             <RefurbishedGrid items={refurbished.slice(0, 6)} bucket={bucket} whatsapp={info.whatsappNumber} />
           ) : (
-            <div className="grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
-              <RefurbishedShowcaseImage
-                src="/images/service-refurbished-laptops.jpg"
-                alt="Quality-checked refurbished business laptops"
-                className="h-full min-h-[260px] rounded-none border-0"
-              />
-              <div className="flex flex-col justify-center space-y-4 p-6 sm:p-8">
-                <h3 className="text-xl font-semibold text-foreground">{t("homePage.refurbEmptyTitle")}</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {t("homePage.refurbEmptyBody")}
-                </p>
-                <ul className="space-y-2 text-sm text-foreground">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet1")}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet2")}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2Icon className="size-4 text-primary" /> {t("homePage.refurbBullet3")}
-                  </li>
-                </ul>
-                <div className="flex flex-wrap gap-2.5 pt-2">
-                  <Button asChild>
-                    <a
-                      href={waHref(
-                        info.whatsappNumber,
-                        "Hello Rajesh Laptop Repairs, please share current refurbished laptop availability.",
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <MessageCircleIcon className="size-4" /> {t("homePage.enquireWhatsapp")}
-                    </a>
-                  </Button>
-                  <Button asChild variant="outline">
-                    <Link href="/refurbished">{t("homePage.refurbishedPage")}</Link>
-                  </Button>
+            <div
+              className="flex flex-col items-start justify-between gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8 lg:flex-row lg:items-center"
+              data-testid="landing-refurbished-empty"
+            >
+              <div className="flex items-start gap-4">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                  <LaptopIcon className="size-5" aria-hidden="true" />
+                </span>
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-semibold text-foreground">{t("refurbished.empty")}</h3>
+                  <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                    {t("homePage.refurbEmptyBody")}
+                  </p>
                 </div>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2.5">
+                <Button asChild>
+                  <a
+                    href={waHref(
+                      info.whatsappNumber,
+                      "Hello Rajesh Laptop Repairs, please share current refurbished laptop availability.",
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <MessageCircleIcon className="size-4" /> {t("homePage.enquireWhatsapp")}
+                  </a>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/refurbished">{t("homePage.refurbishedPage")}</Link>
+                </Button>
               </div>
             </div>
           )}
@@ -532,21 +518,7 @@ export default async function HomePage() {
         </ol>
       </Section>
 
-      {/* 8. WEBSITE CUSTOMER REVIEWS — genuine submissions only, with exact totals */}
-      <Section id="customer-reviews" tinted>
-        <SectionHeading eyebrow={t("customerReviews.sectionTitle")} title={t("customerReviews.summaryTitle")} description={t("customerReviews.writeTitle")} />
-        <div className="mt-8">
-          <ReviewShowcase initialReviews={websiteReviews} initialSummary={reviewSummary} />
-        </div>
-        {info.socialLinks.length ? (
-          <div className="mt-10 flex flex-col items-center gap-3 rounded-2xl border border-border bg-card/60 p-6 text-center" data-testid="landing-socials">
-            <p className="text-sm font-semibold">{t("customerReviews.followUs")}</p>
-            <SocialLinks links={info.socialLinks} size="lg" className="justify-center" />
-          </div>
-        ) : null}
-      </Section>
-
-      {/* 9. ABOUT RAJESH LAPTOP REPAIRS (Zero-gap full-height lab image) */}
+      {/* 8. ABOUT RAJESH LAPTOP REPAIRS (Zero-gap full-height lab image) */}
       <Section>
         <div className="grid items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="flex flex-col justify-center space-y-4">

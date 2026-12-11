@@ -7,9 +7,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "npm run dev --workspace=apps/web",
+    "dev": "export PATH=\"$PWD/apps/web/node_modules/.bin:$PWD/node_modules/.bin:$PATH\" NEXT_TELEMETRY_DISABLED=1 && cd apps/web && exec next dev -p 3000 -H 0.0.0.0",
     "build": "npm run build --workspace=apps/web && npm run build --workspace=functions",
-    "start": "npm run start --workspace=apps/web",
+    "start": "export PATH=\"$PWD/apps/web/node_modules/.bin:$PWD/node_modules/.bin:$PATH\" NEXT_TELEMETRY_DISABLED=1 && cd apps/web && exec next start --port 3000 -H 0.0.0.0",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspace=apps/web",

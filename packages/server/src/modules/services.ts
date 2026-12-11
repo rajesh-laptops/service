@@ -133,10 +133,10 @@ const STAGE_LABEL: Record<RepairStage, string> = {
  * the final step is customer-visible. Business guards (e.g. testing before "ready") apply to staff;
  * an admin's skip is recorded as an audited override.
  */
-export function moveJobToStage(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc, stage: RepairStage, ctx: CommandContext, note?: string | null): ServiceJobDoc {
+export function moveJobToStage(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc, stage: RepairStage, ctx: CommandContext, note?: string | null, allowSkip = false): ServiceJobDoc {
   const path = stagePath(job.status, stage);
   if (path === null) throw new AppError("INVALID_TRANSITION", `This repair can't be moved back to "${STAGE_LABEL[stage]}" from here.`, { rule: "INVALID_TRANSITION", expose: true });
-  return walkJobPath(tx, ref, job, path, ctx, { label: STAGE_LABEL[stage], note: note ?? null });
+  return walkJobPath(tx, ref, job, path, ctx, { label: STAGE_LABEL[stage], note: note ?? null, allowSkip });
 }
 
 /**
@@ -456,8 +456,14 @@ export async function createWalkInService(ctx: CommandContext, input: z.output<t
       job = assignInTx(tx, ref, job, tech, actor);
       job = applyTransition(tx, ref, job, "ASSIGNED_TO_TECHNICIAN", { actor, message: `Assigned to technician`, notify: false });
     }
-    // The owner can register a laptop that is already repaired / ready / delivered (e.g. back-filling records).
-    if (input.initialStage !== "received") job = moveJobToStage(tx, ref, job, input.initialStage, ctx, "Set at registration");
+    // Staff or admin can register a laptop that is already in repair / ready / delivered without being blocked by intermediate guards or invoicing.
+    if (input.initialStage !== "received") {
+      job = moveJobToStage(tx, ref, job, input.initialStage, ctx, "Set at registration", true);
+      if (input.initialStage === "delivered") {
+        bumpDaily(tx, { servicesDelivered: 1 });
+        bumpSummary(tx, { totals: { completedServices: inc(1) } });
+      }
+    }
     writeAudit(tx, { action: "service.walk_in", actor, targetType: "serviceJob", targetId: ref.id, summary: `${number.code} (${walkInRepairId}) walk-in registered`, requestId: ctx.requestId });
     return { serviceId: ref.id, code: number.code, repairId: walkInRepairId, duplicate: false };
   });
@@ -1119,7 +1125,7 @@ export async function requestParts(ctx: CommandContext, input: z.output<typeof r
     if (job.status === "REPAIR_PENDING") job = applyTransition(tx, ref, job, "REPAIR_IN_PROGRESS", { actor, message: "Repair started", notify: false });
     if (job.status !== "PARTS_REQUIRED") job = applyTransition(tx, ref, job, "PARTS_REQUIRED", { actor, message: `Parts required: ${input.items.map((i) => `${i.quantity}× ${i.description}`).join(", ")}` });
     if (input.ordered) job = applyTransition(tx, ref, job, "PARTS_ORDERED", { actor, message: "Parts ordered", notify: false });
-    notifyInApp(tx, { recipientRole: "admin", title: `Parts requested · ${job.code}`, body: input.items.map((i) => `${i.quantity}× ${i.description}`).join(", "), link: `/admin/services?id=${job.id}` });
+    notifyInApp(tx, { recipientRole: "admin", title: `Parts requested · ${job.code}`, body: input.items.map((i) => `${i.quantity}× ${i.description}`).join(", "), link: `/admin/services/${job.id}` });
     return { requestId: rRef.id, status: job.status };
   });
 }
@@ -1272,6 +1278,10 @@ export async function setCustomerStatus(ctx: CommandContext, input: z.output<typ
         if (Object.keys(patch).length) tx.update(ref, patch);
       } else {
         next = applyTransition(tx, ref, job, target, { actor, message: input.note ? `${label} — ${input.note}` : label, visibility: "customer", overrideReason: input.overrideReason || `Status corrected to ${label} by ${actor.name}`, adminCorrection: true, patch, businessName: settings.profile?.businessName, requestId: ctx.requestId });
+      }
+      if (input.status === "delivered") {
+        bumpDaily(tx, { servicesDelivered: 1 });
+        bumpSummary(tx, { totals: { completedServices: inc(1) } });
       }
     } else if (Object.keys(patch).length) {
       tx.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });

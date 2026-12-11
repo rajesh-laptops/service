@@ -186,8 +186,14 @@ export function AttendanceReports({
     return useExternalRecords ? src.filter((r) => r.date >= from && r.date <= to) : src;
   }, [useExternalRecords, externalRecords, records.data, from, to]);
 
-  const activeLeaves = useExternalLeaves ? externalLeaves : (leaves.data ?? []);
-  const activeStaff = useExternalStaff ? externalStaff : (staffList.data ?? []);
+  const activeLeaves = useMemo(
+    () => (useExternalLeaves ? externalLeaves : (leaves.data ?? [])),
+    [useExternalLeaves, externalLeaves, leaves.data],
+  );
+  const activeStaff = useMemo(
+    () => (useExternalStaff ? externalStaff : (staffList.data ?? [])),
+    [useExternalStaff, externalStaff, staffList.data],
+  );
 
   const people = useMemo(
     () =>

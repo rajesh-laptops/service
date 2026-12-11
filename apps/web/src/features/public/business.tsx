@@ -405,17 +405,19 @@ export interface RefurbishedItem {
  * (older listings). Both become a working public URL; full links are never wrapped twice.
  */
 export function refurbishedImageUrl(bucket: string | null, image: string | null | undefined): string | null {
-  if (!image) return null;
-  if (/^https:\/\//i.test(image)) return image;
-  if (image.startsWith("/")) return image;
-  return bucket ? `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(image)}?alt=media` : null;
+  const trimmed = typeof image === "string" ? image.trim() : "";
+  if (!trimmed) return null;
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("/")) return trimmed;
+  return bucket ? `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(trimmed)}?alt=media` : null;
 }
 
 export function RefurbishedPrice({ pricePaise, discountPaise = 0, size = "md" }: { pricePaise: number; discountPaise?: number; size?: "md" | "lg" }) {
   const { t } = useI18n();
-  const hasDiscount = discountPaise > 0 && discountPaise < pricePaise;
-  const final = pricePaise - (hasDiscount ? discountPaise : 0);
-  const off = hasDiscount ? Math.round(((pricePaise - final) / pricePaise) * 100) : 0;
+  const safePrice = Number.isFinite(pricePaise) && pricePaise > 0 ? pricePaise : 0;
+  const hasDiscount = Number.isFinite(discountPaise) && discountPaise > 0 && discountPaise < safePrice;
+  const final = safePrice - (hasDiscount ? discountPaise : 0);
+  const off = hasDiscount && safePrice > 0 ? Math.round(((safePrice - final) / safePrice) * 100) : 0;
   return (
     <div>
       <div className="flex flex-wrap items-baseline gap-2">
@@ -459,7 +461,10 @@ export function RefurbishedGrid({ items, bucket, whatsapp }: { items: Refurbishe
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="refurbished-grid">
       {items.map((l) => {
-        const src = refurbishedImageUrl(bucket, l.images[0]);
+        const validImages = (Array.isArray(l.images) ? l.images : [])
+          .map((img) => refurbishedImageUrl(bucket, img))
+          .filter((u): u is string => Boolean(u));
+        const src = validImages[0] ?? null;
         const href = `/refurbished/${encodeURIComponent(l.id)}`;
         const ramAndStorage = [l.ramGb ? `${l.ramGb} GB RAM` : null, l.storage].filter(Boolean).join(" · ");
         return (
@@ -470,8 +475,8 @@ export function RefurbishedGrid({ items, bucket, whatsapp }: { items: Refurbishe
                 <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
                 {t(`refurbished.statuses.${l.status}` as TranslationKey)}
               </span>
-              {l.images.length > 1 ? (
-                <span className="absolute right-3 bottom-3 rounded-md bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white">{l.images.length} photos</span>
+              {validImages.length > 1 ? (
+                <span className="absolute right-3 bottom-3 rounded-md bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white">{validImages.length} photos</span>
               ) : null}
             </Link>
             <div className="flex flex-1 flex-col gap-2.5 p-5">

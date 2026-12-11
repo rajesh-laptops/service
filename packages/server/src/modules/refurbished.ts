@@ -64,23 +64,33 @@ function toPublic(id: string, x: RefurbishedListingDoc): PublicRefurbishedItem {
   };
 }
 
-/** Public catalogue: only laptops that are available right now, newest first. */
+/** Public catalogue: only available admin-posted refurbished laptops, newest first. */
 export async function listPublicRefurbished(): Promise<PublicRefurbishedItem[]> {
-  const snap = await col().where("status", "==", "available").limit(150).get();
-  const sorted = snap.docs
-    .filter((d) => !d.get("deleted"))
-    .sort((a, b) => {
-      const at = (a.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
-      const bt = (b.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
-      return bt - at;
-    });
-  return sorted.slice(0, 60).map((d) => toPublic(d.id, d.data() as RefurbishedListingDoc));
+  try {
+    const snap = await col().where("status", "==", "available").limit(150).get();
+    const sorted = snap.docs
+      .filter((d) => !d.get("deleted") && !d.get("soldSaleId"))
+      .sort((a, b) => {
+        const at = (a.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+        const bt = (b.get("updatedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+        return bt - at;
+      });
+    return sorted.slice(0, 60).map((d) => toPublic(d.id, d.data() as RefurbishedListingDoc));
+  } catch (error) {
+    if (error instanceof AppError && error.code === "NOT_CONFIGURED") return [];
+    throw error;
+  }
 }
 
 /** One public listing for its details page; null unless it is currently available. */
 export async function getPublicRefurbished(listingId: string): Promise<PublicRefurbishedItem | null> {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(listingId)) return null;
-  const snap = await col().doc(listingId).get();
-  if (!snap.exists || snap.get("deleted") || snap.get("status") !== "available") return null;
-  return toPublic(snap.id, snap.data() as RefurbishedListingDoc);
+  try {
+    const snap = await col().doc(listingId).get();
+    if (!snap.exists || snap.get("deleted") || snap.get("soldSaleId") || snap.get("status") !== "available") return null;
+    return toPublic(snap.id, snap.data() as RefurbishedListingDoc);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "NOT_CONFIGURED") return null;
+    throw error;
+  }
 }

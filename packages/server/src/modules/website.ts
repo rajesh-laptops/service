@@ -90,8 +90,13 @@ function publicReview(id: string, r: CustomerReviewDoc): PublicCustomerReview {
 
 /** Approved website reviews only, newest first. */
 export async function listApprovedCustomerReviews(limit = 60): Promise<PublicCustomerReview[]> {
-  const snap = await reviews().where("status", "==", "APPROVED").orderBy("createdAt", "desc").limit(limit).get();
-  return snap.docs.map((d) => publicReview(d.id, d.data() as CustomerReviewDoc));
+  try {
+    const snap = await reviews().where("status", "==", "APPROVED").orderBy("createdAt", "desc").limit(limit).get();
+    return snap.docs.map((d) => publicReview(d.id, d.data() as CustomerReviewDoc));
+  } catch (error) {
+    if (error instanceof AppError && error.code === "NOT_CONFIGURED") return [];
+    throw error;
+  }
 }
 
 export interface CustomerReviewSummary {
@@ -101,9 +106,17 @@ export interface CustomerReviewSummary {
   distribution: [number, number, number, number, number];
 }
 
+const EMPTY_REVIEW_SUMMARY: CustomerReviewSummary = { count: 0, average: null, distribution: [0, 0, 0, 0, 0] };
+
 /** Exact totals over ALL published website reviews (Firestore aggregation, not a sample). */
 export async function getCustomerReviewSummary(): Promise<CustomerReviewSummary> {
-  const approved = reviews().where("status", "==", "APPROVED");
+  let approved;
+  try {
+    approved = reviews().where("status", "==", "APPROVED");
+  } catch (error) {
+    if (error instanceof AppError && error.code === "NOT_CONFIGURED") return EMPTY_REVIEW_SUMMARY;
+    throw error;
+  }
   const make = (distribution: number[]): CustomerReviewSummary => {
     const count = distribution.reduce((a, b) => a + b, 0);
     const sum = distribution.reduce((a, c, i) => a + c * (i + 1), 0);

@@ -952,52 +952,39 @@ function useCommandList<T>(command: string, pick: (d: never) => T[], enabled: bo
   return { rows, error, reload: load, extra };
 }
 
-function EditInvoiceDialog({
+function EditInvoiceForm({
   row,
-  open,
-  onOpenChange,
+  onCancel,
   onDone,
+  onBusyChange,
 }: {
-  row: InvoiceRow | null;
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
+  row: InvoiceRow;
+  onCancel: () => void;
   onDone: () => void;
+  onBusyChange: (busy: boolean) => void;
 }) {
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [items, setItems] = useState<ItemRow[]>([]);
-  const [gst, setGst] = useState(0);
-  const [status, setStatus] = useState<InvoicePaymentStatus>("paid");
-  const [paid, setPaid] = useState("");
-  const [method, setMethod] = useState("cash");
-  const [notes, setNotes] = useState("");
+  const [customerName, setCustomerName] = useState(() => row.customerName);
+  const [customerPhone, setCustomerPhone] = useState(() => row.customerPhone.replace(/^\+91/, ""));
+  const [items, setItems] = useState<ItemRow[]>(() =>
+    row.items?.length
+      ? row.items.map((it) => ({
+          key: newRequestId(),
+          productName: it.productName,
+          brand: it.brand ?? "",
+          model: it.model ?? "",
+          quantity: String(it.quantity),
+          unitPrice: (it.unitPricePaise / 100).toFixed(2),
+          discount: it.discountPaise > 0 ? (it.discountPaise / 100).toFixed(2) : "",
+        }))
+      : [blankItem({ productName: row.firstItem, unitPrice: (row.totalPaise / 100).toFixed(2) })],
+  );
+  const [gst, setGst] = useState(() => row.gstRateBps ?? 0);
+  const [status, setStatus] = useState<InvoicePaymentStatus>(() => row.paymentStatus);
+  const [paid, setPaid] = useState(() => (row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : ""));
+  const [method, setMethod] = useState(() => row.paymentMethod ?? "cash");
+  const [notes, setNotes] = useState(() => row.notes ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!open || !row) return;
-    setCustomerName(row.customerName);
-    setCustomerPhone(row.customerPhone.replace(/^\+91/, ""));
-    setItems(
-      row.items?.length
-        ? row.items.map((it) => ({
-            key: newRequestId(),
-            productName: it.productName,
-            brand: it.brand ?? "",
-            model: it.model ?? "",
-            quantity: String(it.quantity),
-            unitPrice: (it.unitPricePaise / 100).toFixed(2),
-            discount: it.discountPaise > 0 ? (it.discountPaise / 100).toFixed(2) : "",
-          }))
-        : [blankItem({ productName: row.firstItem, unitPrice: (row.totalPaise / 100).toFixed(2) })],
-    );
-    setGst(row.gstRateBps ?? 0);
-    setStatus(row.paymentStatus);
-    setPaid(row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : "");
-    setMethod(row.paymentMethod ?? "cash");
-    setNotes(row.notes ?? "");
-    setErrors({});
-  }, [open, row]);
 
   const parsed = useMemo(() => parseItemRows(items), [items]);
   const totals = useMemo(() => {
@@ -1028,11 +1015,11 @@ function EditInvoiceDialog({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!row) return;
     const check = validateInvoiceDraft({ customerName, customerPhone, parsed, totals, status, paid });
     setErrors(check.errors);
     if (Object.keys(check.errors).length || !check.normalizedPhone) return;
     setBusy(true);
+    onBusyChange(true);
     const res = await runCommand("updateInvoice", {
       invoiceId: row.id,
       customerName: customerName.trim(),
@@ -1045,6 +1032,7 @@ function EditInvoiceDialog({
       notes: notes.trim() || undefined,
     });
     setBusy(false);
+    onBusyChange(false);
     if (!res.ok) {
       const fe: Record<string, string> = {};
       for (const [k, v] of Object.entries(res.error.fieldErrors ?? {})) fe[k] = v[0] ?? "";
@@ -1053,10 +1041,91 @@ function EditInvoiceDialog({
       return;
     }
     toast.success(`Invoice ${row.code} updated`);
-    onOpenChange(false);
     onDone();
   }
 
+  return (
+    <form onSubmit={save} className="space-y-4" noValidate>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Customer name *" error={errors.customerName}>
+          <Input value={customerName} onChange={(e) => { setCustomerName(e.target.value); clearError("customerName"); }} data-testid="edit-invoice-customer-name" />
+        </Field>
+        <Field label="Mobile number *" error={errors.customerPhone}>
+          <Input inputMode="tel" value={customerPhone} onChange={(e) => { setCustomerPhone(e.target.value); clearError("customerPhone"); }} data-testid="edit-invoice-customer-phone" />
+        </Field>
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold">Items &amp; repair charges</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setItems((xs) => [...xs, blankItem()])} disabled={items.length >= 50}><PlusIcon /> Add item</Button>
+        </div>
+        {items.map((r, i) => (
+          <div key={r.key} className="rounded-xl border border-border p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground">Item {i + 1}</span>
+              {items.length > 1 ? <Button type="button" variant="ghost" size="sm" onClick={() => setItems((xs) => xs.filter((x) => x.key !== r.key))}><Trash2Icon /></Button> : null}
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-6">
+              <Field className="sm:col-span-3" label="Product name / repair charge *" error={errors[`items.${i}.productName`]}>
+                <Input value={r.productName} onChange={(e) => setItem(r.key, i, { productName: e.target.value })} />
+              </Field>
+              <Field className="sm:col-span-3" label="Brand (optional)" error={errors[`items.${i}.brand`]}>
+                <Input list="invoice-brands" value={r.brand} onChange={(e) => setItem(r.key, i, { brand: e.target.value })} />
+              </Field>
+              <Field className="sm:col-span-2" label="Model (optional)" error={errors[`items.${i}.model`]}>
+                <Input value={r.model} onChange={(e) => setItem(r.key, i, { model: e.target.value })} />
+              </Field>
+              <Field className="sm:col-span-1" label="Qty" error={errors[`items.${i}.quantity`]}>
+                <Input inputMode="numeric" value={r.quantity} onChange={(e) => setItem(r.key, i, { quantity: e.target.value.replace(/\D/g, "") })} />
+              </Field>
+              <Field className="sm:col-span-2" label="Unit price (₹) *" error={errors[`items.${i}.unitPricePaise`]}>
+                <Input inputMode="decimal" value={r.unitPrice} onChange={(e) => setItem(r.key, i, { unitPrice: e.target.value })} />
+              </Field>
+              <Field className="sm:col-span-1" label="Discount (₹)" error={errors[`items.${i}.discountPaise`]}>
+                <Input inputMode="decimal" value={r.discount} onChange={(e) => setItem(r.key, i, { discount: e.target.value })} placeholder="0" />
+              </Field>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <PaymentFields
+        gst={gst}
+        setGst={setGst}
+        status={status}
+        setStatus={(v) => { setStatus(v); clearError("paidPaise"); }}
+        paid={paid}
+        setPaid={(v) => { setPaid(v); clearError("paidPaise"); }}
+        method={method}
+        setMethod={setMethod}
+        totalPaise={totals?.totalPaise ?? 0}
+        errors={errors}
+        idPrefix="edit-invoice"
+      />
+      <Field label="Notes (optional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} /></Field>
+      <TotalsBox totals={totals} />
+
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button type="submit" disabled={busy} data-testid="edit-invoice-save">{busy ? <Loader2Icon className="animate-spin" /> : null} Save changes</Button>
+      </div>
+    </form>
+  );
+}
+
+function EditInvoiceDialog({
+  row,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  row: InvoiceRow | null;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
   if (!row) return null;
 
   return (
@@ -1066,92 +1135,26 @@ function EditInvoiceDialog({
           <DialogTitle>Edit invoice · {row.code}</DialogTitle>
           <DialogDescription>Totals and the PDF are recalculated automatically when you save.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={save} className="space-y-4" noValidate>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Customer name *" error={errors.customerName}>
-              <Input value={customerName} onChange={(e) => { setCustomerName(e.target.value); clearError("customerName"); }} data-testid="edit-invoice-customer-name" />
-            </Field>
-            <Field label="Mobile number *" error={errors.customerPhone}>
-              <Input inputMode="tel" value={customerPhone} onChange={(e) => { setCustomerPhone(e.target.value); clearError("customerPhone"); }} data-testid="edit-invoice-customer-phone" />
-            </Field>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold">Items &amp; repair charges</p>
-              <Button type="button" variant="outline" size="sm" onClick={() => setItems((xs) => [...xs, blankItem()])} disabled={items.length >= 50}><PlusIcon /> Add item</Button>
-            </div>
-            {items.map((r, i) => (
-              <div key={r.key} className="rounded-xl border border-border p-3">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-medium text-muted-foreground">Item {i + 1}</span>
-                  {items.length > 1 ? <Button type="button" variant="ghost" size="sm" onClick={() => setItems((xs) => xs.filter((x) => x.key !== r.key))}><Trash2Icon /></Button> : null}
-                </div>
-                <div className="grid gap-2.5 sm:grid-cols-6">
-                  <Field className="sm:col-span-3" label="Product name / repair charge *" error={errors[`items.${i}.productName`]}>
-                    <Input value={r.productName} onChange={(e) => setItem(r.key, i, { productName: e.target.value })} />
-                  </Field>
-                  <Field className="sm:col-span-3" label="Brand (optional)" error={errors[`items.${i}.brand`]}>
-                    <Input list="invoice-brands" value={r.brand} onChange={(e) => setItem(r.key, i, { brand: e.target.value })} />
-                  </Field>
-                  <Field className="sm:col-span-2" label="Model (optional)" error={errors[`items.${i}.model`]}>
-                    <Input value={r.model} onChange={(e) => setItem(r.key, i, { model: e.target.value })} />
-                  </Field>
-                  <Field className="sm:col-span-1" label="Qty" error={errors[`items.${i}.quantity`]}>
-                    <Input inputMode="numeric" value={r.quantity} onChange={(e) => setItem(r.key, i, { quantity: e.target.value.replace(/\D/g, "") })} />
-                  </Field>
-                  <Field className="sm:col-span-2" label="Unit price (₹) *" error={errors[`items.${i}.unitPricePaise`]}>
-                    <Input inputMode="decimal" value={r.unitPrice} onChange={(e) => setItem(r.key, i, { unitPrice: e.target.value })} />
-                  </Field>
-                  <Field className="sm:col-span-1" label="Discount (₹)" error={errors[`items.${i}.discountPaise`]}>
-                    <Input inputMode="decimal" value={r.discount} onChange={(e) => setItem(r.key, i, { discount: e.target.value })} placeholder="0" />
-                  </Field>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <PaymentFields
-            gst={gst}
-            setGst={setGst}
-            status={status}
-            setStatus={(v) => { setStatus(v); clearError("paidPaise"); }}
-            paid={paid}
-            setPaid={(v) => { setPaid(v); clearError("paidPaise"); }}
-            method={method}
-            setMethod={setMethod}
-            totalPaise={totals?.totalPaise ?? 0}
-            errors={errors}
-            idPrefix="edit-invoice"
+        {open ? (
+          <EditInvoiceForm
+            key={`${row.id}-${row.totalPaise}-${row.paidPaise}-${row.paymentStatus}`}
+            row={row}
+            onCancel={() => onOpenChange(false)}
+            onDone={() => { onOpenChange(false); onDone(); }}
+            onBusyChange={setBusy}
           />
-          <Field label="Notes (optional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} /></Field>
-          <TotalsBox totals={totals} />
-
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy} data-testid="edit-invoice-save">{busy ? <Loader2Icon className="animate-spin" /> : null} Save changes</Button>
-          </div>
-        </form>
+        ) : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function UpdatePaymentDialog({ row, onDone }: { row: InvoiceRow; onDone: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<InvoicePaymentStatus>(row.paymentStatus);
-  const [paid, setPaid] = useState(row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : "");
-  const [method, setMethod] = useState(row.paymentMethod ?? "cash");
+function UpdatePaymentForm({ row, onClose, onDone }: { row: InvoiceRow; onClose: () => void; onDone: () => void }) {
+  const [status, setStatus] = useState<InvoicePaymentStatus>(() => row.paymentStatus);
+  const [paid, setPaid] = useState(() => (row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : ""));
+  const [method, setMethod] = useState(() => row.paymentMethod ?? "cash");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    if (!open) return;
-    setStatus(row.paymentStatus);
-    setPaid(row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : "");
-    setMethod(row.paymentMethod ?? "cash");
-    setErrors({});
-  }, [open, row.paymentStatus, row.paidPaise, row.paymentMethod]);
 
   async function save() {
     const paidPaise = status === "partial" ? rupeesToPaise(paid) : undefined;
@@ -1170,31 +1173,46 @@ function UpdatePaymentDialog({ row, onDone }: { row: InvoiceRow; onDone: () => v
     setBusy(false);
     if (!res.ok) { toast.error(res.error.message); return; }
     toast.success("Payment updated");
-    setOpen(false);
     onDone();
   }
 
+  return (
+    <>
+      <PaymentFields
+        gst={0}
+        setGst={() => undefined}
+        showGst={false}
+        status={status}
+        setStatus={(v) => { setStatus(v); setErrors({}); }}
+        paid={paid}
+        setPaid={(v) => { setPaid(v); setErrors({}); }}
+        method={method}
+        setMethod={setMethod}
+        totalPaise={row.totalPaise}
+        errors={errors}
+        idPrefix="pay-invoice"
+      />
+      <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>Close</Button><Button onClick={save} disabled={busy}>{busy ? <Loader2Icon className="animate-spin" /> : null} Save</Button></div>
+    </>
+  );
+}
+
+function UpdatePaymentDialog({ row, onDone }: { row: InvoiceRow; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`invoice-pay-${row.id}`}>Payment</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Update payment · {row.code}</DialogTitle><DialogDescription>Total <Money paise={row.totalPaise} /></DialogDescription></DialogHeader>
-          <PaymentFields
-            gst={0}
-            setGst={() => undefined}
-            showGst={false}
-            status={status}
-            setStatus={(v) => { setStatus(v); setErrors({}); }}
-            paid={paid}
-            setPaid={(v) => { setPaid(v); setErrors({}); }}
-            method={method}
-            setMethod={setMethod}
-            totalPaise={row.totalPaise}
-            errors={errors}
-            idPrefix="pay-invoice"
-          />
-          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setOpen(false)}>Close</Button><Button onClick={save} disabled={busy}>{busy ? <Loader2Icon className="animate-spin" /> : null} Save</Button></div>
+          {open ? (
+            <UpdatePaymentForm
+              key={`${row.id}-${row.paymentStatus}-${row.paidPaise}-${row.paymentMethod ?? ""}`}
+              row={row}
+              onClose={() => setOpen(false)}
+              onDone={() => { setOpen(false); onDone(); }}
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
     </>
