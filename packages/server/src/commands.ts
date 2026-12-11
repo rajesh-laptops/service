@@ -208,6 +208,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   generateInvoice: { schema: S.generateInvoiceSchema, access: staff("invoices.create"), handler: finance.generateInvoice as never },
   // Product invoices & refurbished sales. Handlers check invoices.* / sales.* (admin always allowed).
   createInvoice: { schema: S.createInvoiceSchema, access: { kind: "user", roles: STAFF }, handler: productSales.createInvoice as never },
+  updateInvoice: { schema: S.updateInvoiceSchema, access: { kind: "user", roles: STAFF }, handler: productSales.updateInvoice as never },
   listInvoices: { schema: S.listInvoicesSchema, access: { kind: "user", roles: STAFF }, handler: productSales.listInvoices as never },
   getInvoiceShare: { schema: S.invoiceRefSchema, access: { kind: "user", roles: STAFF }, handler: productSales.getInvoiceShare as never },
   retryInvoiceWhatsApp: { schema: S.invoiceRefSchema, access: { kind: "user", roles: STAFF }, handler: productSales.retryInvoiceWhatsApp as never },
@@ -241,14 +242,14 @@ export const COMMANDS: Record<string, CommandDef> = {
   checkIn: { schema: S.checkInSchema, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
   checkOut: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkOut as never },
   setMyAvailability: { schema: S.setAvailabilitySchema, access: { kind: "user", roles: STAFF }, handler: assignment.setMyAvailability as never },
-  markAttendanceAbsent: { schema: S.attendanceAbsentSchema, access: { kind: "user", roles: ["admin", "staff"] }, handler: attendance.markAttendanceAbsent as never },
+  markAttendanceAbsent: { schema: S.attendanceAbsentSchema, access: staff("attendance.manage"), handler: attendance.markAttendanceAbsent as never },
   correctAttendance: { schema: S.attendanceCorrectionSchema, access: staff("attendance.manage"), handler: attendance.correctAttendance as never },
   requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },
   decideLeave: { schema: S.leaveDecisionSchema, access: staff("attendance.manage"), handler: attendance.decideLeave as never },
 
 
   // ---- system ----
-  updateBusinessSettings: { schema: S.settingsUpdateSchema, access: staff("settings.manage"), handler: settings.updateBusinessSettings as never },
+  updateBusinessSettings: { schema: S.settingsUpdateSchema, access: { kind: "user", roles: STAFF }, handler: updateBusinessSettingsGuarded as never },
   generateBusinessReport: { schema: S.reportSchema, access: staff("reports.view"), handler: reports.generateBusinessReport as never },
   rebuildDashboardAggregates: { schema: empty, access: admin, handler: reports.rebuildDashboardAggregates as never },
 };
@@ -278,6 +279,19 @@ async function revokeEstimateApprovalTokenGuarded(ctx: CommandContext, input: z.
   const c = ctx.caller!;
   if (c.role === "staff" && !c.permissions.includes("estimates.create") && !c.permissions.includes("estimates.approve")) throw forbidden();
   return services.revokeEstimateApprovalToken(ctx, input);
+}
+
+async function updateBusinessSettingsGuarded(ctx: CommandContext, input: z.output<typeof S.settingsUpdateSchema>) {
+  const c = ctx.caller!;
+  if (c.role === "staff") {
+    const keys = Object.entries(input)
+      .filter(([, v]) => v !== undefined)
+      .map(([k]) => k);
+    const attendanceOnly = keys.length === 1 && keys[0] === "attendance";
+    const allowed = c.permissions.includes("settings.manage") || (attendanceOnly && c.permissions.includes("attendance.manage"));
+    if (!allowed) throw forbidden();
+  }
+  return settings.updateBusinessSettings(ctx, input);
 }
 
 async function markNotificationRead(ctx: CommandContext, input: z.output<typeof S.notificationReadSchema>) {

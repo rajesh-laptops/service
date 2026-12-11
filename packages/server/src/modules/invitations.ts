@@ -737,11 +737,11 @@ export async function acceptInvitation(
           id: decodedToken.uid,
           name: displayName,
           email: invitedEmail,
-          phone: phone ?? "",
+          phone: phone ?? null,
           designation,
           status: "active",
           updatedAt: FieldValue.serverTimestamp(),
-          ...(userSnap.exists ? {} : { activeJobs: 0, createdAt: FieldValue.serverTimestamp(), createdBy: String(inv.createdBy ?? "admin") }),
+          ...(userSnap.exists ? {} : { activeJobs: 0, availability: "available", createdAt: FieldValue.serverTimestamp(), createdBy: String(inv.createdBy ?? "admin") }),
         },
         { merge: true },
       );

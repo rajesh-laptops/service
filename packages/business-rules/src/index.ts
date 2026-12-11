@@ -527,13 +527,14 @@ export type InvoicePaymentStatus = (typeof INVOICE_PAYMENT_STATUSES)[number];
 
 export interface InvoiceItemInput {
   productName: string;
-  brand: string;
+  brand?: string | null;
   model?: string | null;
   quantity: number;
   unitPricePaise: number;
   discountPaise?: number;
 }
 export interface InvoiceItemLine extends InvoiceItemInput {
+  brand: string;
   model: string | null;
   discountPaise: number;
   grossPaise: number;
@@ -564,7 +565,7 @@ export function computeInvoiceTotals(items: readonly InvoiceItemInput[], gstRate
     const discountPaise = it.discountPaise ?? 0;
     const grossPaise = it.quantity * it.unitPricePaise;
     if (!Number.isInteger(discountPaise) || discountPaise < 0 || discountPaise > grossPaise) throw new Error(`Discount on “${it.productName}” can't be more than its price.`);
-    return { ...it, model: it.model?.trim() || null, discountPaise, grossPaise, amountPaise: grossPaise - discountPaise };
+    return { ...it, brand: it.brand?.trim() ?? "", model: it.model?.trim() || null, discountPaise, grossPaise, amountPaise: grossPaise - discountPaise };
   });
   const subtotalPaise = lines.reduce((s, l) => s + l.grossPaise, 0);
   const discountPaise = lines.reduce((s, l) => s + l.discountPaise, 0);
@@ -578,6 +579,7 @@ export function computeInvoiceTotals(items: readonly InvoiceItemInput[], gstRate
 export function resolveInvoicePayment(status: InvoicePaymentStatus, totalPaise: number, paidPaise?: number | null): number {
   if (status === "paid") return totalPaise;
   if (status === "unpaid") return 0;
+  if (totalPaise <= 0) throw new Error("Partial payment requires a total greater than ₹0.");
   const p = paidPaise ?? 0;
   if (!Number.isInteger(p) || p <= 0 || p >= totalPaise) throw new Error("For a partial payment, enter an amount more than ₹0 and less than the total.");
   return p;

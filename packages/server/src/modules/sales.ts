@@ -20,6 +20,7 @@ import type {
   listInvoicesSchema,
   recordRefurbishedSaleSchema,
   updateInvoicePaymentSchema,
+  updateInvoiceSchema,
   z,
 } from "@lsc/validation";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -247,17 +248,74 @@ export async function createInvoice(ctx: CommandContext, input: z.output<typeof 
   return out;
 }
 
+export async function updateInvoice(ctx: CommandContext, input: z.output<typeof updateInvoiceSchema>): Promise<InvoiceSummary> {
+  const caller = need(ctx, "invoices.create");
+  const actor = actorOf(ctx);
+  const totals = totalsOrThrow(input.items, input.gstRateBps);
+  const paidPaise = paidOrThrow(input.paymentStatus, totals.totalPaise, input.paidPaise);
+  const ref = invoices().doc(input.invoiceId);
+  const out = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound("Invoice");
+    const d = snap.data() as ProductInvoiceDoc;
+    const owns = isAdmin(caller) || caller.permissions.includes("invoices.view") || d.createdBy?.uid === caller.uid;
+    if (!owns) throw forbidden("You can only edit invoices you created.");
+    if (d.status === "cancelled") throw new AppError("BUSINESS_RULE", "Cancelled invoices cannot be edited.", { expose: true });
+    if (d.kind === "refurbished_sale" || d.saleId) {
+      throw new AppError("BUSINESS_RULE", "Laptop sale invoices cannot be edited here. Update the payment or cancel the sale instead.", { expose: true });
+    }
+    if (paidPaise < d.paidPaise && !isAdmin(caller)) {
+      throw forbidden("Only an admin can reduce the amount paid.");
+    }
+    const patch = {
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      items: totals.items,
+      subtotalPaise: totals.subtotalPaise,
+      discountPaise: totals.discountPaise,
+      taxableValuePaise: totals.taxableValuePaise,
+      gstRateBps: totals.gstRateBps,
+      cgstPaise: totals.cgstPaise,
+      sgstPaise: totals.sgstPaise,
+      totalPaise: totals.totalPaise,
+      paymentStatus: input.paymentStatus,
+      paidPaise,
+      balancePaise: totals.totalPaise - paidPaise,
+      paymentMethod: paidPaise > 0 ? (input.paymentMethod ?? d.paymentMethod ?? null) : null,
+      notes: input.notes ?? null,
+      pdfPath: null,
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    tx.update(ref, patch);
+    writeAudit(tx, {
+      action: "invoice.update",
+      actor,
+      targetType: "productInvoice",
+      targetId: ref.id,
+      summary: `Updated ${d.code} · ${input.customerName} · ₹${(totals.totalPaise / 100).toFixed(2)}`,
+      before: { customerName: d.customerName, totalPaise: d.totalPaise, paymentStatus: d.paymentStatus, paidPaise: d.paidPaise },
+      after: { customerName: input.customerName, totalPaise: totals.totalPaise, paymentStatus: input.paymentStatus, paidPaise },
+      requestId: ctx.requestId,
+    });
+    return summary({ ...d, ...patch }, false);
+  });
+  await storePdf(input.invoiceId);
+  return out;
+}
+
 export async function updateInvoicePayment(ctx: CommandContext, input: z.output<typeof updateInvoicePaymentSchema>) {
-  need(ctx, "invoices.create");
+  const caller = need(ctx, "invoices.create");
   const actor = actorOf(ctx);
   const ref = invoices().doc(input.invoiceId);
   const out = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound("Invoice");
     const d = snap.data() as ProductInvoiceDoc;
+    const owns = isAdmin(caller) || caller.permissions.includes("invoices.view") || d.createdBy?.uid === caller.uid;
+    if (!owns) throw forbidden("You can only update payments on invoices you created.");
     if (d.status === "cancelled") throw new AppError("BUSINESS_RULE", "This invoice was cancelled.", { expose: true });
     const paid = paidOrThrow(input.paymentStatus, d.totalPaise, input.paidPaise);
-    if (paid < d.paidPaise && !isAdmin(ctx.caller!)) throw forbidden("Only an admin can reduce the amount paid.");
+    if (paid < d.paidPaise && !isAdmin(caller)) throw forbidden("Only an admin can reduce the amount paid.");
     tx.update(ref, { paymentStatus: input.paymentStatus, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentMethod: paid > 0 ? (input.paymentMethod ?? d.paymentMethod ?? null) : null, pdfPath: null, updatedAt: FieldValue.serverTimestamp() });
     if (d.saleId) tx.update(sales().doc(d.saleId), { paymentStatus: input.paymentStatus, paidPaise: paid, updatedAt: FieldValue.serverTimestamp() });
     writeAudit(tx, { action: "invoice.payment", actor, targetType: "productInvoice", targetId: ref.id, summary: `${d.code}: ${d.paymentStatus} → ${input.paymentStatus} (${paid / 100})`, requestId: ctx.requestId });
@@ -294,12 +352,26 @@ export interface InvoiceListRow {
   customerPhone: string;
   itemCount: number;
   firstItem: string;
+  items: ProductInvoiceDoc["items"];
+  subtotalPaise: number;
+  discountPaise: number;
+  taxableValuePaise: number;
+  gstRateBps: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  taxPaise: number;
   totalPaise: number;
   paidPaise: number;
   balancePaise: number;
   paymentStatus: InvoicePaymentStatus;
+  paymentMethod: string | null;
+  notes: string | null;
+  serviceId: string | null;
   repairId: string | null;
   saleCode: string | null;
+  warrantyMonths: number | null;
+  cancelledReason: string | null;
+  business: ProductInvoiceDoc["business"];
   createdBy: string;
   issuedAtMs: number;
   shareToken: string;
@@ -315,9 +387,37 @@ export async function listInvoices(ctx: CommandContext, input: z.output<typeof l
   const rows = snap.docs.map((s) => {
     const d = s.data() as ProductInvoiceDoc;
     return {
-      id: s.id, code: d.code, kind: d.kind, status: d.status, customerName: d.customerName, customerPhone: d.customerPhone, itemCount: d.items.length,
-      firstItem: [d.items[0]?.brand, d.items[0]?.productName].filter(Boolean).join(" "), totalPaise: d.totalPaise, paidPaise: d.paidPaise, balancePaise: d.balancePaise,
-      paymentStatus: d.paymentStatus, repairId: d.repairId ?? null, saleCode: d.saleCode ?? null, createdBy: d.createdBy?.name ?? "", issuedAtMs: d.issuedAt?.toMillis?.() ?? 0, shareToken: d.shareToken,
+      id: s.id,
+      code: d.code,
+      kind: d.kind,
+      status: d.status,
+      customerName: d.customerName,
+      customerPhone: d.customerPhone,
+      itemCount: d.items.length,
+      firstItem: [d.items[0]?.brand, d.items[0]?.productName].filter(Boolean).join(" "),
+      items: d.items,
+      subtotalPaise: d.subtotalPaise,
+      discountPaise: d.discountPaise,
+      taxableValuePaise: d.taxableValuePaise,
+      gstRateBps: d.gstRateBps,
+      cgstPaise: d.cgstPaise,
+      sgstPaise: d.sgstPaise,
+      taxPaise: d.cgstPaise + d.sgstPaise,
+      totalPaise: d.totalPaise,
+      paidPaise: d.paidPaise,
+      balancePaise: d.balancePaise,
+      paymentStatus: d.paymentStatus,
+      paymentMethod: d.paymentMethod ?? null,
+      notes: d.notes ?? null,
+      serviceId: d.serviceId ?? null,
+      repairId: d.repairId ?? null,
+      saleCode: d.saleCode ?? null,
+      warrantyMonths: d.warrantyMonths ?? null,
+      cancelledReason: d.cancelledReason ?? null,
+      business: d.business,
+      createdBy: d.createdBy?.name ?? "",
+      issuedAtMs: d.issuedAt?.toMillis?.() ?? 0,
+      shareToken: d.shareToken,
       whatsappDelivery: d.whatsappDelivery ?? null,
     };
   });

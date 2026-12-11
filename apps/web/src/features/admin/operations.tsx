@@ -55,8 +55,14 @@ export function AdminBookingDetail({ bookingId }: { bookingId: string }) {
   const doc = useLiveDoc<BookingDoc>(ready ? `bookings/${bookingId}` : null, [ready, bookingId]);
   if (!doc.data) {
     return (
-      <PortalPage title={t("nav.items.bookings")}>
-        <Card><EmptyState icon={CalendarCheck2Icon} title={doc.status === "loading" ? t("common.loading") : t("errors.recordNotFoundTitle")} /></Card>
+      <PortalPage title={t("nav.items.bookings")} actions={<Button asChild variant="ghost"><Link href="/admin/bookings"><ChevronLeftIcon /> {t("common.back")}</Link></Button>}>
+        <Card>
+          <EmptyState
+            icon={CalendarCheck2Icon}
+            title={doc.status === "loading" ? t("common.loading") : doc.status === "error" ? t("errors.loadFailed") : t("errors.recordNotFoundTitle")}
+            description={doc.status === "error" ? doc.error?.message : undefined}
+          />
+        </Card>
       </PortalPage>
     );
   }
@@ -363,7 +369,7 @@ export function AdminServices() {
           <div className="flex flex-wrap items-center gap-2">
             {has("invoices.create") ? (
               <Button asChild variant="outline" data-testid="admin-services-invoice">
-                <Link href="/admin/invoices/new"><ReceiptIcon /> Invoice</Link>
+                <Link href="/admin/invoices/new"><ReceiptIcon /> Create Invoice</Link>
               </Button>
             ) : null}
             {has("services.create") ? (
@@ -415,12 +421,44 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
   const services = useLiveCollection<ServiceJobDoc>(ready && has("services.viewAll") ? "serviceJobs" : null, [where("customerId", "==", customerId), orderBy("createdAt", "desc")], [ready, customerId]);
   const payments = useLiveCollection<PaymentDoc>(ready && has("payments.view") ? "payments" : null, [where("customerId", "==", customerId), orderBy("createdAt", "desc")], [ready, customerId]);
   const invoices = useLiveCollection<InvoiceDoc>(ready && has("invoices.view") ? "invoices" : null, [where("customerId", "==", customerId), orderBy("createdAt", "desc")], [ready, customerId]);
-  if (!c.data) return <PortalPage title={t("customers.profile")}><Card><EmptyState icon={UsersIcon} title={c.status === "loading" ? t("common.loading") : t("errors.recordNotFoundTitle")} /></Card></PortalPage>;
+  if (!c.data) {
+    return (
+      <PortalPage title={t("customers.profile")} actions={<Button asChild variant="ghost"><Link href="/admin/customers"><ChevronLeftIcon /> {t("common.back")}</Link></Button>}>
+        <Card>
+          <EmptyState
+            icon={UsersIcon}
+            title={c.status === "loading" ? t("common.loading") : c.status === "error" ? t("errors.loadFailed") : t("errors.recordNotFoundTitle")}
+            description={c.status === "error" ? c.error?.message : undefined}
+          />
+        </Card>
+      </PortalPage>
+    );
+  }
   const p = c.data;
   return (
-    <PortalPage title={p.name} description={`${p.code} · ${formatPhone(p.phone)}`} actions={<>
-      {has("services.create") ? <Button asChild><Link href={`/admin/services/new?${new URLSearchParams({ name: p.name, phone: p.phone, ...(p.email ? { email: p.email } : {}), lang: p.preferredLocale }).toString()}`}>{t("customers.repairLaptop")}</Link></Button> : null}
-    </>}>
+    <PortalPage
+      title={p.name}
+      description={`${p.code} · ${formatPhone(p.phone)}`}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="ghost"><Link href="/admin/customers"><ChevronLeftIcon /> {t("common.back")}</Link></Button>
+          {has("invoices.create") ? (
+            <Button asChild variant="outline" data-testid="customer-create-invoice">
+              <Link href={`/admin/invoices/new?${new URLSearchParams({ customerName: p.name, customerPhone: p.phone }).toString()}`}>
+                <ReceiptIcon /> Create Invoice
+              </Link>
+            </Button>
+          ) : null}
+          {has("services.create") ? (
+            <Button asChild>
+              <Link href={`/admin/services/new?${new URLSearchParams({ name: p.name, phone: p.phone, ...(p.email ? { email: p.email } : {}), lang: p.preferredLocale }).toString()}`}>
+                {t("customers.repairLaptop")}
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+      }
+    >
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader><CardTitle>{t("customers.contact")}</CardTitle></CardHeader>
@@ -454,19 +492,52 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
         <Card>
           <CardHeader><CardTitle>{t("nav.items.bookings")}</CardTitle></CardHeader>
           <CardContent>
-            <ul className="space-y-2 text-sm">{(bookings.data ?? []).map((b) => <li key={b.id} className="flex justify-between"><span className="font-mono text-xs">{b.code}</span><BookingStatusBadge status={b.status} /></li>)}</ul>
+            {(bookings.data ?? []).length === 0 ? (
+              <EmptyState size="compact" icon={CalendarCheck2Icon} title={t("bookings.empty")} />
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {(bookings.data ?? []).map((b) => (
+                  <li key={b.id} className="flex items-center justify-between gap-2">
+                    <Link href={`/admin/bookings/${b.id}`} className="font-mono text-xs text-primary hover:underline">{b.code}</Link>
+                    <BookingStatusBadge status={b.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle>{t("nav.items.payments")}</CardTitle></CardHeader>
           <CardContent>
-            <ul className="space-y-2 text-sm">{(payments.data ?? []).map((x) => <li key={x.id} className="flex justify-between"><span className="font-mono text-xs">{x.code} · {t(`payments.types.${x.type}`)}</span><Money paise={x.amountPaise} /></li>)}</ul>
+            {(payments.data ?? []).length === 0 ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">No payments recorded yet.</p>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {(payments.data ?? []).map((x) => (
+                  <li key={x.id} className="flex justify-between gap-2">
+                    <span className="font-mono text-xs">{x.code} · {t(`payments.types.${x.type}`)}</span>
+                    <Money paise={x.amountPaise} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle>{t("nav.items.invoices")}</CardTitle></CardHeader>
           <CardContent>
-            <ul className="space-y-2 text-sm">{(invoices.data ?? []).map((x) => <li key={x.id} className="flex justify-between"><a className="font-mono text-xs text-primary hover:underline" href={`/api/invoices/${x.id}`} target="_blank" rel="noreferrer">{x.code}</a><span>{x.issuedAt ? formatDate(x.issuedAt.toDate(), locale) : ""}</span></li>)}</ul>
+            {(invoices.data ?? []).length === 0 ? (
+              <EmptyState size="compact" icon={ReceiptIcon} title={t("invoices.none")} />
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {(invoices.data ?? []).map((x) => (
+                  <li key={x.id} className="flex justify-between gap-2">
+                    <a className="font-mono text-xs text-primary hover:underline" href={`/api/invoices/${x.id}`} target="_blank" rel="noreferrer">{x.code}</a>
+                    <span className="text-xs text-muted-foreground">{x.issuedAt ? formatDate(x.issuedAt.toDate(), locale) : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
       </div>

@@ -153,6 +153,11 @@ export function WhatsAppTemplatesEditor() {
         </>
       }
     >
+      {settings.status === "error" ? (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
+          Could not load saved WhatsApp templates ({settings.error?.message ?? "unknown error"}). Showing default templates.
+        </div>
+      ) : null}
       <Card className="border-[#25D366]/30 bg-[#25D366]/5">
         <CardContent className="flex items-start gap-3 p-4 text-sm">
           <WhatsAppGlyph className="mt-0.5 size-5 shrink-0 text-[#25D366]" />

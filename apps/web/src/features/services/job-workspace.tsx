@@ -1,11 +1,11 @@
 "use client";
 
 import { calculateEstimate } from "@lsc/business-rules";
-import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, type EstimateLineType, type ServiceStatus } from "@lsc/constants";
+import { ESTIMATE_LINE_TYPES, PAYMENT_METHODS, problemSummary, type EstimateLineType, type ServiceStatus } from "@lsc/constants";
 import type { BusinessSettingsDoc, DiagnosisDoc, EstimateDoc, IntakeDoc, InventoryItemDoc, PaymentDoc, ServiceJobDoc, StaffProfile, TimelineEvent } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
-import { ArrowLeftIcon, CalendarClockIcon, ClipboardIcon, CopyIcon, FileDownIcon, Link2Icon, PlusIcon, ShieldOffIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, CalendarClockIcon, ClipboardIcon, CopyIcon, FileDownIcon, Link2Icon, PlusIcon, ReceiptIcon, ShieldOffIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -444,6 +444,25 @@ function JobActions({
         ]} />
       ) : null}
       {has("invoices.create") && job.approvedEstimateId && !job.finance.invoiceId ? <CommandButton command="generateInvoice" input={{ serviceId: job.id }} label={t("job.actions.invoice")} success={t("job.toasts.invoice")} testId="action-invoice" /> : null}
+      {has("invoices.create") ? (
+        <Button asChild size="sm" variant="outline" data-testid="action-create-invoice">
+          <Link
+            href={`/${isAdmin ? "admin" : "staff"}/invoices/new?${new URLSearchParams({
+              serviceId: job.id,
+              customerName: job.customerName,
+              customerPhone: job.customerPhone,
+              brand: job.laptop.brand,
+              model: job.laptop.model,
+              item: problemSummary(job.problems, job.problemDescription) || `${job.laptop.brand} ${job.laptop.model} repair`,
+              ...((job.finance.chargesTotalPaise || job.estimatedAmountPaise)
+                ? { amount: ((job.finance.chargesTotalPaise || job.estimatedAmountPaise || 0) / 100).toFixed(2) }
+                : {}),
+            }).toString()}`}
+          >
+            <ReceiptIcon /> Create Invoice
+          </Link>
+        </Button>
+      ) : null}
       {job.finance.invoiceId ? (
         <Button asChild size="sm" variant="outline">
           <a href={`/api/invoices/${job.finance.invoiceId}`} target="_blank" rel="noreferrer">

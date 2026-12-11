@@ -223,6 +223,8 @@ export function adminRouteAccess(pathname: string): { adminOnly?: boolean; permi
   ) {
     return { adminOnly: true };
   }
+  if (clean === "/admin/invoices/new") return { permission: "invoices.create" };
+  if (clean === "/admin/services/new") return { permission: "services.create" };
   const item = findActiveNavItem(NAVIGATION.admin, clean);
   if (!item?.permission) return null;
   return { permission: item.permission };

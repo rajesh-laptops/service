@@ -1,6 +1,6 @@
-import { computeAttendance, holidayOn, onApprovedLeave, parseClock, resolveAttendancePolicy } from "@lsc/business-rules";
+import { addDays, computeAttendance, dateKeysBetween, holidayOn, onApprovedLeave, parseClock, resolveAttendancePolicy } from "@lsc/business-rules";
 import { COLLECTIONS } from "@lsc/constants";
-import { attendanceAbsentSchema, attendanceCorrectionSchema, checkInSchema, leaveDecisionSchema, leaveRequestSchema, type z } from "@lsc/validation";
+import { attendanceAbsentSchema, attendanceCorrectionSchema, checkInSchema, leaveDecisionSchema, leaveRequestSchema, mediaObjectPath, type z } from "@lsc/validation";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { writeAudit, writeAuditNow } from "../audit";
 import { actorOf, SYSTEM_ACTOR, type CommandContext } from "../context";
@@ -20,6 +20,16 @@ function staffOnly(ctx: CommandContext) {
 
 const SHIFT_END_DEFAULT = "22:00";
 
+function isOwnAttendancePhoto(photoUrl: string, uid: string, date: string): boolean {
+  const normalized = mediaObjectPath(photoUrl).replace(/^\/+/, "");
+  const expectedPrefix = `attendance/${uid}/${date}/`;
+  const idx = normalized.indexOf(expectedPrefix);
+  if (idx === -1) return false;
+  if (idx > 0 && normalized[idx - 1] !== "/") return false;
+  const remainder = normalized.slice(idx + expectedPrefix.length);
+  return remainder.length > 0 && !remainder.includes("/");
+}
+
 /**
  * Check-in uses the server clock (never the device clock). One record per staff per business day.
  * Evidence: the selfie URL must be this staff member's own attendance upload for today. Blink
@@ -31,32 +41,61 @@ export async function checkIn(ctx: CommandContext, input: z.output<typeof checkI
   const settings = await getSettings();
   const now = new Date();
   const date = businessDateKey(now);
-  const shiftEnd = parseClock(settings.attendance.shiftEnd ?? SHIFT_END_DEFAULT);
+  const shiftEndStr = settings.attendance.shiftEnd ?? SHIFT_END_DEFAULT;
+  const shiftEnd = parseClock(shiftEndStr);
   if (businessMinuteOfDay(now) >= shiftEnd) {
-    throw new AppError("BUSINESS_RULE", `Working hours ended at ${settings.attendance.shiftEnd ?? SHIFT_END_DEFAULT}. Check-in is closed for today.`, { rule: "AFTER_HOURS" });
+    throw new AppError("BUSINESS_RULE", `Working hours ended at ${shiftEndStr}. Check-in is closed for today.`, { rule: "AFTER_HOURS" });
   }
   const photoUrl = input?.photoUrl ?? null;
-  if (photoUrl && !photoUrl.includes(`attendance/${c.uid}/${date}`)) {
+  if (photoUrl && !isOwnAttendancePhoto(photoUrl, c.uid, date)) {
     throw new AppError("VALIDATION_FAILED", "The check-in photo must be taken today on this account.", { rule: "PHOTO_MISMATCH" });
   }
   const verification = photoUrl ? (input?.blinkVerified ? "photo_blink" : "photo") : "none";
   const ref = attendance().doc(`${c.uid}_${date}`);
-  return db().runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
+  const yesterday = addDays(date, -1);
+  const yesterdayRef = attendance().doc(`${c.uid}_${yesterday}`);
+  const result = await db().runTransaction(async (tx) => {
+    const [snap, prevSnap] = await Promise.all([tx.get(ref), tx.get(yesterdayRef)]);
     // An automatic 11:00 record is upgraded by the person's own check-in (real time + selfie)
     // instead of blocking it; any other existing check-in is a duplicate.
     const upgradingAuto = snap.exists && snap.get("checkInMethod") === "auto" && !snap.get("checkOutAt");
-    if (snap.exists && snap.get("checkInAt") && !upgradingAuto) throw new AppError("CONFLICT", "You have already checked in today.", { rule: "ALREADY_CHECKED_IN" });
+    if (snap.exists && snap.get("checkInAt") && !upgradingAuto) {
+      throw new AppError("CONFLICT", "You have already checked in today.", { rule: "ALREADY_CHECKED_IN" });
+    }
+    // Opportunistically auto-close yesterday's session if it was left open (e.g. missed cron).
+    if (prevSnap.exists && prevSnap.get("checkInAt") && !prevSnap.get("checkOutAt")) {
+      const prevInAt = (prevSnap.get("checkInAt") as Timestamp).toDate();
+      const shiftClose = istInstant(yesterday, shiftEndStr);
+      const effectiveClose = shiftClose.getTime() < prevInAt.getTime() ? prevInAt : shiftClose;
+      const prevWorked = Math.max(0, Math.round((effectiveClose.getTime() - prevInAt.getTime()) / 60000));
+      tx.update(yesterdayRef, {
+        checkOutAt: Timestamp.fromDate(effectiveClose),
+        workedMinutes: prevWorked,
+        checkOutMethod: "auto",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
     const { late } = computeAttendance(businessMinuteOfDay(now), null, parseClock(settings.attendance.shiftStart), settings.attendance.graceMinutes);
     tx.set(ref, {
-      id: ref.id, staffId: c.uid, staffName: c.displayName, date,
-      checkInAt: Timestamp.fromDate(now), checkOutAt: null, workedMinutes: 0, late, corrected: false,
-      verification, checkInPhotoUrl: photoUrl, checkOutMethod: null, checkInMethod: "staff",
+      id: ref.id,
+      staffId: c.uid,
+      staffName: c.displayName,
+      date,
+      checkInAt: Timestamp.fromDate(now),
+      checkOutAt: null,
+      workedMinutes: 0,
+      late,
+      corrected: false,
+      verification,
+      checkInPhotoUrl: photoUrl,
+      checkOutMethod: null,
+      checkInMethod: "staff",
       ...(upgradingAuto ? { autoCheckInAt: snap.get("checkInAt") } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
     return { date, late, verification };
   });
+  return result;
 }
 
 export async function checkOut(ctx: CommandContext) {
@@ -94,14 +133,16 @@ export async function autoCloseAttendance(asOf: Date = new Date()): Promise<{ cl
   const dates = new Set<string>();
   for (const d of open.docs) {
     const date = d.get("date") as string;
-    if (date > today || (date === today && !todayClosed)) continue;
-    const closeAt = istInstant(date, shiftEnd);
+    if (!date || date > today || (date === today && !todayClosed)) continue;
+    const shiftCloseAt = istInstant(date, shiftEnd);
     const did = await db().runTransaction(async (tx) => {
       const snap = await tx.get(d.ref);
       if (!snap.exists || snap.get("checkOutAt") || !snap.get("checkInAt")) return false;
       const inAt = (snap.get("checkInAt") as Timestamp).toDate();
-      const worked = Math.max(0, Math.round((closeAt.getTime() - inAt.getTime()) / 60000));
-      tx.update(d.ref, { checkOutAt: Timestamp.fromDate(closeAt), workedMinutes: worked, checkOutMethod: "auto", updatedAt: FieldValue.serverTimestamp() });
+      // Never write a check-out earlier than check-in (e.g., an admin-corrected late check-in).
+      const effectiveCloseAt = shiftCloseAt.getTime() < inAt.getTime() ? inAt : shiftCloseAt;
+      const worked = Math.max(0, Math.round((effectiveCloseAt.getTime() - inAt.getTime()) / 60000));
+      tx.update(d.ref, { checkOutAt: Timestamp.fromDate(effectiveCloseAt), workedMinutes: worked, checkOutMethod: "auto", updatedAt: FieldValue.serverTimestamp() });
       return true;
     });
     if (did) {
@@ -126,10 +167,16 @@ export async function correctAttendance(ctx: CommandContext, input: z.output<typ
   return db().runTransaction(async (tx) => {
     const staff = await tx.get(db().collection(COLLECTIONS.users).doc(input.staffId));
     if (!staff.exists) throw notFound("Staff member");
+    const role = staff.get("role") as string | undefined;
+    if (role !== "staff" && role !== "admin") {
+      throw new AppError("VALIDATION_FAILED", "Attendance records can only be recorded for staff or admin accounts.");
+    }
     const before = await tx.get(ref);
     const inMin = parseClock(input.checkIn);
     const outMin = input.checkOut ? parseClock(input.checkOut) : null;
     const { late, workedMinutes } = computeAttendance(inMin, outMin, parseClock(settings.attendance.shiftStart), settings.attendance.graceMinutes);
+    const prevCheckInMethod = before.exists ? (before.get("checkInMethod") as "staff" | "auto" | "admin" | null | undefined) : undefined;
+    const prevAutoCheckInAt = before.exists ? before.get("autoCheckInAt") : undefined;
     const data = {
       id: ref.id,
       staffId: input.staffId,
@@ -142,6 +189,8 @@ export async function correctAttendance(ctx: CommandContext, input: z.output<typ
       corrected: true,
       verification: (before.get("verification") as string | undefined) ?? "none",
       checkInPhotoUrl: (before.get("checkInPhotoUrl") as string | undefined) ?? null,
+      checkInMethod: prevCheckInMethod ?? "admin",
+      ...(prevAutoCheckInAt ? { autoCheckInAt: prevAutoCheckInAt } : {}),
       checkOutMethod: input.checkOut ? "admin" : null,
       updatedAt: FieldValue.serverTimestamp(),
     };
@@ -153,8 +202,47 @@ export async function correctAttendance(ctx: CommandContext, input: z.output<typ
 
 export async function requestLeave(ctx: CommandContext, input: z.output<typeof leaveRequestSchema>) {
   const c = staffOnly(ctx);
+  const spanDays = dateKeysBetween(input.from, input.to).length;
+  if (spanDays > 60) {
+    throw new AppError("VALIDATION_FAILED", "Leave requests cannot exceed 60 days per request.", { expose: true });
+  }
+  const existing = await db().collection(COLLECTIONS.leaveRequests).where("staffId", "==", c.uid).limit(100).get();
+  const overlaps = existing.docs.some((d) => {
+    const st = d.get("status") as string;
+    if (st !== "pending" && st !== "approved") return false;
+    const from = d.get("from") as string;
+    const to = d.get("to") as string;
+    return from <= input.to && to >= input.from;
+  });
+  if (overlaps) {
+    throw new AppError("CONFLICT", "You already have a pending or approved leave request covering those dates.", { rule: "LEAVE_OVERLAP", expose: true });
+  }
   const ref = db().collection(COLLECTIONS.leaveRequests).doc();
-  await ref.set({ id: ref.id, staffId: c.uid, staffName: c.displayName, from: input.from, to: input.to, reason: input.reason, status: "pending", decisionNote: null, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+  const notifRef = db().collection(COLLECTIONS.notifications).doc();
+  const batch = db().batch();
+  batch.set(ref, {
+    id: ref.id,
+    staffId: c.uid,
+    staffName: c.displayName,
+    from: input.from,
+    to: input.to,
+    reason: input.reason,
+    status: "pending",
+    decisionNote: null,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  batch.set(notifRef, {
+    id: notifRef.id,
+    recipientUid: null,
+    recipientRole: "admin",
+    title: `Leave request from ${c.displayName}`,
+    body: `${input.from} to ${input.to}: ${input.reason}`,
+    link: "/admin/attendance",
+    read: false,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  await batch.commit();
   return { leaveId: ref.id };
 }
 
@@ -167,9 +255,24 @@ export async function decideLeave(ctx: CommandContext, input: z.output<typeof le
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound("Leave request");
     if (snap.get("status") !== "pending") throw new AppError("CONFLICT", "This request was already decided.");
-    if (snap.get("staffId") === c.uid) throw forbidden("You cannot approve your own leave.");
-    tx.update(ref, { status: input.decision, decisionNote: input.note ?? null, decidedBy: actor.uid, updatedAt: FieldValue.serverTimestamp() });
-    writeAudit(tx, { action: `leave.${input.decision}`, actor, targetType: "leave", targetId: ref.id, summary: `${snap.get("staffName")} ${snap.get("from")}–${snap.get("to")}`, requestId: ctx.requestId });
+    const staffId = snap.get("staffId") as string;
+    if (staffId === c.uid) throw forbidden("You cannot approve your own leave.");
+    const from = snap.get("from") as string;
+    const to = snap.get("to") as string;
+    const note = input.note ?? null;
+    tx.update(ref, { status: input.decision, decisionNote: note, decidedBy: actor.uid, updatedAt: FieldValue.serverTimestamp() });
+    const notifRef = db().collection(COLLECTIONS.notifications).doc();
+    tx.set(notifRef, {
+      id: notifRef.id,
+      recipientUid: staffId,
+      recipientRole: null,
+      title: input.decision === "approved" ? "Leave request approved" : "Leave request rejected",
+      body: `${from} to ${to}${note ? ` — ${note}` : ""}`,
+      link: "/staff/attendance",
+      read: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    writeAudit(tx, { action: `leave.${input.decision}`, actor, targetType: "leave", targetId: ref.id, summary: `${snap.get("staffName")} ${from}–${to}`, reason: note, requestId: ctx.requestId });
     return { leaveId: ref.id, status: input.decision };
   });
 }
@@ -178,11 +281,16 @@ export async function decideLeave(ctx: CommandContext, input: z.output<typeof le
 
 /** Active staff who take attendance, minus anyone on approved leave that day. */
 async function staffForDay(date: string) {
+  // Single-field range query on `to >= date` skips expired historical leaves without needing a composite index.
   const [staff, leaves] = await Promise.all([
     db().collection(COLLECTIONS.staffProfiles).where("status", "==", "active").get(),
-    db().collection(COLLECTIONS.leaveRequests).where("status", "==", "approved").get(),
+    db().collection(COLLECTIONS.leaveRequests).where("to", ">=", date).get(),
   ]);
-  const onLeave = new Set(leaves.docs.filter((l) => onApprovedLeave(date, [l.data() as { from: string; to: string; status: string }])).map((l) => l.get("staffId") as string));
+  const onLeave = new Set(
+    leaves.docs
+      .filter((l) => onApprovedLeave(date, [l.data() as { from: string; to: string; status: string }]))
+      .map((l) => l.get("staffId") as string),
+  );
   return staff.docs.map((d) => ({ uid: d.id, name: (d.get("name") as string) ?? "" })).filter((s) => !onLeave.has(s.uid));
 }
 
@@ -204,11 +312,16 @@ async function workingDayInfo(asOf: Date) {
 export async function sendAttendanceReminders(asOf: Date = new Date()): Promise<{ date: string; sent: number; skipped?: string }> {
   const day = await workingDayInfo(asOf);
   if (!day.working) return { date: day.date, sent: 0, skipped: day.reason ?? "not a working day" };
-  const staff = await staffForDay(day.date);
+  const [staff, existingSnap] = await Promise.all([
+    staffForDay(day.date),
+    attendance().where("date", "==", day.date).get(),
+  ]);
+  const alreadyCheckedIn = new Set(
+    existingSnap.docs.filter((d) => Boolean(d.get("checkInAt"))).map((d) => d.get("staffId") as string),
+  );
   let sent = 0;
   for (const s of staff) {
-    const already = await attendance().doc(`${s.uid}_${day.date}`).get();
-    if (already.exists && already.get("checkInAt")) continue;
+    if (alreadyCheckedIn.has(s.uid)) continue;
     const ref = db().collection(COLLECTIONS.notifications).doc(`att-remind-${day.date}-${s.uid}`);
     const created = await ref
       .create({
@@ -241,18 +354,35 @@ export async function autoCheckInAttendance(asOf: Date = new Date()): Promise<{ 
   const day = await workingDayInfo(asOf);
   if (!day.working) return { date: day.date, recorded: 0, skipped: day.reason ?? "not a working day" };
   const at = istInstant(day.date, "11:00");
-  const staff = await staffForDay(day.date);
+  const [staff, existingSnap] = await Promise.all([
+    staffForDay(day.date),
+    attendance().where("date", "==", day.date).get(),
+  ]);
+  const alreadyCheckedIn = new Set(
+    existingSnap.docs.filter((d) => Boolean(d.get("checkInAt"))).map((d) => d.get("staffId") as string),
+  );
   const { late } = computeAttendance(parseClock("11:00"), null, parseClock(day.settings.attendance.shiftStart), day.settings.attendance.graceMinutes);
   let recorded = 0;
   for (const s of staff) {
+    if (alreadyCheckedIn.has(s.uid)) continue;
     const ref = attendance().doc(`${s.uid}_${day.date}`);
     const did = await db().runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (snap.exists && snap.get("checkInAt")) return false;
       tx.set(ref, {
-        id: ref.id, staffId: s.uid, staffName: s.name, date: day.date,
-        checkInAt: Timestamp.fromDate(at), checkOutAt: null, workedMinutes: 0, late, corrected: false,
-        verification: "none", checkInPhotoUrl: null, checkOutMethod: null, checkInMethod: "auto",
+        id: ref.id,
+        staffId: s.uid,
+        staffName: s.name,
+        date: day.date,
+        checkInAt: Timestamp.fromDate(at),
+        checkOutAt: null,
+        workedMinutes: 0,
+        late,
+        corrected: false,
+        verification: "none",
+        checkInPhotoUrl: null,
+        checkOutMethod: null,
+        checkInMethod: "auto",
         updatedAt: FieldValue.serverTimestamp(),
       });
       return true;

@@ -1,8 +1,22 @@
 "use client";
 
-import { computeInvoiceTotals, GST_RATES_BPS, type InvoicePaymentStatus } from "@lsc/business-rules";
+import { computeInvoiceTotals, GST_RATES_BPS, type InvoiceItemLine, type InvoicePaymentStatus } from "@lsc/business-rules";
 import { LAPTOP_BRANDS, PAYMENT_METHODS } from "@lsc/constants";
-import { AlertCircleIcon, CheckCircle2Icon, FileDownIcon, Loader2Icon, PlusIcon, PrinterIcon, ReceiptIcon, RefreshCwIcon, SendIcon, Trash2Icon, XCircleIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  CheckCircle2Icon,
+  EyeIcon,
+  FileDownIcon,
+  Loader2Icon,
+  PencilIcon,
+  PlusIcon,
+  PrinterIcon,
+  ReceiptIcon,
+  RefreshCwIcon,
+  SendIcon,
+  Trash2Icon,
+  XCircleIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -30,6 +44,16 @@ export function rupeesToPaise(v: string): number {
   return Math.round(Number(s) * 100);
 }
 
+/** Normalize Indian 10-digit mobile input (accepts +91, 91, leading 0, spaces, hyphens, parentheses). */
+export function normalizeIndianMobile(raw: string): string | null {
+  const digits = raw.replace(/[\s\-()+]/g, "");
+  if (!/^\d+$/.test(digits)) return null;
+  if (/^[6-9]\d{9}$/.test(digits)) return digits;
+  if (/^0[6-9]\d{9}$/.test(digits)) return digits.slice(1);
+  if (/^91[6-9]\d{9}$/.test(digits)) return digits.slice(2);
+  return null;
+}
+
 /** Public link to the invoice PDF (works only with its secret token). */
 export function invoiceShareUrl(invoiceId: string, token: string): string {
   const origin = typeof window === "undefined" ? "https://laptoprefix.in" : window.location.origin;
@@ -44,7 +68,7 @@ export function invoiceWhatsappHref(o: { customerName: string; customerPhone: st
   const text = [
     `Hello ${o.customerName},`,
     ``,
-    `Thank you for your purchase at ${o.businessName ?? "Rajesh Laptop Repairs"}.`,
+    `Thank you for choosing ${o.businessName ?? "Rajesh Laptop Repairs"}.`,
     `Invoice ${o.code} — total Rs. ${amount}.`,
     ``,
     `Download your invoice (PDF): ${invoiceShareUrl(o.invoiceId, o.shareToken)}`,
@@ -66,31 +90,56 @@ function PaymentStatusBadge({ status }: { status: InvoicePaymentStatus }) {
   return <Badge tone={status === "paid" ? "success" : status === "partial" ? "warning" : "neutral"}>{PAYMENT_STATUS_LABEL[status]}</Badge>;
 }
 
-/** GST rate, payment status, amount received and method — shared by invoices and laptop sales. */
-function PaymentFields({ gst, setGst, status, setStatus, paid, setPaid, method, setMethod, totalPaise, errors }: {
-  gst: number; setGst: (v: number) => void; status: InvoicePaymentStatus; setStatus: (v: InvoicePaymentStatus) => void;
-  paid: string; setPaid: (v: string) => void; method: string; setMethod: (v: string) => void; totalPaise: number; errors: Record<string, string>;
+/** GST rate (optional), payment status, amount received and method — shared by invoices and laptop sales. */
+function PaymentFields({
+  gst,
+  setGst,
+  showGst = true,
+  status,
+  setStatus,
+  paid,
+  setPaid,
+  method,
+  setMethod,
+  totalPaise,
+  errors,
+  idPrefix = "invoice",
+}: {
+  gst: number;
+  setGst: (v: number) => void;
+  showGst?: boolean;
+  status: InvoicePaymentStatus;
+  setStatus: (v: InvoicePaymentStatus) => void;
+  paid: string;
+  setPaid: (v: string) => void;
+  method: string;
+  setMethod: (v: string) => void;
+  totalPaise: number;
+  errors: Record<string, string>;
+  idPrefix?: string;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="GST">
-        <select className={inputClassName} value={gst} onChange={(e) => setGst(Number(e.target.value))} data-testid="invoice-gst">
-          {GST_RATES_BPS.map((r) => <option key={r} value={r}>{r === 0 ? "No GST" : `${r / 100}% (CGST ${r / 200}% + SGST ${r / 200}%)`}</option>)}
-        </select>
-      </Field>
+      {showGst ? (
+        <Field label="GST (optional)">
+          <select className={inputClassName} value={gst} onChange={(e) => setGst(Number(e.target.value))} data-testid={`${idPrefix}-gst`}>
+            {GST_RATES_BPS.map((r) => <option key={r} value={r}>{r === 0 ? "No GST" : `${r / 100}% (CGST ${r / 200}% + SGST ${r / 200}%)`}</option>)}
+          </select>
+        </Field>
+      ) : null}
       <Field label="Payment status">
-        <select className={inputClassName} value={status} onChange={(e) => setStatus(e.target.value as InvoicePaymentStatus)} data-testid="invoice-payment-status">
+        <select className={inputClassName} value={status} onChange={(e) => setStatus(e.target.value as InvoicePaymentStatus)} data-testid={`${idPrefix}-payment-status`}>
           {(["paid", "partial", "unpaid"] as const).map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABEL[s]}</option>)}
         </select>
       </Field>
       {status === "partial" ? (
-        <Field label="Amount received (₹)" error={errors.paidPaise} hint={totalPaise ? `Must be less than the total` : undefined}>
-          <Input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder="0.00" data-testid="invoice-paid" />
+        <Field label="Amount received (₹)" error={errors.paidPaise} hint={totalPaise > 0 ? "Must be more than ₹0 and less than the total" : "Total must be greater than ₹0"}>
+          <Input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder="0.00" data-testid={`${idPrefix}-paid`} />
         </Field>
       ) : null}
       {status !== "unpaid" ? (
         <Field label="Payment method">
-          <select className={inputClassName} value={method} onChange={(e) => setMethod(e.target.value)} data-testid="invoice-method">
+          <select className={inputClassName} value={method} onChange={(e) => setMethod(e.target.value)} data-testid={`${idPrefix}-method`}>
             {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m] ?? m}</option>)}
           </select>
         </Field>
@@ -146,6 +195,162 @@ interface Issued {
   shareToken: string;
   duplicate?: boolean;
   whatsappDelivery?: WhatsAppDeliveryState | null;
+}
+
+interface InvoicePreviewData {
+  invoiceId?: string;
+  code: string;
+  status?: "issued" | "cancelled";
+  customerName: string;
+  customerPhone: string;
+  items: InvoiceItemLine[];
+  subtotalPaise: number;
+  discountPaise: number;
+  taxableValuePaise: number;
+  gstRateBps: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  totalPaise: number;
+  paymentStatus: InvoicePaymentStatus;
+  paidPaise: number;
+  balancePaise: number;
+  paymentMethod?: string | null;
+  notes?: string | null;
+  repairId?: string | null;
+  saleCode?: string | null;
+  issuedAtMs?: number;
+  shareToken?: string;
+  businessName?: string;
+}
+
+function InvoicePreviewDialog({
+  preview,
+  open,
+  onOpenChange,
+  onEdit,
+}: {
+  preview: InvoicePreviewData | null;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onEdit?: () => void;
+}) {
+  if (!preview) return null;
+  const isSaved = Boolean(preview.invoiceId);
+  const dateLabel = preview.issuedAtMs
+    ? new Date(preview.issuedAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+    : new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="invoice-preview-dialog">
+        <DialogHeader>
+          <DialogTitle className="flex flex-wrap items-center gap-2">
+            <span>{isSaved ? `Invoice ${preview.code}` : "Invoice preview"}</span>
+            {preview.status === "cancelled" ? <Badge tone="danger">Cancelled</Badge> : <PaymentStatusBadge status={preview.paymentStatus} />}
+          </DialogTitle>
+          <DialogDescription>
+            {preview.businessName ?? "Rajesh Laptop Repairs"} · {dateLabel}
+            {preview.repairId ? ` · Repair ${preview.repairId}` : ""}
+            {preview.saleCode ? ` · Sale ${preview.saleCode}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 rounded-xl border border-border bg-card p-4 text-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+            <div>
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Bill to</p>
+              <p className="mt-0.5 font-semibold">{preview.customerName || "—"}</p>
+              <p className="text-xs text-muted-foreground">{preview.customerPhone || "—"}</p>
+            </div>
+            <div className="text-right text-xs text-muted-foreground">
+              <p className="font-mono font-semibold text-foreground">{preview.code}</p>
+              <p>{dateLabel}</p>
+              {preview.paymentMethod && preview.paidPaise > 0 ? <p>Method: {PAYMENT_METHOD_LABEL[preview.paymentMethod] ?? preview.paymentMethod}</p> : null}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs sm:text-sm">
+              <thead className="border-b border-border text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="py-1.5 pr-2">Item / Service</th>
+                  <th className="px-2 py-1.5 text-right">Qty</th>
+                  <th className="px-2 py-1.5 text-right">Rate</th>
+                  <th className="px-2 py-1.5 text-right">Disc.</th>
+                  <th className="py-1.5 pl-2 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {preview.items.map((it, idx) => {
+                  const sub = [it.brand, it.model].filter(Boolean).join(" · ");
+                  return (
+                    <tr key={`${it.productName}-${idx}`}>
+                      <td className="py-2 pr-2">
+                        <p className="font-medium">{it.productName}</p>
+                        {sub ? <p className="text-xs text-muted-foreground">{sub}</p> : null}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">{it.quantity}</td>
+                      <td className="px-2 py-2 text-right"><Money paise={it.unitPricePaise} /></td>
+                      <td className="px-2 py-2 text-right text-muted-foreground">{it.discountPaise > 0 ? <Money paise={-it.discountPaise} /> : "—"}</td>
+                      <td className="py-2 pl-2 text-right font-medium"><Money paise={it.amountPaise} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="ml-auto max-w-xs space-y-1.5 border-t border-border pt-3 text-sm">
+            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Subtotal</span><Money paise={preview.subtotalPaise} /></div>
+            {preview.discountPaise > 0 ? <div className="flex justify-between gap-4"><span className="text-muted-foreground">Discount</span><Money paise={-preview.discountPaise} /></div> : null}
+            {preview.gstRateBps > 0 ? (
+              <>
+                <div className="flex justify-between gap-4"><span className="text-muted-foreground">Taxable value</span><Money paise={preview.taxableValuePaise} /></div>
+                <div className="flex justify-between gap-4"><span className="text-muted-foreground">CGST ({preview.gstRateBps / 200}%)</span><Money paise={preview.cgstPaise} /></div>
+                <div className="flex justify-between gap-4"><span className="text-muted-foreground">SGST ({preview.gstRateBps / 200}%)</span><Money paise={preview.sgstPaise} /></div>
+              </>
+            ) : null}
+            <div className="flex justify-between gap-4 border-t border-border pt-1.5 text-base font-bold"><span>Total</span><Money paise={preview.totalPaise} /></div>
+            <div className="flex justify-between gap-4 text-xs"><span className="text-muted-foreground">Paid</span><Money paise={preview.paidPaise} /></div>
+            {preview.balancePaise > 0 ? <div className="flex justify-between gap-4 text-xs font-semibold text-warning"><span>Balance due</span><Money paise={preview.balancePaise} /></div> : null}
+          </div>
+
+          {preview.notes ? (
+            <div className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">Notes</p>
+              <p className="mt-0.5 whitespace-pre-wrap">{preview.notes}</p>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {isSaved && preview.invoiceId ? (
+            <>
+              {onEdit ? (
+                <Button variant="outline" size="sm" onClick={() => { onOpenChange(false); onEdit(); }}>
+                  <PencilIcon /> Edit
+                </Button>
+              ) : null}
+              <Button asChild variant="outline" size="sm">
+                <a href={`/api/product-invoices/${preview.invoiceId}?download=1`}><FileDownIcon /> Download PDF</a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <a href={`/api/product-invoices/${preview.invoiceId}`} target="_blank" rel="noreferrer"><PrinterIcon /> Print PDF</a>
+              </Button>
+              {preview.status !== "cancelled" && preview.shareToken ? (
+                <Button asChild size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5a]">
+                  <a href={invoiceWhatsappHref({ customerName: preview.customerName, customerPhone: preview.customerPhone, code: preview.code, totalPaise: preview.totalPaise, invoiceId: preview.invoiceId, shareToken: preview.shareToken, businessName: preview.businessName })} target="_blank" rel="noopener noreferrer">
+                    <SendIcon /> Share on WhatsApp
+                  </a>
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Close</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function WhatsAppStatusBadge({ delivery }: { delivery?: WhatsAppDeliveryState | null }) {
@@ -208,22 +413,25 @@ function RetryWhatsAppButton({
   );
 }
 
-/** Shown after an invoice is created: automatic WhatsApp PDF status, download, print and manual fallback. */
+/** Shown after an invoice is created: automatic WhatsApp PDF status, preview, download, print and manual fallback. */
 export function InvoiceIssuedPanel({
   issued,
   onNew,
   historyHref,
   title = "Invoice created",
   onWhatsAppChange,
+  previewData,
 }: {
   issued: Issued;
   onNew?: () => void;
   historyHref?: string;
   title?: string;
   onWhatsAppChange?: (next: WhatsAppDeliveryState) => void;
+  previewData?: InvoicePreviewData | null;
 }) {
   const pdf = `/api/product-invoices/${issued.invoiceId}`;
   const [override, setOverride] = useState<{ invoiceId: string; delivery: WhatsAppDeliveryState } | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const delivery = override?.invoiceId === issued.invoiceId ? override.delivery : (issued.whatsappDelivery ?? null);
 
   const sentOk = delivery?.status === "sent" || delivery?.status === "delivered" || delivery?.status === "read";
@@ -281,19 +489,97 @@ export function InvoiceIssuedPanel({
         <Button asChild className="bg-[#25D366] text-white hover:bg-[#1ebe5a]" data-testid="invoice-whatsapp">
           <a href={invoiceWhatsappHref(issued)} target="_blank" rel="noopener noreferrer"><SendIcon /> {sentOk ? "Open WhatsApp chat" : "Send PDF on WhatsApp"}</a>
         </Button>
+        {previewData ? (
+          <Button type="button" variant="outline" onClick={() => setPreviewOpen(true)} data-testid="invoice-issued-preview">
+            <EyeIcon /> Preview
+          </Button>
+        ) : null}
         <Button asChild variant="outline"><a href={`${pdf}?download=1`} data-testid="invoice-download"><FileDownIcon /> Download</a></Button>
         <Button asChild variant="outline"><a href={pdf} target="_blank" rel="noreferrer" data-testid="invoice-print"><PrinterIcon /> Print</a></Button>
         {onNew ? <Button variant="ghost" onClick={onNew}><PlusIcon /> New invoice</Button> : null}
         {historyHref ? <Button asChild variant="ghost"><Link href={historyHref}><ReceiptIcon /> Invoice history</Link></Button> : null}
       </div>
+
+      {previewData ? <InvoicePreviewDialog preview={previewData} open={previewOpen} onOpenChange={setPreviewOpen} /> : null}
     </div>
   );
 }
 
-/* ------------------------------ invoice builder ----------------------------- */
+/* ------------------------------ shared invoice validation ----------------------------- */
 
-interface ItemRow { key: string; productName: string; brand: string; model: string; quantity: string; unitPrice: string; discount: string }
-const blankItem = (): ItemRow => ({ key: newRequestId(), productName: "", brand: "", model: "", quantity: "1", unitPrice: "", discount: "" });
+interface ItemRow {
+  key: string;
+  productName: string;
+  brand: string;
+  model: string;
+  quantity: string;
+  unitPrice: string;
+  discount: string;
+}
+
+const blankItem = (prefill?: Partial<Omit<ItemRow, "key">>): ItemRow => ({
+  key: newRequestId(),
+  productName: prefill?.productName ?? "",
+  brand: prefill?.brand ?? "",
+  model: prefill?.model ?? "",
+  quantity: prefill?.quantity ?? "1",
+  unitPrice: prefill?.unitPrice ?? "",
+  discount: prefill?.discount ?? "",
+});
+
+function parseItemRows(items: ItemRow[]) {
+  return items.map((r) => ({
+    productName: r.productName.trim(),
+    brand: r.brand.trim(),
+    model: r.model.trim() || null,
+    quantity: Number(r.quantity),
+    unitPricePaise: rupeesToPaise(r.unitPrice),
+    discountPaise: rupeesToPaise(r.discount),
+  }));
+}
+
+function validateInvoiceDraft(args: {
+  customerName: string;
+  customerPhone: string;
+  parsed: ReturnType<typeof parseItemRows>;
+  totals: ReturnType<typeof computeInvoiceTotals> | null;
+  status: InvoicePaymentStatus;
+  paid: string;
+}): { errors: Record<string, string>; normalizedPhone: string | null; paidPaise: number | undefined } {
+  const errs: Record<string, string> = {};
+  if (args.customerName.trim().length < 2) errs.customerName = "Enter the customer's name.";
+  else if (args.customerName.trim().length > 80) errs.customerName = "Customer name must be 80 characters or fewer.";
+
+  const normalizedPhone = normalizeIndianMobile(args.customerPhone);
+  if (!normalizedPhone) errs.customerPhone = "Enter a valid 10-digit mobile number.";
+
+  if (!args.parsed.length) errs.items = "Add at least one item or repair charge.";
+  args.parsed.forEach((p, i) => {
+    if (!p.productName) errs[`items.${i}.productName`] = "Required";
+    else if (p.productName.length > 120) errs[`items.${i}.productName`] = "Max 120 characters";
+    if (p.brand.length > 60) errs[`items.${i}.brand`] = "Max 60 characters";
+    if (p.model && p.model.length > 80) errs[`items.${i}.model`] = "Max 80 characters";
+    if (!Number.isInteger(p.quantity) || p.quantity < 1 || p.quantity > 999) errs[`items.${i}.quantity`] = "Enter 1–999";
+    if (!Number.isFinite(p.unitPricePaise) || p.unitPricePaise <= 0) errs[`items.${i}.unitPricePaise`] = "Enter a valid price";
+    else if (p.unitPricePaise > 1_000_000_000) errs[`items.${i}.unitPricePaise`] = "Amount is too large";
+    if (!Number.isFinite(p.discountPaise) || p.discountPaise < 0) errs[`items.${i}.discountPaise`] = "Enter a valid discount";
+    else if (Number.isFinite(p.unitPricePaise) && p.quantity >= 1 && p.discountPaise > p.quantity * p.unitPricePaise) {
+      errs[`items.${i}.discountPaise`] = "More than the price";
+    }
+  });
+
+  const paidPaise = args.status === "partial" ? rupeesToPaise(args.paid) : undefined;
+  if (args.status === "partial" && args.totals) {
+    if (args.totals.totalPaise <= 0) {
+      errs.paidPaise = "Partial payment requires a total greater than ₹0.";
+    } else if (!Number.isFinite(paidPaise!) || paidPaise! <= 0 || paidPaise! >= args.totals.totalPaise) {
+      errs.paidPaise = "Enter an amount more than 0 and less than the total.";
+    }
+  }
+  return { errors: errs, normalizedPhone, paidPaise };
+}
+
+/* ------------------------------ invoice builder ----------------------------- */
 
 export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
   const { profile } = useAuth();
@@ -302,8 +588,17 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
   const [requestId, setRequestId] = useState(newRequestId);
   const [customerName, setCustomerName] = useState(() => searchParams?.get("customerName") ?? "");
   const [customerPhone, setCustomerPhone] = useState(() => searchParams?.get("customerPhone") ?? "");
-  const [serviceId] = useState(() => searchParams?.get("serviceId") ?? "");
-  const [items, setItems] = useState<ItemRow[]>(() => [blankItem()]);
+  const [serviceId, setServiceId] = useState(() => searchParams?.get("serviceId") ?? "");
+  const [items, setItems] = useState<ItemRow[]>(() => {
+    const item = searchParams?.get("item") ?? "";
+    const brand = searchParams?.get("brand") ?? "";
+    const model = searchParams?.get("model") ?? "";
+    const amount = searchParams?.get("amount") ?? "";
+    if (item || brand || model || amount) {
+      return [blankItem({ productName: item, brand, model, unitPrice: amount })];
+    }
+    return [blankItem()];
+  });
   const [gst, setGst] = useState(0);
   const [status, setStatus] = useState<InvoicePaymentStatus>("paid");
   const [paid, setPaid] = useState("");
@@ -312,8 +607,10 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
+  const [issuedPreview, setIssuedPreview] = useState<InvoicePreviewData | null>(null);
+  const [draftPreviewOpen, setDraftPreviewOpen] = useState(false);
 
-  const parsed = items.map((r) => ({ productName: r.productName.trim(), brand: r.brand.trim(), model: r.model.trim() || null, quantity: Number(r.quantity), unitPricePaise: rupeesToPaise(r.unitPrice), discountPaise: rupeesToPaise(r.discount) }));
+  const parsed = useMemo(() => parseItemRows(items), [items]);
   const totals = useMemo(() => {
     try {
       const ok = parsed.every((p) => Number.isInteger(p.quantity) && p.quantity >= 1 && Number.isFinite(p.unitPricePaise) && Number.isFinite(p.discountPaise) && p.discountPaise <= p.quantity * p.unitPricePaise);
@@ -321,41 +618,87 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
     } catch {
       return null;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- parsed is derived from items
-  }, [items, gst]);
+  }, [parsed, gst]);
 
-  const setItem = (key: string, patch: Partial<ItemRow>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  const clearError = (key: string) => {
+    setErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const setItem = (key: string, idx: number, patch: Partial<ItemRow>) => {
+    setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+    for (const field of Object.keys(patch)) {
+      const mapped = field === "unitPrice" ? "unitPricePaise" : field === "discount" ? "discountPaise" : field;
+      clearError(`items.${idx}.${mapped}`);
+    }
+  };
 
   const reset = () => {
     setRequestId(newRequestId());
-    setCustomerName(""); setCustomerPhone(""); setItems([blankItem()]); setGst(0); setStatus("paid"); setPaid(""); setMethod("cash"); setNotes(""); setErrors({}); setIssued(null);
+    setCustomerName("");
+    setCustomerPhone("");
+    setServiceId("");
+    setItems([blankItem()]);
+    setGst(0);
+    setStatus("paid");
+    setPaid("");
+    setMethod("cash");
+    setNotes("");
+    setErrors({});
+    setIssued(null);
+    setIssuedPreview(null);
   };
+
+  const draftPreview = useMemo<InvoicePreviewData | null>(() => {
+    if (!totals) return null;
+    const paidPaise = status === "paid" ? totals.totalPaise : status === "unpaid" ? 0 : Math.max(0, Math.min(totals.totalPaise, Number.isFinite(rupeesToPaise(paid)) ? rupeesToPaise(paid) : 0));
+    return {
+      code: "DRAFT PREVIEW",
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      items: totals.items,
+      subtotalPaise: totals.subtotalPaise,
+      discountPaise: totals.discountPaise,
+      taxableValuePaise: totals.taxableValuePaise,
+      gstRateBps: totals.gstRateBps,
+      cgstPaise: totals.cgstPaise,
+      sgstPaise: totals.sgstPaise,
+      totalPaise: totals.totalPaise,
+      paymentStatus: status,
+      paidPaise,
+      balancePaise: Math.max(0, totals.totalPaise - paidPaise),
+      paymentMethod: status === "unpaid" ? null : method,
+      notes: notes.trim() || null,
+    };
+  }, [totals, status, paid, customerName, customerPhone, method, notes]);
+
+  function openDraftPreview() {
+    const check = validateInvoiceDraft({ customerName, customerPhone, parsed, totals, status, paid });
+    setErrors(check.errors);
+    if (Object.keys(check.errors).length || !draftPreview) {
+      toast.error("Please fix the highlighted fields before previewing.");
+      return;
+    }
+    setDraftPreviewOpen(true);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const errs: Record<string, string> = {};
-    if (customerName.trim().length < 2) errs.customerName = "Enter the customer's name.";
-    if (!/^(\+?91)?[6-9]\d{9}$/.test(customerPhone.replace(/[\s-]/g, ""))) errs.customerPhone = "Enter a valid 10-digit mobile number.";
-    parsed.forEach((p, i) => {
-      if (!p.productName) errs[`items.${i}.productName`] = "Required";
-      if (!p.brand) errs[`items.${i}.brand`] = "Required";
-      if (!Number.isInteger(p.quantity) || p.quantity < 1) errs[`items.${i}.quantity`] = "At least 1";
-      if (!Number.isFinite(p.unitPricePaise) || p.unitPricePaise <= 0) errs[`items.${i}.unitPricePaise`] = "Enter a price";
-      if (!Number.isFinite(p.discountPaise)) errs[`items.${i}.discountPaise`] = "Invalid";
-      else if (p.discountPaise > p.quantity * p.unitPricePaise) errs[`items.${i}.discountPaise`] = "More than the price";
-    });
-    const paidPaise = status === "partial" ? rupeesToPaise(paid) : undefined;
-    if (status === "partial" && totals && (!Number.isFinite(paidPaise!) || paidPaise! <= 0 || paidPaise! >= totals.totalPaise)) errs.paidPaise = "Enter an amount more than 0 and less than the total.";
-    setErrors(errs);
-    if (Object.keys(errs).length) return;
+    const check = validateInvoiceDraft({ customerName, customerPhone, parsed, totals, status, paid });
+    setErrors(check.errors);
+    if (Object.keys(check.errors).length || !check.normalizedPhone) return;
     setBusy(true);
     const res = await runCommand<Issued>("createInvoice", {
       customerName: customerName.trim(),
-      customerPhone: customerPhone.replace(/[\s-]/g, ""),
+      customerPhone: check.normalizedPhone,
       items: parsed,
       gstRateBps: gst,
       paymentStatus: status,
-      paidPaise,
+      paidPaise: check.paidPaise,
       paymentMethod: status === "unpaid" ? undefined : method,
       serviceId: serviceId || undefined,
       notes: notes.trim() || undefined,
@@ -370,6 +713,30 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
       return;
     }
     setIssued(res.data);
+    if (totals) {
+      const finalPaid = status === "paid" ? totals.totalPaise : status === "unpaid" ? 0 : (check.paidPaise ?? 0);
+      setIssuedPreview({
+        invoiceId: res.data.invoiceId,
+        code: res.data.code,
+        status: "issued",
+        customerName: res.data.customerName,
+        customerPhone: res.data.customerPhone,
+        items: totals.items,
+        subtotalPaise: totals.subtotalPaise,
+        discountPaise: totals.discountPaise,
+        taxableValuePaise: totals.taxableValuePaise,
+        gstRateBps: totals.gstRateBps,
+        cgstPaise: totals.cgstPaise,
+        sgstPaise: totals.sgstPaise,
+        totalPaise: res.data.totalPaise,
+        paymentStatus: status,
+        paidPaise: finalPaid,
+        balancePaise: Math.max(0, res.data.totalPaise - finalPaid),
+        paymentMethod: status === "unpaid" ? null : method,
+        notes: notes.trim() || null,
+        shareToken: res.data.shareToken,
+      });
+    }
     toast.success(`Invoice ${res.data.code} created`);
   }
 
@@ -378,25 +745,54 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
   }
 
   return (
-    <PortalPage title="New invoice" description="Bill products or accessories. Totals and the invoice number are calculated by the system." actions={<Button asChild variant="outline"><Link href={historyHref}><ReceiptIcon /> Invoice history</Link></Button>}>
+    <PortalPage
+      title="New invoice"
+      description="Create an optional invoice for laptop repairs, products, or accessories. Totals and invoice numbers are calculated automatically."
+      actions={<Button asChild variant="outline"><Link href={historyHref}><ReceiptIcon /> Invoice history</Link></Button>}
+    >
       {issued ? (
-        <InvoiceIssuedPanel issued={issued} onNew={reset} historyHref={historyHref} />
+        <InvoiceIssuedPanel issued={issued} onNew={reset} historyHref={historyHref} previewData={issuedPreview} />
       ) : (
         <form onSubmit={submit} className="space-y-6" noValidate data-testid="invoice-form">
+          {serviceId ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-soft/40 px-4 py-2.5 text-sm">
+              <span>Linked to repair job <span className="font-mono text-xs font-semibold">{serviceId}</span> (optional).</span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setServiceId("")}>Unlink repair</Button>
+            </div>
+          ) : null}
+
           <section className="liquid-card space-y-4 rounded-2xl p-5">
             <h2 className="font-semibold">Customer</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Customer name *" error={errors.customerName}><Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} autoComplete="off" data-testid="invoice-customer-name" /></Field>
-              <Field label="Mobile number *" error={errors.customerPhone}><Input inputMode="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="98765 43210" data-testid="invoice-customer-phone" /></Field>
+              <Field label="Customer name *" error={errors.customerName}>
+                <Input
+                  value={customerName}
+                  onChange={(e) => { setCustomerName(e.target.value); clearError("customerName"); }}
+                  autoComplete="off"
+                  data-testid="invoice-customer-name"
+                />
+              </Field>
+              <Field label="Mobile number *" error={errors.customerPhone}>
+                <Input
+                  inputMode="tel"
+                  value={customerPhone}
+                  onChange={(e) => { setCustomerPhone(e.target.value); clearError("customerPhone"); }}
+                  placeholder="98765 43210"
+                  data-testid="invoice-customer-phone"
+                />
+              </Field>
             </div>
           </section>
 
           <section className="liquid-card space-y-4 rounded-2xl p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-semibold">Products</h2>
-              <Button type="button" variant="outline" size="sm" onClick={() => setItems((xs) => [...xs, blankItem()])} disabled={items.length >= 50} data-testid="invoice-add-item"><PlusIcon /> Add product</Button>
+              <div>
+                <h2 className="font-semibold">Items &amp; repair charges</h2>
+                <p className="text-xs text-muted-foreground">Brand, model, and discount are optional.</p>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => setItems((xs) => [...xs, blankItem()])} disabled={items.length >= 50} data-testid="invoice-add-item"><PlusIcon /> Add item</Button>
             </div>
-            {errors.items ? <p className="text-xs text-destructive">{errors.items}</p> : null}
+            {errors.items ? <p className="text-xs text-destructive" role="alert">{errors.items}</p> : null}
             <div className="space-y-4">
               {items.map((r, i) => {
                 const p = parsed[i]!;
@@ -404,21 +800,31 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
                 return (
                   <div key={r.key} className="rounded-xl border border-border p-4" data-testid={`invoice-item-${i}`}>
                     <div className="mb-3 flex items-center justify-between">
-                      <span className="text-sm font-medium text-muted-foreground">Product {i + 1}</span>
+                      <span className="text-sm font-medium text-muted-foreground">Item {i + 1}</span>
                       <div className="flex items-center gap-3 text-sm">
                         {line !== null && line >= 0 ? <Money paise={line} className="font-semibold" /> : null}
-                        {items.length > 1 ? <Button type="button" variant="ghost" size="sm" aria-label={`Remove product ${i + 1}`} onClick={() => setItems((xs) => xs.filter((x) => x.key !== r.key))}><Trash2Icon /></Button> : null}
+                        {items.length > 1 ? <Button type="button" variant="ghost" size="sm" aria-label={`Remove item ${i + 1}`} onClick={() => setItems((xs) => xs.filter((x) => x.key !== r.key))}><Trash2Icon /></Button> : null}
                       </div>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-6">
-                      <Field className="sm:col-span-3" label="Product name *" error={errors[`items.${i}.productName`]}><Input value={r.productName} onChange={(e) => setItem(r.key, { productName: e.target.value })} placeholder="e.g. Laptop charger 65W" /></Field>
-                      <Field className="sm:col-span-3" label="Brand *" error={errors[`items.${i}.brand`]}>
-                        <Input list="invoice-brands" value={r.brand} onChange={(e) => setItem(r.key, { brand: e.target.value })} placeholder="e.g. Dell" />
+                      <Field className="sm:col-span-3" label="Product name / repair charge *" error={errors[`items.${i}.productName`]}>
+                        <Input value={r.productName} onChange={(e) => setItem(r.key, i, { productName: e.target.value })} placeholder="e.g. Screen replacement or Laptop charger 65W" />
                       </Field>
-                      <Field className="sm:col-span-2" label="Model (optional)"><Input value={r.model} onChange={(e) => setItem(r.key, { model: e.target.value })} /></Field>
-                      <Field className="sm:col-span-1" label="Qty" error={errors[`items.${i}.quantity`]}><Input inputMode="numeric" value={r.quantity} onChange={(e) => setItem(r.key, { quantity: e.target.value.replace(/\D/g, "") })} /></Field>
-                      <Field className="sm:col-span-2" label="Unit price (₹) *" error={errors[`items.${i}.unitPricePaise`]}><Input inputMode="decimal" value={r.unitPrice} onChange={(e) => setItem(r.key, { unitPrice: e.target.value })} placeholder="0.00" /></Field>
-                      <Field className="sm:col-span-1" label="Discount (₹)" error={errors[`items.${i}.discountPaise`]}><Input inputMode="decimal" value={r.discount} onChange={(e) => setItem(r.key, { discount: e.target.value })} placeholder="0" /></Field>
+                      <Field className="sm:col-span-3" label="Brand (optional)" error={errors[`items.${i}.brand`]}>
+                        <Input list="invoice-brands" value={r.brand} onChange={(e) => setItem(r.key, i, { brand: e.target.value })} placeholder="e.g. Dell, HP, Lenovo" />
+                      </Field>
+                      <Field className="sm:col-span-2" label="Model (optional)" error={errors[`items.${i}.model`]}>
+                        <Input value={r.model} onChange={(e) => setItem(r.key, i, { model: e.target.value })} placeholder="e.g. Inspiron 15" />
+                      </Field>
+                      <Field className="sm:col-span-1" label="Qty" error={errors[`items.${i}.quantity`]}>
+                        <Input inputMode="numeric" value={r.quantity} onChange={(e) => setItem(r.key, i, { quantity: e.target.value.replace(/\D/g, "") })} />
+                      </Field>
+                      <Field className="sm:col-span-2" label="Unit price (₹) *" error={errors[`items.${i}.unitPricePaise`]}>
+                        <Input inputMode="decimal" value={r.unitPrice} onChange={(e) => setItem(r.key, i, { unitPrice: e.target.value })} placeholder="0.00" />
+                      </Field>
+                      <Field className="sm:col-span-1" label="Discount (₹)" error={errors[`items.${i}.discountPaise`]}>
+                        <Input inputMode="decimal" value={r.discount} onChange={(e) => setItem(r.key, i, { discount: e.target.value })} placeholder="0" />
+                      </Field>
                     </div>
                   </div>
                 );
@@ -429,16 +835,35 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
 
           <section className="liquid-card space-y-4 rounded-2xl p-5">
             <h2 className="font-semibold">Tax &amp; payment</h2>
-            <PaymentFields gst={gst} setGst={setGst} status={status} setStatus={setStatus} paid={paid} setPaid={setPaid} method={method} setMethod={setMethod} totalPaise={totals?.totalPaise ?? 0} errors={errors} />
-            <Field label="Notes (optional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} /></Field>
+            <PaymentFields
+              gst={gst}
+              setGst={setGst}
+              status={status}
+              setStatus={(v) => { setStatus(v); clearError("paidPaise"); }}
+              paid={paid}
+              setPaid={(v) => { setPaid(v); clearError("paidPaise"); }}
+              method={method}
+              setMethod={setMethod}
+              totalPaise={totals?.totalPaise ?? 0}
+              errors={errors}
+            />
+            <Field label="Notes / warranty / laptop details (optional)">
+              <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Optional remarks, serial number, or warranty terms" />
+            </Field>
             <TotalsBox totals={totals} />
           </section>
 
-          <div className="flex justify-end">
-            <Button type="submit" size="lg" disabled={busy} data-testid="invoice-submit">{busy ? <Loader2Icon className="animate-spin" /> : <ReceiptIcon />} Create invoice</Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="outline" size="lg" onClick={openDraftPreview} data-testid="invoice-preview-draft">
+              <EyeIcon /> Preview
+            </Button>
+            <Button type="submit" size="lg" disabled={busy} data-testid="invoice-submit">
+              {busy ? <Loader2Icon className="animate-spin" /> : <ReceiptIcon />} Save invoice
+            </Button>
           </div>
         </form>
       )}
+      <InvoicePreviewDialog preview={draftPreview} open={draftPreviewOpen} onOpenChange={setDraftPreviewOpen} />
     </PortalPage>
   );
 }
@@ -446,9 +871,68 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
 /* ------------------------------ invoice history ----------------------------- */
 
 interface InvoiceRow {
-  id: string; code: string; kind: "manual" | "refurbished_sale"; status: "issued" | "cancelled"; customerName: string; customerPhone: string; itemCount: number; firstItem: string;
-  totalPaise: number; paidPaise: number; balancePaise: number; paymentStatus: InvoicePaymentStatus; repairId: string | null; saleCode: string | null; createdBy: string; issuedAtMs: number; shareToken: string;
+  id: string;
+  code: string;
+  kind: "manual" | "refurbished_sale";
+  status: "issued" | "cancelled";
+  customerName: string;
+  customerPhone: string;
+  itemCount: number;
+  firstItem: string;
+  items?: InvoiceItemLine[];
+  subtotalPaise?: number;
+  discountPaise?: number;
+  taxableValuePaise?: number;
+  gstRateBps?: number;
+  cgstPaise?: number;
+  sgstPaise?: number;
+  taxPaise?: number;
+  totalPaise: number;
+  paidPaise: number;
+  balancePaise: number;
+  paymentStatus: InvoicePaymentStatus;
+  paymentMethod?: string | null;
+  notes?: string | null;
+  serviceId?: string | null;
+  repairId: string | null;
+  saleCode: string | null;
+  warrantyMonths?: number | null;
+  cancelledReason?: string | null;
+  business?: { businessName?: string | null };
+  createdBy: string;
+  issuedAtMs: number;
+  shareToken: string;
   whatsappDelivery?: WhatsAppDeliveryState | null;
+}
+
+function rowToPreview(r: InvoiceRow): InvoicePreviewData {
+  return {
+    invoiceId: r.id,
+    code: r.code,
+    status: r.status,
+    customerName: r.customerName,
+    customerPhone: r.customerPhone,
+    items: r.items?.length
+      ? r.items
+      : [{ productName: r.firstItem || "Item", brand: "", model: null, quantity: 1, unitPricePaise: r.totalPaise, discountPaise: 0, grossPaise: r.totalPaise, amountPaise: r.totalPaise }],
+    subtotalPaise: r.subtotalPaise ?? r.totalPaise,
+    discountPaise: r.discountPaise ?? 0,
+    taxableValuePaise: r.taxableValuePaise ?? r.totalPaise,
+    gstRateBps: r.gstRateBps ?? 0,
+    cgstPaise: r.cgstPaise ?? 0,
+    sgstPaise: r.sgstPaise ?? 0,
+    totalPaise: r.totalPaise,
+    paymentStatus: r.paymentStatus,
+    paidPaise: r.paidPaise,
+    balancePaise: r.balancePaise,
+    paymentMethod: r.paymentMethod ?? null,
+    notes: r.notes ?? null,
+    repairId: r.repairId,
+    saleCode: r.saleCode,
+    issuedAtMs: r.issuedAtMs,
+    shareToken: r.shareToken,
+    businessName: r.business?.businessName ?? undefined,
+  };
 }
 
 function useCommandList<T>(command: string, pick: (d: never) => T[], enabled: boolean) {
@@ -468,16 +952,219 @@ function useCommandList<T>(command: string, pick: (d: never) => T[], enabled: bo
   return { rows, error, reload: load, extra };
 }
 
+function EditInvoiceDialog({
+  row,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  row: InvoiceRow | null;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onDone: () => void;
+}) {
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [items, setItems] = useState<ItemRow[]>([]);
+  const [gst, setGst] = useState(0);
+  const [status, setStatus] = useState<InvoicePaymentStatus>("paid");
+  const [paid, setPaid] = useState("");
+  const [method, setMethod] = useState("cash");
+  const [notes, setNotes] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open || !row) return;
+    setCustomerName(row.customerName);
+    setCustomerPhone(row.customerPhone.replace(/^\+91/, ""));
+    setItems(
+      row.items?.length
+        ? row.items.map((it) => ({
+            key: newRequestId(),
+            productName: it.productName,
+            brand: it.brand ?? "",
+            model: it.model ?? "",
+            quantity: String(it.quantity),
+            unitPrice: (it.unitPricePaise / 100).toFixed(2),
+            discount: it.discountPaise > 0 ? (it.discountPaise / 100).toFixed(2) : "",
+          }))
+        : [blankItem({ productName: row.firstItem, unitPrice: (row.totalPaise / 100).toFixed(2) })],
+    );
+    setGst(row.gstRateBps ?? 0);
+    setStatus(row.paymentStatus);
+    setPaid(row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : "");
+    setMethod(row.paymentMethod ?? "cash");
+    setNotes(row.notes ?? "");
+    setErrors({});
+  }, [open, row]);
+
+  const parsed = useMemo(() => parseItemRows(items), [items]);
+  const totals = useMemo(() => {
+    try {
+      const ok = parsed.length > 0 && parsed.every((p) => Number.isInteger(p.quantity) && p.quantity >= 1 && Number.isFinite(p.unitPricePaise) && Number.isFinite(p.discountPaise) && p.discountPaise <= p.quantity * p.unitPricePaise);
+      return ok ? computeInvoiceTotals(parsed, gst) : null;
+    } catch {
+      return null;
+    }
+  }, [parsed, gst]);
+
+  const clearError = (key: string) => {
+    setErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const setItem = (key: string, idx: number, patch: Partial<ItemRow>) => {
+    setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+    for (const field of Object.keys(patch)) {
+      const mapped = field === "unitPrice" ? "unitPricePaise" : field === "discount" ? "discountPaise" : field;
+      clearError(`items.${idx}.${mapped}`);
+    }
+  };
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!row) return;
+    const check = validateInvoiceDraft({ customerName, customerPhone, parsed, totals, status, paid });
+    setErrors(check.errors);
+    if (Object.keys(check.errors).length || !check.normalizedPhone) return;
+    setBusy(true);
+    const res = await runCommand("updateInvoice", {
+      invoiceId: row.id,
+      customerName: customerName.trim(),
+      customerPhone: check.normalizedPhone,
+      items: parsed,
+      gstRateBps: gst,
+      paymentStatus: status,
+      paidPaise: check.paidPaise,
+      paymentMethod: status === "unpaid" ? undefined : method,
+      notes: notes.trim() || undefined,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      const fe: Record<string, string> = {};
+      for (const [k, v] of Object.entries(res.error.fieldErrors ?? {})) fe[k] = v[0] ?? "";
+      setErrors(fe);
+      toast.error(res.error.message);
+      return;
+    }
+    toast.success(`Invoice ${row.code} updated`);
+    onOpenChange(false);
+    onDone();
+  }
+
+  if (!row) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!busy) onOpenChange(v); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="invoice-edit-dialog">
+        <DialogHeader>
+          <DialogTitle>Edit invoice · {row.code}</DialogTitle>
+          <DialogDescription>Totals and the PDF are recalculated automatically when you save.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={save} className="space-y-4" noValidate>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Customer name *" error={errors.customerName}>
+              <Input value={customerName} onChange={(e) => { setCustomerName(e.target.value); clearError("customerName"); }} data-testid="edit-invoice-customer-name" />
+            </Field>
+            <Field label="Mobile number *" error={errors.customerPhone}>
+              <Input inputMode="tel" value={customerPhone} onChange={(e) => { setCustomerPhone(e.target.value); clearError("customerPhone"); }} data-testid="edit-invoice-customer-phone" />
+            </Field>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold">Items &amp; repair charges</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => setItems((xs) => [...xs, blankItem()])} disabled={items.length >= 50}><PlusIcon /> Add item</Button>
+            </div>
+            {items.map((r, i) => (
+              <div key={r.key} className="rounded-xl border border-border p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground">Item {i + 1}</span>
+                  {items.length > 1 ? <Button type="button" variant="ghost" size="sm" onClick={() => setItems((xs) => xs.filter((x) => x.key !== r.key))}><Trash2Icon /></Button> : null}
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-6">
+                  <Field className="sm:col-span-3" label="Product name / repair charge *" error={errors[`items.${i}.productName`]}>
+                    <Input value={r.productName} onChange={(e) => setItem(r.key, i, { productName: e.target.value })} />
+                  </Field>
+                  <Field className="sm:col-span-3" label="Brand (optional)" error={errors[`items.${i}.brand`]}>
+                    <Input list="invoice-brands" value={r.brand} onChange={(e) => setItem(r.key, i, { brand: e.target.value })} />
+                  </Field>
+                  <Field className="sm:col-span-2" label="Model (optional)" error={errors[`items.${i}.model`]}>
+                    <Input value={r.model} onChange={(e) => setItem(r.key, i, { model: e.target.value })} />
+                  </Field>
+                  <Field className="sm:col-span-1" label="Qty" error={errors[`items.${i}.quantity`]}>
+                    <Input inputMode="numeric" value={r.quantity} onChange={(e) => setItem(r.key, i, { quantity: e.target.value.replace(/\D/g, "") })} />
+                  </Field>
+                  <Field className="sm:col-span-2" label="Unit price (₹) *" error={errors[`items.${i}.unitPricePaise`]}>
+                    <Input inputMode="decimal" value={r.unitPrice} onChange={(e) => setItem(r.key, i, { unitPrice: e.target.value })} />
+                  </Field>
+                  <Field className="sm:col-span-1" label="Discount (₹)" error={errors[`items.${i}.discountPaise`]}>
+                    <Input inputMode="decimal" value={r.discount} onChange={(e) => setItem(r.key, i, { discount: e.target.value })} placeholder="0" />
+                  </Field>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <PaymentFields
+            gst={gst}
+            setGst={setGst}
+            status={status}
+            setStatus={(v) => { setStatus(v); clearError("paidPaise"); }}
+            paid={paid}
+            setPaid={(v) => { setPaid(v); clearError("paidPaise"); }}
+            method={method}
+            setMethod={setMethod}
+            totalPaise={totals?.totalPaise ?? 0}
+            errors={errors}
+            idPrefix="edit-invoice"
+          />
+          <Field label="Notes (optional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} /></Field>
+          <TotalsBox totals={totals} />
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+            <Button type="submit" disabled={busy} data-testid="edit-invoice-save">{busy ? <Loader2Icon className="animate-spin" /> : null} Save changes</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function UpdatePaymentDialog({ row, onDone }: { row: InvoiceRow; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<InvoicePaymentStatus>(row.paymentStatus);
   const [paid, setPaid] = useState(row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : "");
-  const [method, setMethod] = useState("cash");
+  const [method, setMethod] = useState(row.paymentMethod ?? "cash");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    setStatus(row.paymentStatus);
+    setPaid(row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : "");
+    setMethod(row.paymentMethod ?? "cash");
+    setErrors({});
+  }, [open, row.paymentStatus, row.paidPaise, row.paymentMethod]);
+
   async function save() {
     const paidPaise = status === "partial" ? rupeesToPaise(paid) : undefined;
-    if (status === "partial" && (!Number.isFinite(paidPaise!) || paidPaise! <= 0 || paidPaise! >= row.totalPaise)) { setErrors({ paidPaise: "Enter an amount more than 0 and less than the total." }); return; }
+    if (status === "partial") {
+      if (row.totalPaise <= 0) {
+        setErrors({ paidPaise: "Partial payment requires a total greater than ₹0." });
+        return;
+      }
+      if (!Number.isFinite(paidPaise!) || paidPaise! <= 0 || paidPaise! >= row.totalPaise) {
+        setErrors({ paidPaise: "Enter an amount more than 0 and less than the total." });
+        return;
+      }
+    }
     setBusy(true);
     const res = await runCommand("updateInvoicePayment", { invoiceId: row.id, paymentStatus: status, paidPaise, paymentMethod: status === "unpaid" ? undefined : method });
     setBusy(false);
@@ -486,13 +1173,27 @@ function UpdatePaymentDialog({ row, onDone }: { row: InvoiceRow; onDone: () => v
     setOpen(false);
     onDone();
   }
+
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`invoice-pay-${row.id}`}>Payment</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Update payment · {row.code}</DialogTitle><DialogDescription>Total <Money paise={row.totalPaise} /></DialogDescription></DialogHeader>
-          <PaymentFields gst={0} setGst={() => undefined} status={status} setStatus={setStatus} paid={paid} setPaid={setPaid} method={method} setMethod={setMethod} totalPaise={row.totalPaise} errors={errors} />
+          <PaymentFields
+            gst={0}
+            setGst={() => undefined}
+            showGst={false}
+            status={status}
+            setStatus={(v) => { setStatus(v); setErrors({}); }}
+            paid={paid}
+            setPaid={(v) => { setPaid(v); setErrors({}); }}
+            method={method}
+            setMethod={setMethod}
+            totalPaise={row.totalPaise}
+            errors={errors}
+            idPrefix="pay-invoice"
+          />
           <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setOpen(false)}>Close</Button><Button onClick={save} disabled={busy}>{busy ? <Loader2Icon className="animate-spin" /> : null} Save</Button></div>
         </DialogContent>
       </Dialog>
@@ -505,12 +1206,13 @@ function ReasonDialog({ label, title, command, input, onDone, testId }: { label:
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   async function go() {
-    if (reason.trim().length < 3) { toast.error("Please give a reason."); return; }
+    if (reason.trim().length < 3) { toast.error("Please give a reason (at least 3 characters)."); return; }
     setBusy(true);
     const res = await runCommand(command, { ...input, reason: reason.trim() });
     setBusy(false);
     if (!res.ok) { toast.error(res.error.message); return; }
     toast.success("Cancelled");
+    setReason("");
     setOpen(false);
     onDone();
   }
@@ -528,6 +1230,8 @@ function ReasonDialog({ label, title, command, input, onDone, testId }: { label:
   );
 }
 
+type HistoryFilter = "all" | "paid" | "partial" | "unpaid" | "cancelled";
+
 export function InvoiceHistory({ newHref, embedded = false }: { newHref: string; embedded?: boolean }) {
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -535,67 +1239,193 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
   const canCreate = isAdmin || (profile?.role === "staff" && profile.permissions.includes("invoices.create" as never));
   const { rows, error, reload, extra } = useCommandList<InvoiceRow>("listInvoices", (d: { invoices: InvoiceRow[] }) => d.invoices, !!allowed);
   const [q, setQ] = useState("");
-  const filtered = (rows ?? []).filter((r) => `${r.code} ${r.customerName} ${r.customerPhone} ${r.firstItem} ${r.saleCode ?? ""}`.toLowerCase().includes(q.toLowerCase()));
+  const [filter, setFilter] = useState<HistoryFilter>("all");
+  const [previewRow, setPreviewRow] = useState<InvoiceRow | null>(null);
+  const [editRow, setEditRow] = useState<InvoiceRow | null>(null);
+
+  const counts = useMemo(() => {
+    const all = rows ?? [];
+    return {
+      all: all.length,
+      paid: all.filter((r) => r.status !== "cancelled" && r.paymentStatus === "paid").length,
+      partial: all.filter((r) => r.status !== "cancelled" && r.paymentStatus === "partial").length,
+      unpaid: all.filter((r) => r.status !== "cancelled" && r.paymentStatus === "unpaid").length,
+      cancelled: all.filter((r) => r.status === "cancelled").length,
+    };
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (rows ?? []).filter((r) => {
+      if (filter === "cancelled" && r.status !== "cancelled") return false;
+      if (filter !== "all" && filter !== "cancelled" && (r.status === "cancelled" || r.paymentStatus !== filter)) return false;
+      if (!needle) return true;
+      return `${r.code} ${r.customerName} ${r.customerPhone} ${r.firstItem} ${r.repairId ?? ""} ${r.saleCode ?? ""}`.toLowerCase().includes(needle);
+    });
+  }, [rows, q, filter]);
+
+  const renderActions = (r: InvoiceRow) => (
+    <div className="flex flex-wrap items-center gap-1">
+      <Button size="sm" variant="ghost" onClick={() => setPreviewRow(r)} aria-label={`Preview ${r.code}`} data-testid={`invoice-preview-${r.id}`}>
+        <EyeIcon />
+      </Button>
+      {r.status !== "cancelled" && canCreate && r.kind === "manual" ? (
+        <Button size="sm" variant="ghost" onClick={() => setEditRow(r)} aria-label={`Edit ${r.code}`} data-testid={`invoice-edit-${r.id}`}>
+          <PencilIcon />
+        </Button>
+      ) : null}
+      <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.id}?download=1`} aria-label={`Download ${r.code}`}><FileDownIcon /></a></Button>
+      <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.id}`} target="_blank" rel="noreferrer" aria-label={`Print ${r.code}`}><PrinterIcon /></a></Button>
+      {r.status !== "cancelled" && canCreate ? <RetryWhatsAppButton invoiceId={r.id} delivery={r.whatsappDelivery} label="Retry" onRetried={() => void reload()} /> : null}
+      {r.status !== "cancelled" ? (
+        <Button asChild size="sm" variant="ghost" className="text-[#128C7E]"><a href={invoiceWhatsappHref({ ...r, invoiceId: r.id })} target="_blank" rel="noopener noreferrer" aria-label={`Send ${r.code} on WhatsApp`}><SendIcon /></a></Button>
+      ) : null}
+      {r.status !== "cancelled" && canCreate ? <UpdatePaymentDialog row={r} onDone={() => void reload()} /> : null}
+      {r.status !== "cancelled" && isAdmin && r.kind === "manual" ? <ReasonDialog label="Cancel" title={`Cancel invoice ${r.code}?`} command="cancelInvoice" input={{ invoiceId: r.id }} onDone={() => void reload()} testId={`invoice-cancel-${r.id}`} /> : null}
+    </div>
+  );
 
   const body = !profile ? null : !allowed ? (
     <p className="text-sm text-muted-foreground">You do not have permission to see invoices.</p>
   ) : (
-    <div className="space-y-3" data-testid="invoice-history">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input className="max-w-xs" placeholder="Search invoice, customer, mobile…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search invoices" />
-        <Button variant="ghost" size="sm" onClick={() => void reload()}><RefreshCwIcon /> Refresh</Button>
+    <div className="space-y-4" data-testid="invoice-history">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input className="w-full sm:w-72" placeholder="Search invoice, customer, mobile…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search invoices" />
+          <Button variant="ghost" size="sm" onClick={() => void reload()}><RefreshCwIcon /> Refresh</Button>
+        </div>
         {extra.scope === "mine" ? <span className="text-xs text-muted-foreground">Showing invoices you created.</span> : null}
       </div>
-      {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
-      {rows === null && !error ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2Icon className="size-4 animate-spin" /> Loading…</p> : null}
-      {rows && !filtered.length ? <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{rows.length ? "No invoices match your search." : "No invoices yet."}</p> : null}
-      {filtered.length ? (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">Invoice</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Items</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Payment</th><th className="px-3 py-2">WhatsApp</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Actions</th></tr>
-            </thead>
-            <tbody>
-              {filtered.map((r) => (
-                <tr key={r.id} className={cn("border-t border-border align-top", r.status === "cancelled" && "opacity-60")} data-testid={`invoice-row-${r.id}`}>
-                  <td className="px-3 py-2"><p className="font-mono text-xs">{r.code}</p>{r.status === "cancelled" ? <Badge tone="danger">Cancelled</Badge> : r.kind === "refurbished_sale" ? <span className="text-xs text-muted-foreground">Laptop sale {r.saleCode}</span> : null}</td>
-                  <td className="px-3 py-2"><p className="font-medium">{r.customerName}</p><p className="text-xs text-muted-foreground">{r.customerPhone}</p></td>
-                  <td className="px-3 py-2">{r.firstItem}{r.itemCount > 1 ? <span className="text-xs text-muted-foreground"> +{r.itemCount - 1} more</span> : null}</td>
-                  <td className="px-3 py-2 text-right"><Money paise={r.totalPaise} />{r.balancePaise > 0 && r.status !== "cancelled" ? <p className="text-xs text-warning">Due <Money paise={r.balancePaise} /></p> : null}</td>
-                  <td className="px-3 py-2"><PaymentStatusBadge status={r.paymentStatus} /></td>
-                  <td className="px-3 py-2">
-                    <div className="space-y-1">
-                      <WhatsAppStatusBadge delivery={r.whatsappDelivery} />
-                      {r.whatsappDelivery?.status === "failed" && r.whatsappDelivery.lastError ? (
-                        <p className="max-w-[200px] truncate text-[11px] text-destructive" title={r.whatsappDelivery.lastError}>{r.whatsappDelivery.lastError}</p>
-                      ) : null}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-xs">{r.issuedAtMs ? new Date(r.issuedAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}<p className="text-muted-foreground">{r.createdBy}</p></td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.id}?download=1`} aria-label={`Download ${r.code}`}><FileDownIcon /></a></Button>
-                      <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.id}`} target="_blank" rel="noreferrer" aria-label={`Print ${r.code}`}><PrinterIcon /></a></Button>
-                      {r.status !== "cancelled" && canCreate ? <RetryWhatsAppButton invoiceId={r.id} delivery={r.whatsappDelivery} label="Retry" onRetried={() => void reload()} /> : null}
-                      {r.status !== "cancelled" ? (
-                        <Button asChild size="sm" variant="ghost" className="text-[#128C7E]"><a href={invoiceWhatsappHref({ ...r, invoiceId: r.id })} target="_blank" rel="noopener noreferrer" aria-label={`Send ${r.code} on WhatsApp`}><SendIcon /></a></Button>
-                      ) : null}
-                      {r.status !== "cancelled" && canCreate ? <UpdatePaymentDialog row={r} onDone={() => void reload()} /> : null}
-                      {r.status !== "cancelled" && isAdmin && r.kind === "manual" ? <ReasonDialog label="Cancel" title={`Cancel invoice ${r.code}?`} command="cancelInvoice" input={{ invoiceId: r.id }} onDone={() => void reload()} testId={`invoice-cancel-${r.id}`} /> : null}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter invoices by status">
+        {([
+          ["all", "All"],
+          ["paid", "Paid"],
+          ["partial", "Partial"],
+          ["unpaid", "Unpaid"],
+          ["cancelled", "Cancelled"],
+        ] as const).map(([key, label]) => (
+          <Button
+            key={key}
+            type="button"
+            size="sm"
+            variant={filter === key ? "default" : "outline"}
+            onClick={() => setFilter(key)}
+          >
+            {label} ({counts[key]})
+          </Button>
+        ))}
+      </div>
+
+      {error ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
+          <span>{error}</span>
+          <Button size="sm" variant="outline" onClick={() => void reload()}>Retry</Button>
         </div>
       ) : null}
+
+      {rows === null && !error ? (
+        <div className="space-y-2">
+          <div className="skeleton-shimmer h-16 rounded-xl bg-muted" />
+          <div className="skeleton-shimmer h-16 rounded-xl bg-muted" />
+          <div className="skeleton-shimmer h-16 rounded-xl bg-muted" />
+        </div>
+      ) : null}
+
+      {rows && !filtered.length ? (
+        <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+          <p>{rows.length ? "No invoices match your search or filter." : "No invoices yet."}</p>
+          {canCreate && !rows.length ? (
+            <Button asChild size="sm" className="mt-3"><Link href={newHref}><PlusIcon /> Create invoice</Link></Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {filtered.length ? (
+        <>
+          {/* Mobile card layout */}
+          <div className="grid gap-3 md:hidden">
+            {filtered.map((r) => (
+              <div key={r.id} className={cn("space-y-2.5 rounded-xl border border-border bg-card p-4 text-sm", r.status === "cancelled" && "opacity-65")}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs font-semibold">{r.code}</p>
+                    <p className="truncate font-medium">{r.customerName}</p>
+                    <p className="text-xs text-muted-foreground">{r.customerPhone}</p>
+                  </div>
+                  <div className="text-right">
+                    <Money paise={r.totalPaise} className="font-semibold" />
+                    <div className="mt-1 flex justify-end gap-1">
+                      {r.status === "cancelled" ? <Badge tone="danger">Cancelled</Badge> : <PaymentStatusBadge status={r.paymentStatus} />}
+                    </div>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {r.firstItem}{r.itemCount > 1 ? ` +${r.itemCount - 1} more` : ""}
+                  {r.balancePaise > 0 && r.status !== "cancelled" ? <> · <span className="font-medium text-warning">Due <Money paise={r.balancePaise} /></span></> : null}
+                </p>
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <WhatsAppStatusBadge delivery={r.whatsappDelivery} />
+                  <span>{r.issuedAtMs ? new Date(r.issuedAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</span>
+                </div>
+                <div className="border-t border-border pt-2">{renderActions(r)}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop / tablet table */}
+          <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr><th className="px-3 py-2">Invoice</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Items</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Payment</th><th className="px-3 py-2">WhatsApp</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Actions</th></tr>
+              </thead>
+              <tbody>
+                {filtered.map((r) => (
+                  <tr key={r.id} className={cn("border-t border-border align-top", r.status === "cancelled" && "opacity-60")} data-testid={`invoice-row-${r.id}`}>
+                    <td className="px-3 py-2">
+                      <p className="font-mono text-xs">{r.code}</p>
+                      {r.status === "cancelled" ? <Badge tone="danger">Cancelled</Badge> : r.kind === "refurbished_sale" ? <span className="text-xs text-muted-foreground">Laptop sale {r.saleCode}</span> : r.repairId ? <span className="font-mono text-[11px] text-primary">{r.repairId}</span> : null}
+                    </td>
+                    <td className="px-3 py-2"><p className="font-medium">{r.customerName}</p><p className="text-xs text-muted-foreground">{r.customerPhone}</p></td>
+                    <td className="px-3 py-2">{r.firstItem}{r.itemCount > 1 ? <span className="text-xs text-muted-foreground"> +{r.itemCount - 1} more</span> : null}</td>
+                    <td className="px-3 py-2 text-right"><Money paise={r.totalPaise} />{r.balancePaise > 0 && r.status !== "cancelled" ? <p className="text-xs text-warning">Due <Money paise={r.balancePaise} /></p> : null}</td>
+                    <td className="px-3 py-2"><PaymentStatusBadge status={r.paymentStatus} /></td>
+                    <td className="px-3 py-2">
+                      <div className="space-y-1">
+                        <WhatsAppStatusBadge delivery={r.whatsappDelivery} />
+                        {r.whatsappDelivery?.status === "failed" && r.whatsappDelivery.lastError ? (
+                          <p className="max-w-[200px] truncate text-[11px] text-destructive" title={r.whatsappDelivery.lastError}>{r.whatsappDelivery.lastError}</p>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-xs">{r.issuedAtMs ? new Date(r.issuedAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}<p className="text-muted-foreground">{r.createdBy}</p></td>
+                    <td className="px-3 py-2">{renderActions(r)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+
+      <InvoicePreviewDialog
+        preview={previewRow ? rowToPreview(previewRow) : null}
+        open={!!previewRow}
+        onOpenChange={(v) => { if (!v) setPreviewRow(null); }}
+        onEdit={previewRow && previewRow.status !== "cancelled" && canCreate && previewRow.kind === "manual" ? () => setEditRow(previewRow) : undefined}
+      />
+      <EditInvoiceDialog
+        row={editRow}
+        open={!!editRow}
+        onOpenChange={(v) => { if (!v) setEditRow(null); }}
+        onDone={() => void reload()}
+      />
     </div>
   );
 
   if (embedded) return body;
   return (
-    <PortalPage title="Invoices" description="Invoices for products, accessories and refurbished laptop sales." actions={canCreate ? <Button asChild data-testid="invoice-new"><Link href={newHref}><PlusIcon /> New invoice</Link></Button> : null}>
+    <PortalPage title="Invoices" description="Create, edit, preview, download, and share invoices on WhatsApp." actions={canCreate ? <Button asChild data-testid="invoice-new"><Link href={newHref}><PlusIcon /> Create invoice</Link></Button> : null}>
       {body}
     </PortalPage>
   );
@@ -646,17 +1476,18 @@ function SellLaptopForm({
   async function sell() {
     const errs: Record<string, string> = {};
     if (customerName.trim().length < 2) errs.customerName = "Enter the customer's name.";
-    if (!/^(\+?91)?[6-9]\d{9}$/.test(customerPhone.replace(/[\s-]/g, ""))) errs.customerPhone = "Enter a valid 10-digit mobile number.";
+    const normalizedPhone = normalizeIndianMobile(customerPhone);
+    if (!normalizedPhone) errs.customerPhone = "Enter a valid 10-digit mobile number.";
     if (!Number.isFinite(pricePaise) || pricePaise < 100) errs.sellingPricePaise = "Enter the selling price.";
     if (!Number.isFinite(discountPaise) || discountPaise >= pricePaise) errs.discountPaise = "Discount must be less than the selling price.";
     const paidPaise = status === "partial" ? rupeesToPaise(paid) : undefined;
     if (status === "partial" && totals && (!Number.isFinite(paidPaise!) || paidPaise! <= 0 || paidPaise! >= totals.totalPaise)) errs.paidPaise = "Enter an amount more than 0 and less than the total.";
     setErrors(errs);
-    if (Object.keys(errs).length) return;
+    if (Object.keys(errs).length || !normalizedPhone) return;
     setBusy(true);
     onBusyChange(true);
     const res = await runCommand<{ saleId: string; code: string; invoiceId: string; invoiceCode: string; totalPaise: number; shareToken: string; whatsappDelivery?: WhatsAppDeliveryState | null; duplicate: boolean }>("recordRefurbishedSale", {
-      listingId: listing.id, customerName: customerName.trim(), customerPhone: customerPhone.replace(/[\s-]/g, ""), sellingPricePaise: pricePaise, discountPaise,
+      listingId: listing.id, customerName: customerName.trim(), customerPhone: normalizedPhone, sellingPricePaise: pricePaise, discountPaise,
       gstRateBps: gst, paymentStatus: status, paidPaise, paymentMethod: status === "unpaid" ? undefined : method, notes: notes.trim() || undefined, clientRequestId: requestId,
     });
     setBusy(false);
@@ -669,7 +1500,7 @@ function SellLaptopForm({
       return;
     }
     const d = res.data;
-    setIssued({ invoiceId: d.invoiceId, code: d.invoiceCode, totalPaise: d.totalPaise, customerName: customerName.trim(), customerPhone: customerPhone.replace(/[\s-]/g, ""), shareToken: d.shareToken, whatsappDelivery: d.whatsappDelivery ?? null, duplicate: d.duplicate, saleCode: d.code });
+    setIssued({ invoiceId: d.invoiceId, code: d.invoiceCode, totalPaise: d.totalPaise, customerName: customerName.trim(), customerPhone: normalizedPhone, shareToken: d.shareToken, whatsappDelivery: d.whatsappDelivery ?? null, duplicate: d.duplicate, saleCode: d.code });
     toast.success(`Sold — ${d.code}`);
     onSold?.();
   }

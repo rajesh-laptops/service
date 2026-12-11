@@ -7,7 +7,8 @@ import { INVENTORY_CATEGORIES, INVENTORY_TXN_TYPES, PAYMENT_METHODS, PAYMENT_TYP
 import type { AuditLogDoc, BusinessSettingsDoc, InventoryItemDoc, InventoryTransactionDoc, InvoiceDoc, PaymentDoc, ReportResult, SupplierDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
-import { BarChart3Icon, DownloadIcon, FileDownIcon, HistoryIcon, IndianRupeeIcon, PackageIcon, PlayIcon, ReceiptIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { BarChart3Icon, DownloadIcon, FileDownIcon, HistoryIcon, IndianRupeeIcon, PackageIcon, PlayIcon, PrinterIcon, ReceiptIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
@@ -83,12 +84,34 @@ export function AdminInvoices({ embedded = false }: { embedded?: boolean } = {})
         empty={{ icon: ReceiptIcon, title: t("invoices.none") }}
         columns={[
           { id: "code", header: t("fields.invoiceId"), cell: (i) => <span className="font-mono text-xs">{i.code}</span>, value: (i) => i.code, sortable: true },
-          { id: "service", header: t("fields.serviceId"), cell: (i) => <span className="font-mono text-xs">{i.serviceCode}</span>, value: (i) => i.serviceCode },
+          {
+            id: "service",
+            header: t("fields.serviceId"),
+            cell: (i) => (
+              <Link href={`/admin/services/${i.serviceId}`} className="font-mono text-xs text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
+                {i.serviceCode}
+              </Link>
+            ),
+            value: (i) => i.serviceCode,
+          },
           { id: "customer", header: t("fields.customer"), cell: (i) => i.customerName, value: (i) => i.customerName, sortable: true },
           { id: "total", header: t("estimate.total"), cell: (i) => <Money paise={i.totalPaise} />, value: (i) => i.totalPaise / 100, sortable: true },
           { id: "balance", header: t("finance.balance"), cell: (i) => <Money paise={i.balancePaise} />, value: (i) => i.balancePaise / 100 },
           { id: "date", header: t("fields.date"), cell: (i) => (i.issuedAt ? formatDate(i.issuedAt.toDate(), locale) : ""), value: (i) => i.issuedAt?.toMillis?.() ?? 0, sortable: true },
-          { id: "pdf", header: t("invoices.pdf"), cell: (i) => <Button asChild size="sm" variant="ghost"><a href={`/api/invoices/${i.id}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><FileDownIcon /> PDF</a></Button> },
+          {
+            id: "pdf",
+            header: t("invoices.pdf"),
+            cell: (i) => (
+              <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                <Button asChild size="sm" variant="ghost" aria-label={`Download ${i.code}`}>
+                  <a href={`/api/invoices/${i.id}?download=1`}><FileDownIcon /></a>
+                </Button>
+                <Button asChild size="sm" variant="ghost" aria-label={`Print ${i.code}`}>
+                  <a href={`/api/invoices/${i.id}`} target="_blank" rel="noreferrer"><PrinterIcon /></a>
+                </Button>
+              </div>
+            ),
+          },
         ]}
       />
   );

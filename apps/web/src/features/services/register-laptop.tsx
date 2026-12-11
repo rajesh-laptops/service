@@ -1,8 +1,9 @@
 "use client";
 
+import { problemSummary } from "@lsc/constants";
 import type { ServiceJobDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
-import { ArrowLeftIcon, CheckCircle2Icon, CopyIcon, ExternalLinkIcon, PlusIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckCircle2Icon, CopyIcon, ExternalLinkIcon, PlusIcon, ReceiptIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -11,7 +12,7 @@ import { PortalPage } from "@/components/app/page";
 import { SchemaForm, type FieldDef } from "@/components/app/schema-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useOptions } from "@/features/admin/operations";
+import { useOptions, useReady } from "@/features/admin/operations";
 import { WhatsAppButton } from "@/features/repairs/whatsapp";
 import { RepairPhotos } from "@/features/services/repair-photos";
 import { useCommand } from "@/hooks/use-command";
@@ -100,11 +101,24 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
   );
 }
 
-/** Success screen: the new Repair ID, then WhatsApp / open repair / register another. */
+/** Success screen: the new Repair ID, then WhatsApp / open repair / optional invoice / register another. */
 function RegisteredCard({ created, basePath, onAnother }: { created: Created; basePath: string; onAnother: () => void }) {
   const { t } = useI18n();
+  const { has } = useReady();
   const job = useLiveDoc<ServiceJobDoc>(`serviceJobs/${created.serviceId}`, [created.serviceId]);
   const id = created.repairId ?? created.code;
+  const invoiceBase = basePath.startsWith("/staff") ? "/staff/invoices/new" : "/admin/invoices/new";
+  const invoiceHref = job.data
+    ? `${invoiceBase}?${new URLSearchParams({
+        serviceId: created.serviceId,
+        customerName: job.data.customerName,
+        customerPhone: job.data.customerPhone,
+        brand: job.data.laptop.brand,
+        model: job.data.laptop.model,
+        item: problemSummary(job.data.problems, job.data.problemDescription) || `${job.data.laptop.brand} ${job.data.laptop.model} repair`,
+        ...(job.data.estimatedAmountPaise ? { amount: (job.data.estimatedAmountPaise / 100).toFixed(2) } : {}),
+      }).toString()}`
+    : invoiceBase;
   return (
     <PortalPage title={t("register.title")}>
       <Card className="animate-card-enter mx-auto w-full max-w-xl overflow-hidden" data-testid="register-success">
@@ -138,6 +152,11 @@ function RegisteredCard({ created, basePath, onAnother }: { created: Created; ba
               <PlusIcon /> {t("register.another")}
             </Button>
           </div>
+          {has("invoices.create") ? (
+            <Button asChild variant="ghost" size="sm" className="w-full" data-testid="register-optional-invoice">
+              <Link href={invoiceHref}><ReceiptIcon /> Create invoice (optional)</Link>
+            </Button>
+          ) : null}
         </CardContent>
       </Card>
       {/* Photos taken while registering show here right away (live), and more can be added. */}

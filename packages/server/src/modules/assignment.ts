@@ -27,14 +27,15 @@ export async function pickAvailableTechnician(now = new Date()): Promise<{ uid: 
   }
   const candidates = profiles.docs.filter((p) => canRepair.has(p.id) && p.get("availability") !== "away");
   if (candidates.length === 0) return null;
-  const attendance = await Promise.all(candidates.map((p) => c.collection(COLLECTIONS.attendance).doc(`${p.id}_${today}`).get()));
-  const available = candidates.filter((p, i) => {
-    const a = attendance[i]!;
-    const present = a.exists && !!a.get("checkInAt") && !a.get("checkOutAt");
-    return p.get("availability") === "available" || present;
-  });
+  const attSnap = await c.collection(COLLECTIONS.attendance).where("date", "==", today).get();
+  const checkedInToday = new Set(
+    attSnap.docs.filter((a) => Boolean(a.get("checkInAt")) && !a.get("checkOutAt")).map((a) => a.get("staffId") as string),
+  );
+  const available = candidates;
   if (available.length === 0) return null;
   available.sort((a, b) => {
+    const presentDiff = Number(checkedInToday.has(b.id)) - Number(checkedInToday.has(a.id));
+    if (presentDiff !== 0) return presentDiff;
     const load = Number(a.get("activeJobs") ?? 0) - Number(b.get("activeJobs") ?? 0);
     if (load !== 0) return load;
     const at = (a.get("lastAssignedAt") as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;

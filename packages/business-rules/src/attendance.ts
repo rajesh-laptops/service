@@ -197,25 +197,61 @@ export interface AttendanceDayResult {
   credit: number;
 }
 
+/** Format minutes since midnight as 12-hour clock, e.g. 600 -> "10:00 AM", 1320 -> "10:00 PM". */
+export function formatClock12(minutes: number): string {
+  const clamped = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
 /**
  * Status of one staff member on one day. `today` decides whether a missing check-in is already
- * an absence (past days) or still possible (today/future).
+ * an absence (past days) or still possible (today/future). Optional `currentMinute` (IST minutes
+ * since midnight) computes live elapsed hours while today's session is still in progress.
  */
-export function evaluateDay(date: string, record: AttendanceRecordLike | null, onLeave: boolean, today: string, policy: AttendancePolicy): AttendanceDayResult {
+export function evaluateDay(
+  date: string,
+  record: AttendanceRecordLike | null,
+  onLeave: boolean,
+  today: string,
+  policy: AttendancePolicy,
+  currentMinute?: number,
+): AttendanceDayResult {
   const holiday = holidayOn(date, policy);
   const weeklyOff = policy.weeklyOffDays.includes(weekdayOf(date));
   const working = !holiday && !weeklyOff;
   const base = { date, working, holiday, late: false, lateMinutes: 0, earlyDeparture: false, earlyMinutes: 0, workedMinutes: 0, overtimeMinutes: 0, credit: 0 };
 
   if (record && record.checkInMinute !== null) {
-    const worked = Math.max(0, record.workedMinutes);
+    const closed = record.checkOutMinute !== null;
+    const rawWorked = Math.max(0, record.workedMinutes);
     const lateMinutes = Math.max(0, record.checkInMinute - policy.shiftStartMin);
     const late = lateMinutes > policy.graceMinutes;
-    const closed = record.checkOutMinute !== null;
+    if (!closed && date >= today) {
+      const liveWorked =
+        date === today && typeof currentMinute === "number" && Number.isFinite(currentMinute)
+          ? Math.max(rawWorked, Math.max(0, currentMinute - record.checkInMinute))
+          : rawWorked;
+      return {
+        ...base,
+        status: "in_progress",
+        late,
+        lateMinutes: late ? lateMinutes : 0,
+        workedMinutes: liveWorked,
+        overtimeMinutes: Math.max(0, liveWorked - policy.standardMinutes),
+        credit: 0,
+      };
+    }
+    // If a past day was never closed by the scheduled auto-close job, estimate using shift end
+    // (matching autoCloseAttendance) instead of showing 0h 00m half day.
+    const effectiveOut = closed ? record.checkOutMinute! : Math.max(record.checkInMinute, policy.shiftEndMin);
+    const worked = !closed && rawWorked === 0 ? Math.max(0, effectiveOut - record.checkInMinute) : rawWorked;
     const earlyMinutes = closed ? Math.max(0, policy.shiftEndMin - record.checkOutMinute!) : 0;
     const earlyDeparture = closed && earlyMinutes > policy.earlyLeaveGraceMinutes;
     const overtimeMinutes = Math.max(0, worked - policy.standardMinutes);
-    if (!closed && date >= today) return { ...base, status: "in_progress", late, lateMinutes: late ? lateMinutes : 0, workedMinutes: worked, credit: 0 };
     const half = worked < policy.halfDayBelowMinutes;
     return {
       ...base,

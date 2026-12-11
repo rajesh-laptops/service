@@ -76,14 +76,64 @@ export function formatNumber(value: number, locale: Locale = "en"): string {
   return new Intl.NumberFormat(intlLocale(locale)).format(value);
 }
 
+const HOUR_FMT_IST = new Intl.DateTimeFormat("en-GB", {
+  timeZone: DEFAULT_TIMEZONE,
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+
+const HHMM_FMT_IST = new Intl.DateTimeFormat("en-GB", {
+  timeZone: DEFAULT_TIMEZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+const TIME12_FMT_IST = new Intl.DateTimeFormat("en-IN", {
+  timeZone: DEFAULT_TIMEZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+});
+
+const DATE_KEY_FMT_IST = new Intl.DateTimeFormat("en-CA", {
+  timeZone: DEFAULT_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 /** Hour (0-23) of the given instant in Asia/Kolkata. */
 export function hourInBusinessTimezone(value: DateInput = new Date()): number {
-  const hour = new Intl.DateTimeFormat("en-GB", {
-    timeZone: DEFAULT_TIMEZONE,
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).format(toDate(value));
-  return Number(hour);
+  return Number(HOUR_FMT_IST.format(toDate(value))) % 24;
+}
+
+/** Minutes since midnight (0–1439) in Asia/Kolkata. */
+export function istMinuteOfDay(value: DateInput = new Date()): number {
+  const parts = HHMM_FMT_IST.formatToParts(toDate(value));
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return h * 60 + m;
+}
+
+/** 24-hour HH:MM (00:00–23:59) in Asia/Kolkata for `<input type="time">`. */
+export function formatIstHHMM(value: DateInput | { toDate(): Date } | null | undefined): string | undefined {
+  if (!value) return undefined;
+  const d = typeof value === "object" && "toDate" in value ? value.toDate() : toDate(value);
+  return HHMM_FMT_IST.format(d);
+}
+
+/** 12-hour IST clock string (e.g. "10:05 am") or "—". */
+export function formatIstTime(value: DateInput | { toDate(): Date } | null | undefined): string {
+  if (!value) return "—";
+  const d = typeof value === "object" && "toDate" in value ? value.toDate() : toDate(value);
+  return TIME12_FMT_IST.format(d);
+}
+
+/** Human-readable worked duration, e.g. 495 -> "8h 15m". */
+export function formatDurationMinutes(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  return `${Math.floor(safe / 60)}h ${String(safe % 60).padStart(2, "0")}m`;
 }
 
 export type GreetingKey =
@@ -95,10 +145,13 @@ export function greetingKeyFor(hour: number): GreetingKey {
   return "dashboard.greeting.evening";
 }
 
-/** Display an E.164 Indian number as +91 98765 43210. */
-export function formatPhone(e164: string): string {
-  const digits = e164.replace(/\D/g, "").slice(-10);
-  if (digits.length !== 10) return e164;
+/** Display an E.164 Indian number as +91 98765 43210. Returns "—" when empty/missing. */
+export function formatPhone(e164: string | null | undefined): string {
+  if (!e164) return "—";
+  const trimmed = e164.trim();
+  if (!trimmed) return "—";
+  const digits = trimmed.replace(/\D/g, "").slice(-10);
+  if (digits.length !== 10) return trimmed;
   return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
 }
 
@@ -112,12 +165,7 @@ export function initials(name: string): string {
 
 /** YYYY-MM-DD for the given instant in Asia/Kolkata (used by date filters). */
 export function toBusinessDateKey(value: DateInput): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: DEFAULT_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(toDate(value));
+  return DATE_KEY_FMT_IST.format(toDate(value));
 }
 
 const DATE_FNS_LOCALES = { en: enIN, te, hi } as const;

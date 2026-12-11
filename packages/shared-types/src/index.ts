@@ -125,7 +125,7 @@ export interface StaffProfile extends Audited {
   id: string; // = uid
   name: string;
   email: string;
-  phone: string;
+  phone: string | null;
   designation: StaffDesignation;
   department?: string | null;
   employeeId?: string | null;
@@ -659,8 +659,8 @@ export interface AttendanceDoc {
   checkInPhotoUrl?: string | null;
   /** Who ended the session: the staff member, the 10 PM automatic close, or an admin correction. */
   checkOutMethod?: "staff" | "auto" | "admin" | null;
-  /** "auto" = recorded by the 11:00 IST scheduled job (staff hadn't checked in); admin can correct. */
-  checkInMethod?: "staff" | "auto" | null;
+  /** "auto" = recorded by the 11:00 IST scheduled job (staff hadn't checked in); "admin" = created by correction. */
+  checkInMethod?: "staff" | "auto" | "admin" | null;
 }
 
 export interface LeaveRequestDoc extends Audited {

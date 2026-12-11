@@ -9,6 +9,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
 import {
   autoCheckInAttendance,
+  autoCloseAttendance,
   deliverPushForNotification,
   sendAttendanceReminders,
   ensureMediaLifecycle,
@@ -37,6 +38,11 @@ export const attendanceReminder = onSchedule({ schedule: "0 10 * * *", timeZone:
 /** 11:00 IST daily (working days only, checked inside): automatic attendance for staff who haven't checked in (no duplicates). */
 export const attendanceAutoCheckIn = onSchedule({ schedule: "0 11 * * *", timeZone: "Asia/Kolkata" }, async () => {
   logger.info("attendance.auto_checkin", await autoCheckInAttendance());
+});
+
+/** 22:15 IST daily: close any open attendance sessions at the configured shift end time (idempotent). */
+export const attendanceAutoClose = onSchedule({ schedule: "15 22 * * *", timeZone: "Asia/Kolkata" }, async () => {
+  logger.info("attendance.auto_close", await autoCloseAttendance());
 });
 
 /** Nightly reconciliation of the incrementally maintained dashboard counters. */

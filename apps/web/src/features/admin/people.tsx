@@ -5,7 +5,7 @@ import type { AttendanceDoc, DealerProfile, DealerSubmissionDoc, DealerTransacti
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import { CopyIcon, KeyRoundIcon, MailIcon, StoreIcon, UserCheckIcon, UserCogIcon, UsersIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import type { FieldDef } from "@/components/app/schema-form";
@@ -29,9 +29,9 @@ import { useLiveCollection } from "@/lib/data/firestore-hooks";
 import { WhatsAppGlyph } from "@/features/repairs/whatsapp";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
-import { formatDate, formatDateTime, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
+import { formatDate, formatDateTime, formatDurationMinutes, formatIstHHMM, formatIstTime, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
 import { useOptions, useReady } from "./operations";
-import { AttendancePolicyEditor, AttendanceReports } from "@/features/attendance/attendance-reports";
+import { AttendancePolicyEditor, AttendanceReports, useAttendancePolicy } from "@/features/attendance/attendance-reports";
 
 interface InviteModalState {
   url: string;
@@ -290,14 +290,14 @@ export function AdminStaff() {
             testId="staff-table"
             state={state}
             csvName="staff"
-            searchText={(s) => `${s.name} ${s.email} ${s.phone} ${s.employeeId ?? ""} ${s.department ?? ""}`}
+            searchText={(s) => `${s.name} ${s.email} ${s.phone ?? ""} ${s.employeeId ?? ""} ${s.department ?? ""}`}
             onRowClick={(s) => setSelectedId(s.id)}
             empty={{ icon: UserCogIcon, title: t("staff.empty") }}
             columns={[
               { id: "name", header: t("common.name"), cell: (s) => <div><span className="font-medium">{s.name}</span>{s.employeeId ? <span className="ml-2 font-mono text-xs text-muted-foreground">{s.employeeId}</span> : null}</div>, value: (s) => s.name, sortable: true },
               { id: "designation", header: t("staff.designation"), cell: (s) => t(`designations.${s.designation}`), value: (s) => s.designation },
               { id: "email", header: t("common.email"), cell: (s) => s.email, value: (s) => s.email },
-              { id: "phone", header: t("common.phone"), cell: (s) => formatPhone(s.phone), value: (s) => s.phone },
+              { id: "phone", header: t("common.phone"), cell: (s) => formatPhone(s.phone), value: (s) => s.phone ?? "" },
               { id: "jobs", header: t("staff.activeJobs"), cell: (s) => Math.max(0, s.activeJobs ?? 0), value: (s) => s.activeJobs ?? 0, sortable: true },
               { id: "status", header: t("common.status"), cell: (s) => <AccountStatusBadge status={s.status} />, value: (s) => s.status, sortable: true },
               { id: "created", header: t("fields.created"), cell: (s) => (s.createdAt ? formatDate(s.createdAt.toDate(), locale) : ""), value: (s) => s.createdAt?.toMillis?.() ?? 0 },
@@ -309,12 +309,12 @@ export function AdminStaff() {
             testId="staff-invitations-table"
             state={invitationsState}
             csvName="staff-invitations"
-            searchText={(s) => `${s.name} ${s.email} ${s.phone} ${s.designation}`}
+            searchText={(s) => `${s.name} ${s.email} ${s.phone ?? ""} ${s.designation}`}
             onRowClick={(s) => setSelectedId(s.id)}
             empty={{ icon: MailIcon, title: t("staff.noInvitations") }}
             columns={[
               { id: "name", header: t("common.name"), cell: (s) => <div><p className="font-medium">{s.name}</p><p className="text-xs text-muted-foreground">{s.email}</p></div>, value: (s) => s.name, sortable: true },
-              { id: "phone", header: t("common.phone"), cell: (s) => formatPhone(s.phone), value: (s) => s.phone },
+              { id: "phone", header: t("common.phone"), cell: (s) => formatPhone(s.phone), value: (s) => s.phone ?? "" },
               { id: "designation", header: t("staff.designation"), cell: (s) => t(`designations.${s.designation}`), value: (s) => s.designation },
               { id: "created", header: t("fields.created"), cell: (s) => (s.invitationSummary?.createdAt ? formatDate(s.invitationSummary.createdAt.toDate(), locale) : s.createdAt ? formatDate(s.createdAt.toDate(), locale) : "—"), value: (s) => s.invitationSummary?.createdAt?.toMillis?.() ?? s.createdAt?.toMillis?.() ?? 0, sortable: true },
               { id: "expires", header: t("staff.expiresAt"), cell: (s) => (s.invitationSummary?.expiresAt ? formatDateTime(s.invitationSummary.expiresAt.toDate(), locale) : "—"), value: (s) => s.invitationSummary?.expiresAt?.toMillis?.() ?? 0, sortable: true },
@@ -359,7 +359,7 @@ export function AdminStaff() {
                 success={t("common.saved")}
                 initial={{
                   displayName: selected.name,
-                  phone: selected.phone.replace(/^\+91/, ""),
+                  phone: (selected.phone ?? "").replace(/^\+91/, ""),
                   designation: selected.designation,
                   department: selected.department ?? "",
                   employeeId: selected.employeeId ?? "",
@@ -757,44 +757,77 @@ export function AdminDealers() {
 export function AdminAttendance() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
+  const { profile } = useAuth();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const todayKey = toBusinessDateKey(new Date(nowMs));
   const [date, setDate] = useState(() => toBusinessDateKey(new Date()));
   const day = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", "==", date)], [ready, date]);
   const leaves = useLiveCollection<LeaveRequestDoc>(ready ? "leaveRequests" : null, [orderBy("createdAt", "desc")], [ready], 100);
   const canManage = has("attendance.manage");
-  const staff = useLiveCollection<StaffProfile>(ready && (canManage || has("staff.view")) ? "staffProfiles" : null, [], [ready, canManage]);
+  const canReadStaff = canManage || has("staff.view");
+  const staff = useLiveCollection<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
+  const sharedPolicy = useAttendancePolicy(ready);
   const present = new Set((day.data ?? []).map((a) => a.staffId));
   const onLeave = new Set((leaves.data ?? []).filter((l) => l.status === "approved" && l.from <= date && l.to >= date).map((l) => l.staffId));
   const missing = (staff.data ?? []).filter((s) => s.status === "active" && !present.has(s.id) && !onLeave.has(s.id));
-  const time = (ts: { toDate(): Date } | null) => (ts ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(ts.toDate()) : "—");
-  /** 24-hour HH:MM in IST, used to prefill the correction form with the recorded times. */
-  const hhmm = (ts: { toDate(): Date } | null | undefined) => (ts ? new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(ts.toDate()) : undefined);
+  const sortedStaff = [...(staff.data ?? [])].sort((a, b) => {
+    const aActive = a.status === "active" ? 0 : 1;
+    const bActive = b.status === "active" ? 0 : 1;
+    return aActive !== bActive ? aActive - bActive : a.name.localeCompare(b.name);
+  });
   const correctionFields: FieldDef[] = [
-    { name: "staffId", label: t("nav.items.staff"), type: "select", required: true, options: (staff.data ?? []).map((s) => ({ value: s.id, label: s.name })) },
+    {
+      name: "staffId",
+      label: t("nav.items.staff"),
+      type: "select",
+      required: true,
+      options: sortedStaff.map((s) => ({
+        value: s.id,
+        label: s.status === "active" ? s.name : `${s.name} (${t(`status.account.${s.status}`)})`,
+      })),
+    },
     { name: "date", label: t("fields.date"), type: "date", required: true },
     { name: "checkIn", label: t("attendance.checkIn"), type: "time", required: true },
     { name: "checkOut", label: t("attendance.checkOut"), type: "time" },
     { name: "reason", label: t("common.reason"), type: "text", required: true },
   ];
+
+  const liveWorkedMinutes = (a: AttendanceDoc) => {
+    if (a.checkOutAt) return a.workedMinutes ?? 0;
+    if (a.checkInAt && a.date === todayKey) {
+      return Math.max(0, Math.round((nowMs - a.checkInAt.toMillis()) / 60_000));
+    }
+    return a.workedMinutes ?? 0;
+  };
+
   return (
     <PortalPage title={t("nav.items.attendance")} description={t("attendance.description")} actions={
       canManage ? <ActionDialog command="correctAttendance" title={t("attendance.correct")} description={t("attendance.correctHint")} triggerLabel={t("attendance.correct")} triggerVariant="outline" schema={S.attendanceCorrectionSchema} success={t("common.saved")} initial={{ date }} fields={correctionFields} /> : undefined
     }>
-      <div className="flex items-center gap-2"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-44" aria-label={t("fields.date")} /></div>
+      <div className="flex items-center gap-2"><Input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-44" aria-label={t("fields.date")} /></div>
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>{t("attendance.day", { date: formatDate(`${date}T12:00:00+05:30`, locale) })}</CardTitle></CardHeader>
           <CardContent>
-            {(day.data ?? []).length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} /> : (
+            {day.status === "error" ? (
+              <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{t("attendance.loadFailed")}</p>
+            ) : (day.data ?? []).length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} /> : (
               <ul className="divide-y divide-border">{(day.data ?? []).map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm" data-testid="attendance-row">
                   {a.checkInPhotoUrl ? (
-                    <SelfieThumb url={a.checkInPhotoUrl} label={t("attendance.viewPhoto", { name: a.staffName })} expiredLabel={t("attendance.photoExpired")} />
+                    <SelfieThumb key={a.checkInPhotoUrl} url={a.checkInPhotoUrl} label={t("attendance.viewPhoto", { name: a.staffName })} expiredLabel={t("attendance.photoExpired")} />
                   ) : (
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><UserCheckIcon className="size-4" aria-hidden="true" /></span>
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{a.staffName}</span>
-                    <span className="block text-xs text-muted-foreground tabular-nums">{time(a.checkInAt)} – {time(a.checkOutAt)} · {Math.floor(a.workedMinutes / 60)}h {a.workedMinutes % 60}m</span>
+                    <span className="block text-xs text-muted-foreground tabular-nums">
+                      {formatIstTime(a.checkInAt)} – {formatIstTime(a.checkOutAt)} · {formatDurationMinutes(liveWorkedMinutes(a))}
+                    </span>
                   </span>
                   <span className="flex flex-wrap gap-1">
                     {a.checkInMethod === "auto" && !a.corrected ? <Badge tone="warning" title={t("attendance.autoCheckinHint")}>{t("attendance.autoCheckin")}</Badge> : a.verification === "photo_blink" ? <Badge tone="success">{t("attendance.badge.blink")}</Badge> : a.verification === "photo" ? <Badge tone="neutral">{t("attendance.badge.photo")}</Badge> : a.checkInAt && !a.corrected ? <Badge tone="danger">{t("attendance.badge.noPhoto")}</Badge> : null}
@@ -804,7 +837,7 @@ export function AdminAttendance() {
                   </span>
                   {canManage ? (
                     <span className="flex gap-1">
-                      <ActionDialog command="correctAttendance" title={t("attendance.correct")} description={t("attendance.correctHint")} triggerLabel={t("common.edit")} triggerVariant="ghost" triggerSize="sm" schema={S.attendanceCorrectionSchema} success={t("common.saved")} initial={{ staffId: a.staffId, date: a.date, checkIn: hhmm(a.checkInAt), checkOut: hhmm(a.checkOutAt) }} fields={correctionFields} />
+                      <ActionDialog command="correctAttendance" title={t("attendance.correct")} description={t("attendance.correctHint")} triggerLabel={t("common.edit")} triggerVariant="ghost" triggerSize="sm" schema={S.attendanceCorrectionSchema} success={t("common.saved")} initial={{ staffId: a.staffId, date: a.date, checkIn: formatIstHHMM(a.checkInAt), checkOut: formatIstHHMM(a.checkOutAt) }} fields={correctionFields} />
                       <ActionDialog command="markAttendanceAbsent" title={t("attendance.markAbsent")} description={t("attendance.markAbsentHint", { name: a.staffName })} triggerLabel={t("attendance.markAbsent")} triggerVariant="ghost" triggerSize="sm" schema={S.attendanceAbsentSchema} extra={{ staffId: a.staffId, date: a.date }} success={t("common.saved")} fields={[{ name: "reason", label: t("common.reason"), type: "text", required: true }]} />
                     </span>
                   ) : null}
@@ -823,26 +856,48 @@ export function AdminAttendance() {
           </Card>
         ) : null}
       </div>
-      <AttendanceReports scope="all" />
+      <AttendanceReports
+        scope="all"
+        externalStaff={canReadStaff ? (staff.data ?? []) : undefined}
+        externalStaffLoading={canReadStaff ? staff.status === "loading" : undefined}
+        externalPolicy={sharedPolicy.policy}
+        externalPolicyLoading={sharedPolicy.loading}
+      />
       <Card>
         <CardHeader><CardTitle>{t("attendance.leaves")}</CardTitle></CardHeader>
         <CardContent>
-          {(leaves.data ?? []).length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.noLeaves")} /> : (
+          {leaves.status === "error" ? (
+            <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{t("attendance.loadFailed")}</p>
+          ) : (leaves.data ?? []).length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.noLeaves")} /> : (
             <ul className="divide-y divide-border">{(leaves.data ?? []).map((l) => (
-              <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span><span className="font-medium">{l.staffName}</span> · {l.from} → {l.to} · {l.reason}</span>
-                {l.status === "pending" ? (
+              <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p><span className="font-medium">{l.staffName}</span> · {l.from} → {l.to} · {l.reason}</p>
+                  {l.decisionNote ? <p className="text-xs text-muted-foreground">{t("staffPortal.adminDecisionNote", { note: l.decisionNote })}</p> : null}
+                </div>
+                {l.status === "pending" && canManage && l.staffId !== profile?.uid ? (
                   <span className="flex gap-2">
                     <CommandButton command="decideLeave" input={{ leaveId: l.id, decision: "approved" }} label={t("common.approve")} success={t("common.saved")} />
-                    <CommandButton command="decideLeave" input={{ leaveId: l.id, decision: "rejected" }} label={t("common.reject")} success={t("common.saved")} variant="ghost" />
+                    <ActionDialog
+                      command="decideLeave"
+                      title={t("common.reject")}
+                      description={`${l.staffName} · ${l.from} → ${l.to}`}
+                      triggerLabel={t("common.reject")}
+                      triggerVariant="ghost"
+                      triggerSize="sm"
+                      schema={S.leaveDecisionSchema}
+                      extra={{ leaveId: l.id, decision: "rejected" }}
+                      success={t("common.saved")}
+                      fields={[{ name: "note", label: t("common.notes"), type: "text" }]}
+                    />
                   </span>
-                ) : <Badge tone={l.status === "approved" ? "success" : "danger"}>{t(`leave.${l.status}`)}</Badge>}
+                ) : <Badge tone={l.status === "approved" ? "success" : l.status === "rejected" ? "danger" : "neutral"}>{t(`leave.${l.status}`)}</Badge>}
               </li>
             ))}</ul>
           )}
         </CardContent>
       </Card>
-      {has("settings.manage") || canManage ? <AttendancePolicyEditor /> : null}
+      {has("settings.manage") || canManage ? <AttendancePolicyEditor shared={sharedPolicy} /> : null}
     </PortalPage>
   );
 }

@@ -151,16 +151,80 @@ describe("product invoices", () => {
     expect(h.db.all("productInvoices")).toHaveLength(1);
   });
 
-  it("validates required fields, quantity, discount and partial payments", async () => {
+  it("validates required fields, optional brand, positive price, quantity, discount and partial payments", async () => {
     await expect(run("createInvoice", invoiceInput({ customerName: "" }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     await expect(run("createInvoice", invoiceInput({ customerPhone: "12345" }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     await expect(run("createInvoice", invoiceInput({ items: [] }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
-    await expect(run("createInvoice", invoiceInput({ items: [{ productName: "X", brand: "", quantity: 1, unitPricePaise: 100 }] }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    await expect(run("createInvoice", invoiceInput({ items: [{ productName: "", brand: "Dell", quantity: 1, unitPricePaise: 100 }] }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    await expect(run("createInvoice", invoiceInput({ items: [{ productName: "X", brand: "Y", quantity: 1, unitPricePaise: 0 }] }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     await expect(run("createInvoice", invoiceInput({ items: [{ productName: "X", brand: "Y", quantity: 0, unitPricePaise: 100 }] }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     await expect(run("createInvoice", invoiceInput({ items: [{ productName: "X", brand: "Y", quantity: 1, unitPricePaise: 100, discountPaise: 200 }] }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     await expect(run("createInvoice", invoiceInput({ gstRateBps: 1000 }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     await expect(run("createInvoice", invoiceInput({ paymentStatus: "partial", paidPaise: 99_999_999 }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     expect(h.db.all("productInvoices")).toHaveLength(0);
+
+    // Brand is optional so repair charges / services save cleanly without a brand.
+    const repairInv = await run<{ invoiceId: string; totalPaise: number }>(
+      "createInvoice",
+      invoiceInput({ items: [{ productName: "Motherboard IC repair", quantity: 1, unitPricePaise: 250_000 }], gstRateBps: 0 }),
+    );
+    expect(repairInv.totalPaise).toBe(250_000);
+    expect(h.db.all("productInvoices")[0]).toMatchObject({ id: repairInv.invoiceId, totalPaise: 250_000 });
+  });
+
+  it("edits a saved manual invoice, recalculates totals server-side, updates PDF, and enforces ownership/cancellation rules", async () => {
+    as(STAFF_INV);
+    const inv = await run<{ invoiceId: string; totalPaise: number }>(
+      "createInvoice",
+      invoiceInput({ items: [{ productName: "General service", quantity: 1, unitPricePaise: 100_000 }], gstRateBps: 0, paymentStatus: "partial", paidPaise: 50_000 }),
+    );
+    // Creator can edit items, add GST, and increase payment
+    const updated = await run<{ invoiceId: string; totalPaise: number }>("updateInvoice", {
+      invoiceId: inv.invoiceId,
+      customerName: "Ravi Kumar",
+      customerPhone: "9876543210",
+      items: [{ productName: "Screen replacement", brand: "HP", quantity: 1, unitPricePaise: 200_000, discountPaise: 20_000 }],
+      gstRateBps: 1800,
+      paymentStatus: "paid",
+      paymentMethod: "upi",
+      notes: "90 day warranty",
+    });
+    expect(updated.totalPaise).toBe(212_400); // (2000 - 200) * 1.18
+    expect(h.db.all("productInvoices")[0]).toMatchObject({
+      id: inv.invoiceId,
+      customerName: "Ravi Kumar",
+      totalPaise: 212_400,
+      paidPaise: 212_400,
+      balancePaise: 0,
+      notes: "90 day warranty",
+    });
+    expect(h.db.all("auditLogs").some((a) => a.action === "invoice.update")).toBe(true);
+
+    // Staff cannot reduce paid amount during edit
+    await expect(
+      run("updateInvoice", {
+        invoiceId: inv.invoiceId,
+        customerName: "Ravi Kumar",
+        customerPhone: "9876543210",
+        items: [{ productName: "Screen replacement", quantity: 1, unitPricePaise: 100_000 }],
+        gstRateBps: 0,
+        paymentStatus: "unpaid",
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    // Admin can cancel, and cancelled invoices cannot be edited
+    as(ADMIN);
+    await run("cancelInvoice", { invoiceId: inv.invoiceId, reason: "duplicate test" });
+    await expect(
+      run("updateInvoice", {
+        invoiceId: inv.invoiceId,
+        customerName: "Ravi Kumar",
+        customerPhone: "9876543210",
+        items: [{ productName: "Screen replacement", quantity: 1, unitPricePaise: 100_000 }],
+        gstRateBps: 0,
+        paymentStatus: "paid",
+      }),
+    ).rejects.toMatchObject({ code: "BUSINESS_RULE" });
   });
 
   it("records partial payments and lets staff mark them paid later", async () => {

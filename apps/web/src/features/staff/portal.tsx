@@ -1,5 +1,6 @@
 "use client";
 
+import { formatClock12, type AttendancePolicy } from "@lsc/business-rules";
 import { SUPPORTED_LOCALES, type ServiceStatus } from "@lsc/constants";
 import { problemSummary } from "@lsc/constants";
 import type { AttendanceDoc, InAppNotificationDoc, LeaveRequestDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
@@ -13,6 +14,7 @@ import {
   ClockIcon,
   ScanFaceIcon,
   ArrowRightIcon,
+  ChevronRightIcon,
   HistoryIcon,
   UserCircleIcon,
   BellIcon,
@@ -27,7 +29,7 @@ import {
   WrenchIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { PortalPage } from "@/components/app/page";
 import { SchemaForm } from "@/components/app/schema-form";
@@ -47,8 +49,18 @@ import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { AttendanceCheckInDialog } from "@/features/staff/attendance-camera";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
-import { formatDate, formatDateTime, greetingKeyFor, hourInBusinessTimezone, toBusinessDateKey } from "@/lib/utils/format";
-import { AttendanceReports } from "@/features/attendance/attendance-reports";
+import {
+  formatDate,
+  formatDateTime,
+  formatDurationMinutes,
+  formatIstTime,
+  formatPhone,
+  greetingKeyFor,
+  hourInBusinessTimezone,
+  istMinuteOfDay,
+  toBusinessDateKey,
+} from "@/lib/utils/format";
+import { AttendanceReports, useAttendancePolicy } from "@/features/attendance/attendance-reports";
 
 export const STAFF_QUEUES = {
   diagnosis: ["ASSIGNED_TO_TECHNICIAN", "DIAGNOSIS_PENDING", "DIAGNOSIS_IN_PROGRESS"],
@@ -76,8 +88,13 @@ function useMyJobs() {
   );
 }
 
-function time(ts: { toDate(): Date } | null | undefined) {
-  return ts ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(ts.toDate()) : "—";
+function useMinuteClock(): number {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return nowMs;
 }
 
 function isOverdueJob(job: ServiceJobDoc, nowMs: number): boolean {
@@ -86,19 +103,24 @@ function isOverdueJob(job: ServiceJobDoc, nowMs: number): boolean {
   return etaMs > 0 && etaMs < nowMs;
 }
 
-function AttendanceCard() {
+function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy } = {}) {
   const { t } = useI18n();
   const { profile } = useAuth();
-  const today = toBusinessDateKey(new Date());
+  const livePolicy = useAttendancePolicy(!externalPolicy);
+  const policy = externalPolicy ?? livePolicy.policy;
+  const nowMs = useMinuteClock();
+  const today = toBusinessDateKey(new Date(nowMs));
+  const currentMin = istMinuteOfDay(new Date(nowMs)) ?? 0;
   const rec = useLiveDoc<AttendanceDoc>(profile ? `attendance/${profile.uid}_${today}` : null, [profile?.uid, today]);
   const [cameraOpen, setCameraOpen] = useState(false);
   const a = rec.data;
+
   // Never offer Check in / Check out until today's record has actually loaded: offering it on a failed
   // or pending read lets staff press it twice and hit "already checked in".
   if (rec.status !== "success") {
     return (
-      <Card>
-        <CardHeader><CardTitle>{t("attendance.today")}</CardTitle></CardHeader>
+      <Card className="rounded-2xl">
+        <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><ScanFaceIcon className="size-5 text-primary" aria-hidden="true" /> {t("attendance.today")}</CardTitle></CardHeader>
         <CardContent>
           {rec.status === "loading"
             ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2Icon className="size-4 animate-spin" /> {t("common.loading")}</p>
@@ -107,39 +129,83 @@ function AttendanceCard() {
       </Card>
     );
   }
+
+  const workingHoursLabel = `${formatClock12(policy.shiftStartMin)} – ${formatClock12(policy.shiftEndMin)}`;
+  const isClockedIn = Boolean(a?.checkInAt && !a.checkOutAt);
+  const workedMin = a?.checkOutAt
+    ? a.workedMinutes ?? 0
+    : a?.checkInAt
+      ? Math.max(0, Math.round((nowMs - a.checkInAt.toMillis()) / 60_000))
+      : 0;
+  const canCheckIn = !a?.checkInAt || (a.checkInMethod === "auto" && !a.checkOutAt);
+  const afterHours = currentMin >= policy.shiftEndMin;
+
   return (
-    <Card data-testid="attendance-card">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2"><ScanFaceIcon className="size-5 text-primary" aria-hidden="true" /> {t("attendance.today")}</CardTitle>
-        <Badge tone="outline" className="gap-1 tabular-nums"><ClockIcon className="size-3.5" aria-hidden="true" /> {t("attendance.workingHours")}</Badge>
+    <Card data-testid="attendance-card" className="rounded-2xl">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-primary-soft text-primary">
+            <ScanFaceIcon className="size-4" aria-hidden="true" />
+          </span>
+          {t("attendance.today")}
+        </CardTitle>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {a?.checkInAt ? (
+            <Badge tone={isClockedIn ? "info" : "success"} className="tabular-nums">
+              {formatDurationMinutes(workedMin)}
+            </Badge>
+          ) : null}
+          <Badge tone="outline" className="gap-1 text-[11px] tabular-nums">
+            <ClockIcon className="size-3" aria-hidden="true" /> {workingHoursLabel}
+          </Badge>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <div className="rounded-xl bg-muted px-3 py-2.5">
-            <p className="text-xs text-muted-foreground">{t("attendance.checkIn")}</p>
-            <p className="font-semibold tabular-nums">{time(a?.checkInAt)}</p>
+        <div className="grid grid-cols-2 gap-2.5 text-sm">
+          <div className="rounded-xl border border-border/60 bg-muted/50 px-3 py-2.5">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("attendance.checkIn")}</p>
+            <p className="mt-0.5 text-base font-bold tabular-nums">{formatIstTime(a?.checkInAt)}</p>
             {a?.late ? <Badge tone="warning" className="mt-1">{t("attendance.late")}</Badge> : null}
           </div>
-          <div className="rounded-xl bg-muted px-3 py-2.5">
-            <p className="text-xs text-muted-foreground">{t("attendance.checkOut")}</p>
-            <p className="font-semibold tabular-nums">{time(a?.checkOutAt)}</p>
+          <div className="rounded-xl border border-border/60 bg-muted/50 px-3 py-2.5">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("attendance.checkOut")}</p>
+            <p className="mt-0.5 text-base font-bold tabular-nums">{formatIstTime(a?.checkOutAt)}</p>
             {a?.checkOutMethod === "auto" ? <Badge tone="neutral" className="mt-1">{t("attendance.autoCheckout")}</Badge> : null}
           </div>
         </div>
-        {a?.checkInMethod === "auto" && !a.checkOutAt ? <p className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-xs text-warning-soft-foreground">{t("attendance.autoCheckinStaff")}</p> : null}
+        {a?.checkInMethod === "auto" && !a.checkOutAt ? (
+          <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">{t("attendance.autoCheckinStaff")}</p>
+        ) : null}
         {a?.checkInAt ? (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {a.verification === "photo_blink" ? <CheckCircle2Icon className="size-3.5 text-success" aria-hidden="true" /> : <AlertTriangleIcon className="size-3.5 text-warning" aria-hidden="true" />}
-            {t(`attendance.verification.${a.verification ?? "none"}` as never)}
+            {a.verification === "photo_blink" ? <CheckCircle2Icon className="size-3.5 shrink-0 text-success" aria-hidden="true" /> : <AlertTriangleIcon className="size-3.5 shrink-0 text-warning" aria-hidden="true" />}
+            <span>{t(`attendance.verification.${a.verification ?? "none"}` as never)}</span>
           </p>
         ) : null}
-        <div className="flex flex-wrap gap-2">
-          {!a?.checkInAt || (a.checkInMethod === "auto" && !a.checkOutAt) ? (
-            <Button className="press-effect" onClick={() => setCameraOpen(true)} data-testid="check-in"><CameraIcon /> {t("attendance.checkInNow")}</Button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {canCheckIn ? (
+            <Button
+              className="press-effect min-h-11 w-full rounded-xl sm:w-auto"
+              onClick={() => setCameraOpen(true)}
+              disabled={afterHours}
+              data-testid="check-in"
+            >
+              <CameraIcon /> {t("attendance.checkInNow")}
+            </Button>
           ) : null}
-          {a?.checkInAt && !a.checkOutAt ? <CommandButton command="checkOut" input={{}} label={<><LogOutIcon /> {t("attendance.checkOutNow")}</>} success={t("attendance.checkedOut")} testId="check-out" /> : null}
+          {isClockedIn ? (
+            <CommandButton
+              command="checkOut"
+              input={{}}
+              label={<><LogOutIcon /> {t("attendance.checkOutNow")}</>}
+              success={t("attendance.checkedOut")}
+              testId="check-out"
+            />
+          ) : null}
         </div>
-        <p className="text-xs text-muted-foreground">{t("attendance.autoCheckoutNote")}</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          {afterHours && canCheckIn ? `${workingHoursLabel} — ${t("attendance.autoCheckoutNote")}` : t("attendance.autoCheckoutNote")}
+        </p>
         <AttendanceCheckInDialog open={cameraOpen} onOpenChange={setCameraOpen} />
       </CardContent>
     </Card>
@@ -150,9 +216,10 @@ export function StaffDashboard() {
   const { t, locale } = useI18n();
   const { profile } = useAuth();
   const jobs = useMyJobs();
+  const isStaffRole = profile?.role === "staff";
   const staffProfile = useLiveDoc<StaffProfile>(
-    profile?.role === "staff" ? `staffProfiles/${profile.uid}` : null,
-    [profile?.uid, profile?.role],
+    isStaffRole && profile ? `staffProfiles/${profile.uid}` : null,
+    [profile?.uid, isStaffRole],
   );
   const notifications = useLiveCollection<InAppNotificationDoc>(
     profile ? "notifications" : null,
@@ -161,7 +228,7 @@ export function StaffDashboard() {
     15,
   );
 
-  const [nowMs] = useState(() => Date.now());
+  const nowMs = useMinuteClock();
   const mine = jobs.data ?? [];
   const todayKey = toBusinessDateKey(new Date(nowMs));
   const activeCount = mine.filter((j) => !TERMINAL_STATUSES.includes(j.status)).length;
@@ -175,11 +242,12 @@ export function StaffDashboard() {
   const firstName = (profile?.displayName ?? "").split(" ")[0] ?? "";
   const greeting = t(greetingKeyFor(hourInBusinessTimezone(new Date(nowMs))));
   const historyCount = mine.filter((j) => TERMINAL_STATUSES.includes(j.status)).length;
+
   const quick = [
-    { href: "/staff/my-jobs", label: t("nav.items.myJobs"), icon: ClipboardListIcon, tone: "bg-primary-soft text-primary", value: activeCount },
-    { href: "/staff/history", label: t("nav.items.myHistory"), icon: HistoryIcon, tone: "bg-success-soft text-success", value: historyCount },
-    { href: "/staff/attendance", label: t("nav.items.attendance"), icon: UserCheckIcon, tone: "bg-purple-soft text-purple", value: null },
-    { href: "/staff/profile", label: t("nav.items.profile"), icon: UserCircleIcon, tone: "bg-primary-soft text-primary", value: null },
+    { href: "/staff/my-jobs", label: t("nav.items.myJobs"), icon: ClipboardListIcon, tone: "bg-primary-soft text-primary", value: activeCount, testId: "staff-assigned" },
+    { href: "/staff/history", label: t("nav.items.myHistory"), icon: HistoryIcon, tone: "bg-success-soft text-success", value: historyCount, testId: undefined },
+    { href: "/staff/attendance", label: t("nav.items.attendance"), icon: UserCheckIcon, tone: "bg-purple-soft text-purple", value: null, testId: undefined },
+    { href: "/staff/profile", label: t("nav.items.profile"), icon: UserCircleIcon, tone: "bg-primary-soft text-primary", value: null, testId: undefined },
   ];
 
   return (
@@ -193,137 +261,223 @@ export function StaffDashboard() {
         </>
       ) : null}
     >
+      {/* Mobile-first staff context strip */}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Badge tone="outline" className="gap-1.5">
+        <Badge tone="outline" className="gap-1.5 rounded-xl px-2.5 py-1">
           <CalendarIcon className="size-3.5" aria-hidden="true" />
           {t("staffPortal.todayDate", { date: formatDate(`${todayKey}T12:00:00+05:30`, locale) })}
         </Badge>
-        {sp?.designation ? <Badge tone="neutral">{t(`designations.${sp.designation}` as TranslationKey)}</Badge> : null}
+        {sp?.designation ? <Badge tone="neutral" className="rounded-xl px-2.5 py-1">{t(`designations.${sp.designation}` as TranslationKey)}</Badge> : null}
         {sp?.employeeId ? (
-          <Badge tone="outline" className="gap-1 font-mono">
+          <Badge tone="outline" className="gap-1 rounded-xl px-2.5 py-1 font-mono">
             <IdCardIcon className="size-3.5" aria-hidden="true" />
             {t("staffPortal.employeeCode", { id: sp.employeeId })}
           </Badge>
         ) : null}
       </div>
 
-      {/* Primary action: start working straight away */}
+      {/* Primary mobile hero action card */}
       <Link
         href="/staff/repair"
         data-testid="staff-repair-laptop"
-        className="press-effect group relative flex items-center justify-between gap-4 overflow-hidden rounded-2xl bg-primary bg-[linear-gradient(120deg,#0875e1_0%,#0756bd_100%)] px-5 py-5 text-primary-foreground shadow-[0_14px_30px_-14px_rgb(8_117_225/0.7)] transition-shadow duration-200 hover:shadow-[0_18px_36px_-14px_rgb(8_117_225/0.8)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none sm:px-7 sm:py-6 dark:bg-none"
+        className="press-effect group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-2xl bg-primary bg-[linear-gradient(120deg,#0875e1_0%,#0756bd_100%)] p-4 text-primary-foreground shadow-[0_14px_30px_-14px_rgb(8_117_225/0.7)] transition-shadow duration-200 hover:shadow-[0_18px_36px_-14px_rgb(8_117_225/0.8)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none sm:px-6 sm:py-5 dark:bg-none"
       >
-        <span className="flex items-center gap-4">
-          <span className="flex size-12 items-center justify-center rounded-xl bg-white/15"><WrenchIcon className="size-6" aria-hidden="true" /></span>
-          <span>
-            <span className="block text-lg font-bold tracking-wide uppercase sm:text-xl">{t("nav.items.repairLaptop")}</span>
-            <span className="block text-sm text-white/80">{t("staffPortal.openJobs", { count: activeCount })}</span>
+        <span className="flex min-w-0 items-center gap-3.5">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+            <WrenchIcon className="size-6" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-base font-bold tracking-wide uppercase sm:text-xl">{t("nav.items.repairLaptop")}</span>
+            <span className="mt-0.5 block text-xs text-white/85 sm:text-sm">{t("staffPortal.openJobs", { count: activeCount })}</span>
           </span>
         </span>
-        <ArrowRightIcon className="size-6 shrink-0 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
-      </Link>
-
-      <AvailabilityToggle availability={staffProfile.data?.availability} loading={staffProfile.status === "loading"} />
-
-      <Link
-        href="/staff/repair/new"
-        data-testid="staff-register-laptop"
-        className="press-effect liquid-card card-interactive flex items-center justify-between gap-4 rounded-2xl px-5 py-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:px-7"
-      >
-        <span className="flex items-center gap-4">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-success-soft text-success-soft-foreground"><PlusIcon className="size-5" aria-hidden="true" /></span>
-          <span>
-            <span className="block text-base font-semibold text-navy dark:text-foreground">{t("register.button")}</span>
-            <span className="block text-sm text-muted-foreground">{t("register.description")}</span>
-          </span>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
+          <ArrowRightIcon className="size-5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
         </span>
-        <ArrowRightIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </Link>
 
-      {/* Quick actions */}
-      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-label={t("staffPortal.quickActions")}>
+      {/* Mobile card row: Availability + Register Laptop */}
+      <div className="grid gap-3 md:grid-cols-2">
+        <AvailabilityToggle availability={staffProfile.data?.availability} loading={isStaffRole && staffProfile.status === "loading"} />
+        <Link
+          href="/staff/repair/new"
+          data-testid="staff-register-laptop"
+          className="press-effect liquid-card card-interactive flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success-soft-foreground">
+              <PlusIcon className="size-5" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-navy sm:text-base dark:text-foreground">{t("register.button")}</span>
+              <span className="block truncate text-xs text-muted-foreground">{t("register.description")}</span>
+            </span>
+          </span>
+          <ChevronRightIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Link>
+      </div>
+
+      {/* Mobile 2x2 quick-action metric cards */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("staffPortal.quickActions")}>
         {quick.map((q) => (
-          <Link key={q.href} href={q.href} className="liquid-card card-interactive press-effect flex flex-col items-center gap-2 rounded-2xl px-3 py-4 text-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" data-testid={q.href === "/staff/my-jobs" ? "staff-assigned" : undefined}>
-            <span className={`flex size-11 items-center justify-center rounded-xl ${q.tone}`}><q.icon className="size-5" aria-hidden="true" /></span>
-            <span className="text-sm font-semibold text-navy dark:text-foreground">{q.label}</span>
-            {q.value !== null ? <span className="text-xs text-muted-foreground tabular-nums">{q.value}</span> : null}
+          <Link
+            key={q.href}
+            href={q.href}
+            data-testid={q.testId}
+            className="liquid-card card-interactive press-effect flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${q.tone}`}>
+                <q.icon className="size-5" aria-hidden="true" />
+              </span>
+              {q.value !== null ? (
+                <span className="text-2xl font-bold tracking-tight tabular-nums text-navy dark:text-foreground">{q.value}</span>
+              ) : (
+                <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+              )}
+            </div>
+            <span className="text-sm font-semibold leading-snug text-navy dark:text-foreground">{q.label}</span>
           </Link>
         ))}
       </section>
 
+      {/* Mobile stack: Attendance card + New Assignments cards */}
       <div className="grid gap-4 lg:grid-cols-3">
         <AttendanceCard />
-        <Card className="lg:col-span-2">
-          <CardHeader><CardTitle>{t("staffPortal.newAssignments")}</CardTitle></CardHeader>
+        <Card className="rounded-2xl lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ClipboardListIcon className="size-4 text-primary" aria-hidden="true" />
+              {t("staffPortal.newAssignments")}
+              {fresh.length > 0 ? <Badge tone="info">{fresh.length}</Badge> : null}
+            </CardTitle>
+          </CardHeader>
           <CardContent>
-            {fresh.length === 0 ? <EmptyState size="compact" icon={ClipboardListIcon} title={t("staffPortal.noNew")} /> : (
-              <ul className="divide-y divide-border">{fresh.map((j) => (
-                <li key={j.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm transition-colors duration-150 hover:bg-muted/45">
-                  <Link href={`/staff/job-details/${j.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">{j.repairId ?? j.code}</Link>
-                  <span className="flex-1 truncate">{j.laptop.brand} {j.laptop.model}{problemSummary(j.problems, j.problemDescription) ? ` — ${problemSummary(j.problems, j.problemDescription)}` : ""}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">{j.updatedAt ? formatDate(j.updatedAt.toDate(), locale) : ""}</span>
-                </li>
-              ))}</ul>
+            {fresh.length === 0 ? (
+              <EmptyState size="compact" icon={ClipboardListIcon} title={t("staffPortal.noNew")} />
+            ) : (
+              <ul className="space-y-2.5">
+                {fresh.map((j) => {
+                  const summary = problemSummary(j.problems, j.problemDescription);
+                  return (
+                    <li key={j.id}>
+                      <Link
+                        href={`/staff/job-details/${j.id}`}
+                        className="press-effect block rounded-xl border border-border/75 bg-muted/35 p-3.5 transition-colors hover:bg-muted/65 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-md bg-primary-soft px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+                            {j.repairId ?? j.code}
+                          </span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {j.updatedAt ? formatDate(j.updatedAt.toDate(), locale) : ""}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-foreground">{j.laptop.brand} {j.laptop.model}</p>
+                            {summary ? <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{summary}</p> : null}
+                          </div>
+                          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </CardContent>
         </Card>
       </div>
 
+      {/* Mobile card lists: Urgent & Overdue + Notifications */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+        <Card className="rounded-2xl">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <AlertTriangleIcon className="size-4 text-destructive" aria-hidden="true" />
               {t("staffPortal.urgentTasks")}
               {overdue.length > 0 ? <Badge tone="danger">{overdue.length}</Badge> : null}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {overdue.length === 0 ? <EmptyState size="compact" icon={AlertTriangleIcon} title={t("staffPortal.noUrgent")} /> : (
-              <ul className="divide-y divide-border">{overdue.slice(0, 8).map((j) => (
-                <li key={j.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm transition-colors duration-150 hover:bg-muted/45">
-                  <Link href={`/staff/job-details/${j.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">{j.repairId ?? j.code}</Link>
-                  <span className="flex-1 truncate">{j.customerName} · {j.laptop.brand} {j.laptop.model}</span>
-                  <Badge tone="danger">{j.estimatedDeliveryAt ? formatDate(j.estimatedDeliveryAt.toDate(), locale) : ""}</Badge>
-                </li>
-              ))}</ul>
+            {overdue.length === 0 ? (
+              <EmptyState size="compact" icon={AlertTriangleIcon} title={t("staffPortal.noUrgent")} />
+            ) : (
+              <ul className="space-y-2.5">
+                {overdue.slice(0, 8).map((j) => (
+                  <li key={j.id}>
+                    <Link
+                      href={`/staff/job-details/${j.id}`}
+                      className="press-effect block rounded-xl border border-destructive/25 bg-destructive/5 p-3.5 transition-colors hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-primary">{j.repairId ?? j.code}</span>
+                        <Badge tone="danger" className="tabular-nums">
+                          {j.estimatedDeliveryAt ? formatDate(j.estimatedDeliveryAt.toDate(), locale) : ""}
+                        </Badge>
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+                          {j.customerName} · {j.laptop.brand} {j.laptop.model}
+                        </p>
+                        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+        <Card className="rounded-2xl">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BellIcon className="size-4 text-primary" aria-hidden="true" />
               {t("staffPortal.notifications")}
               {unreadCount > 0 ? <Badge tone="warning">{unreadCount}</Badge> : null}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {(notifications.data ?? []).length === 0 ? <EmptyState size="compact" icon={BellIcon} title={t("staffPortal.noNotifications")} /> : (
-              <ul className="divide-y divide-border">{(notifications.data ?? []).slice(0, 8).map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
-                  <div className="min-w-0 flex-1">
-                    <p className={item.read ? "text-muted-foreground" : "font-medium text-foreground"}>
-                      {item.link ? <Link href={item.link} className="hover:underline">{item.title}</Link> : item.title}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">{item.body}</p>
-                    {item.createdAt ? <p className="mt-0.5 text-[11px] text-muted-foreground">{formatDateTime(item.createdAt.toDate(), locale)}</p> : null}
-                  </div>
-                  {!item.read ? (
-                    <CommandButton
-                      command="markNotificationRead"
-                      input={{ notificationId: item.id }}
-                      label={t("staffPortal.markRead")}
-                      variant="ghost"
-                      success={t("common.saved")}
-                    />
-                  ) : null}
-                </li>
-              ))}</ul>
+            {(notifications.data ?? []).length === 0 ? (
+              <EmptyState size="compact" icon={BellIcon} title={t("staffPortal.noNotifications")} />
+            ) : (
+              <ul className="space-y-2.5">
+                {(notifications.data ?? []).slice(0, 8).map((item) => (
+                  <li
+                    key={item.id}
+                    className={`rounded-xl border p-3.5 text-sm ${item.read ? "border-border/70 bg-muted/25" : "border-primary/25 bg-primary-soft/20"}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className={item.read ? "text-muted-foreground" : "font-semibold text-foreground"}>
+                          {item.link ? <Link href={item.link} className="hover:underline">{item.title}</Link> : item.title}
+                        </p>
+                        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.body}</p>
+                        {item.createdAt ? (
+                          <p className="mt-1.5 text-[11px] text-muted-foreground tabular-nums">
+                            {formatDateTime(item.createdAt.toDate(), locale)}
+                          </p>
+                        ) : null}
+                      </div>
+                      {!item.read ? (
+                        <CommandButton
+                          command="markNotificationRead"
+                          input={{ notificationId: item.id }}
+                          label={t("staffPortal.markRead")}
+                          variant="outline"
+                          success={t("common.saved")}
+                        />
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
           </CardContent>
         </Card>
       </div>
-
     </PortalPage>
   );
 }
@@ -374,52 +528,119 @@ export function StaffJobs({ queue, all = false }: { queue?: keyof typeof STAFF_Q
 export function StaffAttendance() {
   const { t, locale } = useI18n();
   const { profile } = useAuth();
-  const history = useLiveCollection<AttendanceDoc>(profile ? "attendance" : null, [where("staffId", "==", profile?.uid ?? "-"), orderBy("date", "desc")], [profile?.uid], 62);
-  const leaves = useLiveCollection<LeaveRequestDoc>(profile ? "leaveRequests" : null, [where("staffId", "==", profile?.uid ?? "-"), orderBy("createdAt", "desc")], [profile?.uid], 50);
+  const nowMs = useMinuteClock();
+  const todayKey = toBusinessDateKey(new Date(nowMs));
+  const sharedPolicy = useAttendancePolicy(Boolean(profile));
+  const history = useLiveCollection<AttendanceDoc>(
+    profile ? "attendance" : null,
+    [where("staffId", "==", profile?.uid ?? "-"), orderBy("date", "desc")],
+    [profile?.uid],
+    400,
+  );
+  const leaves = useLiveCollection<LeaveRequestDoc>(
+    profile ? "leaveRequests" : null,
+    [where("staffId", "==", profile?.uid ?? "-"), orderBy("createdAt", "desc")],
+    [profile?.uid],
+    100,
+  );
 
+  const workedFor = (a: AttendanceDoc) => {
+    if (a.checkOutAt) return a.workedMinutes ?? 0;
+    if (a.checkInAt && a.date === todayKey) return Math.max(0, Math.round((nowMs - a.checkInAt.toMillis()) / 60_000));
+    return a.workedMinutes ?? 0;
+  };
 
   return (
-    <PortalPage title={t("nav.items.attendance")} description={t("staffPortal.attendanceHint")} actions={
-      <ActionDialog command="requestLeave" title={t("attendance.requestLeave")} triggerLabel={t("attendance.requestLeave")} triggerVariant="outline" schema={S.leaveRequestSchema} success={t("attendance.leaveRequested")} fields={[
-        { name: "from", label: t("common.from"), type: "date", required: true },
-        { name: "to", label: t("common.to"), type: "date", required: true },
-        { name: "reason", label: t("common.reason"), type: "text", required: true },
-      ]} />
-    }>
+    <PortalPage
+      title={t("nav.items.attendance")}
+      description={t("staffPortal.attendanceHint")}
+      actions={
+        <ActionDialog
+          command="requestLeave"
+          title={t("attendance.requestLeave")}
+          triggerLabel={t("attendance.requestLeave")}
+          triggerVariant="outline"
+          schema={S.leaveRequestSchema}
+          success={t("attendance.leaveRequested")}
+          fields={[
+            { name: "from", label: t("common.from"), type: "date", required: true },
+            { name: "to", label: t("common.to"), type: "date", required: true },
+            { name: "reason", label: t("common.reason"), type: "text", required: true },
+          ]}
+        />
+      }
+    >
       <div className="grid gap-4 lg:grid-cols-2">
-        <AttendanceCard />
+        <AttendanceCard policy={sharedPolicy.policy} />
       </div>
-      {profile ? <AttendanceReports scope="self" selfId={profile.uid} selfName={profile.displayName} /> : null}
+      {profile ? (
+        <AttendanceReports
+          scope="self"
+          selfId={profile.uid}
+          selfName={profile.displayName}
+          externalRecords={history.data ?? []}
+          externalRecordsLoading={history.status === "loading"}
+          externalRecordsError={history.status === "error" ? history.error : undefined}
+          externalLeaves={leaves.data ?? []}
+          externalPolicy={sharedPolicy.policy}
+          externalPolicyLoading={sharedPolicy.loading}
+        />
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+        <Card className="rounded-2xl">
           <CardHeader><CardTitle>{t("attendance.history")}</CardTitle></CardHeader>
           <CardContent>
-            {(history.data ?? []).length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} /> : (
-              <ul className="divide-y divide-border">{(history.data ?? []).map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                  <span>{formatDate(`${a.date}T12:00:00+05:30`, locale)}</span>
-                  <span className="text-muted-foreground tabular-nums">{time(a.checkInAt)} – {time(a.checkOutAt)} · {(a.workedMinutes / 60).toFixed(1)}h</span>
-                  <span>{a.late ? <Badge tone="warning">{t("attendance.late")}</Badge> : null}{a.corrected ? <Badge tone="outline" className="ml-1">{t("attendance.corrected")}</Badge> : null}</span>
-                </li>
-              ))}</ul>
+            {history.status === "error" ? (
+              <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{t("attendance.loadFailed")}</p>
+            ) : history.status === "loading" ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2Icon className="size-4 animate-spin" /> {t("common.loading")}</div>
+            ) : (history.data ?? []).length === 0 ? (
+              <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} />
+            ) : (
+              <ul className="space-y-2">
+                {(history.data ?? []).slice(0, 62).map((a) => (
+                  <li key={a.id} className="rounded-xl border border-border/75 bg-muted/30 p-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">{formatDate(`${a.date}T12:00:00+05:30`, locale)}</span>
+                      <span className="flex flex-wrap gap-1">
+                        {a.late ? <Badge tone="warning">{t("attendance.late")}</Badge> : null}
+                        {a.checkOutMethod === "auto" ? <Badge tone="neutral">{t("attendance.autoCheckout")}</Badge> : null}
+                        {a.corrected ? <Badge tone="outline">{t("attendance.corrected")}</Badge> : null}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                      {formatIstTime(a.checkInAt)} – {formatIstTime(a.checkOutAt)} · {formatDurationMinutes(workedFor(a))}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             )}
           </CardContent>
         </Card>
-        <Card>
+        <Card className="rounded-2xl">
           <CardHeader><CardTitle>{t("attendance.leaves")}</CardTitle></CardHeader>
           <CardContent>
-            {(leaves.data ?? []).length === 0 ? <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.noLeaves")} /> : (
-              <ul className="divide-y divide-border">{(leaves.data ?? []).map((l) => (
-                <li key={l.id} className="flex flex-col gap-1 py-2.5 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>{l.from} → {l.to} · {l.reason}</span>
-                    <Badge tone={l.status === "approved" ? "success" : l.status === "rejected" ? "danger" : "neutral"}>{t(`leave.${l.status}`)}</Badge>
-                  </div>
-                  {l.decisionNote ? (
-                    <p className="text-xs text-muted-foreground">{t("staffPortal.adminDecisionNote", { note: l.decisionNote })}</p>
-                  ) : null}
-                </li>
-              ))}</ul>
+            {leaves.status === "error" ? (
+              <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{t("attendance.loadFailed")}</p>
+            ) : leaves.status === "loading" ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2Icon className="size-4 animate-spin" /> {t("common.loading")}</div>
+            ) : (leaves.data ?? []).length === 0 ? (
+              <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.noLeaves")} />
+            ) : (
+              <ul className="space-y-2">
+                {(leaves.data ?? []).map((l) => (
+                  <li key={l.id} className="rounded-xl border border-border/75 bg-muted/30 p-3 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium tabular-nums">{l.from} → {l.to}</span>
+                      <Badge tone={l.status === "approved" ? "success" : l.status === "rejected" ? "danger" : "neutral"}>{t(`leave.${l.status}`)}</Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">{l.reason}</p>
+                    {l.decisionNote ? (
+                      <p className="mt-1 text-xs text-muted-foreground">{t("staffPortal.adminDecisionNote", { note: l.decisionNote })}</p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             )}
           </CardContent>
         </Card>
@@ -480,7 +701,7 @@ export function SelfProfile({ extra }: { extra?: React.ReactNode }) {
                 { label: t("staff.department"), value: sp.department ?? "—" },
                 { label: t("staff.joiningDate"), value: sp.joiningDate ?? "—" },
                 { label: t("common.email"), value: sp.email },
-                { label: t("common.phone"), value: sp.phone },
+                { label: t("common.phone"), value: formatPhone(sp.phone) },
               ]} />
             </CardContent>
           </Card>
@@ -497,7 +718,7 @@ function AvailabilityToggle({ availability, loading }: { availability?: "availab
   const { run, pending } = useCommand("setMyAvailability", { silent: true });
   const on = availability !== "away";
   return (
-    <div className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card px-4 py-3.5 sm:px-5" data-testid="availability-toggle">
+    <div className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4" data-testid="availability-toggle">
       <span className="min-w-0">
         <span className="flex items-center gap-2 text-sm font-semibold">
           <span className={on ? "live-dot" : "inline-block size-2 rounded-full bg-muted-foreground/40"} aria-hidden="true" />

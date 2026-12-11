@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dateKeysBetween, evaluateDay, holidayOn, isWorkingDay, monthRange, resolveAttendancePolicy, summarizeDays, weekRange, weekdayOf } from "@lsc/business-rules";
+import { dateKeysBetween, evaluateDay, formatClock12, holidayOn, isWorkingDay, monthRange, resolveAttendancePolicy, summarizeDays, weekRange, weekdayOf } from "@lsc/business-rules";
+import { mediaObjectPath } from "@lsc/validation";
+import { formatDurationMinutes, formatIstHHMM, formatPhone } from "@/lib/utils/format";
 
 const policy = resolveAttendancePolicy(undefined);
 const rec = (date: string, inAt: string, outAt: string | null) => {
@@ -43,6 +45,37 @@ describe("attendance policy", () => {
     // Working on a Sunday is recorded (hours) but earns no extra attendance credit.
     expect(evaluateDay("2026-12-20", rec("2026-12-20", "10:00", "20:00"), false, "2026-12-21", policy)).toMatchObject({ status: "present", working: false, credit: 0, workedMinutes: 600 });
     expect(evaluateDay("2026-12-19", rec("2026-12-19", "10:00", null), false, "2026-12-19", policy).status).toBe("in_progress");
+  });
+
+  it("computes live elapsed worked minutes for in-progress shifts and estimates unclosed past shifts at shift end", () => {
+    const live = evaluateDay("2026-12-19", rec("2026-12-19", "10:00", null), false, "2026-12-19", policy, 14 * 60 + 30);
+    expect(live).toMatchObject({ status: "in_progress", workedMinutes: 270, overtimeMinutes: 0 });
+
+    // Past day never closed by cron still counts against shift end instead of 0h half_day.
+    const unclosedPast = evaluateDay("2026-12-18", rec("2026-12-18", "10:10", null), false, "2026-12-19", policy);
+    expect(unclosedPast).toMatchObject({ status: "present", workedMinutes: 710, credit: 1 });
+  });
+
+  it("formats 12-hour shift clocks, midnight IST HH:MM, durations, and null-safe phone numbers", () => {
+    expect(formatClock12(0)).toBe("12:00 AM");
+    expect(formatClock12(600)).toBe("10:00 AM");
+    expect(formatClock12(720)).toBe("12:00 PM");
+    expect(formatClock12(1320)).toBe("10:00 PM");
+
+    // 2026-12-18T18:30:00Z is 2026-12-19 00:00:00 IST — must be "00:00", never "24:00".
+    expect(formatIstHHMM(new Date("2026-12-18T18:30:00Z"))).toBe("00:00");
+    expect(formatDurationMinutes(125)).toBe("2h 05m");
+    expect(formatPhone(null)).toBe("—");
+    expect(formatPhone(undefined)).toBe("—");
+    expect(formatPhone("")).toBe("—");
+    expect(formatPhone("+919876543210")).toBe("+91 98765 43210");
+  });
+
+  it("extracts attendance photo object paths from both /api/media and URL-encoded Firebase Storage URLs", () => {
+    expect(mediaObjectPath("/api/media/attendance/u1/2026-12-19/photo.jpg?v=1")).toBe("/api/media/attendance/u1/2026-12-19/photo.jpg");
+    expect(
+      mediaObjectPath("https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/attendance%2Fu1%2F2026-12-19%2Fphoto.jpg?alt=media&token=abc"),
+    ).toBe("attendance/u1/2026-12-19/photo.jpg");
   });
 
   it("monthly attendance is payable days over 26, Sundays/holidays excluded", () => {

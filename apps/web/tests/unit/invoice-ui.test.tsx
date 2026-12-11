@@ -45,6 +45,50 @@ vi.mock("@/lib/api/client", async (orig) => ({
     if (name === "retryInvoiceWhatsApp") {
       return { ok: true, data: state.retryResponse };
     }
+    if (name === "listInvoices") {
+      return {
+        ok: true,
+        data: {
+          scope: "all",
+          invoices: [
+            {
+              id: "inv1",
+              code: "INV-2026-0007",
+              kind: "manual",
+              status: "issued",
+              customerName: "Kiran Kumar",
+              customerPhone: "+919876543210",
+              itemCount: 1,
+              firstItem: "Motherboard IC repair",
+              items: [{ productName: "Motherboard IC repair", brand: "", model: null, quantity: 1, unitPricePaise: 250_000, discountPaise: 0, grossPaise: 250_000, amountPaise: 250_000 }],
+              subtotalPaise: 250_000,
+              discountPaise: 0,
+              taxableValuePaise: 250_000,
+              gstRateBps: 0,
+              cgstPaise: 0,
+              sgstPaise: 0,
+              taxPaise: 0,
+              totalPaise: 250_000,
+              paidPaise: 250_000,
+              balancePaise: 0,
+              paymentStatus: "paid",
+              paymentMethod: "upi",
+              notes: null,
+              serviceId: null,
+              repairId: null,
+              saleCode: null,
+              createdBy: "Rajesh",
+              issuedAtMs: Date.now(),
+              shareToken: "tok_abcdefghijklmnopqrstuvwxyz",
+              whatsappDelivery: { status: "sent", templateName: "invoice_generated" },
+            },
+          ],
+        },
+      };
+    }
+    if (name === "updateInvoice") {
+      return { ok: true, data: { invoiceId: input.invoiceId, code: "INV-2026-0007", totalPaise: 300_000 } };
+    }
     return {
       ok: true,
       data: {
@@ -61,7 +105,8 @@ vi.mock("@/lib/api/client", async (orig) => ({
   }),
 }));
 
-import { InvoiceBuilderPage, InvoiceIssuedPanel, invoiceWhatsappHref, rupeesToPaise } from "@/features/invoices/invoices";
+import { AdminDashboard } from "@/features/admin/dashboard";
+import { InvoiceBuilderPage, InvoiceHistory, InvoiceIssuedPanel, invoiceWhatsappHref, normalizeIndianMobile, rupeesToPaise } from "@/features/invoices/invoices";
 import { RepairDashboard } from "@/features/repairs/dashboard";
 
 const type = (el: HTMLElement, v: string) => fireEvent.change(el, { target: { value: v } });
@@ -115,13 +160,39 @@ describe("invoice form", () => {
     expect(decodeURIComponent(wa)).toContain("INV-2026-0007");
   });
 
-  it("shows field errors and does not submit when required fields are missing", async () => {
+  it("shows field errors and does not submit when required fields are missing (while keeping brand/model/discount optional)", async () => {
     renderWithProviders(<InvoiceBuilderPage historyHref="/staff/invoices" />);
     fireEvent.click(screen.getByTestId("invoice-submit"));
     expect(await screen.findByText("Enter the customer's name.")).toBeInTheDocument();
     expect(screen.getByText("Enter a valid 10-digit mobile number.")).toBeInTheDocument();
-    expect(screen.getAllByText("Required").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Required")).toBeInTheDocument();
+    expect(screen.getByText("Enter a valid price")).toBeInTheDocument();
     expect(state.commands).toHaveLength(0);
+  });
+
+  it("allows saving a repair charge invoice without brand/model and supports draft preview", async () => {
+    expect(normalizeIndianMobile("098765 43210")).toBe("9876543210");
+    expect(normalizeIndianMobile("+91 (98765)-43210")).toBe("9876543210");
+    expect(normalizeIndianMobile("12345")).toBeNull();
+
+    renderWithProviders(<InvoiceBuilderPage historyHref="/admin/invoices" />);
+    type(screen.getByTestId("invoice-customer-name"), "Kiran Kumar");
+    type(screen.getByTestId("invoice-customer-phone"), "098765 43210");
+    const first = screen.getByTestId("invoice-item-0");
+    type(within(first).getByLabelText(/Product name/), "Motherboard IC repair");
+    type(within(first).getByLabelText(/Unit price/), "2500");
+
+    fireEvent.click(screen.getByTestId("invoice-preview-draft"));
+    expect(await screen.findByTestId("invoice-preview-dialog")).toHaveTextContent("Motherboard IC repair");
+    expect(screen.getByTestId("invoice-preview-dialog")).toHaveTextContent("2,500.00");
+
+    fireEvent.click(screen.getByTestId("invoice-submit"));
+    await waitFor(() => expect(screen.getByTestId("invoice-issued")).toBeInTheDocument());
+    expect(state.commands[0]?.input).toMatchObject({
+      customerName: "Kiran Kumar",
+      customerPhone: "9876543210",
+      items: [{ productName: "Motherboard IC repair", brand: "", quantity: 1, unitPricePaise: 250_000, discountPaise: 0 }],
+    });
   });
 
   it("asks for the amount received on a partial payment", async () => {
@@ -218,4 +289,45 @@ describe("invoice form", () => {
     expect(screen.getByTestId("wa-status-badge")).toHaveTextContent("PDF sent");
     expect(screen.getByTestId("invoice-download")).toBeInTheDocument();
   });
+
+  it("AdminDashboard renders only the 7 core quick-access cards with correct links", () => {
+    state.profile = { uid: "admin1", role: "admin", permissions: [], displayName: "Rajesh" };
+    renderWithProviders(<AdminDashboard />);
+    const grid = screen.getByTestId("admin-dashboard-cards");
+    const links = within(grid).getAllByRole("link");
+    expect(links).toHaveLength(7);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/admin/bookings",
+      "/admin/services",
+      "/admin/services/new",
+      "/admin/invoices",
+      "/admin/whatsapp",
+      "/admin/customers",
+      "/admin/attendance",
+    ]);
+    for (const title of ["Bookings", "All Repairs", "Repair a Laptop", "Invoices", "WhatsApp", "Customers", "Attendance"]) {
+      expect(within(grid).getByText(title)).toBeInTheDocument();
+    }
+  });
+
+  it("InvoiceHistory supports previewing and editing a saved manual invoice", async () => {
+    state.profile = { uid: "admin1", role: "admin", permissions: [], displayName: "Rajesh" };
+    renderWithProviders(<InvoiceHistory newHref="/admin/invoices/new" embedded />);
+    await waitFor(() => expect(screen.getAllByTestId("invoice-preview-inv1").length).toBeGreaterThanOrEqual(1));
+
+    // Preview dialog opens with line item details
+    fireEvent.click(screen.getAllByTestId("invoice-preview-inv1")[0]!);
+    expect(await screen.findByTestId("invoice-preview-dialog")).toHaveTextContent("INV-2026-0007");
+    expect(screen.getByTestId("invoice-preview-dialog")).toHaveTextContent("Motherboard IC repair");
+
+    // Edit dialog opens, updates customer name, and submits updateInvoice
+    fireEvent.click(screen.getAllByTestId("invoice-edit-inv1")[0]!);
+    const nameInput = await screen.findByTestId("edit-invoice-customer-name");
+    type(nameInput, "Kiran Rao");
+    fireEvent.click(screen.getByTestId("edit-invoice-save"));
+    await waitFor(() =>
+      expect(state.commands.some((c) => c.name === "updateInvoice" && c.input.invoiceId === "inv1" && c.input.customerName === "Kiran Rao")).toBe(true),
+    );
+  });
 });
+

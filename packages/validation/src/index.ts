@@ -1476,13 +1476,15 @@ export const refurbishedRefSchema = z.object({ listingId: idSchema });
 /* ------------------------- product invoices & sales ------------------------- */
 
 const paiseAmount = z.number().int().min(0, V.invalidAmount).max(1_000_000_000, V.invalidAmount);
+const positivePaiseAmount = z.number().int().min(1, "Enter a price greater than ₹0.").max(1_000_000_000, V.invalidAmount);
 export const invoiceItemSchema = z
   .object({
     productName: requiredText(1, 120),
-    brand: requiredText(1, 60),
+    /** Optional so repair/service line items don't fail validation when no brand applies. */
+    brand: optionalText(60).transform((v) => v ?? ""),
     model: optionalText(80),
-    quantity: z.number().int().min(1, "Quantity must be at least 1").max(999),
-    unitPricePaise: paiseAmount,
+    quantity: z.number().int().min(1, "Quantity must be at least 1").max(999, "Quantity must be 999 or less"),
+    unitPricePaise: positivePaiseAmount,
     discountPaise: paiseAmount.optional().default(0),
   })
   .refine((i) => (i.discountPaise ?? 0) <= i.quantity * i.unitPricePaise, { message: "Discount can't be more than the item price.", path: ["discountPaise"] });
@@ -1498,12 +1500,21 @@ const invoicePaymentFields = {
 export const createInvoiceSchema = z.object({
   customerName: requiredText(2, 80),
   customerPhone: indianMobileSchema,
-  items: z.array(invoiceItemSchema).min(1, "Add at least one product.").max(50, "Up to 50 products per invoice."),
+  items: z.array(invoiceItemSchema).min(1, "Add at least one item.").max(50, "Up to 50 items per invoice."),
   ...invoicePaymentFields,
   /** Optional link to a registered repair. */
   serviceId: idSchema.optional(),
   notes: optionalText(500),
   clientRequestId: requestIdSchema,
+});
+
+export const updateInvoiceSchema = z.object({
+  invoiceId: idSchema,
+  customerName: requiredText(2, 80),
+  customerPhone: indianMobileSchema,
+  items: z.array(invoiceItemSchema).min(1, "Add at least one item.").max(50, "Up to 50 items per invoice."),
+  ...invoicePaymentFields,
+  notes: optionalText(500),
 });
 
 export const invoiceRefSchema = z.object({ invoiceId: idSchema });

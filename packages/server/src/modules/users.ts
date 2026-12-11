@@ -524,6 +524,7 @@ export async function createManagedUser(ctx: CommandContext, input: z.output<typ
           invitationNote: input.invitationMessage ?? null,
           status: "invited",
           activeJobs: 0,
+          availability: "available",
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         });
@@ -598,6 +599,7 @@ export async function registerStaffAccount(ctx: CommandContext, input: z.output<
         designation: input.designation,
         status: "active",
         activeJobs: 0,
+        availability: "available",
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -909,9 +911,10 @@ export async function changeUserRole(ctx: CommandContext, input: z.output<typeof
           id: input.uid,
           name: before.displayName,
           email: before.email ?? "",
-          phone: before.phone ?? "",
+          phone: before.phone ?? null,
           designation: designation ?? "technician",
           status: before.status,
+          availability: "available",
           updatedAt: FieldValue.serverTimestamp(),
         },
         { merge: true },
