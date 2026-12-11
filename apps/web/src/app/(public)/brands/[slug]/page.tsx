@@ -8,6 +8,8 @@ import { BRANDS_CATALOG, SERVICES_CATALOG, findBrandBySlug } from "@/config/serv
 import { Section, SectionHeading } from "@/features/public/section";
 import { loadPublicProfile } from "@/lib/public/profile";
 
+export const revalidate = 300;
+
 export function generateStaticParams() {
   return BRANDS_CATALOG.map((b) => ({ slug: b.slug }));
 }

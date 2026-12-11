@@ -13,20 +13,25 @@ const securityHeaders = [
 const ROLE_AREAS = ["/admin/:path*", "/staff/:path*", "/dealer/:path*"];
 const rolePermissions = [{ key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=()" }];
 
+const staticAssetCacheHeaders = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
+const STATIC_ASSET_PATHS = ["/images/:path*", "/brand/:path*", "/icons/:path*", "/intro/:path*"];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  output: "standalone",
+  // Vercel builds its own serverless output; skipping standalone avoids redundant file-tracing on Vercel deploys.
+  ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
   // A separate build directory lets the emulator-backed E2E build coexist with the real one.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   compress: true,
   images: {
     formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 86_400,
     // Public photos of approved dealer laptop listings (Firebase Storage, read allowed by storage.rules).
     remotePatterns: [{ protocol: "https", hostname: "firebasestorage.googleapis.com", pathname: "/v0/b/**" }],
   },
   experimental: {
-    optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
+    optimizePackageImports: ["lucide-react", "recharts", "date-fns", "@tanstack/react-table", "radix-ui"],
   },
   // Dev only: allow hot reload and static assets when the app is opened via 127.0.0.1, localhost, or Cloud Run / AI Studio preview hosts.
   allowedDevOrigins: [
@@ -52,6 +57,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       ...ROLE_AREAS.map((source) => ({ source, headers: rolePermissions })),
+      ...STATIC_ASSET_PATHS.map((source) => ({ source, headers: staticAssetCacheHeaders })),
     ];
   },
   // The customer booking page is now "Slot" at /slot. Keep old links and search results working

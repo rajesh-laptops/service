@@ -15,7 +15,11 @@ const log = createLogger("public-laptops");
  */
 async function snapshot(): Promise<PublicProduct[]> {
   if (!isAdminConfigured()) return [];
-  return getOrFetchPublic("public:laptops", () => loadPublicProductSnapshot(), { ttlMs: 20_000, timeoutMs: 5_000 });
+  return getOrFetchPublic("public:laptops", () => loadPublicProductSnapshot(), {
+    ttlMs: 30_000,
+    staleMs: 180_000,
+    timeoutMs: 5_000,
+  });
 }
 
 export type CatalogueSearch = Record<string, string | string[] | undefined>;
@@ -60,11 +64,15 @@ export async function loadCatalogue(sp: CatalogueSearch, category: ProductCatego
   }
 }
 
-/** Fresh (uncached) read of one listing; null when it is not approved + published or the dealer is inactive. */
+/** Cached read of one listing (invalidated on dealer/admin edits); null when not approved + published. */
 export async function loadLaptop(slug: string) {
   if (!isAdminConfigured() || !/^[a-z0-9-]{3,140}$/.test(slug)) return null;
   try {
-    return await getPublicProduct(null, { slug });
+    return await getOrFetchPublic(`public:laptop:${slug}`, () => getPublicProduct(null, { slug }), {
+      ttlMs: 30_000,
+      staleMs: 120_000,
+      timeoutMs: 4_000,
+    });
   } catch (error) {
     log.warn("laptop.load_failed", { slug, error: error instanceof Error ? error.message : String(error) });
     throw error;

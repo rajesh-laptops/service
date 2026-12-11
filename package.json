@@ -4,7 +4,7 @@
   "private": true,
   "description": "Laptop Service Center Management Platform — monorepo (web admin, Cloud Functions, shared packages).",
   "engines": {
-    "node": "22.x"
+    "node": ">=22"
   },
   "scripts": {
     "dev": "export PATH=\"$PWD/apps/web/node_modules/.bin:$PWD/node_modules/.bin:$PATH\" NEXT_TELEMETRY_DISABLED=1 && cd apps/web && exec next dev -p 3000 -H 0.0.0.0",

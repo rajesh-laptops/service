@@ -20,6 +20,7 @@ vi.mock("../../../../packages/server/src/modules/users", async (orig) => ({
 
 import { executeCommand, getPublicRefurbished, listPublicRefurbished } from "@lsc/server";
 import { RefurbishedGrid, refurbishedImageUrl } from "@/features/public/business";
+import { invalidatePublicCache } from "@/lib/public/cache";
 import { renderWithProviders } from "../setup/render";
 
 const PHOTO = "https://firebasestorage.googleapis.com/v0/b/rajesh-laptop-service.firebasestorage.app/o/refurbished%2Fk1%2F1-abc-front.jpg?alt=media&token=t1";
@@ -31,6 +32,7 @@ async function asAdmin(command: string, input: unknown) {
 
 beforeEach(() => {
   h.db = new FakeDb();
+  invalidatePublicCache();
 });
 
 describe("refurbished laptops: admin → website", () => {

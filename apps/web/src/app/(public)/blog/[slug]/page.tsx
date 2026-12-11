@@ -10,7 +10,7 @@ import type { TranslationKey } from "@/lib/i18n/types";
 import { loadBlogPost, loadBlogPosts } from "@/lib/public/blog";
 import { formatDate } from "@/lib/utils/format";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

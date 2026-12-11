@@ -12,7 +12,7 @@ import { getServerTranslator } from "@/lib/i18n/server";
 import { loadPublicRefurbished } from "@/lib/public/content";
 import { loadPublicProfile } from "@/lib/public/profile";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   alternates: { canonical: "/refurbished" },

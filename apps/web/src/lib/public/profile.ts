@@ -11,7 +11,11 @@ const log = createLogger("public-profile");
 export const loadPublicProfile = cache(async (): Promise<PublicProfile | null> => {
   if (!isAdminConfigured()) return null;
   try {
-    return await getOrFetchPublic("public:profile", () => getPublicBusinessProfile(), { ttlMs: 60_000, timeoutMs: 4_000 });
+    return await getOrFetchPublic("public:profile", () => getPublicBusinessProfile(), {
+      ttlMs: 120_000,
+      staleMs: 600_000,
+      timeoutMs: 4_000,
+    });
   } catch (error) {
     log.warn("profile.load_failed", { error: error instanceof Error ? error.message : String(error) });
     return null;

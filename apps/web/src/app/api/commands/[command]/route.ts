@@ -2,7 +2,7 @@ import { executeCommand, runCommandSideEffects } from "@lsc/server";
 import { after } from "next/server";
 import { bearer, clientIp, handleError, newRequestId, ok } from "@/lib/api/server";
 import { createLogger } from "@/lib/logging";
-import { invalidatePublicCache } from "@/lib/public/cache";
+import { invalidatePublicCache, revalidatePublicRoutes } from "@/lib/public/cache";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,7 +51,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ command
     const data = await executeCommand(command, body, { idToken: bearer(req), ip: clientIp(req), requestId, processNotifications: false });
     after(() => runCommandSideEffects(command, started));
     const keysToInvalidate = CACHE_INVALIDATION[command];
-    if (keysToInvalidate) invalidatePublicCache(keysToInvalidate);
+    if (keysToInvalidate) {
+      invalidatePublicCache(keysToInvalidate);
+      revalidatePublicRoutes(keysToInvalidate);
+    }
     log.info("command.ok", { command, ms: Date.now() - started, requestId });
     return ok(data, requestId);
   } catch (error) {

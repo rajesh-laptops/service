@@ -9,7 +9,7 @@ import { PageHero, Section, SectionHeading } from "@/features/public/section";
 import { BreadcrumbJsonLd, FaqJsonLd } from "@/features/public/seo";
 import { loadPublicProfile } from "@/lib/public/profile";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 /*
  * Local landing page for searches such as "laptop repair Karimnagar", "laptop service center

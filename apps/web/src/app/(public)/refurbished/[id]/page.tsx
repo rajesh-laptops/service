@@ -1,9 +1,7 @@
-import { getPublicRefurbished, isAdminConfigured } from "@lsc/server";
 import { ArrowLeftIcon, MessageCircleIcon, PhoneIcon, ShieldCheckIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { Button } from "@/components/ui/button";
 import { prettyPhone, resolveBusinessInfo, telHref, waHref } from "@/config/business";
 import { RefurbishedGallery, RefurbishedPrice, refurbishedImageUrl } from "@/features/public/business";
@@ -12,11 +10,12 @@ import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
 import type { TranslationKey } from "@/lib/i18n/types";
+import { loadPublicRefurbishedById } from "@/lib/public/content";
 import { loadPublicProfile } from "@/lib/public/profile";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
-const load = cache(async (id: string) => (isAdminConfigured() ? getPublicRefurbished(id).catch(() => null) : null));
+const load = loadPublicRefurbishedById;
 const bucket = () => clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? FIREBASE_WEB_DEFAULTS.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {

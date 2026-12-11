@@ -42,7 +42,7 @@ import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
 import { loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
 import { loadPublicProfile } from "@/lib/public/profile";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 const PROCESS_STEP_KEYS = [
   { num: "01", titleKey: "homePage.step1Title", bodyKey: "homePage.step1Body" },

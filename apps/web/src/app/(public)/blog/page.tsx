@@ -12,7 +12,7 @@ import { loadBlogPosts } from "@/lib/public/blog";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/utils/format";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 const PAGE_SIZE = 9;
 
 export const metadata: Metadata = {

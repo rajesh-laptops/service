@@ -1,10 +1,13 @@
 import "server-only";
+import { revalidatePath } from "next/cache";
 
 interface CacheEntry<T> {
   value: T;
-  expiresAt: number;
+  freshUntil: number;
+  staleUntil: number;
 }
 
+const MAX_CACHE_ENTRIES = 250;
 const STORE_KEY = Symbol.for("lsc.web.publicCache");
 const INFLIGHT_KEY = Symbol.for("lsc.web.publicCacheInflight");
 
@@ -23,6 +26,16 @@ function getInflight(): Map<string, Promise<unknown>> {
   const g = globalThis as GlobalWithCache;
   if (!g[INFLIGHT_KEY]) g[INFLIGHT_KEY] = new Map();
   return g[INFLIGHT_KEY];
+}
+
+function setBounded<T>(store: Map<string, CacheEntry<unknown>>, key: string, entry: CacheEntry<T>): void {
+  if (store.has(key)) store.delete(key);
+  store.set(key, entry);
+  while (store.size > MAX_CACHE_ENTRIES) {
+    const oldest = store.keys().next().value;
+    if (oldest === undefined) break;
+    store.delete(oldest);
+  }
 }
 
 /**
@@ -63,57 +76,126 @@ function convert(v: unknown): unknown {
 }
 
 /**
- * In-memory TTL cache with in-flight deduplication, bounded timeout, and stale fallback.
- * Dramatically speeds up SSR for public pages while keeping Admin updates fresh via invalidation.
+ * In-memory stale-while-revalidate (SWR) cache with in-flight deduplication, bounded size,
+ * bounded timeout, and stale fallback. Keeps high-traffic public pages fast while Admin
+ * mutations invalidate affected keys immediately.
  */
 export async function getOrFetchPublic<T>(
   key: string,
   loader: () => Promise<T>,
-  options: { ttlMs?: number; timeoutMs?: number } = {},
+  options: { ttlMs?: number; staleMs?: number; timeoutMs?: number } = {},
 ): Promise<T> {
-  const { ttlMs = 60_000, timeoutMs = 4_000 } = options;
+  const { ttlMs = 60_000, staleMs = ttlMs > 0 ? ttlMs * 5 : 0, timeoutMs = 4_000 } = options;
   const store = getStore();
   const now = Date.now();
   const existing = store.get(key) as CacheEntry<T> | undefined;
-  if (existing && existing.expiresAt > now) {
+
+  if (existing && existing.freshUntil > now) {
     return existing.value;
   }
 
-  const inflight = getInflight();
-  const pending = inflight.get(key) as Promise<T> | undefined;
-  if (pending) return pending;
+  const refresh = (): Promise<T> => {
+    const inflight = getInflight();
+    const pending = inflight.get(key) as Promise<T> | undefined;
+    if (pending) return pending;
 
-  const task = (async () => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const value = await Promise.race([
-        loader().then(toPlain),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`Public loader "${key}" timed out after ${timeoutMs}ms`)), timeoutMs);
-        }),
-      ]);
-      store.set(key, { value, expiresAt: Date.now() + ttlMs });
-      return value;
-    } catch (err) {
-      // Serve stale cached data if available instead of failing or hanging SSR.
-      if (existing) return existing.value;
-      throw err;
-    } finally {
-      if (timer) clearTimeout(timer);
-      inflight.delete(key);
-    }
-  })();
+    const task = (async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const value = await Promise.race([
+          loader().then(toPlain),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`Public loader "${key}" timed out after ${timeoutMs}ms`)), timeoutMs);
+          }),
+        ]);
+        if (ttlMs > 0) {
+          const savedAt = Date.now();
+          setBounded(store, key, { value, freshUntil: savedAt + ttlMs, staleUntil: savedAt + ttlMs + staleMs });
+        }
+        return value;
+      } catch (err) {
+        if (existing) return existing.value;
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+        inflight.delete(key);
+      }
+    })();
 
-  inflight.set(key, task);
-  return task;
+    inflight.set(key, task);
+    return task;
+  };
+
+  // Serve warm stale data immediately while refreshing in the background.
+  if (existing && existing.staleUntil > now) {
+    void refresh().catch(() => undefined);
+    return existing.value;
+  }
+
+  return refresh();
 }
 
-/** Clear cached public data immediately after Admin mutations. */
+const KEY_PREFIX_MAP: Record<string, string[]> = {
+  "public:refurbished": ["public:refurbished:"],
+  "public:blog": ["public:blog:"],
+  "public:laptops": ["public:laptop:"],
+};
+
+/** Clear cached public data (including related detail keys) immediately after Admin mutations. */
 export function invalidatePublicCache(keys?: string[]): void {
   const store = getStore();
   if (!keys || keys.length === 0) {
     store.clear();
     return;
   }
-  for (const k of keys) store.delete(k);
+  const prefixes: string[] = [];
+  for (const k of keys) {
+    store.delete(k);
+    const extra = KEY_PREFIX_MAP[k];
+    if (extra) prefixes.push(...extra);
+  }
+  if (prefixes.length > 0) {
+    for (const entryKey of store.keys()) {
+      if (prefixes.some((p) => entryKey.startsWith(p))) {
+        store.delete(entryKey);
+      }
+    }
+  }
+}
+
+const CACHE_KEY_ROUTES: Record<string, Array<{ path: string; type?: "page" | "layout" }>> = {
+  "public:profile": [{ path: "/", type: "layout" }],
+  "public:refurbished": [{ path: "/" }, { path: "/refurbished" }, { path: "/refurbished/[id]", type: "page" }],
+  "public:reviews": [{ path: "/" }, { path: "/reviews" }],
+  "public:customerReviews": [{ path: "/reviews" }],
+  "public:media": [{ path: "/gallery" }],
+  "public:blog": [{ path: "/blog" }, { path: "/blog/[slug]", type: "page" }],
+  "public:laptops": [
+    { path: "/laptops" },
+    { path: "/laptops/new" },
+    { path: "/laptops/refurbished" },
+    { path: "/laptops/second-hand" },
+    { path: "/laptops/[slug]", type: "page" },
+  ],
+};
+
+/** Trigger Next.js ISR revalidation for public routes affected by an Admin mutation. */
+export function revalidatePublicRoutes(keys?: string[]): void {
+  if (!keys || keys.length === 0) return;
+  const seen = new Set<string>();
+  for (const key of keys) {
+    const routes = CACHE_KEY_ROUTES[key];
+    if (!routes) continue;
+    for (const r of routes) {
+      const sig = `${r.path}:${r.type ?? ""}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      try {
+        if (r.type) revalidatePath(r.path, r.type);
+        else revalidatePath(r.path);
+      } catch {
+        // Safely ignored outside a Next.js request context (e.g. unit tests).
+      }
+    }
+  }
 }

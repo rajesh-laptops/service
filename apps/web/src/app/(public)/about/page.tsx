@@ -8,7 +8,7 @@ import { PageHero, Section, SectionHeading } from "@/features/public/section";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { loadPublicProfile } from "@/lib/public/profile";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   alternates: { canonical: "/about" },

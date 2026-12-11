@@ -11,6 +11,8 @@ import { Section, SectionHeading } from "@/features/public/section";
 import { FaqJsonLd, ServiceJsonLd } from "@/features/public/seo";
 import { loadPublicProfile } from "@/lib/public/profile";
 
+export const revalidate = 300;
+
 export function generateStaticParams() {
   return SERVICES_CATALOG.map((s) => ({ slug: s.slug }));
 }
