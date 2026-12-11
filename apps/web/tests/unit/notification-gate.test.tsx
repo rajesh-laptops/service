@@ -60,4 +60,15 @@ describe("role notifications", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(screen.queryByTestId("notification-gate")).not.toBeInTheDocument();
   });
+
+  it("shows the required work alerts banner for admin and dealer accounts too", async () => {
+    installNotification("default");
+    for (const role of ["admin", "dealer"] as const) {
+      profile.current = { uid: `${role}-1`, role };
+      const { unmount } = renderWithProviders(<NotificationGate />);
+      expect(await screen.findByText("Turn on notifications to continue getting work alerts.")).toBeInTheDocument();
+      expect(screen.getByTestId("enable-notifications")).toBeInTheDocument();
+      unmount();
+    }
+  });
 });

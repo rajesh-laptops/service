@@ -3121,8 +3121,8 @@
     "brandDesc": "Chip-level laptop repair in Karimnagar — diagnosed under the microscope, fixed by hand, tested before it goes home."
   },
   "pushNotify": {
-    "requiredTitle": "Turn on notifications to continue getting work alerts",
-    "requiredBody": "Notifications are required for admin, staff and dealer accounts so new bookings, assignments and repair updates reach you instantly — even when this tab is closed.",
+    "requiredTitle": "Turn on notifications to continue getting work alerts.",
+    "requiredBody": "Notifications are required for admin, staff, and dealer accounts so new bookings, assignments, and repair updates reach you instantly, even when the browser tab is closed.",
     "enable": "Turn on notifications",
     "blockedTitle": "Notifications are blocked on this device",
     "blockedBody": "Tap the lock icon next to the address bar → Site settings → Notifications → Allow, then come back here and tap “Check again”.",

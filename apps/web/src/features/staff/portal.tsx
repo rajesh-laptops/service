@@ -131,13 +131,19 @@ function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy 
   }
 
   const workingHoursLabel = `${formatClock12(policy.shiftStartMin)} – ${formatClock12(policy.shiftEndMin)}`;
-  const isClockedIn = Boolean(a?.checkInAt && !a.checkOutAt);
-  const workedMin = a?.checkOutAt
-    ? a.workedMinutes ?? 0
-    : a?.checkInAt
-      ? Math.max(0, Math.round((nowMs - a.checkInAt.toMillis()) / 60_000))
-      : 0;
-  const canCheckIn = !a?.checkInAt || (a.checkInMethod === "auto" && !a.checkOutAt);
+  const isMarkedAbsent = a?.statusOverride === "absent";
+  const isClockedIn = Boolean(!isMarkedAbsent && a?.checkInAt && !a.checkOutAt);
+  const workedMin = isMarkedAbsent
+    ? 0
+    : a?.checkOutAt
+      ? a.workedMinutes ?? 0
+      : a?.checkInAt
+        ? Math.max(0, Math.round((nowMs - a.checkInAt.toMillis()) / 60_000))
+        : 0;
+  const isHalfDay =
+    !isMarkedAbsent &&
+    (a?.statusOverride === "half_day" || (Boolean(a?.checkOutAt) && a?.statusOverride !== "present" && workedMin < policy.halfDayBelowMinutes));
+  const canCheckIn = !isMarkedAbsent && (!a?.checkInAt || (a.checkInMethod === "auto" && !a.checkOutAt));
   const afterHours = currentMin >= policy.shiftEndMin;
 
   return (
@@ -149,61 +155,73 @@ function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy 
           </span>
           {t("attendance.today")}
         </CardTitle>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {a?.checkInAt ? (
-            <Badge tone={isClockedIn ? "info" : "success"} className="tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+          {isMarkedAbsent ? (
+            <span className="font-semibold text-destructive">Marked Absent</span>
+          ) : a?.checkInAt ? (
+            <span className={isHalfDay ? "font-semibold text-warning" : isClockedIn ? "font-semibold text-info" : "font-semibold text-success"}>
               {formatDurationMinutes(workedMin)}
-            </Badge>
+              {isHalfDay ? " · Half Day" : ""}
+            </span>
           ) : null}
-          <Badge tone="outline" className="gap-1 text-[11px] tabular-nums">
+          <span className="inline-flex items-center gap-1">
             <ClockIcon className="size-3" aria-hidden="true" /> {workingHoursLabel}
-          </Badge>
+          </span>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="grid grid-cols-2 gap-2.5 text-sm">
-          <div className="rounded-xl border border-border/60 bg-muted/50 px-3 py-2.5">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("attendance.checkIn")}</p>
-            <p className="mt-0.5 text-base font-bold tabular-nums">{formatIstTime(a?.checkInAt)}</p>
-            {a?.late ? <Badge tone="warning" className="mt-1">{t("attendance.late")}</Badge> : null}
+        {isMarkedAbsent ? (
+          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+            <p className="font-semibold">Today&apos;s attendance was marked absent by an administrator.</p>
+            {a?.correctionReason ? <p className="mt-0.5 opacity-90">Reason: {a.correctionReason}</p> : null}
           </div>
-          <div className="rounded-xl border border-border/60 bg-muted/50 px-3 py-2.5">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("attendance.checkOut")}</p>
-            <p className="mt-0.5 text-base font-bold tabular-nums">{formatIstTime(a?.checkOutAt)}</p>
-            {a?.checkOutMethod === "auto" ? <Badge tone="neutral" className="mt-1">{t("attendance.autoCheckout")}</Badge> : null}
-          </div>
-        </div>
-        {a?.checkInMethod === "auto" && !a.checkOutAt ? (
-          <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">{t("attendance.autoCheckinStaff")}</p>
-        ) : null}
-        {a?.checkInAt ? (
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {a.verification === "photo_blink" ? <CheckCircle2Icon className="size-3.5 shrink-0 text-success" aria-hidden="true" /> : <AlertTriangleIcon className="size-3.5 shrink-0 text-warning" aria-hidden="true" />}
-            <span>{t(`attendance.verification.${a.verification ?? "none"}` as never)}</span>
-          </p>
-        ) : null}
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          {canCheckIn ? (
-            <Button
-              className="press-effect min-h-11 w-full rounded-xl sm:w-auto"
-              onClick={() => setCameraOpen(true)}
-              disabled={afterHours}
-              data-testid="check-in"
-            >
-              <CameraIcon /> {t("attendance.checkInNow")}
-            </Button>
-          ) : null}
-          {isClockedIn ? (
-            <CommandButton
-              command="checkOut"
-              input={{}}
-              label={<><LogOutIcon /> {t("attendance.checkOutNow")}</>}
-              success={t("attendance.checkedOut")}
-              testId="check-out"
-            />
-          ) : null}
-        </div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2.5 text-sm">
+              <div className="rounded-xl border border-border/60 bg-muted/50 px-3 py-2.5">
+                <p className="text-xs font-medium text-muted-foreground">{t("attendance.checkIn")}</p>
+                <p className="mt-0.5 text-base font-bold tabular-nums">{formatIstTime(a?.checkInAt)}</p>
+                {a?.late ? <span className="mt-0.5 block text-xs font-medium text-warning">{t("attendance.late")}</span> : null}
+              </div>
+              <div className="rounded-xl border border-border/60 bg-muted/50 px-3 py-2.5">
+                <p className="text-xs font-medium text-muted-foreground">{t("attendance.checkOut")}</p>
+                <p className="mt-0.5 text-base font-bold tabular-nums">{formatIstTime(a?.checkOutAt)}</p>
+                {a?.checkOutMethod === "auto" ? <span className="mt-0.5 block text-xs text-muted-foreground">{t("attendance.autoCheckout")}</span> : null}
+              </div>
+            </div>
+            {a?.checkInMethod === "auto" && !a.checkOutAt ? (
+              <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">{t("attendance.autoCheckinStaff")}</p>
+            ) : null}
+            {a?.checkInAt ? (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                {a.verification === "photo_blink" ? <CheckCircle2Icon className="size-3.5 shrink-0 text-success" aria-hidden="true" /> : <AlertTriangleIcon className="size-3.5 shrink-0 text-warning" aria-hidden="true" />}
+                <span>{t(`attendance.verification.${a.verification ?? "none"}` as never)}</span>
+              </p>
+            ) : null}
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              {canCheckIn ? (
+                <Button
+                  className="w-full sm:w-auto"
+                  onClick={() => setCameraOpen(true)}
+                  disabled={afterHours}
+                  data-testid="check-in"
+                >
+                  <CameraIcon /> {t("attendance.checkInNow")}
+                </Button>
+              ) : null}
+              {isClockedIn ? (
+                <CommandButton
+                  command="checkOut"
+                  input={{}}
+                  label={<><LogOutIcon /> {t("attendance.checkOutNow")}</>}
+                  success={t("attendance.checkedOut")}
+                  testId="check-out"
+                />
+              ) : null}
+            </div>
+          </>
+        )}
+        <p className="text-xs leading-relaxed text-muted-foreground">
           {afterHours && canCheckIn ? `${workingHoursLabel} — ${t("attendance.autoCheckoutNote")}` : t("attendance.autoCheckoutNote")}
         </p>
         <AttendanceCheckInDialog open={cameraOpen} onOpenChange={setCameraOpen} />
@@ -598,21 +616,36 @@ export function StaffAttendance() {
               <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} />
             ) : (
               <ul className="space-y-2">
-                {(history.data ?? []).slice(0, 62).map((a) => (
-                  <li key={a.id} className="rounded-xl border border-border/75 bg-muted/30 p-3 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{formatDate(`${a.date}T12:00:00+05:30`, locale)}</span>
-                      <span className="flex flex-wrap gap-1">
-                        {a.late ? <Badge tone="warning">{t("attendance.late")}</Badge> : null}
-                        {a.checkOutMethod === "auto" ? <Badge tone="neutral">{t("attendance.autoCheckout")}</Badge> : null}
-                        {a.corrected ? <Badge tone="outline">{t("attendance.corrected")}</Badge> : null}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                      {formatIstTime(a.checkInAt)} – {formatIstTime(a.checkOutAt)} · {formatDurationMinutes(workedFor(a))}
-                    </p>
-                  </li>
-                ))}
+                {(history.data ?? []).slice(0, 62).map((a) => {
+                  const worked = a.statusOverride === "absent" ? 0 : workedFor(a);
+                  const half =
+                    a.statusOverride !== "absent" &&
+                    (a.statusOverride === "half_day" || (Boolean(a.checkOutAt) && a.statusOverride !== "present" && worked < sharedPolicy.policy.halfDayBelowMinutes));
+                  return (
+                    <li key={a.id} className="rounded-xl border border-border/75 bg-muted/30 p-3 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium">{formatDate(`${a.date}T12:00:00+05:30`, locale)}</span>
+                        <span className="flex flex-wrap items-center gap-x-2 text-xs">
+                          {a.statusOverride === "absent" ? (
+                            <span className="font-semibold text-destructive">Absent</span>
+                          ) : half ? (
+                            <span className="font-semibold text-warning">Half Day</span>
+                          ) : (
+                            <span className="font-semibold text-success">Present</span>
+                          )}
+                          {a.late && a.statusOverride !== "absent" ? <span className="text-warning">· {t("attendance.late")}</span> : null}
+                          {a.checkOutMethod === "auto" ? <span className="text-muted-foreground">· {t("attendance.autoCheckout")}</span> : null}
+                          {a.corrected ? <span className="text-muted-foreground">· Corrected</span> : null}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                        {a.statusOverride === "absent"
+                          ? a.correctionReason ? `Reason: ${a.correctionReason}` : "Marked absent by admin"
+                          : `${formatIstTime(a.checkInAt)} – ${formatIstTime(a.checkOutAt)} · ${formatDurationMinutes(worked)}`}
+                      </p>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>

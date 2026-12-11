@@ -16,6 +16,7 @@ export interface ActionDialogProps<R> {
   triggerLabel: ReactNode;
   triggerVariant?: ButtonProps["variant"];
   triggerSize?: ButtonProps["size"];
+  triggerClassName?: string;
   triggerTestId?: string;
   fields: FieldDef[];
   schema: z.ZodType;
@@ -46,7 +47,13 @@ export function ActionDialog<R = unknown>(p: ActionDialogProps<R>) {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant={p.triggerVariant ?? "default"} size={p.triggerSize ?? "sm"} disabled={p.disabled} data-testid={p.triggerTestId}>
+        <Button
+          variant={p.triggerVariant ?? "default"}
+          size={p.triggerSize ?? "sm"}
+          className={p.triggerClassName}
+          disabled={p.disabled}
+          data-testid={p.triggerTestId}
+        >
           {p.triggerLabel}
         </Button>
       </DialogTrigger>
@@ -80,7 +87,31 @@ export function ActionDialog<R = unknown>(p: ActionDialogProps<R>) {
 }
 
 /** One-click command button with optional in-app confirmation dialog (e.g. confirm booking). */
-export function CommandButton<R = unknown>({ command, input, label, success, variant = "outline", confirm, onDone, testId, disabled }: { command: string; input: unknown; label: ReactNode; success: string; variant?: ButtonProps["variant"]; confirm?: string; onDone?: (d: R) => void; testId?: string; disabled?: boolean }) {
+export function CommandButton<R = unknown>({
+  command,
+  input,
+  label,
+  success,
+  variant = "outline",
+  size = "sm",
+  className,
+  confirm,
+  onDone,
+  testId,
+  disabled,
+}: {
+  command: string;
+  input: unknown;
+  label: ReactNode;
+  success: string;
+  variant?: ButtonProps["variant"];
+  size?: ButtonProps["size"];
+  className?: string;
+  confirm?: string;
+  onDone?: (d: R) => void;
+  testId?: string;
+  disabled?: boolean;
+}) {
   const t = useTranslation();
   const { run, pending } = useCommand<R>(command, { success });
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -96,8 +127,9 @@ export function CommandButton<R = unknown>({ command, input, label, success, var
   if (!confirm) {
     return (
       <Button
-        size="sm"
+        size={size}
         variant={variant}
+        className={className}
         disabled={pending || disabled}
         data-testid={testId}
         onClick={() => void execute()}
@@ -110,7 +142,7 @@ export function CommandButton<R = unknown>({ command, input, label, success, var
   return (
     <Dialog open={confirmOpen} onOpenChange={(o) => !pending && setConfirmOpen(o)}>
       <DialogTrigger asChild>
-        <Button size="sm" variant={variant} disabled={pending || disabled} data-testid={testId}>
+        <Button size={size} variant={variant} className={className} disabled={pending || disabled} data-testid={testId}>
           {label}
         </Button>
       </DialogTrigger>

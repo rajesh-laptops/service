@@ -1,22 +1,28 @@
 "use client";
 
 import { BellOffIcon, BellRingIcon, Loader2Icon, SmartphoneIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useI18n } from "@/lib/i18n/provider";
-import { currentPermission, deviceSupport, enablePush, requestNotificationPermission, type DeviceSupport } from "@/lib/notifications/device";
+import {
+  currentPermission,
+  deviceSupport,
+  enablePush,
+  requestNotificationPermission,
+  type DeviceSupport,
+} from "@/lib/notifications/device";
 
 type State = NotificationPermission | "unsupported";
 
+const WORK_ROLES = new Set(["admin", "staff", "dealer"]);
+
 /**
- * Notifications are required for admin, staff and dealer accounts. Until this device allows them,
- * a banner stays at the top of every work screen with the one action that fixes it:
- * - not asked yet → "Turn on notifications" (asks the browser; needs a tap)
- * - blocked      → how to allow them in the browser, plus "Check again"
- * - iPhone/iPad  → add to Home Screen first (Apple's requirement for web notifications)
- * Work is never blocked, so a denied permission can't lock anyone out of the shop's system.
- * Once allowed, this device is linked for background pushes automatically.
+ * Mandatory work-alert notifications banner for admin, staff, and dealer accounts.
+ * - Checks actual browser Notification permission & device support.
+ * - Handles default, granted, denied, iOS Home Screen, and unsupported states cleanly.
+ * - Registers and maintains background FCM push subscriptions once granted,
+ *   retrying automatically on transient failure without re-prompting or blocking work.
  */
 export function NotificationGate() {
   const { t } = useI18n();
@@ -24,11 +30,44 @@ export function NotificationGate() {
   const [support, setSupport] = useState<DeviceSupport | null>(null);
   const [permission, setPermission] = useState<State>("default");
   const [busy, setBusy] = useState(false);
+  const linkingRef = useRef(false);
+
+  const isWorkRole = Boolean(profile && WORK_ROLES.has(profile.role));
+
+  const linkPushIfNeeded = useCallback(async (uid: string) => {
+    if (linkingRef.current) return;
+    const key = `lr-push-linked:${uid}`;
+    try {
+      if (sessionStorage.getItem(key) === "1") return;
+    } catch {
+      /* storage unavailable */
+    }
+    linkingRef.current = true;
+    try {
+      const result = await enablePush();
+      if (result === "enabled") {
+        try {
+          sessionStorage.setItem(key, "1");
+        } catch {
+          /* storage unavailable */
+        }
+      }
+    } catch {
+      /* never break dashboard or work screens */
+    } finally {
+      linkingRef.current = false;
+    }
+  }, []);
 
   const refresh = useCallback(() => {
-    setSupport(deviceSupport());
-    setPermission(currentPermission());
-  }, []);
+    const nextSupport = deviceSupport();
+    const nextPermission = currentPermission();
+    setSupport(nextSupport);
+    setPermission(nextPermission);
+    if (profile?.uid && WORK_ROLES.has(profile.role) && nextPermission === "granted") {
+      void linkPushIfNeeded(profile.uid);
+    }
+  }, [profile, linkPushIfNeeded]);
 
   useEffect(() => {
     const id = window.setTimeout(refresh, 0);
@@ -40,7 +79,9 @@ export function NotificationGate() {
         s.onchange = refresh;
       })
       .catch(() => undefined);
-    const onVisible = () => document.visibilityState === "visible" && refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearTimeout(id);
@@ -49,64 +90,86 @@ export function NotificationGate() {
     };
   }, [refresh]);
 
-  // Allowed: link this device for background pushes (once per sign-in per tab).
   useEffect(() => {
-    if (!profile?.uid || permission !== "granted") return;
-    const key = `lr-push-linked:${profile.uid}`;
-    try {
-      if (sessionStorage.getItem(key)) return;
-      sessionStorage.setItem(key, "1");
-    } catch {
-      /* storage blocked: link anyway */
-    }
-    void enablePush();
-  }, [profile?.uid, permission]);
+    if (!profile?.uid || !isWorkRole || permission !== "granted") return;
+    void linkPushIfNeeded(profile.uid);
+  }, [profile?.uid, isWorkRole, permission, linkPushIfNeeded]);
 
-  if (!support || !profile || profile.role === "customer" || permission === "granted") return null;
+  if (!support || !profile || !isWorkRole || permission === "granted") return null;
 
-  const enable = () => {
+  const enable = async () => {
+    if (busy) return;
     setBusy(true);
-    void requestNotificationPermission().then((p) => {
-      setPermission(p);
+    try {
+      const next = await requestNotificationPermission();
+      setPermission(next);
+      if (next === "granted" && profile?.uid) {
+        void linkPushIfNeeded(profile.uid);
+      }
+    } catch {
+      setPermission(currentPermission());
+    } finally {
       setBusy(false);
-    });
+    }
   };
 
-  let icon = <BellRingIcon className="size-5" />;
+  let icon = <BellRingIcon className="size-5" aria-hidden />;
   let title = t("pushNotify.requiredTitle");
   let body = t("pushNotify.requiredBody");
   let action: React.ReactNode = (
-    <Button size="sm" onClick={enable} disabled={busy} className="press-effect shrink-0" data-testid="enable-notifications">
+    <Button
+      size="default"
+      onClick={() => void enable()}
+      disabled={busy}
+      className="w-full shrink-0 sm:w-auto"
+      data-testid="enable-notifications"
+    >
       {busy ? <Loader2Icon className="animate-spin" /> : <BellRingIcon />} {t("pushNotify.enable")}
     </Button>
   );
+
   if (support === "ios-install") {
-    icon = <SmartphoneIcon className="size-5" />;
+    icon = <SmartphoneIcon className="size-5" aria-hidden />;
     title = t("pushNotify.iosTitle");
     body = t("pushNotify.iosBody");
     action = null;
   } else if (support === "unsupported" || permission === "unsupported") {
-    icon = <BellOffIcon className="size-5" />;
+    icon = <BellOffIcon className="size-5" aria-hidden />;
     title = t("pushNotify.unsupportedTitle");
     body = t("pushNotify.unsupportedBody");
     action = null;
   } else if (permission === "denied") {
-    icon = <BellOffIcon className="size-5" />;
+    icon = <BellOffIcon className="size-5" aria-hidden />;
     title = t("pushNotify.blockedTitle");
     body = t("pushNotify.blockedBody");
     action = (
-      <Button size="sm" variant="outline" onClick={refresh} className="press-effect shrink-0">
+      <Button
+        size="default"
+        variant="outline"
+        onClick={refresh}
+        className="w-full shrink-0 bg-card sm:w-auto"
+        data-testid="recheck-notifications"
+      >
         {t("pushNotify.checkAgain")}
       </Button>
     );
   }
 
   return (
-    <div role="status" aria-live="polite" className="animate-card-enter mx-3 mt-3 flex flex-col gap-3 rounded-2xl border border-amber-300/70 bg-amber-50 px-4 py-3 text-amber-950 shadow-sm sm:mx-6 sm:flex-row sm:items-center dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-100" data-testid="notification-gate">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/25 text-amber-700 dark:text-amber-300">{icon}</span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">{title}</p>
-        <p className="mt-0.5 text-xs leading-relaxed opacity-85">{body}</p>
+    <div
+      role="status"
+      aria-live="polite"
+      className="mx-4 mt-4 flex flex-col gap-3 rounded-xl border border-amber-300/70 bg-amber-50/90 px-4 py-3.5 text-amber-950 sm:mx-6 sm:flex-row sm:items-center dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-100"
+      data-testid="notification-gate"
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-400/20 text-amber-700 dark:text-amber-300">
+          {icon}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold leading-snug">{title}</p>
+          <p className="mt-0.5 text-xs leading-relaxed opacity-85">{body}</p>
+        </div>
       </div>
       {action}
     </div>

@@ -180,6 +180,8 @@ export interface AttendanceRecordLike {
   checkInMinute: number | null;
   checkOutMinute: number | null;
   workedMinutes: number;
+  /** Optional explicit admin status override (takes precedence over threshold inference). */
+  statusOverride?: "present" | "half_day" | "absent" | null;
 }
 
 export interface AttendanceDayResult {
@@ -225,12 +227,18 @@ export function evaluateDay(
   const working = !holiday && !weeklyOff;
   const base = { date, working, holiday, late: false, lateMinutes: 0, earlyDeparture: false, earlyMinutes: 0, workedMinutes: 0, overtimeMinutes: 0, credit: 0 };
 
+  if (record?.statusOverride === "absent") {
+    if (!working) return { ...base, status: holiday ? "holiday" : "weekly_off" };
+    return { ...base, status: "absent", credit: 0 };
+  }
+
   if (record && record.checkInMinute !== null) {
     const closed = record.checkOutMinute !== null;
     const rawWorked = Math.max(0, record.workedMinutes);
     const lateMinutes = Math.max(0, record.checkInMinute - policy.shiftStartMin);
     const late = lateMinutes > policy.graceMinutes;
-    if (!closed && date >= today) {
+
+    if (!closed && date >= today && !record.statusOverride) {
       const liveWorked =
         date === today && typeof currentMinute === "number" && Number.isFinite(currentMinute)
           ? Math.max(rawWorked, Math.max(0, currentMinute - record.checkInMinute))
@@ -245,14 +253,25 @@ export function evaluateDay(
         credit: 0,
       };
     }
-    // If a past day was never closed by the scheduled auto-close job, estimate using shift end
-    // (matching autoCloseAttendance) instead of showing 0h 00m half day.
+
+    // Derive worked duration directly from actual check-in and check-out times whenever both exist;
+    // for an unclosed past shift, fall back to shift end (matching autoCloseAttendance) so missed
+    // cron runs don't report 0h 00m half day.
     const effectiveOut = closed ? record.checkOutMinute! : Math.max(record.checkInMinute, policy.shiftEndMin);
-    const worked = !closed && rawWorked === 0 ? Math.max(0, effectiveOut - record.checkInMinute) : rawWorked;
+    const worked = closed
+      ? Math.max(0, record.checkOutMinute! - record.checkInMinute)
+      : rawWorked > 0
+        ? rawWorked
+        : Math.max(0, effectiveOut - record.checkInMinute);
     const earlyMinutes = closed ? Math.max(0, policy.shiftEndMin - record.checkOutMinute!) : 0;
     const earlyDeparture = closed && earlyMinutes > policy.earlyLeaveGraceMinutes;
     const overtimeMinutes = Math.max(0, worked - policy.standardMinutes);
-    const half = worked < policy.halfDayBelowMinutes;
+    const half =
+      record.statusOverride === "half_day"
+        ? true
+        : record.statusOverride === "present"
+          ? false
+          : worked < policy.halfDayBelowMinutes;
     return {
       ...base,
       status: half ? "half_day" : "present",

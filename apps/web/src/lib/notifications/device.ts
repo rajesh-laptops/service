@@ -44,13 +44,18 @@ export function requestNotificationPermission(): Promise<NotificationPermission 
 let swPromise: Promise<ServiceWorkerRegistration | null> | null = null;
 export function notificationWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return Promise.resolve(null);
-  swPromise ??= navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(
-    async (reg) => {
-      await navigator.serviceWorker.ready;
-      return reg;
-    },
-    () => null,
-  );
+  if (!swPromise) {
+    swPromise = navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then(async (reg) => {
+        await navigator.serviceWorker.ready;
+        return reg;
+      })
+      .catch(() => {
+        swPromise = null;
+        return null;
+      });
+  }
   return swPromise;
 }
 

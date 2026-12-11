@@ -513,6 +513,12 @@ export async function updateServiceStatus(ctx: CommandContext, input: z.output<t
     const { ref, job } = await loadJob(tx, ctx, input.serviceId);
     if (job.deleted) throw new AppError("NOT_FOUND", "This repair was deleted.", { expose: true });
     if (job.status === input.to) return { serviceId: job.id, status: job.status };
+    // Pre-read dealer user UID before any writes so Firestore transaction ordering holds.
+    let dealerUid: string | null = null;
+    if (job.source.type === "dealer" && job.dealerId) {
+      const dealerSnap = await tx.get(db().collection(COLLECTIONS.dealerProfiles).doc(job.dealerId));
+      dealerUid = (dealerSnap.get("uid") as string | null | undefined) ?? null;
+    }
     // Money is never skipped silently: delivering with an unpaid balance needs a recorded reason.
     const due = (job.finance?.chargesTotalPaise ?? 0) - (job.finance?.netPaidPaise ?? 0);
     if (input.to === "DELIVERED" && due > 0 && !input.overrideReason) {
@@ -541,6 +547,32 @@ export async function updateServiceStatus(ctx: CommandContext, input: z.output<t
       });
     } else {
       throw new AppError("INVALID_TRANSITION", `A repair can't go from “${statusLabel(job.status)}” to “${statusLabel(input.to)}”. Ask an admin to correct it.`, { rule: "INVALID_TRANSITION", expose: true });
+    }
+    const label = statusLabel(next.status);
+    const deviceLabel = `${job.laptop.brand} ${job.laptop.model}`.trim();
+    if (actor.role !== "admin") {
+      notifyInApp(tx, {
+        recipientRole: "admin",
+        title: `Repair ${job.code}: ${label}`,
+        body: `${actor.name} updated ${deviceLabel}`,
+        link: `/admin/services/${job.id}`,
+      });
+    }
+    if (job.assignedTechnicianId && job.assignedTechnicianId !== actor.uid) {
+      notifyInApp(tx, {
+        recipientUid: job.assignedTechnicianId,
+        title: `Repair ${job.code}: ${label}`,
+        body: `${deviceLabel} status updated by ${actor.name}`,
+        link: `/staff/job-details/${job.id}`,
+      });
+    }
+    if (dealerUid && dealerUid !== actor.uid && job.source.refId) {
+      notifyInApp(tx, {
+        recipientUid: dealerUid,
+        title: `Repair ${job.code}: ${label}`,
+        body: `${deviceLabel} is now ${label.toLowerCase()}`,
+        link: `/dealer/submissions/${job.source.refId}`,
+      });
     }
     writeAudit(tx, { action: "service.status", actor, targetType: "serviceJob", targetId: job.id, summary: `${job.repairId ?? job.code}: ${job.status} → ${next.status}`, reason: input.overrideReason ?? null, requestId: ctx.requestId });
     return { serviceId: job.id, status: next.status };

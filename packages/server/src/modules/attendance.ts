@@ -1,7 +1,8 @@
 import { addDays, computeAttendance, dateKeysBetween, holidayOn, onApprovedLeave, parseClock, resolveAttendancePolicy } from "@lsc/business-rules";
 import { COLLECTIONS } from "@lsc/constants";
+import type { AttendanceCorrectionEntry, AttendanceCorrectionSnapshot, AttendancePolicySnapshot, AttendanceStatusOverride, BusinessSettingsDoc } from "@lsc/shared-types";
 import { attendanceAbsentSchema, attendanceCorrectionSchema, checkInSchema, leaveDecisionSchema, leaveRequestSchema, mediaObjectPath, type z } from "@lsc/validation";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
 import { writeAudit, writeAuditNow } from "../audit";
 import { actorOf, SYSTEM_ACTOR, type CommandContext } from "../context";
 import { AppError, forbidden, notFound } from "../errors";
@@ -19,6 +20,56 @@ function staffOnly(ctx: CommandContext) {
 }
 
 const SHIFT_END_DEFAULT = "22:00";
+
+function policySnapshotOf(settings: BusinessSettingsDoc): AttendancePolicySnapshot {
+  const policy = resolveAttendancePolicy(settings.attendance, settings.holidays ?? []);
+  return {
+    shiftStart: settings.attendance.shiftStart ?? "10:00",
+    shiftEnd: settings.attendance.shiftEnd ?? SHIFT_END_DEFAULT,
+    graceMinutes: policy.graceMinutes,
+    earlyLeaveGraceMinutes: policy.earlyLeaveGraceMinutes,
+    halfDayBelowHours: Math.round((policy.halfDayBelowMinutes / 60) * 100) / 100,
+  };
+}
+
+function tsToIso(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Timestamp) return value.toDate().toISOString();
+  if (typeof (value as { toDate?: () => Date }).toDate === "function") {
+    return (value as { toDate: () => Date }).toDate().toISOString();
+  }
+  return null;
+}
+
+function correctionSnapshotFromDoc(snap: DocumentSnapshot): AttendanceCorrectionSnapshot | null {
+  if (!snap.exists) return null;
+  const rawOverride = snap.get("statusOverride") as AttendanceStatusOverride | null | undefined;
+  return {
+    checkInAt: tsToIso(snap.get("checkInAt")),
+    checkOutAt: tsToIso(snap.get("checkOutAt")),
+    workedMinutes: Number(snap.get("workedMinutes") ?? 0),
+    statusOverride: rawOverride ?? null,
+  };
+}
+
+function preserveOriginalRecord(snap: DocumentSnapshot) {
+  if (!snap.exists) return null;
+  const existing = snap.get("originalRecord");
+  if (existing !== undefined) return existing;
+  return {
+    checkInAt: snap.get("checkInAt") ?? null,
+    checkOutAt: snap.get("checkOutAt") ?? null,
+    workedMinutes: Number(snap.get("workedMinutes") ?? 0),
+    verification: (snap.get("verification") as "photo_blink" | "photo" | "none" | undefined) ?? "none",
+    checkInMethod: (snap.get("checkInMethod") as "staff" | "auto" | "admin" | null | undefined) ?? null,
+    checkOutMethod: (snap.get("checkOutMethod") as "staff" | "auto" | "admin" | null | undefined) ?? null,
+  };
+}
+
+function appendCorrectionHistory(snap: DocumentSnapshot, entry: AttendanceCorrectionEntry): AttendanceCorrectionEntry[] {
+  const prev = snap.exists && Array.isArray(snap.get("correctionHistory")) ? (snap.get("correctionHistory") as AttendanceCorrectionEntry[]) : [];
+  return [...prev, entry].slice(-25);
+}
 
 function isOwnAttendancePhoto(photoUrl: string, uid: string, date: string): boolean {
   const normalized = mediaObjectPath(photoUrl).replace(/^\/+/, "");
@@ -54,8 +105,12 @@ export async function checkIn(ctx: CommandContext, input: z.output<typeof checkI
   const ref = attendance().doc(`${c.uid}_${date}`);
   const yesterday = addDays(date, -1);
   const yesterdayRef = attendance().doc(`${c.uid}_${yesterday}`);
+  const snapshot = policySnapshotOf(settings);
   const result = await db().runTransaction(async (tx) => {
     const [snap, prevSnap] = await Promise.all([tx.get(ref), tx.get(yesterdayRef)]);
+    if (snap.exists && snap.get("statusOverride") === "absent") {
+      throw new AppError("CONFLICT", "Today's attendance was marked absent by an administrator. Ask an admin to update it.", { rule: "MARKED_ABSENT" });
+    }
     // An automatic 11:00 record is upgraded by the person's own check-in (real time + selfie)
     // instead of blocking it; any other existing check-in is a duplicate.
     const upgradingAuto = snap.exists && snap.get("checkInMethod") === "auto" && !snap.get("checkOutAt");
@@ -63,7 +118,7 @@ export async function checkIn(ctx: CommandContext, input: z.output<typeof checkI
       throw new AppError("CONFLICT", "You have already checked in today.", { rule: "ALREADY_CHECKED_IN" });
     }
     // Opportunistically auto-close yesterday's session if it was left open (e.g. missed cron).
-    if (prevSnap.exists && prevSnap.get("checkInAt") && !prevSnap.get("checkOutAt")) {
+    if (prevSnap.exists && prevSnap.get("checkInAt") && !prevSnap.get("checkOutAt") && prevSnap.get("statusOverride") !== "absent") {
       const prevInAt = (prevSnap.get("checkInAt") as Timestamp).toDate();
       const shiftClose = istInstant(yesterday, shiftEndStr);
       const effectiveClose = shiftClose.getTime() < prevInAt.getTime() ? prevInAt : shiftClose;
@@ -86,10 +141,12 @@ export async function checkIn(ctx: CommandContext, input: z.output<typeof checkI
       workedMinutes: 0,
       late,
       corrected: false,
+      statusOverride: null,
       verification,
       checkInPhotoUrl: photoUrl,
       checkOutMethod: null,
       checkInMethod: "staff",
+      policySnapshot: snapshot,
       ...(upgradingAuto ? { autoCheckInAt: snap.get("checkInAt") } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -105,6 +162,9 @@ export async function checkOut(ctx: CommandContext) {
   const ref = attendance().doc(`${c.uid}_${date}`);
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    if (snap.exists && snap.get("statusOverride") === "absent") {
+      throw new AppError("BUSINESS_RULE", "Today's attendance was marked absent by an administrator.", { rule: "MARKED_ABSENT" });
+    }
     if (!snap.exists || !snap.get("checkInAt")) throw new AppError("BUSINESS_RULE", "Check in before checking out.", { rule: "NOT_CHECKED_IN" });
     if (snap.get("checkOutAt")) {
       const auto = snap.get("checkOutMethod") === "auto";
@@ -134,10 +194,11 @@ export async function autoCloseAttendance(asOf: Date = new Date()): Promise<{ cl
   for (const d of open.docs) {
     const date = d.get("date") as string;
     if (!date || date > today || (date === today && !todayClosed)) continue;
+    if (d.get("statusOverride") === "absent") continue;
     const shiftCloseAt = istInstant(date, shiftEnd);
     const did = await db().runTransaction(async (tx) => {
       const snap = await tx.get(d.ref);
-      if (!snap.exists || snap.get("checkOutAt") || !snap.get("checkInAt")) return false;
+      if (!snap.exists || snap.get("checkOutAt") || !snap.get("checkInAt") || snap.get("statusOverride") === "absent") return false;
       const inAt = (snap.get("checkInAt") as Timestamp).toDate();
       // Never write a check-out earlier than check-in (e.g., an admin-corrected late check-in).
       const effectiveCloseAt = shiftCloseAt.getTime() < inAt.getTime() ? inAt : shiftCloseAt;
@@ -156,14 +217,28 @@ export async function autoCloseAttendance(asOf: Date = new Date()): Promise<{ cl
   return { closed, dates: [...dates].sort() };
 }
 
-/** Admin correction with mandatory reason; previous values are preserved in the audit log. */
+/**
+ * Admin-only attendance correction with mandatory reason.
+ * Preserves the immutable original record, appends to correctionHistory, and writes an audit log entry.
+ */
 export async function correctAttendance(ctx: CommandContext, input: z.output<typeof attendanceCorrectionSchema>) {
   const c = ctx.caller!;
-  if (c.role !== "admin" && !(c.role === "staff" && c.permissions.includes("attendance.manage"))) throw forbidden();
-  if (input.checkOut && input.checkOut <= input.checkIn) throw new AppError("VALIDATION_FAILED", `Check-out (${input.checkOut}) must be later than check-in (${input.checkIn}). Choose PM for evening times.`, { expose: true });
+  if (c.role !== "admin") throw forbidden("Only an admin can correct attendance records.");
+  const normalizedOverride: AttendanceStatusOverride | null =
+    !input.statusOverride || input.statusOverride === "auto" ? null : input.statusOverride;
+  const isAbsent = normalizedOverride === "absent";
+  if (!isAbsent && !input.checkIn) {
+    throw new AppError("VALIDATION_FAILED", "Check-in time is required unless marking the day absent.", { expose: true });
+  }
+  if (!isAbsent && input.checkIn && input.checkOut && input.checkOut <= input.checkIn) {
+    throw new AppError("VALIDATION_FAILED", `Check-out (${input.checkOut}) must be later than check-in (${input.checkIn}). Choose PM for evening times.`, { expose: true });
+  }
   const settings = await getSettings();
   const actor = actorOf(ctx);
   const ref = attendance().doc(`${input.staffId}_${input.date}`);
+  const nowIso = new Date().toISOString();
+  const currentSnapshot = policySnapshotOf(settings);
+
   return db().runTransaction(async (tx) => {
     const staff = await tx.get(db().collection(COLLECTIONS.users).doc(input.staffId));
     if (!staff.exists) throw notFound("Staff member");
@@ -172,31 +247,77 @@ export async function correctAttendance(ctx: CommandContext, input: z.output<typ
       throw new AppError("VALIDATION_FAILED", "Attendance records can only be recorded for staff or admin accounts.");
     }
     const before = await tx.get(ref);
-    const inMin = parseClock(input.checkIn);
-    const outMin = input.checkOut ? parseClock(input.checkOut) : null;
-    const { late, workedMinutes } = computeAttendance(inMin, outMin, parseClock(settings.attendance.shiftStart), settings.attendance.graceMinutes);
+    const beforeSnapshot = correctionSnapshotFromDoc(before);
+    const originalRecord = preserveOriginalRecord(before);
     const prevCheckInMethod = before.exists ? (before.get("checkInMethod") as "staff" | "auto" | "admin" | null | undefined) : undefined;
     const prevAutoCheckInAt = before.exists ? before.get("autoCheckInAt") : undefined;
+    const prevPolicySnapshot = before.exists ? (before.get("policySnapshot") as AttendancePolicySnapshot | null | undefined) : undefined;
+
+    const checkInDate = !isAbsent && input.checkIn ? istInstant(input.date, input.checkIn) : null;
+    const checkOutDate = !isAbsent && input.checkOut ? istInstant(input.date, input.checkOut) : null;
+    const inMin = !isAbsent && input.checkIn ? parseClock(input.checkIn) : null;
+    const outMin = !isAbsent && input.checkOut ? parseClock(input.checkOut) : null;
+    const computed =
+      inMin !== null
+        ? computeAttendance(inMin, outMin, parseClock(settings.attendance.shiftStart), settings.attendance.graceMinutes)
+        : { late: false, workedMinutes: 0 };
+
+    const afterSnapshot: AttendanceCorrectionSnapshot = {
+      checkInAt: checkInDate ? checkInDate.toISOString() : null,
+      checkOutAt: checkOutDate ? checkOutDate.toISOString() : null,
+      workedMinutes: computed.workedMinutes,
+      statusOverride: normalizedOverride,
+    };
+
+    const historyEntry: AttendanceCorrectionEntry = {
+      correctedAt: nowIso,
+      correctedByUid: actor.uid,
+      correctedByName: actor.name,
+      reason: input.reason,
+      before: beforeSnapshot,
+      after: afterSnapshot,
+    };
+
+    const staffName = (staff.get("displayName") as string) ?? (before.get("staffName") as string) ?? "";
     const data = {
       id: ref.id,
       staffId: input.staffId,
-      staffName: staff.get("displayName") as string,
+      staffName,
       date: input.date,
-      checkInAt: Timestamp.fromDate(istInstant(input.date, input.checkIn)),
-      checkOutAt: input.checkOut ? Timestamp.fromDate(istInstant(input.date, input.checkOut)) : null,
-      workedMinutes,
-      late,
+      checkInAt: checkInDate ? Timestamp.fromDate(checkInDate) : null,
+      checkOutAt: checkOutDate ? Timestamp.fromDate(checkOutDate) : null,
+      workedMinutes: computed.workedMinutes,
+      late: computed.late,
       corrected: true,
+      statusOverride: normalizedOverride,
+      correctionReason: input.reason,
+      correctedBy: { uid: actor.uid, name: actor.name },
+      correctedAt: FieldValue.serverTimestamp(),
+      originalRecord,
+      correctionHistory: appendCorrectionHistory(before, historyEntry),
+      policySnapshot: prevPolicySnapshot ?? currentSnapshot,
       verification: (before.get("verification") as string | undefined) ?? "none",
       checkInPhotoUrl: (before.get("checkInPhotoUrl") as string | undefined) ?? null,
-      checkInMethod: prevCheckInMethod ?? "admin",
+      checkInMethod: isAbsent ? (prevCheckInMethod ?? "admin") : (prevCheckInMethod ?? "admin"),
       ...(prevAutoCheckInAt ? { autoCheckInAt: prevAutoCheckInAt } : {}),
-      checkOutMethod: input.checkOut ? "admin" : null,
+      checkOutMethod: checkOutDate ? "admin" : null,
       updatedAt: FieldValue.serverTimestamp(),
     };
     tx.set(ref, data);
-    writeAudit(tx, { action: "attendance.correct", actor, targetType: "attendance", targetId: ref.id, summary: `Attendance corrected for ${data.staffName} on ${input.date}`, before: before.data() ?? null, after: { checkIn: input.checkIn, checkOut: input.checkOut ?? null }, reason: input.reason, requestId: ctx.requestId });
-    return { id: ref.id, workedMinutes, late };
+    writeAudit(tx, {
+      action: isAbsent ? "attendance.mark_absent" : "attendance.correct",
+      actor,
+      targetType: "attendance",
+      targetId: ref.id,
+      summary: isAbsent
+        ? `Marked absent: ${staffName} on ${input.date}`
+        : `Attendance corrected for ${staffName} on ${input.date}${normalizedOverride ? ` (${normalizedOverride})` : ""}`,
+      before: before.data() ?? null,
+      after: { checkIn: isAbsent ? null : input.checkIn ?? null, checkOut: isAbsent ? null : input.checkOut ?? null, statusOverride: normalizedOverride },
+      reason: input.reason,
+      requestId: ctx.requestId,
+    });
+    return { id: ref.id, workedMinutes: computed.workedMinutes, late: computed.late, statusOverride: normalizedOverride };
   });
 }
 
@@ -316,12 +437,14 @@ export async function sendAttendanceReminders(asOf: Date = new Date()): Promise<
     staffForDay(day.date),
     attendance().where("date", "==", day.date).get(),
   ]);
-  const alreadyCheckedIn = new Set(
-    existingSnap.docs.filter((d) => Boolean(d.get("checkInAt"))).map((d) => d.get("staffId") as string),
+  const alreadyHandled = new Set(
+    existingSnap.docs
+      .filter((d) => Boolean(d.get("checkInAt")) || d.get("statusOverride") === "absent")
+      .map((d) => d.get("staffId") as string),
   );
   let sent = 0;
   for (const s of staff) {
-    if (alreadyCheckedIn.has(s.uid)) continue;
+    if (alreadyHandled.has(s.uid)) continue;
     const ref = db().collection(COLLECTIONS.notifications).doc(`att-remind-${day.date}-${s.uid}`);
     const created = await ref
       .create({
@@ -358,17 +481,20 @@ export async function autoCheckInAttendance(asOf: Date = new Date()): Promise<{ 
     staffForDay(day.date),
     attendance().where("date", "==", day.date).get(),
   ]);
-  const alreadyCheckedIn = new Set(
-    existingSnap.docs.filter((d) => Boolean(d.get("checkInAt"))).map((d) => d.get("staffId") as string),
+  const alreadyHandled = new Set(
+    existingSnap.docs
+      .filter((d) => Boolean(d.get("checkInAt")) || d.get("statusOverride") === "absent")
+      .map((d) => d.get("staffId") as string),
   );
   const { late } = computeAttendance(parseClock("11:00"), null, parseClock(day.settings.attendance.shiftStart), day.settings.attendance.graceMinutes);
+  const snapshot = policySnapshotOf(day.settings);
   let recorded = 0;
   for (const s of staff) {
-    if (alreadyCheckedIn.has(s.uid)) continue;
+    if (alreadyHandled.has(s.uid)) continue;
     const ref = attendance().doc(`${s.uid}_${day.date}`);
     const did = await db().runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (snap.exists && snap.get("checkInAt")) return false;
+      if (snap.exists && (snap.get("checkInAt") || snap.get("statusOverride") === "absent")) return false;
       tx.set(ref, {
         id: ref.id,
         staffId: s.uid,
@@ -379,10 +505,12 @@ export async function autoCheckInAttendance(asOf: Date = new Date()): Promise<{ 
         workedMinutes: 0,
         late,
         corrected: false,
+        statusOverride: null,
         verification: "none",
         checkInPhotoUrl: null,
         checkOutMethod: null,
         checkInMethod: "auto",
+        policySnapshot: snapshot,
         updatedAt: FieldValue.serverTimestamp(),
       });
       return true;
@@ -393,17 +521,16 @@ export async function autoCheckInAttendance(asOf: Date = new Date()): Promise<{ 
   return { date: day.date, recorded };
 }
 
-/** Admin: the person was not actually at work (e.g. an automatic 11:00 record) — remove the day's record. */
+/**
+ * Admin-only: mark a staff member absent for a date without deleting the original record.
+ * Works both when an existing check-in (e.g. auto 11:00) needs to be overridden and when no record
+ * exists yet. Preserves originalRecord, appends correctionHistory, and logs to auditLogs.
+ */
 export async function markAttendanceAbsent(ctx: CommandContext, input: z.output<typeof attendanceAbsentSchema>) {
-  const c = ctx.caller!;
-  if (c.role !== "admin" && !(c.role === "staff" && c.permissions.includes("attendance.manage"))) throw forbidden();
-  const actor = actorOf(ctx);
-  const ref = attendance().doc(`${input.staffId}_${input.date}`);
-  return db().runTransaction(async (tx) => {
-    const before = await tx.get(ref);
-    if (!before.exists) throw notFound("Attendance record");
-    tx.delete(ref);
-    writeAudit(tx, { action: "attendance.mark_absent", actor, targetType: "attendance", targetId: ref.id, summary: `Marked absent: ${before.get("staffName")} on ${input.date}`, before: before.data() ?? null, after: null, reason: input.reason, requestId: ctx.requestId });
-    return { id: ref.id };
+  return correctAttendance(ctx, {
+    staffId: input.staffId,
+    date: input.date,
+    statusOverride: "absent",
+    reason: input.reason,
   });
 }

@@ -626,13 +626,26 @@ export const checkInSchema = z
   .strict()
   .default({});
 
-export const attendanceCorrectionSchema = z.object({
-  staffId: idSchema,
-  date: dateKeySchema,
-  checkIn: timeOfDaySchema,
-  checkOut: timeOfDaySchema.optional(),
-  reason: requiredText(5, 300),
-}).refine((d) => !d.checkOut || d.checkOut > d.checkIn, { message: V.checkOutAfterCheckIn, path: ["checkOut"] });
+export const attendanceStatusOverrideSchema = z.enum(["auto", "present", "half_day", "absent"]);
+
+export const attendanceCorrectionSchema = z
+  .object({
+    staffId: idSchema,
+    date: dateKeySchema,
+    checkIn: timeOfDaySchema.optional(),
+    checkOut: timeOfDaySchema.optional(),
+    statusOverride: attendanceStatusOverrideSchema.optional(),
+    reason: requiredText(5, 300),
+  })
+  .superRefine((d, ctx) => {
+    const isAbsent = d.statusOverride === "absent";
+    if (!isAbsent && !d.checkIn) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: V.required, path: ["checkIn"] });
+    }
+    if (!isAbsent && d.checkIn && d.checkOut && d.checkOut <= d.checkIn) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: V.checkOutAfterCheckIn, path: ["checkOut"] });
+    }
+  });
 export const attendanceAbsentSchema = z.object({ staffId: idSchema, date: dateKeySchema, reason: requiredText(5, 300) });
 export const leaveRequestSchema = z
   .object({ from: dateKeySchema, to: dateKeySchema, reason: requiredText(3, 300) })
@@ -955,7 +968,25 @@ export const settingsUpdateSchema = z.object({
       workingOnHolidays: z.array(dateKeySchema).max(60).optional(),
       extraHolidays: z.array(z.object({ date: dateKeySchema, name: requiredText(2, 60) })).max(60).optional(),
     })
-    .refine((a) => !a.shiftEnd || a.shiftEnd > a.shiftStart, { message: "Shift end must be after shift start.", path: ["shiftEnd"] })
+    .superRefine((a, ctx) => {
+      const end = a.shiftEnd ?? "22:00";
+      if (end <= a.shiftStart) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Shift end must be after shift start.", path: ["shiftEnd"] });
+        return;
+      }
+      if (typeof a.halfDayBelowHours === "number") {
+        const [sh, sm] = a.shiftStart.split(":").map(Number);
+        const [eh, em] = end.split(":").map(Number);
+        const shiftHours = ((eh ?? 22) * 60 + (em ?? 0) - ((sh ?? 10) * 60 + (sm ?? 0))) / 60;
+        if (a.halfDayBelowHours >= shiftHours) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `Half-day threshold must be less than the ${shiftHours.toFixed(1)}-hour shift duration.`,
+            path: ["halfDayBelowHours"],
+          });
+        }
+      }
+    })
     .optional(),
   invoiceTerms: optionalText(2000),
 });

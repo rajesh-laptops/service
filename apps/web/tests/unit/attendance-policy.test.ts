@@ -97,4 +97,51 @@ describe("attendance policy", () => {
   it("week runs Monday to Sunday", () => {
     expect(weekRange("2026-12-09")).toEqual({ from: "2026-12-07", to: "2026-12-13" });
   });
+
+  it("honors admin status overrides (absent, half_day, present) without corrupting holiday or weekly-off rules", () => {
+    const today = "2026-12-20";
+    // Admin marks absent on a working day even if a check-in existed originally
+    expect(
+      evaluateDay(
+        "2026-12-07",
+        { ...rec("2026-12-07", "10:00", "18:00"), statusOverride: "absent" },
+        false,
+        today,
+        policy,
+      ),
+    ).toMatchObject({ status: "absent", workedMinutes: 0, overtimeMinutes: 0, credit: 0 });
+
+    // Admin overrides a 7-hour shift to half_day
+    expect(
+      evaluateDay(
+        "2026-12-08",
+        { ...rec("2026-12-08", "10:00", "17:00"), statusOverride: "half_day" },
+        false,
+        today,
+        policy,
+      ),
+    ).toMatchObject({ status: "half_day", workedMinutes: 420, credit: 0.5 });
+
+    // Admin overrides a 4-hour shift to full present
+    expect(
+      evaluateDay(
+        "2026-12-09",
+        { ...rec("2026-12-09", "10:00", "14:00"), statusOverride: "present" },
+        false,
+        today,
+        policy,
+      ),
+    ).toMatchObject({ status: "present", workedMinutes: 240, credit: 1 });
+
+    // Absent override on a Sunday still respects weekly_off
+    expect(
+      evaluateDay(
+        "2026-12-13",
+        { date: "2026-12-13", checkInMinute: null, checkOutMinute: null, workedMinutes: 0, statusOverride: "absent" },
+        false,
+        today,
+        policy,
+      ),
+    ).toMatchObject({ status: "weekly_off", credit: 0 });
+  });
 });

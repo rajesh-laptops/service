@@ -242,8 +242,8 @@ export const COMMANDS: Record<string, CommandDef> = {
   checkIn: { schema: S.checkInSchema, access: { kind: "user", roles: STAFF }, handler: attendance.checkIn as never },
   checkOut: { schema: empty, access: { kind: "user", roles: STAFF }, handler: attendance.checkOut as never },
   setMyAvailability: { schema: S.setAvailabilitySchema, access: { kind: "user", roles: STAFF }, handler: assignment.setMyAvailability as never },
-  markAttendanceAbsent: { schema: S.attendanceAbsentSchema, access: staff("attendance.manage"), handler: attendance.markAttendanceAbsent as never },
-  correctAttendance: { schema: S.attendanceCorrectionSchema, access: staff("attendance.manage"), handler: attendance.correctAttendance as never },
+  markAttendanceAbsent: { schema: S.attendanceAbsentSchema, access: admin, handler: attendance.markAttendanceAbsent as never },
+  correctAttendance: { schema: S.attendanceCorrectionSchema, access: admin, handler: attendance.correctAttendance as never },
   requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },
   decideLeave: { schema: S.leaveDecisionSchema, access: staff("attendance.manage"), handler: attendance.decideLeave as never },
 
@@ -284,12 +284,10 @@ async function revokeEstimateApprovalTokenGuarded(ctx: CommandContext, input: z.
 async function updateBusinessSettingsGuarded(ctx: CommandContext, input: z.output<typeof S.settingsUpdateSchema>) {
   const c = ctx.caller!;
   if (c.role === "staff") {
-    const keys = Object.entries(input)
-      .filter(([, v]) => v !== undefined)
-      .map(([k]) => k);
-    const attendanceOnly = keys.length === 1 && keys[0] === "attendance";
-    const allowed = c.permissions.includes("settings.manage") || (attendanceOnly && c.permissions.includes("attendance.manage"));
-    if (!allowed) throw forbidden();
+    if (input.attendance !== undefined) {
+      throw forbidden("Only an admin can change attendance policy settings.");
+    }
+    if (!c.permissions.includes("settings.manage")) throw forbidden();
   }
   return settings.updateBusinessSettings(ctx, input);
 }

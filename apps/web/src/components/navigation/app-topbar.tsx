@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useTranslation } from "@/lib/i18n/provider";
 import { Breadcrumbs, usePageTitle } from "./breadcrumbs";
-import { GlobalSearch } from "./global-search";
 import { LanguageSwitcher } from "./language-switcher";
 import { NotificationButton } from "./notification-button";
 import { ProfileMenu } from "./profile-menu";
@@ -62,7 +61,6 @@ export function AppTopbar() {
       </div>
 
       <div className="flex items-center gap-0.5 sm:gap-1">
-        <GlobalSearch />
         <NotificationButton />
         <LanguageSwitcher />
         <ThemeSwitcher />

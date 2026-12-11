@@ -642,6 +642,32 @@ export interface AttendancePolicySettings {
   extraHolidays?: AttendanceHoliday[];
 }
 
+export type AttendanceStatusOverride = "present" | "half_day" | "absent";
+
+export interface AttendanceCorrectionSnapshot {
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  workedMinutes: number;
+  statusOverride: AttendanceStatusOverride | null;
+}
+
+export interface AttendanceCorrectionEntry {
+  correctedAt: string;
+  correctedByUid: string;
+  correctedByName: string;
+  reason: string;
+  before: AttendanceCorrectionSnapshot | null;
+  after: AttendanceCorrectionSnapshot;
+}
+
+export interface AttendancePolicySnapshot {
+  shiftStart: string;
+  shiftEnd: string;
+  graceMinutes: number;
+  earlyLeaveGraceMinutes: number;
+  halfDayBelowHours: number;
+}
+
 export interface AttendanceDoc {
   id: string; // `${staffId}_${date}`
   staffId: string;
@@ -661,6 +687,25 @@ export interface AttendanceDoc {
   checkOutMethod?: "staff" | "auto" | "admin" | null;
   /** "auto" = recorded by the 11:00 IST scheduled job (staff hadn't checked in); "admin" = created by correction. */
   checkInMethod?: "staff" | "auto" | "admin" | null;
+  /** Explicit admin status override (null/omitted means derive from worked hours and current policy). */
+  statusOverride?: AttendanceStatusOverride | null;
+  /** Latest admin correction reason, actor, and timestamp for direct audit visibility. */
+  correctionReason?: string | null;
+  correctedBy?: { uid: string; name: string } | null;
+  correctedAt?: TimestampLike | null;
+  /** Immutable original check-in/out snapshot captured before the first admin edit. */
+  originalRecord?: {
+    checkInAt: TimestampLike | null;
+    checkOutAt: TimestampLike | null;
+    workedMinutes: number;
+    verification?: "photo_blink" | "photo" | "none";
+    checkInMethod?: "staff" | "auto" | "admin" | null;
+    checkOutMethod?: "staff" | "auto" | "admin" | null;
+  } | null;
+  /** Chronological audit trail of every admin correction on this attendance record. */
+  correctionHistory?: AttendanceCorrectionEntry[];
+  /** Policy active when this record was captured, distinguishing historical shift terms from current policy. */
+  policySnapshot?: AttendancePolicySnapshot | null;
 }
 
 export interface LeaveRequestDoc extends Audited {
