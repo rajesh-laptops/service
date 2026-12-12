@@ -4,7 +4,6 @@
  */
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
-import { onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
 import {
@@ -13,10 +12,8 @@ import {
   deliverPushForNotification,
   sendAttendanceReminders,
   ensureMediaLifecycle,
-  rebuildDashboardAggregates,
-  syncGoogleReviews,
 } from "@lsc/server";
-import { exposeGbpParams, GBP_CLIENT_SECRET, GBP_REFRESH_TOKEN, REGION } from "./config";
+import { REGION } from "./config";
 
 setGlobalOptions({ region: REGION, maxInstances: 10 });
 
@@ -45,31 +42,17 @@ export const attendanceAutoClose = onSchedule({ schedule: "15 22 * * *", timeZon
   logger.info("attendance.auto_close", await autoCloseAttendance());
 });
 
-/** Nightly reconciliation of the incrementally maintained dashboard counters. */
-export const rebuildAggregates = onSchedule({ schedule: "30 2 * * *", timeZone: "Asia/Kolkata", timeoutSeconds: 540 }, async () => {
-  await rebuildDashboardAggregates(null);
-  logger.info("aggregates.rebuilt");
-});
-
-/** Daily Google Business Profile review sync (skipped with a logged reason until GBP_* is configured). */
-export const syncReviews = onSchedule({ schedule: "15 6 * * *", timeZone: "Asia/Kolkata", secrets: [GBP_CLIENT_SECRET, GBP_REFRESH_TOKEN] }, async () => {
-  exposeGbpParams();
-  try {
-    const r = await syncGoogleReviews(null);
-    logger.info("reviews.synced", r);
-  } catch (error) {
-    logger.warn("reviews.sync_skipped", { error: error instanceof Error ? error.message : String(error) });
-  }
-});
+/*
+ * Removed to cut duplicate work and cost (the Vercel cron jobs already run these once a day):
+ *  - rebuildAggregates  → /api/cron/rebuild-aggregates (a full re-count; running it twice doubled the reads)
+ *  - syncReviews        → /api/cron/sync-reviews (the Google connection lives in the website settings)
+ *  - health             → /api/health on the website
+ * The attendance schedules stay here as an on-time backup, because Vercel's free cron may run up to an hour late.
+ */
 
 /** Daily: keep the Firebase Storage rule that deletes attendance selfies after 30 days. */
 export const storageMaintenance = onSchedule({ schedule: "45 3 * * *", timeZone: "Asia/Kolkata" }, async () => {
   const r = await ensureMediaLifecycle();
   if (r.ok) logger.info("storage.lifecycle", r);
   else logger.warn("storage.lifecycle_failed", r);
-});
-
-/** Liveness probe for monitoring. */
-export const health = onRequest({ invoker: "public" }, (_req, res) => {
-  res.json({ ok: true, service: "functions", time: new Date().toISOString() });
 });

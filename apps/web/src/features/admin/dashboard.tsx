@@ -9,6 +9,8 @@ import {
   ArrowUpRightIcon,
   CalendarCheck2Icon,
   ClipboardListIcon,
+  LaptopIcon,
+  PlusIcon,
   MessageCircleIcon,
   ReceiptIcon,
   RefreshCwIcon,
@@ -20,7 +22,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { PortalPage } from "@/components/app/page";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { Button } from "@/components/ui/button";
@@ -168,6 +171,14 @@ export function AdminDashboard() {
       visible: canViewInvoices || canCreateInvoices,
     },
     {
+      id: "refurbished",
+      title: t("nav.items.refurbished"),
+      href: "/admin/refurbished",
+      icon: LaptopIcon,
+      tone: "info",
+      visible: has("inventory.view") || has("sales.view"),
+    },
+    {
       id: "whatsapp",
       title: t("nav.items.whatsapp"),
       href: "/admin/whatsapp",
@@ -217,7 +228,7 @@ export function AdminDashboard() {
     },
   ];
   // Most-used first: start a repair, then the work lists, money, people, and the rest.
-  const ORDER = ["repair-laptop", "all-repairs", "bookings", "invoices", "staff", "dealers", "attendance", "customers", "whatsapp"];
+  const ORDER = ["repair-laptop", "all-repairs", "bookings", "invoices", "refurbished", "staff", "dealers", "attendance", "customers", "whatsapp"];
   const cards = allCards.filter((c) => c.visible).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 
   const greetingName = profile?.displayName?.split(" ")[0] ?? "";
@@ -267,13 +278,36 @@ export function AdminDashboard() {
         <section
           aria-label="Quick access"
           data-testid="admin-dashboard-cards"
-          className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
+          className="grid grid-cols-2 gap-3 pb-20 sm:gap-4 lg:grid-cols-3 lg:pb-0 xl:grid-cols-4"
         >
           {cards.map((card) => (
             <QuickAccessCard key={card.id} card={card} />
           ))}
         </section>
       )}
+      {ready && has("services.create") ? <AddRepairFab label={t("nav.items.repairLaptop")} /> : null}
     </PortalPage>
+  );
+}
+
+const noopSubscribe = () => () => undefined;
+
+/**
+ * Floating "+ Add Repair" button. Rendered into <body> so page animations (CSS transforms) can't
+ * move it; sits above the phone tab bar and in the bottom-right corner on desktop.
+ */
+function AddRepairFab({ label }: { label: string }) {
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  if (!mounted) return null;
+  return createPortal(
+        <Link
+          href="/admin/services/new"
+          data-testid="fab-add-repair"
+          aria-label={label}
+          className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 inline-flex h-14 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform duration-150 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 lg:right-8 lg:bottom-8"
+        >
+          <PlusIcon className="size-5" aria-hidden /> Add Repair
+        </Link>,
+    document.body,
   );
 }

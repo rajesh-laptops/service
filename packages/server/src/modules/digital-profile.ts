@@ -16,7 +16,8 @@ import { db } from "../firebase";
  *   person can only edit their own profile; changing username releases the old one.
  */
 const profiles = () => db().collection("digitalProfiles");
-const ROLES = new Set(["admin", "staff", "dealer"]);
+/** Only the business (admin) keeps a public digital profile; staff/dealer profiles are no longer served. */
+const ROLES = new Set(["admin"]);
 
 export interface PublicDigitalProfile {
   username: string;
@@ -130,6 +131,8 @@ export async function getPublicDigitalProfile(username: string): Promise<PublicD
   const snap = await profiles().doc(u).get();
   if (!snap.exists || snap.get("published") !== true) return null;
   const d = snap.data()!;
+  // Staff and dealer profiles saved earlier stay in the database but are no longer shown publicly.
+  if (d.role !== "admin") return null;
   return {
     username: u,
     displayName: d.displayName,

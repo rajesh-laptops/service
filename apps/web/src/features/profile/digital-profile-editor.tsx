@@ -486,7 +486,7 @@ export function DigitalProfileEditor() {
                   </div>
                   <div className="flex gap-2">
                     {form.qrStyle ? <Button size="sm" variant="ghost" onClick={() => set("qrStyle", null)}>Use standard</Button> : null}
-                    <Button size="sm" variant="outline" asChild><Link href={`/${profile.role}/qr-studio`}><ScanQrCodeIcon /> Open QR Studio</Link></Button>
+                    <Button size="sm" variant="outline" asChild><Link href="/admin/qr-studio"><ScanQrCodeIcon /> Open QR Studio</Link></Button>
                   </div>
                 </section>
               </TabsContent>

@@ -1,6 +1,6 @@
 import { COLLECTIONS } from "@lsc/constants";
 import type { RefurbishedListingDoc } from "@lsc/shared-types";
-import type { refurbishedListingSchema, refurbishedRefSchema, z } from "@lsc/validation";
+import type { refurbishedListingSchema, refurbishedPublishSchema, refurbishedRefSchema, z } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
@@ -51,6 +51,22 @@ export async function deleteRefurbishedListing(ctx: CommandContext, input: z.out
     tx.update(ref, { deleted: true, status: snap.get("status") === "sold" ? "sold" : "hidden", deletedAt: FieldValue.serverTimestamp(), deletedBy: actor.uid, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
     writeAudit(tx, { action: "refurbished.delete", actor, targetType: "refurbished", targetId: ref.id, summary: `Deleted ${snap.get("title")}`, requestId: ctx.requestId });
     return { listingId: ref.id };
+  });
+}
+
+/** Show (available) or hide a listing on the website in one tap. Sold laptops cannot be re-published here. */
+export async function setRefurbishedPublished(ctx: CommandContext, input: z.output<typeof refurbishedPublishSchema>) {
+  const actor = actorOf(ctx);
+  const ref = col().doc(input.listingId);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("deleted")) throw new AppError("NOT_FOUND", "Listing not found.");
+    if (snap.get("soldSaleId") || snap.get("status") === "sold") throw new AppError("BUSINESS_RULE", "This laptop is sold.", { rule: "LISTING_SOLD", expose: true });
+    const status = input.published ? "available" : "hidden";
+    if (snap.get("status") === status) return { listingId: ref.id, status };
+    tx.update(ref, { status, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    writeAudit(tx, { action: input.published ? "refurbished.publish" : "refurbished.unpublish", actor, targetType: "refurbished", targetId: ref.id, summary: `${input.published ? "Published" : "Hidden"} ${snap.get("title")}`, requestId: ctx.requestId });
+    return { listingId: ref.id, status };
   });
 }
 

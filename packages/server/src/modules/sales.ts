@@ -18,6 +18,7 @@ import type {
   createInvoiceSchema,
   invoiceRefSchema,
   listInvoicesSchema,
+  recordInvoicePaymentSchema,
   recordRefurbishedSaleSchema,
   updateInvoicePaymentSchema,
   updateInvoiceSchema,
@@ -26,7 +27,7 @@ import type {
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { writeAudit } from "../audit";
-import { actorOf, type Caller, type CommandContext } from "../context";
+import { actorOf, SYSTEM_ACTOR, type Caller, type CommandContext } from "../context";
 import { deterministicId, sha256 } from "../crypto";
 import { AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
@@ -43,7 +44,46 @@ const sales = () => db().collection(REFURBISHED_SALES);
 
 type Actor = ReturnType<typeof actorOf>;
 
+/**
+ * One money movement on an invoice. Entries are only ever appended (never edited or removed), so
+ * the invoice keeps a full history of who took or corrected each payment and when.
+ */
+export interface InvoicePaymentEntry {
+  id: string;
+  /** advance = first part payment; payment = later or full payment; correction = admin/staff changed the amount; earlier = amount recorded before history existed. */
+  kind: "advance" | "payment" | "correction" | "earlier";
+  /** Change to the amount received (negative only for an admin correction). */
+  amountPaise: number;
+  method: string | null;
+  /** Total received after this entry. */
+  paidAfterPaise: number;
+  note: string | null;
+  by: Actor;
+  atMs: number;
+}
+
+/** Hard cap so an invoice document can never grow without limit. */
+export const MAX_INVOICE_PAYMENT_ENTRIES = 100;
+
+export function paymentEntry(o: Omit<InvoicePaymentEntry, "id" | "atMs"> & { id?: string; atMs?: number }): InvoicePaymentEntry {
+  return { id: o.id ?? randomBytes(9).toString("base64url"), kind: o.kind, amountPaise: o.amountPaise, method: o.method ?? null, paidAfterPaise: o.paidAfterPaise, note: o.note ?? null, by: o.by, atMs: o.atMs ?? Date.now() };
+}
+
+/** Entries to append when the amount received changes from `before` to `after` (includes a one-time "earlier" entry for old invoices). */
+export function paymentChangeEntries(d: Pick<ProductInvoiceDoc, "paidPaise" | "payments" | "paymentMethod">, after: number, method: string | null, actor: Actor, kind?: InvoicePaymentEntry["kind"], note?: string | null): InvoicePaymentEntry[] {
+  const before = d.paidPaise ?? 0;
+  if (after === before) return [];
+  const out: InvoicePaymentEntry[] = [];
+  if (!d.payments?.length && before > 0) out.push(paymentEntry({ kind: "earlier", amountPaise: before, method: d.paymentMethod ?? null, paidAfterPaise: before, note: null, by: SYSTEM_ACTOR, atMs: Date.now() - 1 }));
+  const delta = after - before;
+  out.push(paymentEntry({ kind: kind ?? (delta < 0 ? "correction" : before === 0 && after > 0 ? "advance" : "payment"), amountPaise: delta, method: delta > 0 ? method : null, paidAfterPaise: after, note: note ?? null, by: actor }));
+  if ((d.payments?.length ?? 0) + out.length > MAX_INVOICE_PAYMENT_ENTRIES) throw new AppError("BUSINESS_RULE", "This invoice has too many payment entries.", { expose: true });
+  return out;
+}
+
 export interface ProductInvoiceDoc extends Omit<ProductInvoicePdfInput, "issuedAt"> {
+  /** Append-only payment history (missing on invoices created before it existed). */
+  payments?: InvoicePaymentEntry[];
   id: string;
   issuedAt: Timestamp;
   serviceId: string | null;
@@ -132,6 +172,7 @@ function invoiceDoc(
     paidPaise: o.paidPaise,
     balancePaise: t.totalPaise - o.paidPaise,
     paymentMethod: o.paidPaise > 0 ? (o.paymentMethod ?? null) : null,
+    payments: o.paidPaise > 0 ? [paymentEntry({ kind: o.paidPaise < t.totalPaise ? "advance" : "payment", amountPaise: o.paidPaise, method: o.paymentMethod ?? null, paidAfterPaise: o.paidPaise, note: null, by: o.actor })] : [],
     notes: o.notes,
     warrantyMonths: o.warrantyMonths ?? null,
     business: { businessName: p?.businessName ?? "Rajesh Laptop Repairs", address: p?.address ?? null, city: p?.city ?? null, pincode: p?.pincode ?? null, phone: p?.phone ?? null, email: p?.email ?? null, gstin: p?.gstin ?? null },
@@ -248,6 +289,7 @@ export async function updateInvoice(ctx: CommandContext, input: z.output<typeof 
     if (paidPaise < d.paidPaise && !isAdmin(caller)) {
       throw forbidden("Only an admin can reduce the amount paid.");
     }
+    const entries = paymentChangeEntries(d, paidPaise, input.paymentMethod ?? d.paymentMethod ?? null, actor, paidPaise < d.paidPaise ? "correction" : undefined);
     const patch = {
       customerName: input.customerName,
       customerPhone: input.customerPhone,
@@ -267,7 +309,7 @@ export async function updateInvoice(ctx: CommandContext, input: z.output<typeof 
       pdfPath: null,
       updatedAt: FieldValue.serverTimestamp(),
     };
-    tx.update(ref, patch);
+    tx.update(ref, entries.length ? { ...patch, payments: FieldValue.arrayUnion(...entries) } : patch);
     writeAudit(tx, {
       action: "invoice.update",
       actor,
@@ -297,12 +339,50 @@ export async function updateInvoicePayment(ctx: CommandContext, input: z.output<
     if (d.status === "cancelled") throw new AppError("BUSINESS_RULE", "This invoice was cancelled.", { expose: true });
     const paid = paidOrThrow(input.paymentStatus, d.totalPaise, input.paidPaise);
     if (paid < d.paidPaise && !isAdmin(caller)) throw forbidden("Only an admin can reduce the amount paid.");
-    tx.update(ref, { paymentStatus: input.paymentStatus, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentMethod: paid > 0 ? (input.paymentMethod ?? d.paymentMethod ?? null) : null, pdfPath: null, updatedAt: FieldValue.serverTimestamp() });
+    const entries = paymentChangeEntries(d, paid, input.paymentMethod ?? d.paymentMethod ?? null, actor, paid < d.paidPaise ? "correction" : undefined);
+    tx.update(ref, { paymentStatus: input.paymentStatus, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentMethod: paid > 0 ? (input.paymentMethod ?? d.paymentMethod ?? null) : null, pdfPath: null, updatedAt: FieldValue.serverTimestamp(), ...(entries.length ? { payments: FieldValue.arrayUnion(...entries) } : {}) });
     if (d.saleId) tx.update(sales().doc(d.saleId), { paymentStatus: input.paymentStatus, paidPaise: paid, updatedAt: FieldValue.serverTimestamp() });
     writeAudit(tx, { action: "invoice.payment", actor, targetType: "productInvoice", targetId: ref.id, summary: `${d.code}: ${d.paymentStatus} → ${input.paymentStatus} (${paid / 100})`, requestId: ctx.requestId });
     return { invoiceId: ref.id, paymentStatus: input.paymentStatus, paidPaise: paid };
   });
   await storePdf(input.invoiceId);
+  return out;
+}
+
+/**
+ * Record one more payment (advance, part or final payment at delivery). The new amount is added to
+ * what was already received; earlier entries are never changed. Retrying with the same
+ * clientRequestId returns the first result instead of adding the payment twice.
+ */
+export async function recordInvoicePayment(ctx: CommandContext, input: z.output<typeof recordInvoicePaymentSchema>) {
+  const caller = need(ctx, "invoices.create");
+  const actor = actorOf(ctx);
+  const ref = invoices().doc(input.invoiceId);
+  const out = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound("Invoice");
+    const d = snap.data() as ProductInvoiceDoc;
+    const owns = isAdmin(caller) || caller.permissions.includes("invoices.view") || d.createdBy?.uid === caller.uid;
+    if (!owns) throw forbidden("You can only take payments on invoices you created.");
+    if (d.status === "cancelled") throw new AppError("BUSINESS_RULE", "This invoice was cancelled.", { expose: true });
+    const entryId = `p_${input.clientRequestId}`;
+    if (d.payments?.some((p) => p.id === entryId)) return { invoiceId: ref.id, paidPaise: d.paidPaise, balancePaise: d.balancePaise, paymentStatus: d.paymentStatus, duplicate: true };
+    const balance = d.totalPaise - (d.paidPaise ?? 0);
+    if (balance <= 0) throw new AppError("BUSINESS_RULE", "This invoice is already fully paid.", { expose: true });
+    if (input.amountPaise > balance) {
+      const msg = `The amount is more than the balance (₹${(balance / 100).toFixed(2)}).`;
+      throw new AppError("VALIDATION_FAILED", msg, { expose: true, fieldErrors: { amountPaise: [msg] } });
+    }
+    const paid = (d.paidPaise ?? 0) + input.amountPaise;
+    const status: InvoicePaymentStatus = paid >= d.totalPaise ? "paid" : "partial";
+    const entries = paymentChangeEntries(d, paid, input.paymentMethod, actor, (d.paidPaise ?? 0) === 0 && status === "partial" ? "advance" : "payment", input.note ?? null);
+    entries[entries.length - 1]!.id = entryId;
+    tx.update(ref, { paymentStatus: status, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentMethod: input.paymentMethod, pdfPath: null, updatedAt: FieldValue.serverTimestamp(), payments: FieldValue.arrayUnion(...entries) });
+    if (d.saleId) tx.update(sales().doc(d.saleId), { paymentStatus: status, paidPaise: paid, updatedAt: FieldValue.serverTimestamp() });
+    writeAudit(tx, { action: "invoice.payment.add", actor, targetType: "productInvoice", targetId: ref.id, summary: `${d.code}: +₹${(input.amountPaise / 100).toFixed(2)} (${input.paymentMethod}) → received ₹${(paid / 100).toFixed(2)}`, requestId: ctx.requestId });
+    return { invoiceId: ref.id, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentStatus: status, duplicate: false };
+  });
+  if (!out.duplicate) await storePdf(input.invoiceId);
   return out;
 }
 
@@ -356,6 +436,13 @@ export interface InvoiceListRow {
   createdBy: string;
   issuedAtMs: number;
   shareToken: string;
+  payments: { id: string; kind: InvoicePaymentEntry["kind"]; amountPaise: number; method: string | null; paidAfterPaise: number; note: string | null; byName: string; atMs: number }[];
+}
+
+/** Payment history for display; old invoices without history show their received amount as one "earlier" line. */
+export function invoicePaymentHistory(d: Pick<ProductInvoiceDoc, "payments" | "paidPaise" | "paymentMethod" | "issuedAt">): InvoiceListRow["payments"] {
+  const list = d.payments?.length ? d.payments : d.paidPaise > 0 ? [paymentEntry({ id: "earlier", kind: "earlier", amountPaise: d.paidPaise, method: d.paymentMethod ?? null, paidAfterPaise: d.paidPaise, note: null, by: SYSTEM_ACTOR, atMs: d.issuedAt?.toMillis?.() ?? 0 })] : [];
+  return [...list].sort((a, b) => a.atMs - b.atMs).map((p) => ({ id: p.id, kind: p.kind, amountPaise: p.amountPaise, method: p.method, paidAfterPaise: p.paidAfterPaise, note: p.note, byName: p.by?.name ?? "", atMs: p.atMs }));
 }
 
 /** Admin / staff with invoices.view: all invoices. Other staff: the invoices they created. */
@@ -398,7 +485,8 @@ export async function listInvoices(ctx: CommandContext, input: z.output<typeof l
       createdBy: d.createdBy?.name ?? "",
       issuedAtMs: d.issuedAt?.toMillis?.() ?? 0,
       shareToken: d.shareToken,
-        };
+      payments: invoicePaymentHistory(d),
+    };
   });
   rows.sort((a, b) => b.issuedAtMs - a.issuedAtMs);
   return { invoices: rows, scope: all ? "all" : "mine" };

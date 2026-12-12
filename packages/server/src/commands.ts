@@ -18,6 +18,7 @@ import * as website from "./modules/website";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
+import * as customers from "./modules/customers";
 import * as digitalProfile from "./modules/digital-profile";
 import * as qrDesigns from "./modules/qr-designs";
 import * as identifiers from "./modules/identifiers";
@@ -88,11 +89,11 @@ export const COMMANDS: Record<string, CommandDef> = {
   markNotificationRead: { schema: S.notificationReadSchema, access: { kind: "user", roles: ANY }, handler: markNotificationRead as never },
   addServicePhotos: { schema: S.addServicePhotosSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: photos.addServicePhotos as never },
   removeServicePhoto: { schema: S.removeServicePhotoSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: photos.removeServicePhoto as never },
-  getMyDigitalProfile: { schema: empty, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: digitalProfile.getMyDigitalProfile as never },
-  saveDigitalProfile: { schema: S.saveDigitalProfileSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: digitalProfile.saveDigitalProfile as never },
-  listMyQrDesigns: { schema: empty, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: qrDesigns.listMyQrDesigns as never },
-  saveQrDesign: { schema: S.saveQrDesignSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: qrDesigns.saveQrDesign as never },
-  deleteQrDesign: { schema: S.qrDesignRefSchema, access: { kind: "user", roles: ["admin", "staff", "dealer"] }, handler: qrDesigns.deleteQrDesign as never },
+  getMyDigitalProfile: { schema: empty, access: { kind: "user", roles: ["admin"] }, handler: digitalProfile.getMyDigitalProfile as never },
+  saveDigitalProfile: { schema: S.saveDigitalProfileSchema, access: { kind: "user", roles: ["admin"] }, handler: digitalProfile.saveDigitalProfile as never },
+  listMyQrDesigns: { schema: empty, access: { kind: "user", roles: ["admin"] }, handler: qrDesigns.listMyQrDesigns as never },
+  saveQrDesign: { schema: S.saveQrDesignSchema, access: { kind: "user", roles: ["admin"] }, handler: qrDesigns.saveQrDesign as never },
+  deleteQrDesign: { schema: S.qrDesignRefSchema, access: { kind: "user", roles: ["admin"] }, handler: qrDesigns.deleteQrDesign as never },
   listOffers: { schema: empty, access: staff("settings.manage"), handler: offers.listOffers as never },
   saveOffer: { schema: S.saveOfferSchema, access: staff("settings.manage"), handler: offers.saveOffer as never },
   setOfferActive: { schema: S.setOfferActiveSchema, access: staff("settings.manage"), handler: offers.setOfferActive as never },
@@ -140,6 +141,8 @@ export const COMMANDS: Record<string, CommandDef> = {
   convertBookingToService: { schema: S.convertBookingSchema, access: staff("services.create"), handler: bookings.convertBookingToService as never },
 
   // ---- services ----
+  searchCustomers: { schema: S.customerSearchSchema, access: { kind: "user", roles: STAFF }, handler: customers.searchCustomers as never },
+  getCustomerHistory: { schema: S.customerHistorySchema, access: { kind: "user", roles: STAFF }, handler: customers.getCustomerHistory as never },
   createWalkInService: { schema: S.createWalkInServiceSchema, access: staff("services.create"), handler: services.createWalkInService as never },
   completeServiceIntake: { schema: S.completeIntakeSchema, access: staff("services.update"), handler: services.completeServiceIntake as never },
   assignTechnician: { schema: S.assignTechnicianSchema, access: staff("services.assign"), handler: services.assignTechnician as never },
@@ -207,6 +210,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   updateInvoice: { schema: S.updateInvoiceSchema, access: { kind: "user", roles: STAFF }, handler: productSales.updateInvoice as never },
   listInvoices: { schema: S.listInvoicesSchema, access: { kind: "user", roles: STAFF }, handler: productSales.listInvoices as never },
   getInvoiceShare: { schema: S.invoiceRefSchema, access: { kind: "user", roles: STAFF }, handler: productSales.getInvoiceShare as never },
+  recordInvoicePayment: { schema: S.recordInvoicePaymentSchema, access: { kind: "user", roles: STAFF }, handler: productSales.recordInvoicePayment as never },
   updateInvoicePayment: { schema: S.updateInvoicePaymentSchema, access: { kind: "user", roles: STAFF }, handler: productSales.updateInvoicePayment as never },
   cancelInvoice: { schema: S.cancelInvoiceSchema, access: admin, handler: productSales.cancelInvoice as never },
   recordRefurbishedSale: { schema: S.recordRefurbishedSaleSchema, access: { kind: "user", roles: STAFF }, handler: productSales.recordRefurbishedSale as never },
@@ -227,6 +231,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   deleteMediaItem: { schema: S.deleteMediaItemSchema, access: staff("settings.manage"), handler: media.deleteMediaItem as never },
   updateEnquiry: { schema: pub.updateEnquirySchema, access: staff("customers.manage"), handler: pub.updateEnquiry as never },
   upsertRefurbishedListing: { schema: S.refurbishedListingSchema, access: staff("inventory.manage"), handler: refurbished.upsertRefurbishedListing as never },
+  setRefurbishedPublished: { schema: S.refurbishedPublishSchema, access: staff("inventory.manage"), handler: refurbished.setRefurbishedPublished as never },
   deleteRefurbishedListing: { schema: S.refurbishedRefSchema, access: staff("inventory.manage"), handler: refurbished.deleteRefurbishedListing as never },
   createInventoryItem: { schema: S.inventoryItemSchema, access: staff("inventory.manage"), handler: inventory.createInventoryItem as never },
   updateInventoryItem: { schema: S.updateInventoryItemSchema, access: staff("inventory.manage"), handler: inventory.updateInventoryItem as never },
@@ -364,6 +369,8 @@ const NO_SIDE_EFFECTS = new Set<string>([
   "getMyDigitalProfile",
   "listMyQrDesigns",
   "listGbpLocations",
+  "searchCustomers",
+  "getCustomerHistory",
   "listOffers",
   "listPromotionRecipients",
   "getReviewSyncStatus",

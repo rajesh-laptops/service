@@ -994,6 +994,7 @@ export type SettingsUpdateInput = z.input<typeof settingsUpdateSchema>;
 
 /* -------------------------------- refurbished ------------------------------- */
 
+export const refurbishedPublishSchema = z.object({ listingId: idSchema, published: z.boolean() });
 export const refurbishedListingSchema = z
   .object({
   listingId: idSchema.optional(),
@@ -1551,6 +1552,17 @@ export const updateInvoiceSchema = z.object({
 export const invoiceRefSchema = z.object({ invoiceId: idSchema });
 export const cancelInvoiceSchema = z.object({ invoiceId: idSchema, reason: requiredText(3, 300) });
 export const updateInvoicePaymentSchema = z.object({ invoiceId: idSchema, paymentStatus: invoicePaymentFields.paymentStatus, paidPaise: invoicePaymentFields.paidPaise, paymentMethod: invoicePaymentFields.paymentMethod });
+/** Add one payment to an invoice (advance, part payment or the final payment at delivery). Never edits earlier entries. */
+export const customerSearchSchema = z.object({ q: z.string().trim().min(2, "Type at least 2 letters or 4 digits.").max(60) });
+export const customerHistorySchema = z.object({ customerId: idSchema });
+
+export const recordInvoicePaymentSchema = z.object({
+  invoiceId: idSchema,
+  amountPaise: z.number().int().min(100, V.invalidAmount).max(1_000_000_000, V.invalidAmount),
+  paymentMethod: z.enum(PAYMENT_METHODS, { error: V.invalidOption }),
+  note: optionalText(200),
+  clientRequestId: requestIdSchema,
+});
 export const listInvoicesSchema = z.object({ limit: z.number().int().min(1).max(500).default(200) }).prefault({});
 
 export const recordRefurbishedSaleSchema = z.object({

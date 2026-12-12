@@ -431,10 +431,26 @@ function JobActions({
         ]} />
       ) : null}
       {has("services.update") && (s === "TESTING_PASSED" || s === "REJECTED") ? <CommandButton command="markReadyForCollection" input={{ serviceId: job.id }} label={t("job.actions.ready")} success={t("job.toasts.ready")} variant="default" testId="action-ready" /> : null}
-      {has("payments.create") && !job.dealerId && ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED"].includes(job.status) ? (
-        <Button asChild variant="outline" size="sm" data-testid="action-payment">
-          <Link href={`/${isAdmin ? "admin" : "staff"}/payments?service=${job.id}`}>{t("payments.record")}</Link>
-        </Button>
+      {has("payments.create") && !job.dealerId && (outstanding > 0 || ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED"].includes(job.status)) && (collection || ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED"].includes(job.status)) ? (
+        <ActionDialog
+          command="createPayment"
+          title={t("payments.record")}
+          description={`${job.repairId ?? job.code} · ${job.customerName} · Total ₹${(job.finance.chargesTotalPaise / 100).toFixed(2)} · Received ₹${(job.finance.netPaidPaise / 100).toFixed(2)} · Balance ₹${(outstanding / 100).toFixed(2)}`}
+          triggerLabel={outstanding > 0 ? `${t("payments.record")} · ₹${(outstanding / 100).toFixed(0)} due` : t("payments.record")}
+          triggerVariant="outline"
+          triggerTestId="action-payment"
+          idempotent
+          schema={S.createPaymentSchema}
+          extra={{ serviceId: job.id }}
+          success={t("job.toasts.payment")}
+          initial={{ method: "cash", ...(outstanding > 0 ? { amountPaise: (outstanding / 100).toFixed(2) } : {}) }}
+          fields={[
+            { name: "amountPaise", label: t("paymentDesk.amountReceived"), type: "money", required: true },
+            { name: "method", label: t("payments.method"), type: "select", required: true, options: PAYMENT_METHODS.map((m) => ({ value: m, label: t(`payments.methods.${m}`) })) },
+            { name: "reference", label: t("paymentDesk.referenceOptional"), type: "text" },
+            { name: "notes", label: t("common.notes"), type: "text" },
+          ]}
+        />
       ) : null}
       {has("payments.refund") && job.finance.netPaidPaise > 0 ? (
         <ActionDialog command="recordRefund" title={t("job.actions.refund")} triggerLabel={t("job.actions.refund")} triggerVariant="outline" idempotent schema={S.refundSchema} extra={{ serviceId: job.id }} success={t("job.toasts.refund")} fields={[
@@ -471,7 +487,7 @@ function JobActions({
         </Button>
       ) : null}
       {has("services.update") && (collection || (s === "REJECTED" && job.readyAt)) ? (
-        <ActionDialog command="completeServiceDelivery" title={t("job.actions.deliver")} description={outstanding > 0 && !job.dealerId ? t("delivery.balanceWarning") : undefined} triggerLabel={t("job.actions.deliver")} triggerTestId="action-deliver" schema={S.deliverySchema} extra={{ serviceId: job.id }} success={t("job.toasts.delivered")} fields={[
+        <ActionDialog command="completeServiceDelivery" title={t("job.actions.deliver")} description={outstanding > 0 && !job.dealerId ? `${t("delivery.balanceWarning")} Balance due: ₹${(outstanding / 100).toFixed(2)}` : undefined} triggerLabel={t("job.actions.deliver")} triggerTestId="action-deliver" schema={S.deliverySchema} extra={{ serviceId: job.id }} success={t("job.toasts.delivered")} fields={[
           { name: "collectedBy", label: t("delivery.collectedBy"), type: "text", required: true },
           { name: "handoverNote", label: t("delivery.note"), type: "text" },
           { name: "warrantyDays", label: t("delivery.warrantyDays"), type: "number" },

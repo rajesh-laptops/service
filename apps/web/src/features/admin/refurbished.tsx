@@ -4,7 +4,7 @@ import { LAPTOP_BRANDS, REFURBISHED_GRADES, REFURBISHED_STATUSES } from "@lsc/co
 import type { RefurbishedListingDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
-import { ExternalLinkIcon, LaptopIcon, Trash2Icon } from "lucide-react";
+import { ExternalLinkIcon, EyeIcon, EyeOffIcon, LaptopIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
@@ -126,8 +126,11 @@ export function AdminRefurbished() {
                   {l.status === "available" ? (
                     <Button asChild size="sm" variant="ghost"><a href={`/refurbished/${l.id}`} target="_blank" rel="noreferrer" aria-label="View on website"><ExternalLinkIcon /></a></Button>
                   ) : null}
+                  {canManage && (l.status === "available" || l.status === "hidden") ? (
+                    <CommandButton command="setRefurbishedPublished" input={{ listingId: l.id, published: l.status !== "available" }} label={l.status === "available" ? <><EyeOffIcon /> Hide</> : <><EyeIcon /> Publish</>} variant="ghost" success={l.status === "available" ? "Hidden from the website" : "Published on the website"} testId={`refurb-publish-${l.id}`} />
+                  ) : null}
                   {canManage ? <EditListingDialog l={l} /> : null}
-                  {canManage ? <CommandButton command="deleteRefurbishedListing" input={{ listingId: l.id }} label={<Trash2Icon />} variant="ghost" confirm={`Delete “${l.title}”? It is removed from the website and this list. Past sales keep their record.`} success={t("common.deleted")} testId={`refurb-delete-${l.id}`} /> : null}
+                  {canManage ? <CommandButton command="deleteRefurbishedListing" input={{ listingId: l.id }} label={<Trash2Icon />} variant="ghost" confirm={`Remove “${l.title}”? It is taken off the website and this list. Past sales keep their record.`} success={t("common.deleted")} testId={`refurb-delete-${l.id}`} /> : null}
                 </div>
               ) : null,
           },

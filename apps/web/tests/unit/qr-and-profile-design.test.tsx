@@ -112,8 +112,8 @@ describe("profile design data", () => {
     expect(qrStyleSchema.safeParse({ logo: { src: "/brand/mark.webp" } }).success).toBe(true);
     expect(qrStyleSchema.safeParse({ logo: { src: "data:image/png;base64,AAAA" } }).success).toBe(true);
   });
-  it("saved QR designs: commands are for signed-in team members only", () => {
-    for (const c of ["listMyQrDesigns", "saveQrDesign", "deleteQrDesign"]) expect(COMMANDS[c]?.access).toEqual({ kind: "user", roles: ["admin", "staff", "dealer"] });
+  it("QR designs and digital profiles are for the business (admin) only — not staff or dealers", () => {
+    for (const c of ["listMyQrDesigns", "saveQrDesign", "deleteQrDesign", "getMyDigitalProfile", "saveDigitalProfile"]) expect(COMMANDS[c]?.access).toEqual({ kind: "user", roles: ["admin"] });
     expect(saveQrDesignSchema.safeParse({ name: "x", type: "website", fields: {}, payload: "", style: {}, clientRequestId: "req_1234567890" }).success).toBe(false);
   });
 });

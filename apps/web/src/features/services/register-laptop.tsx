@@ -13,6 +13,7 @@ import { SchemaForm, type FieldDef } from "@/components/app/schema-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useOptions, useReady } from "@/features/admin/operations";
+import { CustomerPicker, type PickedCustomer } from "@/features/customers/customer-picker";
 import { WhatsAppButton } from "@/features/repairs/whatsapp";
 import { RepairPhotos } from "@/features/services/repair-photos";
 import { useCommand } from "@/hooks/use-command";
@@ -34,6 +35,7 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
   const o = useOptions();
   const [requestId, setRequestId] = useState(newId);
   const [created, setCreated] = useState<Created | null>(null);
+  const [picked, setPicked] = useState<PickedCustomer | null>(null);
   const { run } = useCommand<Created>("createWalkInService", { success: (d) => t("register.saved", { id: d.repairId ?? d.code }) });
 
   const stages = S.INITIAL_REPAIR_STAGES.map((s) => ({ value: s, label: t(`repairs.stages.${s}`) }));
@@ -54,7 +56,7 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
     { name: "intake.photos", label: t("intake.photos"), type: "files", accept: "image", maxFiles: 12, folder: `customers/pending/${requestId}/intake`, wide: true },
   ];
 
-  if (created) return <RegisteredCard created={created} basePath={basePath} onAnother={() => { setCreated(null); setRequestId(newId()); }} />;
+  if (created) return <RegisteredCard created={created} basePath={basePath} onAnother={() => { setCreated(null); setPicked(null); setRequestId(newId()); }} />;
 
   return (
     <PortalPage
@@ -63,9 +65,10 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
       actions={<Button asChild variant="ghost"><Link href={backHref}><ArrowLeftIcon /> {t("common.back")}</Link></Button>}
     >
       <Card className="animate-card-enter mx-auto w-full max-w-3xl">
-        <CardContent className="p-4 sm:p-6">
+        <CardContent className="space-y-4 p-4 sm:p-6">
+          <CustomerPicker picked={picked} onPick={setPicked} />
           <SchemaForm
-            key={requestId}
+            key={`${requestId}-${picked?.id ?? "new"}`}
             testId="register-laptop-form"
             columns={2}
             fields={fields}
@@ -73,8 +76,8 @@ export function RegisterLaptopPage({ basePath, backHref }: { basePath: string; b
             submitLabel={t("register.submit")}
             extra={{ clientRequestId: requestId }}
             initial={{
-              "customer.name": params?.get("name") ?? "",
-              "customer.phone": params?.get("phone") ?? "",
+              "customer.name": picked?.name ?? params?.get("name") ?? "",
+              "customer.phone": picked ? picked.phone.replace(/^\+91/, "") : (params?.get("phone") ?? ""),
               initialStage: "received",
               problems: [],
               "intake.chargerReceived": false,

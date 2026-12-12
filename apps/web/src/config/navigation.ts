@@ -145,7 +145,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("payments", "/staff/payments", IndianRupeeIcon, "payments.create"),
       i("invoices", "/staff/invoices", ReceiptIcon, "invoices.create"),
       i("attendance", "/staff/attendance", UserCheckIcon),
-      i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon), i("digitalProfile", "/staff/digital-profile", QrCodeIcon), i("qrStudio", "/staff/qr-studio", ScanQrCodeIcon)]),
+      i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon)]),
     ]),
   ],
   dealer: [
@@ -166,7 +166,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       ]),
       i("serviceRequests", "/dealer/submit-laptop", SendIcon),
       i("repairHistory", "/dealer/submissions", WrenchIcon),
-      i("profile", "/dealer/profile", UserCircleIcon, undefined, [i("digitalProfile", "/dealer/digital-profile", QrCodeIcon), i("qrStudio", "/dealer/qr-studio", ScanQrCodeIcon)]),
+      i("profile", "/dealer/profile", UserCircleIcon),
     ]),
   ],
 };

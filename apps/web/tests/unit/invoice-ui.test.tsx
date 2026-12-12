@@ -278,15 +278,18 @@ describe("invoice form", () => {
       "/admin/services",
       "/admin/bookings",
       "/admin/invoices",
+      "/admin/refurbished",
       "/admin/staff",
       "/admin/dealers",
       "/admin/attendance",
       "/admin/customers",
       "/admin/whatsapp",
     ]);
-    for (const title of ["Repair a Laptop", "All repairs", "Bookings", "Invoices", "Staff", "Dealers", "Attendance", "Customers", "WhatsApp"]) {
+    for (const title of ["Repair a Laptop", "All repairs", "Bookings", "Invoices", "Refurbished", "Staff", "Dealers", "Attendance", "Customers", "WhatsApp"]) {
       expect(within(grid).getByText(title)).toBeInTheDocument();
     }
+    // The floating "+ Add Repair" button opens the repair registration form.
+    expect(screen.getByTestId("fab-add-repair").getAttribute("href")).toBe("/admin/services/new");
   });
 
   it("InvoiceHistory supports previewing and editing a saved manual invoice", async () => {

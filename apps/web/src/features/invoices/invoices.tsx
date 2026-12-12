@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, inputClassName, Textarea } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth-provider";
+import { CustomerPicker, type PickedCustomer } from "@/features/customers/customer-picker";
 import { newRequestId, runCommand } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
@@ -466,6 +467,7 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
   const [requestId, setRequestId] = useState(newRequestId);
   const [customerName, setCustomerName] = useState(() => searchParams?.get("customerName") ?? "");
   const [customerPhone, setCustomerPhone] = useState(() => searchParams?.get("customerPhone") ?? "");
+  const [pickedCustomer, setPickedCustomer] = useState<PickedCustomer | null>(null);
   const [serviceId, setServiceId] = useState(() => searchParams?.get("serviceId") ?? "");
   const [items, setItems] = useState<ItemRow[]>(() => {
     const item = searchParams?.get("item") ?? "";
@@ -519,6 +521,7 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
     setRequestId(newRequestId());
     setCustomerName("");
     setCustomerPhone("");
+    setPickedCustomer(null);
     setServiceId("");
     setItems([blankItem()]);
     setGst(0);
@@ -641,6 +644,15 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
 
           <section className="liquid-card space-y-4 rounded-2xl p-5">
             <h2 className="font-semibold">Customer</h2>
+            {!serviceId ? (
+              <CustomerPicker
+                picked={pickedCustomer}
+                onPick={(c) => {
+                  setPickedCustomer(c);
+                  if (c) { setCustomerName(c.name); setCustomerPhone(c.phone.replace(/^\+91/, "")); clearError("customerName"); clearError("customerPhone"); }
+                }}
+              />
+            ) : null}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Customer name *" error={errors.customerName}>
                 <Input
@@ -780,6 +792,7 @@ interface InvoiceRow {
   createdBy: string;
   issuedAtMs: number;
   shareToken: string;
+  payments?: { id: string; kind: "advance" | "payment" | "correction" | "earlier"; amountPaise: number; method: string | null; paidAfterPaise: number; note: string | null; byName: string; atMs: number }[];
 }
 
 function rowToPreview(r: InvoiceRow): InvoicePreviewData {
@@ -1074,21 +1087,110 @@ function UpdatePaymentForm({ row, onClose, onDone }: { row: InvoiceRow; onClose:
   );
 }
 
-function UpdatePaymentDialog({ row, onDone }: { row: InvoiceRow; onDone: () => void }) {
+type PaymentEntryRow = NonNullable<InvoiceRow["payments"]>[number];
+const ENTRY_LABEL: Record<PaymentEntryRow["kind"], string> = { advance: "Advance", payment: "Payment", correction: "Correction", earlier: "Received earlier" };
+
+/** Total, advance, received and balance for one invoice, worked out from the payment history. */
+export function invoiceMoney(row: Pick<InvoiceRow, "totalPaise" | "paidPaise" | "payments">) {
+  const list = row.payments ?? [];
+  const advancePaise = list.find((p) => p.kind === "advance")?.amountPaise ?? 0;
+  const receivedPaise = row.paidPaise;
+  return { totalPaise: row.totalPaise, advancePaise, receivedPaise, balancePaise: Math.max(0, row.totalPaise - receivedPaise) };
+}
+
+function MoneyLine({ label, paise, strong, tone }: { label: string; paise: number; strong?: boolean; tone?: "warning" | "success" }) {
+  return (
+    <div className={cn("flex items-center justify-between gap-4 text-sm", strong && "font-semibold", tone === "warning" && "text-warning", tone === "success" && "text-success")}>
+      <span className={strong ? undefined : "text-muted-foreground"}>{label}</span>
+      <Money paise={paise} />
+    </div>
+  );
+}
+
+function AddPaymentForm({ row, onDone }: { row: InvoiceRow; onDone: () => void }) {
+  const balance = Math.max(0, row.totalPaise - row.paidPaise);
+  const [amount, setAmount] = useState(() => (balance / 100).toFixed(2));
+  const [method, setMethod] = useState(() => row.paymentMethod ?? "cash");
+  const [note, setNote] = useState("");
+  const [requestId, setRequestId] = useState(newRequestId);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    const amountPaise = rupeesToPaise(amount);
+    if (!Number.isFinite(amountPaise) || amountPaise < 100) { setError("Enter an amount of at least ₹1."); return; }
+    if (amountPaise > balance) { setError(`The amount is more than the balance (₹${(balance / 100).toFixed(2)}).`); return; }
+    setBusy(true);
+    const res = await runCommand("recordInvoicePayment", { invoiceId: row.id, amountPaise, paymentMethod: method, note: note.trim() || undefined, clientRequestId: requestId });
+    setBusy(false);
+    if (!res.ok) { setError(res.error.fieldErrors?.amountPaise?.[0] ?? res.error.message); return; }
+    toast.success(amountPaise === balance ? "Payment saved — fully paid" : "Payment saved");
+    setRequestId(newRequestId());
+    onDone();
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-border p-3" data-testid="invoice-add-payment">
+      <p className="text-sm font-semibold">Take a payment</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Amount (₹)" error={error}>
+          <Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(null); }} data-testid="invoice-add-payment-amount" />
+        </Field>
+        <Field label="Method">
+          <select className={inputClassName} value={method} onChange={(e) => setMethod(e.target.value)}>
+            {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m] ?? m}</option>)}
+          </select>
+        </Field>
+      </div>
+      <Field label="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. Final payment at delivery" /></Field>
+      <div className="flex justify-end"><Button onClick={save} disabled={busy} data-testid="invoice-add-payment-save">{busy ? <Loader2Icon className="animate-spin" /> : null} Save payment</Button></div>
+    </div>
+  );
+}
+
+function UpdatePaymentDialog({ row, isAdmin, onDone }: { row: InvoiceRow; isAdmin: boolean; onDone: () => void }) {
   const [open, setOpen] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const m = invoiceMoney(row);
+  const history = row.payments ?? [];
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`invoice-pay-${row.id}`}>Payment</Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Update payment · {row.code}</DialogTitle><DialogDescription>Total <Money paise={row.totalPaise} /></DialogDescription></DialogHeader>
-          {open ? (
-            <UpdatePaymentForm
-              key={`${row.id}-${row.paymentStatus}-${row.paidPaise}-${row.paymentMethod ?? ""}`}
-              row={row}
-              onClose={() => setOpen(false)}
-              onDone={() => { setOpen(false); onDone(); }}
-            />
+      <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setCorrecting(false); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Payments · {row.code}</DialogTitle><DialogDescription>{row.customerName} · {row.customerPhone}</DialogDescription></DialogHeader>
+          <div className="space-y-1.5 rounded-lg bg-muted/50 p-3" data-testid="invoice-money-summary">
+            <MoneyLine label="Total amount" paise={m.totalPaise} strong />
+            <MoneyLine label="Advance" paise={m.advancePaise} />
+            <MoneyLine label="Received so far" paise={m.receivedPaise} />
+            <MoneyLine label="Balance" paise={m.balancePaise} strong tone={m.balancePaise > 0 ? "warning" : "success"} />
+          </div>
+          {history.length ? (
+            <ul className="divide-y divide-border rounded-lg border border-border text-sm" data-testid="invoice-payment-history">
+              {history.map((p) => (
+                <li key={p.id} className="flex items-start justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="font-medium">{ENTRY_LABEL[p.kind]}{p.method ? ` · ${PAYMENT_METHOD_LABEL[p.method] ?? p.method}` : ""}</p>
+                    <p className="text-xs text-muted-foreground">{p.atMs ? new Date(p.atMs).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}{p.byName && p.kind !== "earlier" ? ` · ${p.byName}` : ""}{p.note ? ` · ${p.note}` : ""}</p>
+                  </div>
+                  <span className={cn("shrink-0 font-semibold", p.amountPaise < 0 && "text-destructive")}>{p.amountPaise < 0 ? "−" : "+"}<Money paise={Math.abs(p.amountPaise)} /></span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No payments yet.</p>
+          )}
+          {open && m.balancePaise > 0 && !correcting ? <AddPaymentForm key={`${row.id}-${row.paidPaise}`} row={row} onDone={() => { setOpen(false); onDone(); }} /> : null}
+          {isAdmin ? (
+            correcting ? (
+              <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
+                <p className="text-sm font-semibold">Correct the amount received</p>
+                <p className="text-xs text-muted-foreground">Use only to fix a mistake. The change is added to the history; earlier entries stay.</p>
+                <UpdatePaymentForm key={`${row.id}-${row.paymentStatus}-${row.paidPaise}-${row.paymentMethod ?? ""}`} row={row} onClose={() => setCorrecting(false)} onDone={() => { setOpen(false); setCorrecting(false); onDone(); }} />
+              </div>
+            ) : (
+              <Button variant="link" size="sm" className="h-auto self-start p-0 text-xs" onClick={() => setCorrecting(true)}>Correct a mistake</Button>
+            )
           ) : null}
         </DialogContent>
       </Dialog>
@@ -1174,7 +1276,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
       {r.status !== "cancelled" ? (
         <Button asChild size="sm" variant="outline" className="border-[#25D366]/50 text-[#128C7E]"><a href={invoiceWhatsappHref({ ...r, invoiceId: r.id })} target="_blank" rel="noopener noreferrer" aria-label={`Send ${r.code} on WhatsApp`}><SendIcon /> WhatsApp</a></Button>
       ) : null}
-      {r.status !== "cancelled" && canCreate ? <UpdatePaymentDialog row={r} onDone={() => void reload()} /> : null}
+      {r.status !== "cancelled" && canCreate ? <UpdatePaymentDialog row={r} isAdmin={isAdmin} onDone={() => void reload()} /> : null}
       {r.status !== "cancelled" && isAdmin && r.kind === "manual" ? <ReasonDialog label="Cancel" title={`Cancel invoice ${r.code}?`} command="cancelInvoice" input={{ invoiceId: r.id }} onDone={() => void reload()} testId={`invoice-cancel-${r.id}`} /> : null}
     </div>
   );
