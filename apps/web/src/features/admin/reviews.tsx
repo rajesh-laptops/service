@@ -72,13 +72,16 @@ export function AdminReviews() {
     <PortalPage title={t("nav.items.reviews")} description={t("adminReviews.description")}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <GbpCard status={status} onChange={refresh} />
-        <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><FileTextIcon className="size-5" /> {t("adminReviews.historicalTitle")}</CardTitle></CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <p className="text-muted-foreground">{t("adminReviews.historicalBody", { count: status?.historicalCount ?? 0 })}</p>
-            <CommandButton command="importHistoricalReviews" input={{}} label={t("adminReviews.import")} success={t("adminReviews.imported")} disabled={!status?.historicalCount} onDone={refresh} />
-          </CardContent>
-        </Card>
+        {/* Only when the bundled PDF export actually contains reviews to import. */}
+        {status?.historicalCount ? (
+          <Card>
+            <CardHeader><CardTitle className="flex items-center gap-2"><FileTextIcon className="size-5" /> {t("adminReviews.historicalTitle")}</CardTitle></CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <p className="text-muted-foreground">{t("adminReviews.historicalBody", { count: status.historicalCount })}</p>
+              <CommandButton command="importHistoricalReviews" input={{}} label={t("adminReviews.import")} success={t("adminReviews.imported")} onDone={refresh} />
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
       <LiveTable
         testId="reviews-table"

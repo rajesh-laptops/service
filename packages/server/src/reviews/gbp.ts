@@ -3,6 +3,7 @@ import { FieldValue, type Timestamp } from "firebase-admin/firestore";
 import { writeAuditNow } from "../audit";
 import { actorOf, type CommandContext } from "../context";
 import { AppError } from "../errors";
+import { COLLECTIONS } from "@lsc/constants";
 import { db } from "../firebase";
 
 /**
@@ -239,7 +240,14 @@ export function explainGoogleError(status: number, body: string): string {
   }
   if (status === 400 && /invalid_grant/.test(reason)) return "Google access has expired or was removed. Click “Connect Google” again.";
   if (status === 401) return "Google rejected the access token. Click “Connect Google” again.";
+  if (status === 403 && /SERVICE_DISABLED|has not been used in project|is disabled/i.test(body)) {
+    return `A Business Profile API is not enabled in your Google Cloud project (${reason.slice(0, 160)}). Enable it in APIs & Services → Library and try again.`;
+  }
   if (status === 403) return `Google denied access (${reason || "permission denied"}). Make sure the Google account manages this Business Profile and the Business Profile APIs are enabled and approved for your Cloud project.`;
+  // A brand-new Cloud project has quota 0 until Google approves Business Profile API access.
+  if (status === 429 && /limit[^0-9]{0,40}\b0\b|quota_limit_value"?\s*[:=]\s*"?0\b|Requests per minute/i.test(body)) {
+    return "Google has not approved Business Profile API access for this Cloud project yet (quota is 0). Apply with the GBP API contact form → “Application for Basic API Access”; syncing starts once the quota shows 300.";
+  }
   if (status === 429) return "Google API quota reached. Try again later.";
   return `Google API error ${status}${reason ? `: ${reason}` : ""}`;
 }
@@ -256,6 +264,8 @@ async function googleFetch(fetcher: typeof fetch, input: string | URL, init?: Re
       continue;
     }
     if (res.status !== 429 && res.status < 500) break;
+    // Quota 0 (project not approved yet) never clears by retrying.
+    if (res.status === 429 && /limit[^0-9]{0,40}\b0\b|quota_limit_value"?\s*[:=]\s*"?0\b/i.test(await res.clone().text().catch(() => ""))) break;
   }
   if (!res) throw new AppError("INTERNAL", "Could not reach Google. Try again.", { expose: true });
   if (!res.ok) throw new AppError(res.status === 429 ? "RATE_LIMITED" : "INTERNAL", explainGoogleError(res.status, await res.text().catch(() => "")), { expose: true });
@@ -288,6 +298,8 @@ export async function completeGbpOAuth(code: string, actor: { uid: string; name:
   if (!tokens.refresh_token) throw new AppError("INTERNAL", "Google did not return a refresh token. Remove the app's access at myaccount.google.com/permissions and connect again.", { expose: true });
   if (tokens.scope && !tokens.scope.includes(GBP_SCOPE)) throw new AppError("FORBIDDEN", "The Business Profile permission was not granted. Connect again and allow access.", { expose: true });
   await secretRef().set({ refreshToken: tokens.refresh_token, connectedAt: FieldValue.serverTimestamp(), connectedBy: actor.uid }, { merge: true });
+  // Errors saved before connecting ("Click Connect Google…", "access expired") no longer apply.
+  await db().collection(COLLECTIONS.reviewSync).doc("status").set({ lastError: null, needsReconnect: false }, { merge: true });
   await writeAuditNow({ action: "reviews.gbp_connect", actor: { uid: actor.uid, name: actor.name, role: "admin" } as never, targetType: "settings", targetId: "gbp", summary: "Connected Google Business Profile" });
   // Pick the location automatically when the account manages exactly one.
   const locations = await listGbpLocationsInternal(fetcher).catch(() => []);
