@@ -12,7 +12,9 @@ import {
   MessageCircleIcon,
   ReceiptIcon,
   RefreshCwIcon,
+  StoreIcon,
   UserCheckIcon,
+  UserCogIcon,
   UsersIcon,
   WrenchIcon,
   type LucideIcon,
@@ -79,10 +81,7 @@ function QuickAccessCard({ card }: { card: QuickCardDef }) {
   );
 }
 
-/**
- * Simplified Admin Dashboard displaying only the 7 core modules:
- * Bookings, All Repairs, Repair a Laptop, Invoices, WhatsApp, Customers, Attendance.
- */
+/** Admin home: one card per everyday area, most-used first, each with a live count where useful. */
 export function AdminDashboard() {
   const { t, locale } = useI18n();
   const { profile } = useAuth();
@@ -187,6 +186,26 @@ export function AdminDashboard() {
       visible: has("customers.view"),
     },
     {
+      id: "staff",
+      title: t("nav.items.staff"),
+      href: "/admin/staff",
+      icon: UserCogIcon,
+      tone: "primary",
+      metric: s ? { value: s.totals?.staff ?? 0, label: t("dashboardCards.total") } : null,
+      metricLoading: summaryLoading,
+      visible: has("staff.view"),
+    },
+    {
+      id: "dealers",
+      title: t("nav.items.dealers"),
+      href: "/admin/dealers",
+      icon: StoreIcon,
+      tone: "warning",
+      metric: s ? { value: s.totals?.dealers ?? 0, label: t("dashboardCards.total") } : null,
+      metricLoading: summaryLoading,
+      visible: has("dealers.view"),
+    },
+    {
       id: "attendance",
       title: t("nav.items.attendance"),
       href: "/admin/attendance",
@@ -197,7 +216,9 @@ export function AdminDashboard() {
       visible: canSeeAttendance,
     },
   ];
-  const cards = allCards.filter((c) => c.visible);
+  // Most-used first: start a repair, then the work lists, money, people, and the rest.
+  const ORDER = ["repair-laptop", "all-repairs", "bookings", "invoices", "staff", "dealers", "attendance", "customers", "whatsapp"];
+  const cards = allCards.filter((c) => c.visible).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 
   const greetingName = profile?.displayName?.split(" ")[0] ?? "";
 
@@ -222,9 +243,7 @@ export function AdminDashboard() {
         >
           <div className="flex items-center gap-2 text-foreground">
             <AlertCircleIcon className="size-4 shrink-0 text-warning" />
-            <span>
-              Live counts could not be loaded ({loadError.message}). Quick access links below still work normally.
-            </span>
+            <span>Some numbers could not be loaded right now. All the cards below still open normally.</span>
           </div>
           <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => window.location.reload()}>
             <RefreshCwIcon /> Retry

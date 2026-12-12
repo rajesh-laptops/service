@@ -207,7 +207,7 @@ function UserStatusActions({ uid, status, role, hasDealerProfile, isSelf, delete
         <ActionDialog
           command="deleteManagedUser"
           title="Delete User Access"
-          description="Removes Firebase Authentication login and deactivates this account immediately. Historical service jobs, invoices, dealer ledgers, and audit logs remain intact."
+          description="This person can no longer sign in, starting now. Their past repairs, invoices and records are kept."
           triggerLabel="Delete User"
           triggerVariant="destructive"
           schema={S.deleteManagedUserSchema}

@@ -2,7 +2,7 @@
 
 import type { GoogleReviewDoc } from "@lsc/shared-types";
 import { orderBy } from "firebase/firestore";
-import { CloudDownloadIcon, CopyIcon, FileTextIcon, LinkIcon, RefreshCwIcon, StarIcon, UnlinkIcon } from "lucide-react";
+import { CloudDownloadIcon, FileTextIcon, LinkIcon, RefreshCwIcon, StarIcon, UnlinkIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -167,23 +167,17 @@ function GbpCard({ status, onChange }: { status: SyncStatus | null; onChange: ()
             </p>
             {status.configured ? (
               <p className="text-xs text-success" data-testid="gbp-auto-sync-indicator">
-                Automatic daily sync enabled (runs daily via /api/cron/sync-reviews).
+                Reviews update automatically every day.
               </p>
             ) : null}
             {result === "error" && reason ? (
               <div className="rounded-md border border-destructive/40 bg-destructive-soft px-3 py-2 text-xs text-destructive-soft-foreground" role="alert" data-testid="gbp-oauth-error">
-                <p className="font-semibold">Google OAuth error: {reason}</p>
-                {/redirect_uri_mismatch/i.test(reason) ? (
-                  <p className="mt-1">
-                    In Google Cloud Console → APIs &amp; Services → Credentials → Web OAuth Client → Authorised redirect URIs, add this exact URL:{" "}
-                    <code className="rounded bg-background/80 px-1 py-0.5 font-mono">{status.redirectUri}</code>
-                  </p>
-                ) : null}
+                <p className="font-semibold">Connecting to Google did not finish. Please click “Connect Google” and try again.</p>
               </div>
             ) : null}
             {status.needsReconnect ? (
               <p className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 font-medium text-warning-soft-foreground" role="alert" data-testid="gbp-reconnect-banner">
-                Google access has expired or was removed. Click “Reconnect” below and sign in with the Google account that manages the Business Profile.
+                The connection to Google has ended. Click “Reconnect Google” and choose the Google account of your shop.
               </p>
             ) : null}
             {status.lastError ? (
@@ -195,7 +189,7 @@ function GbpCard({ status, onChange }: { status: SyncStatus | null; onChange: ()
               </div>
             ) : null}
             {status.lastSuccessAt && typeof status.imported === "number" ? (
-              <p className="text-muted-foreground" data-testid="gbp-sync-result">Last sync: {status.imported} reviews from Google{status.removed ? `, ${status.removed} removed on Google (hidden from the website)` : ""}. Syncs automatically every day.</p>
+              <p className="text-muted-foreground" data-testid="gbp-sync-result">{status.imported} Google reviews on the website{status.removed ? ` (${status.removed} deleted on Google are hidden)` : ""}.</p>
             ) : null}
             <div className="flex flex-wrap gap-2">
               {status.clientConfigured && status.source !== "env" ? (
@@ -222,29 +216,6 @@ function GbpCard({ status, onChange }: { status: SyncStatus | null; onChange: ()
                 ))}
               </ul>
             ) : null}
-            <details className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground" open={!status.clientConfigured || result === "error" || (status.diagnostics?.issues.length ?? 0) > 0}>
-              <summary className="cursor-pointer font-medium text-foreground">OAuth configuration &amp; callback URI diagnostics</summary>
-              <div className="mt-2 space-y-1.5">
-                {!status.clientConfigured ? <p>{t("adminReviews.gbpSetupHint")}</p> : null}
-                <p className="flex flex-wrap items-center gap-2">
-                  <span>Redirect URI sent to Google:</span>
-                  <code className="rounded bg-muted px-1.5 py-0.5 break-all text-foreground" data-testid="gbp-redirect-uri">{status.redirectUri}</code>
-                  <button type="button" aria-label={t("dprofile.copy")} onClick={() => void navigator.clipboard?.writeText(status.redirectUri).then(() => toast.success(t("dprofile.copied")))}><CopyIcon className="size-3.5" /></button>
-                </p>
-                {status.diagnostics ? (
-                  <>
-                    <p>
-                      Source: <code className="text-foreground">{status.diagnostics.redirectUriSource}</code> · Client ID:{" "}
-                      <code className="text-foreground">{status.diagnostics.clientIdPreview ?? "missing"}</code> · Scope:{" "}
-                      <code className="text-foreground">business.manage</code>
-                    </p>
-                    {status.diagnostics.issues.map((issue) => (
-                      <p key={issue} className="text-warning-soft-foreground">• {issue}</p>
-                    ))}
-                  </>
-                ) : null}
-              </div>
-            </details>
           </>
         )}
       </CardContent>

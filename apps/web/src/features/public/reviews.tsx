@@ -1,9 +1,8 @@
 "use client";
 
-import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, MessageSquareReplyIcon, StarIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, MessageSquareReplyIcon, StarIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { BUSINESS_DEFAULTS } from "@/config/business";
 import { runCommand } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
@@ -175,14 +174,16 @@ export function ReviewsMarquee({ reviews }: { reviews: ReviewItem[] }) {
       } else cancelAnimationFrame(frame);
     };
     // Only animate while the carousel is on screen; off screen it costs nothing.
-    const io = new IntersectionObserver((entries) => run(entries.some((e) => e.isIntersecting)));
-    io.observe(el);
+    // Older browsers without IntersectionObserver simply keep animating.
+    const io = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => run(entries.some((e) => e.isIntersecting)));
+    if (io) io.observe(el);
+    else run(true);
     const onResize = () => {
       half = el.scrollWidth / 2;
     };
     window.addEventListener("resize", onResize);
     return () => {
-      io.disconnect();
+      io?.disconnect();
       window.removeEventListener("resize", onResize);
       cancelAnimationFrame(frame);
     };
@@ -234,37 +235,8 @@ export function ReviewsMarquee({ reviews }: { reviews: ReviewItem[] }) {
   );
 }
 
-export function GoogleReviewsNotice({ mapUrl }: { mapUrl?: string | null }) {
-  const { t } = useI18n();
-  const url = mapUrl || BUSINESS_DEFAULTS.mapUrl;
-  return (
-    <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs sm:flex-row sm:items-center">
-      <div className="max-w-xl">
-        <p className="flex items-center gap-2 font-semibold text-foreground">
-          <GoogleMark className="size-4 shrink-0" />
-          <span>{t("reviews.googleTitle")}</span>
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">{t("reviews.googleEmpty")}</p>
-      </div>
-      <div className="flex shrink-0 flex-wrap gap-2.5">
-        <Button asChild variant="outline">
-          <a href={url} target="_blank" rel="noreferrer">
-            {t("reviews.viewOnGoogle")} <ExternalLinkIcon className="size-4" />
-          </a>
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 /** Homepage Google reviews: the newest Google reviews in a carousel, refreshed every few minutes. */
-export function LiveHomeReviewsSection({
-  initialGoogleReviews,
-  mapUrl,
-}: {
-  initialGoogleReviews: ReviewItem[];
-  mapUrl?: string | null;
-}) {
+export function LiveHomeReviewsSection({ initialGoogleReviews }: { initialGoogleReviews: ReviewItem[] }) {
   const [googleReviews, setGoogleReviews] = useState<ReviewItem[]>(initialGoogleReviews);
 
   const refresh = useCallback(async () => {
@@ -280,5 +252,6 @@ export function LiveHomeReviewsSection({
     return () => window.clearInterval(id);
   }, [refresh]);
 
-  return googleReviews.length > 0 ? <ReviewsMarquee reviews={googleReviews} /> : <GoogleReviewsNotice mapUrl={mapUrl} />;
+  // Until Google reviews are synced the section shows just its heading and "Write a Google review".
+  return googleReviews.length > 0 ? <ReviewsMarquee reviews={googleReviews} /> : null;
 }

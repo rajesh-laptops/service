@@ -233,23 +233,23 @@ export function explainGoogleError(status: number, body: string): string {
     }
   })();
   if (/redirect_uri_mismatch/.test(reason)) {
-    return `redirect_uri_mismatch: Google Cloud Console must authorise the exact redirect URI ${gbpRedirectUri()}.`;
+    return "Google setup for this website is incomplete (web address not allowed). Please contact your website developer.";
   }
   if (/invalid_client/.test(reason)) {
-    return "invalid_client: Verify GBP_CLIENT_ID and GBP_CLIENT_SECRET in Vercel match the Web OAuth Client in Google Cloud Console.";
+    return "Google setup for this website is incomplete (wrong website keys). Please contact your website developer.";
   }
-  if (status === 400 && /invalid_grant/.test(reason)) return "Google access has expired or was removed. Click “Connect Google” again.";
-  if (status === 401) return "Google rejected the access token. Click “Connect Google” again.";
+  if (status === 400 && /invalid_grant/.test(reason)) return "The connection to Google has ended (expired or was removed). Click “Connect Google” again.";
+  if (status === 401) return "Google ended the connection. Click “Connect Google” again.";
   if (status === 403 && /SERVICE_DISABLED|has not been used in project|is disabled/i.test(body)) {
-    return `A Business Profile API is not enabled in your Google Cloud project (${reason.slice(0, 160)}). Enable it in APIs & Services → Library and try again.`;
+    return "Google has not switched on review access for this website yet. Please ask your website developer to turn it on.";
   }
-  if (status === 403) return `Google denied access (${reason || "permission denied"}). Make sure the Google account manages this Business Profile and the Business Profile APIs are enabled and approved for your Cloud project.`;
+  if (status === 403) return "Google refused access. Connect with the Google account that owns your shop’s Google listing.";
   // A brand-new Cloud project has quota 0 until Google approves Business Profile API access.
   if (status === 429 && /limit[^0-9]{0,40}\b0\b|quota_limit_value"?\s*[:=]\s*"?0\b|Requests per minute/i.test(body)) {
-    return "Google has not approved Business Profile API access for this Cloud project yet (quota is 0). Apply with the GBP API contact form → “Application for Basic API Access”; syncing starts once the quota shows 300.";
+    return "Google has not approved this website to show your reviews yet. Reviews appear automatically once Google approves it (usually within 2 weeks).";
   }
-  if (status === 429) return "Google API quota reached. Try again later.";
-  return `Google API error ${status}${reason ? `: ${reason}` : ""}`;
+  if (status === 429) return "Google is busy right now. Please try again in a few minutes.";
+  return `Google could not complete the request (code ${status}). Please try again later.`;
 }
 
 async function googleFetch(fetcher: typeof fetch, input: string | URL, init?: RequestInit) {

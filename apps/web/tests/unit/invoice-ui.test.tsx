@@ -268,22 +268,23 @@ describe("invoice form", () => {
     expect(screen.getByTestId("invoice-download")).toBeInTheDocument();
   });
 
-  it("AdminDashboard renders only the 7 core quick-access cards with correct links", () => {
+  it("AdminDashboard shows the core cards, most-used first, with correct links", () => {
     state.profile = { uid: "admin1", role: "admin", permissions: [], displayName: "Rajesh" };
     renderWithProviders(<AdminDashboard />);
     const grid = screen.getByTestId("admin-dashboard-cards");
     const links = within(grid).getAllByRole("link");
-    expect(links).toHaveLength(7);
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/admin/bookings",
-      "/admin/services",
       "/admin/services/new",
+      "/admin/services",
+      "/admin/bookings",
       "/admin/invoices",
-      "/admin/whatsapp",
-      "/admin/customers",
+      "/admin/staff",
+      "/admin/dealers",
       "/admin/attendance",
+      "/admin/customers",
+      "/admin/whatsapp",
     ]);
-    for (const title of ["Bookings", "All repairs", "Repair a Laptop", "Invoices", "WhatsApp", "Customers", "Attendance"]) {
+    for (const title of ["Repair a Laptop", "All repairs", "Bookings", "Invoices", "Staff", "Dealers", "Attendance", "Customers", "WhatsApp"]) {
       expect(within(grid).getByText(title)).toBeInTheDocument();
     }
   });

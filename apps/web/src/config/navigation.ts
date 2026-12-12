@@ -1,5 +1,4 @@
 import {
-  ActivityIcon,
   QrCodeIcon,
   ScanQrCodeIcon,
   TagIcon,
@@ -124,7 +123,6 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
         i("refurbished", "/admin/refurbished", LaptopIcon, "inventory.view"),
         i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
         i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),
-        i("integrationStatus", "/admin/system", ActivityIcon, "settings.manage"),
         i("digitalProfile", "/admin/digital-profile", QrCodeIcon, "settings.manage"),
         i("qrStudio", "/admin/qr-studio", ScanQrCodeIcon, "settings.manage"),
       ]),

@@ -33,6 +33,7 @@ import { BrandsStrip, RefurbishedGrid, VisitUs } from "@/features/public/busines
 import { FaqAccordion } from "@/features/public/faq-accordion";
 import { GoogleMark, LiveHomeReviewsSection, Stars } from "@/features/public/reviews";
 import { Section, SectionHeading } from "@/features/public/section";
+import { HeroMedia } from "@/features/public/hero-media";
 import { LandingIntro } from "@/features/public/laptop-intro";
 import { FaqJsonLd } from "@/features/public/seo";
 import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
@@ -213,21 +214,14 @@ export default async function HomePage() {
             </ul>
           </div>
 
-          {/* First Hero Image: Professional Motherboard Chip-Level Repairs (flush, zero gaps) */}
+          {/* Hero: workshop photo + short looping video of the same scene */}
           <div className="relative">
             <div
               aria-hidden="true"
               className="absolute inset-3 -z-0 rounded-[2rem] bg-[linear-gradient(135deg,rgba(8,117,225,0.22),rgba(244,119,33,0.16))] blur-2xl"
             />
             <div className="animate-float-soft group relative aspect-[4/3] w-full overflow-hidden rounded-[1.75rem] shadow-elevated ring-1 ring-border/70">
-              {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
-              <img
-                src="/images/service-motherboard-ic.jpg"
-                alt="Professional chip-level laptop motherboard IC repair at Rajesh Laptop Repairs"
-                fetchPriority="high"
-                decoding="async"
-                className="block size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-              />
+              <HeroMedia alt="Technician repairing a laptop motherboard at Rajesh Laptop Repairs, Karimnagar" />
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy/65 via-transparent to-transparent"
@@ -351,10 +345,7 @@ export default async function HomePage() {
           </div>
         </div>
         <div className="mt-8">
-          <LiveHomeReviewsSection
-            initialGoogleReviews={reviewsData.reviews}
-            mapUrl={info.mapUrl}
-          />
+          <LiveHomeReviewsSection initialGoogleReviews={reviewsData.reviews} />
         </div>
       </Section>
 

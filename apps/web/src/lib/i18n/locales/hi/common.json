@@ -886,7 +886,7 @@
     "customerHint": "रिपेयर बुक करते समय दिया गया मोबाइल नंबर उपयोग करें।",
     "teamHint": "खाते सर्विस सेंटर के आमंत्रण से बनाए जाते हैं।",
     "signedInAs": "{name} के रूप में साइन इन हैं।",
-    "notConfigured": "साइन इन अभी कॉन्फ़िगर नहीं है। Firebase कॉन्फ़िगरेशन को एनवायरनमेंट में जोड़ें।",
+    "notConfigured": "साइन-इन अभी उपलब्ध नहीं है। कृपया बाद में कोशिश करें या दुकान से संपर्क करें।",
     "panelTitle": "सर्विस सेंटर को एक जगह से चलाएँ।",
     "panelBody": "बुकिंग, रिपेयर, अनुमान, भुगतान और संदेश — सब एक जगह।",
     "errors": {
@@ -896,11 +896,11 @@
       "invalidCode": "OTP गलत है। जाँचकर फिर से प्रयास करें।",
       "codeExpired": "यह OTP समाप्त हो गया है। नया OTP माँगें।",
       "inactive": "आपका खाता सक्रिय नहीं है। सर्विस सेंटर से संपर्क करें।",
-      "invalidApiKey": "इस प्रोजेक्ट के लिए Firebase API कुंजी मान्य नहीं है। NEXT_PUBLIC_FIREBASE_API_KEY जाँचें।",
+      "invalidApiKey": "साइन-इन अभी उपलब्ध नहीं है। कृपया एडमिन से संपर्क करें।",
       "notRegistered": "यह खाता साइन इन के लिए अधिकृत नहीं है। सर्विस सेंटर से संपर्क करें।",
-      "providerDisabled": "Firebase Authentication में ईमेल/पासवर्ड साइन-इन बंद है।",
+      "providerDisabled": "ईमेल और पासवर्ड से साइन-इन बंद है। कृपया एडमिन से संपर्क करें।",
       "serverNotConfigured": "आपने साइन इन किया, लेकिन सर्वर अभी सुरक्षित सेशन नहीं बना सकता।",
-      "unauthorizedDomain": "इस वेबसाइट का डोमेन Firebase Authentication → Authorized domains में नहीं है।"
+      "unauthorizedDomain": "इस वेब पते पर साइन-इन काम नहीं करता। कृपया laptoprefix.in खोलकर फिर कोशिश करें।"
     },
     "inviteTitle": "अपना खाता सक्रिय करें",
     "inviteBody": "खाता सेटअप पूरा करने के लिए पासवर्ड सेट करें।",
@@ -1336,7 +1336,7 @@
     "none": "कोई उपस्थिति रिकॉर्ड नहीं।",
     "requestLeave": "छुट्टी का अनुरोध करें",
     "shiftStart": "शिफ़्ट शुरू",
-    "loadFailed": "आज की उपस्थिति लोड नहीं हो सकी। पेज रिफ्रेश करें; अगर फिर भी हो, तो एडमिन से नए Firestore नियम प्रकाशित करने को कहें।",
+    "loadFailed": "हाज़िरी लोड नहीं हो सकी। कृपया पेज रीफ़्रेश करें। बार-बार हो तो एडमिन को बताएं।",
     "workingHours": "सुबह 10:00 – रात 10:00",
     "autoCheckout": "स्वचालित",
     "autoCheckoutNote": "खुले सेशन {end} बजे अपने-आप बंद होकर स्वचालित चेक-आउट के रूप में दर्ज होते हैं।",
@@ -1980,8 +1980,8 @@
     "configured": "कनेक्टेड",
     "connection": "कनेक्शन",
     "description": "वेबसाइट पर दिखने वाले Google रिव्यू: सिंक स्थिति, पुराने रिव्यू का आयात और दृश्यता।",
-    "gbpHint": "लाइव सिंक के लिए सर्वर पर GBP_CLIENT_ID, GBP_CLIENT_SECRET, GBP_REFRESH_TOKEN, GBP_ACCOUNT_ID और GBP_LOCATION_ID सेट करें।",
-    "gbpTitle": "Google Business Profile API",
+    "gbpHint": "वेबसाइट पर अपने Google रिव्यू दिखाने के लिए अपना Google खाता जोड़ें।",
+    "gbpTitle": "Google रिव्यू",
     "hide": "छिपाएँ",
     "historicalBody": "दिए गए PDF से {count} रिव्यू निकाले गए। यहाँ प्रबंधित करने के लिए उन्हें आयात करें।",
     "historicalTitle": "पुराने रिव्यू (PDF)",
@@ -2000,7 +2000,7 @@
     "text": "रिव्यू",
     "visibility": "वेबसाइट",
     "gbpConnected": "Google Business Profile कनेक्ट हो गया।",
-    "gbpNeedsClient": "पहले Vercel में GBP_CLIENT_ID और GBP_CLIENT_SECRET जोड़ें, फिर दोबारा डिप्लॉय करें।",
+    "gbpNeedsClient": "इस वेबसाइट के लिए Google अभी सेट नहीं है। कृपया अपने वेबसाइट डेवलपर से संपर्क करें।",
     "gbpNeedsClientShort": "Client ID / secret नहीं है",
     "gbpConnectFailed": "Google कनेक्ट नहीं हुआ:",
     "gbpNoLocations": "इस Google खाते में कोई Business Profile लोकेशन नहीं मिली।",
@@ -2012,7 +2012,7 @@
     "gbpPickLocation": "लोकेशन चुनें",
     "gbpUseLocation": "यह चुनें",
     "gbpDisconnect": "डिस्कनेक्ट",
-    "gbpSetupHint": "Google Cloud Console → APIs & Services → Credentials में OAuth client (Web application) बनाएँ और यह Redirect URI जोड़ें। फिर client ID और secret को Vercel में GBP_CLIENT_ID और GBP_CLIENT_SECRET के रूप में डालें:"
+    "gbpSetupHint": "इस वेबसाइट के लिए Google अभी सेट नहीं है। कृपया अपने वेबसाइट डेवलपर से संपर्क करें।"
   },
   "refurbished": {
     "add": "लिस्टिंग जोड़ें",

@@ -13,14 +13,13 @@ vi.mock("@/lib/api/client", async (orig) => ({
   }),
 }));
 
-import { GoogleReviewsNotice, LiveHomeReviewsSection } from "@/features/public/reviews";
+import { LiveHomeReviewsSection } from "@/features/public/reviews";
 
 describe("Google-only reviews", () => {
-  it("with no synced reviews yet, shows a short note and a link to read them on Google (no second Write button)", () => {
-    renderWithProviders(<GoogleReviewsNotice />);
-    expect(screen.getByRole("link", { name: /read on google/i })).toBeInTheDocument();
+  it("with no synced reviews yet, shows nothing extra (no 'Read on Google' box, no second Write button)", () => {
+    const { container } = renderWithProviders(<LiveHomeReviewsSection initialGoogleReviews={[]} />);
+    expect(container.textContent).toBe("");
     expect(document.querySelector(`a[href="${GOOGLE_REVIEW_URL}"]`)).toBeNull();
-    expect(document.querySelector('a[href*="review-preview"]')).toBeNull();
   });
 
   it("the home section shows Google reviews and never asks for website feedback", () => {

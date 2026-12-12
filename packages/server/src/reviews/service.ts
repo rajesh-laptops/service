@@ -157,9 +157,9 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
   await statusRef().set({ lastAttemptAt: FieldValue.serverTimestamp(), configured: cfg.configured }, { merge: true });
   if (!cfg.configured) {
     const why = !cfg.clientConfigured
-      ? "Add GBP_CLIENT_ID and GBP_CLIENT_SECRET in Vercel, then click “Connect Google”."
+      ? "Google is not set up for this website yet. Please contact your website developer."
       : !cfg.connected
-        ? "Click “Connect Google” to authorise access to your Business Profile."
+        ? "Click “Connect Google” to show your Google reviews on the website."
         : "Choose which business location to sync.";
     await statusRef().set({ lastError: why }, { merge: true });
     throw new AppError("NOT_CONFIGURED", why, { expose: true });

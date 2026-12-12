@@ -886,7 +886,7 @@
     "customerHint": "రిపేర్ బుక్ చేసేటప్పుడు ఇచ్చిన మొబైల్ నంబర్ ఉపయోగించండి.",
     "teamHint": "ఖాతాలు సర్వీస్ సెంటర్ ఆహ్వానంతో సృష్టించబడతాయి.",
     "signedInAs": "{name}గా సైన్ ఇన్ అయ్యారు.",
-    "notConfigured": "సైన్ ఇన్ ఇంకా కాన్ఫిగర్ కాలేదు. Firebase కాన్ఫిగరేషన్‌ను ఎన్విరాన్‌మెంట్‌లో జోడించండి.",
+    "notConfigured": "సైన్-ఇన్ ప్రస్తుతం అందుబాటులో లేదు. దయచేసి తర్వాత ప్రయత్నించండి లేదా షాప్‌ను సంప్రదించండి.",
     "panelTitle": "సర్వీస్ సెంటర్‌ను ఒకే చోట నుండి నడపండి.",
     "panelBody": "బుకింగ్‌లు, రిపేర్లు, అంచనాలు, చెల్లింపులు మరియు సందేశాలు — అన్నీ ఒకే చోట.",
     "errors": {
@@ -896,11 +896,11 @@
       "invalidCode": "OTP తప్పు. తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
       "codeExpired": "ఈ OTP గడువు ముగిసింది. కొత్తది అభ్యర్థించండి.",
       "inactive": "మీ ఖాతా యాక్టివ్‌గా లేదు. సర్వీస్ సెంటర్‌ను సంప్రదించండి.",
-      "invalidApiKey": "ఈ ప్రాజెక్ట్‌కు Firebase API కీ చెల్లదు. NEXT_PUBLIC_FIREBASE_API_KEY తనిఖీ చేయండి.",
+      "invalidApiKey": "సైన్-ఇన్ ప్రస్తుతం అందుబాటులో లేదు. దయచేసి అడ్మిన్‌ను సంప్రదించండి.",
       "notRegistered": "ఈ ఖాతాకు సైన్ ఇన్ అనుమతి లేదు. సర్వీస్ సెంటర్‌ను సంప్రదించండి.",
-      "providerDisabled": "Firebase Authenticationలో ఇమెయిల్/పాస్‌వర్డ్ సైన్-ఇన్ నిలిపివేయబడింది.",
+      "providerDisabled": "ఇమెయిల్, పాస్‌వర్డ్‌తో సైన్-ఇన్ ఆఫ్ చేయబడింది. దయచేసి అడ్మిన్‌ను సంప్రదించండి.",
       "serverNotConfigured": "మీరు సైన్ ఇన్ అయ్యారు, కానీ సర్వర్ ఇంకా సురక్షిత సెషన్ సృష్టించలేదు.",
-      "unauthorizedDomain": "ఈ వెబ్‌సైట్ డొమైన్ Firebase Authentication → Authorized domainsలో లేదు."
+      "unauthorizedDomain": "ఈ వెబ్ చిరునామాలో సైన్-ఇన్ పనిచేయదు. దయచేసి laptoprefix.in తెరిచి మళ్ళీ ప్రయత్నించండి."
     },
     "inviteTitle": "మీ ఖాతాను యాక్టివేట్ చేయండి",
     "inviteBody": "మీ ఖాతా సెటప్ పూర్తి చేయడానికి పాస్‌వర్డ్ సెట్ చేయండి.",
@@ -1336,7 +1336,7 @@
     "none": "హాజరు రికార్డులు లేవు.",
     "requestLeave": "సెలవు అభ్యర్థించండి",
     "shiftStart": "షిఫ్ట్ ప్రారంభం",
-    "loadFailed": "ఈరోజు హాజరు లోడ్ కాలేదు. పేజీని రిఫ్రెష్ చేయండి; ఇలాగే కొనసాగితే తాజా Firestore రూల్స్ పబ్లిష్ చేయమని అడ్మిన్‌ను అడగండి.",
+    "loadFailed": "హాజరు లోడ్ కాలేదు. దయచేసి పేజీని రిఫ్రెష్ చేయండి. మళ్ళీ మళ్ళీ జరిగితే అడ్మిన్‌కు చెప్పండి.",
     "workingHours": "ఉదయం 10:00 – రాత్రి 10:00",
     "autoCheckout": "ఆటోమేటిక్",
     "autoCheckoutNote": "తెరిచి ఉన్న సెషన్‌లు {end}కి ఆటోమేటిక్‌గా మూసివేయబడి, ఆటోమేటిక్ చెక్-అవుట్‌గా నమోదు అవుతాయి.",
@@ -1980,8 +1980,8 @@
     "configured": "కనెక్ట్ అయింది",
     "connection": "కనెక్షన్",
     "description": "వెబ్‌సైట్‌లో చూపే Google రివ్యూలు: సింక్ స్థితి, పాత రివ్యూల దిగుమతి మరియు దృశ్యత.",
-    "gbpHint": "లైవ్ సింక్ కోసం సర్వర్‌లో GBP_CLIENT_ID, GBP_CLIENT_SECRET, GBP_REFRESH_TOKEN, GBP_ACCOUNT_ID మరియు GBP_LOCATION_ID సెట్ చేయండి.",
-    "gbpTitle": "Google Business Profile API",
+    "gbpHint": "వెబ్‌సైట్‌లో మీ Google రివ్యూలు చూపించడానికి మీ Google ఖాతాను కనెక్ట్ చేయండి.",
+    "gbpTitle": "Google రివ్యూలు",
     "hide": "దాచండి",
     "historicalBody": "అందించిన PDF నుండి {count} రివ్యూలు తీయబడ్డాయి. ఇక్కడ నిర్వహించడానికి వాటిని దిగుమతి చేయండి.",
     "historicalTitle": "పాత రివ్యూలు (PDF)",
@@ -2000,7 +2000,7 @@
     "text": "రివ్యూ",
     "visibility": "వెబ్‌సైట్",
     "gbpConnected": "Google Business Profile కనెక్ట్ అయింది.",
-    "gbpNeedsClient": "ముందుగా Vercelలో GBP_CLIENT_ID, GBP_CLIENT_SECRET జోడించి మళ్లీ డిప్లాయ్ చేయండి.",
+    "gbpNeedsClient": "ఈ వెబ్‌సైట్‌కు Google ఇంకా సెటప్ కాలేదు. దయచేసి మీ వెబ్‌సైట్ డెవలపర్‌ను సంప్రదించండి.",
     "gbpNeedsClientShort": "Client ID / secret లేదు",
     "gbpConnectFailed": "Google కనెక్ట్ కాలేదు:",
     "gbpNoLocations": "ఈ Google ఖాతాకు Business Profile లొకేషన్లు లేవు.",
@@ -2012,7 +2012,7 @@
     "gbpPickLocation": "లొకేషన్ ఎంచుకోండి",
     "gbpUseLocation": "ఇది ఉపయోగించు",
     "gbpDisconnect": "డిస్‌కనెక్ట్",
-    "gbpSetupHint": "Google Cloud Console → APIs & Services → Credentialsలో OAuth client (Web application) సృష్టించి ఈ Redirect URI జోడించండి. Client ID, secretను Vercelలో GBP_CLIENT_ID, GBP_CLIENT_SECRETగా పెట్టండి:"
+    "gbpSetupHint": "ఈ వెబ్‌సైట్‌కు Google ఇంకా సెటప్ కాలేదు. దయచేసి మీ వెబ్‌సైట్ డెవలపర్‌ను సంప్రదించండి."
   },
   "refurbished": {
     "add": "లిస్టింగ్ జోడించండి",

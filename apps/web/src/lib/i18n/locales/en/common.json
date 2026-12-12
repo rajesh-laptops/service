@@ -886,7 +886,7 @@
     "customerHint": "Use the mobile number you gave when booking your repair.",
     "teamHint": "Accounts are created by invitation from the service center.",
     "signedInAs": "Signed in as {name}.",
-    "notConfigured": "Sign-in is not configured yet. Add the Firebase configuration to the environment.",
+    "notConfigured": "Sign-in is not available right now. Please try again later or contact the shop.",
     "panelTitle": "Run the service center from one place.",
     "panelBody": "Bookings, repairs, estimates, payments and messages in one place.",
     "errors": {
@@ -896,11 +896,11 @@
       "invalidCode": "Incorrect OTP. Please check and try again.",
       "codeExpired": "This OTP has expired. Request a new one.",
       "inactive": "Your account is not active. Contact the service center.",
-      "invalidApiKey": "The Firebase API key is not valid for this project. Check NEXT_PUBLIC_FIREBASE_API_KEY.",
+      "invalidApiKey": "Sign-in is not available right now. Please contact the admin.",
       "notRegistered": "This account is not authorized to sign in. Contact the service center.",
-      "providerDisabled": "Email/password sign-in is disabled in Firebase Authentication.",
+      "providerDisabled": "Sign-in with email and password is turned off. Please contact the admin.",
       "serverNotConfigured": "You signed in, but the server cannot create a secure session yet.",
-      "unauthorizedDomain": "This website's domain is not in Firebase Authentication → Authorized domains."
+      "unauthorizedDomain": "Sign-in does not work on this web address. Please open laptoprefix.in and try again."
     },
     "inviteTitle": "Activate your account",
     "inviteBody": "Set a password to finish setting up your account.",
@@ -1336,7 +1336,7 @@
     "none": "No attendance records.",
     "requestLeave": "Request leave",
     "shiftStart": "Shift start",
-    "loadFailed": "Could not load today's attendance. Refresh the page; if it continues, ask the admin to publish the latest Firestore rules.",
+    "loadFailed": "Could not load attendance. Please refresh the page. If it keeps happening, tell the admin.",
     "workingHours": "10:00 AM – 10:00 PM",
     "autoCheckout": "Automatic",
     "autoCheckoutNote": "Open sessions are closed automatically at {end} and marked as automatic check-out.",
@@ -1980,8 +1980,8 @@
     "configured": "Connected",
     "connection": "Connection",
     "description": "Google reviews shown on the website: sync status, historical import and visibility.",
-    "gbpHint": "Set GBP_CLIENT_ID, GBP_CLIENT_SECRET, GBP_REFRESH_TOKEN, GBP_ACCOUNT_ID and GBP_LOCATION_ID on the server to enable live sync.",
-    "gbpTitle": "Google Business Profile API",
+    "gbpHint": "Connect your Google account to show your Google reviews on the website.",
+    "gbpTitle": "Google reviews",
     "hide": "Hide",
     "historicalBody": "{count} reviews were extracted from the supplied PDF. Import them to manage visibility here.",
     "historicalTitle": "Historical reviews (PDF)",
@@ -2000,7 +2000,7 @@
     "text": "Review",
     "visibility": "Website",
     "gbpConnected": "Google Business Profile connected.",
-    "gbpNeedsClient": "Add GBP_CLIENT_ID and GBP_CLIENT_SECRET in Vercel first, then redeploy.",
+    "gbpNeedsClient": "Google is not set up for this website yet. Please contact your website developer.",
     "gbpNeedsClientShort": "Client ID / secret missing",
     "gbpConnectFailed": "Could not connect Google:",
     "gbpNoLocations": "No Business Profile locations found for this Google account.",
@@ -2012,7 +2012,7 @@
     "gbpPickLocation": "Choose location",
     "gbpUseLocation": "Use this",
     "gbpDisconnect": "Disconnect",
-    "gbpSetupHint": "In Google Cloud Console → APIs & Services → Credentials, create an OAuth client (Web application) and add this Authorised redirect URI. Then put the client ID and secret in Vercel as GBP_CLIENT_ID and GBP_CLIENT_SECRET:"
+    "gbpSetupHint": "Google is not set up for this website yet. Please contact your website developer."
   },
   "refurbished": {
     "add": "Add listing",
