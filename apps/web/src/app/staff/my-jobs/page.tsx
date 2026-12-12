@@ -1,10 +1,6 @@
-import { Suspense } from "react";
-import { StaffJobs } from "@/features/staff/portal";
+import { redirect } from "next/navigation";
 
+/** "My jobs" was removed from the staff screens; old links open All repairs. */
 export default function Page() {
-  return (
-    <Suspense>
-      <StaffJobs />
-    </Suspense>
-  );
+  redirect("/staff/all-repairs");
 }

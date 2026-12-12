@@ -61,7 +61,7 @@ export function AdminAnalytics() {
   const days = useMemo(() => daily.data ?? [], [daily.data]);
   const total30dRevenuePaise = days.reduce((a, d) => a + (d.collectedPaise ?? 0) - (d.refundedPaise ?? 0), 0);
   const total30dExpensesPaise = (expenses.data ?? [])
-    .filter((e) => e.date >= from)
+    .filter((e) => e.date >= from && !e.voided)
     .reduce((a, e) => a + (e.amountPaise ?? 0), 0);
   const total30dBookings = days.reduce((a, d) => a + (d.bookings ?? 0), 0);
   const totalJobs = (jobs.data ?? []).length;

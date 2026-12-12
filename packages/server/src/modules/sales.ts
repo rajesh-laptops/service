@@ -35,6 +35,7 @@ import { reserveNumber } from "../ids";
 import { uploadMediaObject } from "../media-storage";
 import { renderProductInvoicePdf, type ProductInvoicePdfInput } from "../pdf/product-invoice";
 import { getSettings } from "../settings";
+import { invoiceCancelMoneyEntry, invoiceMoneyEntry, postMoney } from "./money";
 import { addTimeline, serviceRef } from "../timeline";
 
 export const PRODUCT_INVOICES = "productInvoices";
@@ -74,11 +75,16 @@ export function paymentChangeEntries(d: Pick<ProductInvoiceDoc, "paidPaise" | "p
   const before = d.paidPaise ?? 0;
   if (after === before) return [];
   const out: InvoicePaymentEntry[] = [];
-  if (!d.payments?.length && before > 0) out.push(paymentEntry({ kind: "earlier", amountPaise: before, method: d.paymentMethod ?? null, paidAfterPaise: before, note: null, by: SYSTEM_ACTOR, atMs: Date.now() - 1 }));
+  if (!d.payments?.length && before > 0) out.push(paymentEntry({ id: "earlier", kind: "earlier", amountPaise: before, method: d.paymentMethod ?? null, paidAfterPaise: before, note: null, by: SYSTEM_ACTOR, atMs: Date.now() - 1 }));
   const delta = after - before;
   out.push(paymentEntry({ kind: kind ?? (delta < 0 ? "correction" : before === 0 && after > 0 ? "advance" : "payment"), amountPaise: delta, method: delta > 0 ? method : null, paidAfterPaise: after, note: note ?? null, by: actor }));
   if ((d.payments?.length ?? 0) + out.length > MAX_INVOICE_PAYMENT_ENTRIES) throw new AppError("BUSINESS_RULE", "This invoice has too many payment entries.", { expose: true });
   return out;
+}
+
+/** Income records for new payment-history lines (same transaction, deterministic ids). */
+function postInvoiceMoney(tx: Parameters<typeof postMoney>[0], d: Pick<ProductInvoiceDoc, "id" | "code" | "customerName" | "serviceId" | "repairId" | "totalPaise">, entries: InvoicePaymentEntry[], totalPaise = d.totalPaise) {
+  for (const p of entries) postMoney(tx, invoiceMoneyEntry({ ...d, totalPaise }, p));
 }
 
 export interface ProductInvoiceDoc extends Omit<ProductInvoicePdfInput, "issuedAt"> {
@@ -262,6 +268,7 @@ export async function createInvoice(ctx: CommandContext, input: z.output<typeof 
       actor,
     });
     tx.create(ref, { ...doc, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    postInvoiceMoney(tx, doc, doc.payments ?? []);
     if (job?.exists) addTimeline(tx, { id: job.id, customerId: String(job.get("customerId") ?? ""), dealerId: (job.get("dealerId") as string | null) ?? null }, { type: "invoice", message: `Invoice ${number.code} issued (${input.items.length} item${input.items.length === 1 ? "" : "s"})`, visibility: "internal", actor });
     writeAudit(tx, { action: "invoice.create", actor, targetType: "productInvoice", targetId: ref.id, summary: `${number.code} · ${input.customerName} · ${totals.totalPaise / 100}`, after: { totalPaise: totals.totalPaise, paymentStatus: input.paymentStatus }, requestId: ctx.requestId });
     return summary(doc, false);
@@ -310,6 +317,7 @@ export async function updateInvoice(ctx: CommandContext, input: z.output<typeof 
       updatedAt: FieldValue.serverTimestamp(),
     };
     tx.update(ref, entries.length ? { ...patch, payments: FieldValue.arrayUnion(...entries) } : patch);
+    postInvoiceMoney(tx, { ...d, id: ref.id }, entries, totals.totalPaise);
     writeAudit(tx, {
       action: "invoice.update",
       actor,
@@ -341,6 +349,7 @@ export async function updateInvoicePayment(ctx: CommandContext, input: z.output<
     if (paid < d.paidPaise && !isAdmin(caller)) throw forbidden("Only an admin can reduce the amount paid.");
     const entries = paymentChangeEntries(d, paid, input.paymentMethod ?? d.paymentMethod ?? null, actor, paid < d.paidPaise ? "correction" : undefined);
     tx.update(ref, { paymentStatus: input.paymentStatus, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentMethod: paid > 0 ? (input.paymentMethod ?? d.paymentMethod ?? null) : null, pdfPath: null, updatedAt: FieldValue.serverTimestamp(), ...(entries.length ? { payments: FieldValue.arrayUnion(...entries) } : {}) });
+    postInvoiceMoney(tx, { ...d, id: ref.id }, entries);
     if (d.saleId) tx.update(sales().doc(d.saleId), { paymentStatus: input.paymentStatus, paidPaise: paid, updatedAt: FieldValue.serverTimestamp() });
     writeAudit(tx, { action: "invoice.payment", actor, targetType: "productInvoice", targetId: ref.id, summary: `${d.code}: ${d.paymentStatus} → ${input.paymentStatus} (${paid / 100})`, requestId: ctx.requestId });
     return { invoiceId: ref.id, paymentStatus: input.paymentStatus, paidPaise: paid };
@@ -378,6 +387,7 @@ export async function recordInvoicePayment(ctx: CommandContext, input: z.output<
     const entries = paymentChangeEntries(d, paid, input.paymentMethod, actor, (d.paidPaise ?? 0) === 0 && status === "partial" ? "advance" : "payment", input.note ?? null);
     entries[entries.length - 1]!.id = entryId;
     tx.update(ref, { paymentStatus: status, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentMethod: input.paymentMethod, pdfPath: null, updatedAt: FieldValue.serverTimestamp(), payments: FieldValue.arrayUnion(...entries) });
+    postInvoiceMoney(tx, { ...d, id: ref.id }, entries);
     if (d.saleId) tx.update(sales().doc(d.saleId), { paymentStatus: status, paidPaise: paid, updatedAt: FieldValue.serverTimestamp() });
     writeAudit(tx, { action: "invoice.payment.add", actor, targetType: "productInvoice", targetId: ref.id, summary: `${d.code}: +₹${(input.amountPaise / 100).toFixed(2)} (${input.paymentMethod}) → received ₹${(paid / 100).toFixed(2)}`, requestId: ctx.requestId });
     return { invoiceId: ref.id, paidPaise: paid, balancePaise: d.totalPaise - paid, paymentStatus: status, duplicate: false };
@@ -398,6 +408,8 @@ export async function cancelInvoice(ctx: CommandContext, input: z.output<typeof 
     if (d.status === "cancelled") return;
     if (d.saleId) throw new AppError("BUSINESS_RULE", "This invoice belongs to a laptop sale. Cancel the sale instead.", { expose: true });
     tx.update(ref, { status: "cancelled", cancelledReason: input.reason, cancelledAt: FieldValue.serverTimestamp(), pdfPath: null, updatedAt: FieldValue.serverTimestamp() });
+    // Money already received on a cancelled invoice is reversed in the money records.
+    if ((d.paidPaise ?? 0) > 0) postMoney(tx, invoiceCancelMoneyEntry({ ...d, id: ref.id }, actor, Date.now()));
     writeAudit(tx, { action: "invoice.cancel", actor, targetType: "productInvoice", targetId: ref.id, summary: `Cancelled ${d.code}`, reason: input.reason, requestId: ctx.requestId });
   });
   await storePdf(input.invoiceId);
@@ -616,6 +628,7 @@ export async function recordRefurbishedSale(ctx: CommandContext, input: z.output
     };
     tx.create(saleRef, { ...sale, createdAt: FieldValue.serverTimestamp() });
     tx.create(invRef, { ...inv, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    postInvoiceMoney(tx, inv, inv.payments ?? []);
     // Stock updates automatically: the laptop leaves the website at once.
     tx.update(listingRef, { status: "sold", soldSaleId: saleRef.id, soldAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
     writeAudit(tx, { action: "refurbished.sale", actor, targetType: "refurbishedSale", targetId: saleRef.id, summary: `${saleNo.code}: ${String(l.title)} → ${input.customerName} · ${totals.totalPaise / 100}`, after: { invoice: invNo.code, paymentStatus: input.paymentStatus }, requestId: ctx.requestId });
@@ -637,8 +650,13 @@ export async function cancelRefurbishedSale(ctx: CommandContext, input: z.output
     if (s.status === "cancelled") return { invoiceId: s.invoiceId };
     const listingRef = db().collection(COLLECTIONS.refurbishedListings).doc(s.listingId);
     const listing = await tx.get(listingRef);
+    const invSnap = await tx.get(invoices().doc(s.invoiceId));
     tx.update(saleRef, { status: "cancelled", cancelledReason: input.reason, cancelledAt: FieldValue.serverTimestamp(), cancelledBy: actor });
     tx.update(invoices().doc(s.invoiceId), { status: "cancelled", cancelledReason: `Sale ${s.code} cancelled: ${input.reason}`, pdfPath: null, updatedAt: FieldValue.serverTimestamp() });
+    if (invSnap.exists && invSnap.get("status") !== "cancelled" && ((invSnap.get("paidPaise") as number) ?? 0) > 0) {
+      const inv = invSnap.data() as ProductInvoiceDoc;
+      postMoney(tx, invoiceCancelMoneyEntry({ ...inv, id: invSnap.id }, actor, Date.now()));
+    }
     // Back in stock (unless the listing was deleted meanwhile).
     if (listing.exists && listing.get("soldSaleId") === s.id) tx.update(listingRef, { status: listing.get("deleted") ? "hidden" : "available", soldSaleId: null, soldAt: null, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
     writeAudit(tx, { action: "refurbished.sale_cancel", actor, targetType: "refurbishedSale", targetId: s.id, summary: `Cancelled ${s.code} (${s.laptop.title})`, reason: input.reason, requestId: ctx.requestId });

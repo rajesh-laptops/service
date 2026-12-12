@@ -136,7 +136,7 @@ describe("WhatsApp composer (Click-to-Chat)", () => {
 
   it("switches between all four templates", () => {
     renderWithProviders(<WhatsAppComposer job={j} serviceId="101" open onOpenChange={() => undefined} />);
-    const expected = { repaired: "has been repaired", ready: "ready to collect", delivered: "has been delivered", received: "We have received your laptop" };
+    const expected = { estimate: "repair estimate", ready: "ready to collect", delivered: "has been delivered", received: "We have received your laptop" };
     for (const [k, phrase] of Object.entries(expected)) {
       fireEvent.click(screen.getByTestId(`wa-template-${k}`));
       expect((screen.getByTestId("wa-text") as HTMLTextAreaElement).value).toContain(phrase);

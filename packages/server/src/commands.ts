@@ -19,6 +19,7 @@ import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
 import * as customers from "./modules/customers";
+import * as money from "./modules/money";
 import * as digitalProfile from "./modules/digital-profile";
 import * as qrDesigns from "./modules/qr-designs";
 import * as identifiers from "./modules/identifiers";
@@ -102,6 +103,7 @@ export const COMMANDS: Record<string, CommandDef> = {
   setRepairStage: { schema: S.setRepairStageSchema, access: staff("services.update"), handler: repairFlow.setRepairStage as never },
   updateRepairDetails: { schema: S.updateRepairDetailsSchema, access: staff("services.update"), handler: repairFlow.updateRepairDetails as never },
   saveWhatsAppTemplates: { schema: S.saveWhatsAppTemplatesSchema, access: staff("whatsapp.manage"), handler: repairFlow.saveWhatsAppTemplates as never },
+  getOrderBalance: { schema: S.orderBalanceSchema, access: staff("services.view"), handler: repairFlow.getOrderBalance as never },
   logWhatsAppOpened: { schema: S.logWhatsAppOpenedSchema, access: staff("services.view"), handler: repairFlow.logWhatsAppOpened as never },
   deleteServiceJob: { schema: S.deleteServiceJobSchema, access: { kind: "user", roles: ["admin"] }, handler: identifiers.deleteServiceJob as never },
   setAuditLogHidden: { schema: S.setAuditLogHiddenSchema, access: { kind: "user", roles: ["admin"] }, handler: auditLog.setAuditLogHidden as never },
@@ -143,6 +145,9 @@ export const COMMANDS: Record<string, CommandDef> = {
   // ---- services ----
   searchCustomers: { schema: S.customerSearchSchema, access: { kind: "user", roles: STAFF }, handler: customers.searchCustomers as never },
   getCustomerHistory: { schema: S.customerHistorySchema, access: { kind: "user", roles: STAFF }, handler: customers.getCustomerHistory as never },
+  listCustomers: { schema: S.listCustomersSchema, access: { kind: "user", roles: STAFF }, handler: customers.listCustomers as never },
+  createCustomer: { schema: S.createCustomerSchema, access: { kind: "user", roles: STAFF }, handler: customers.createCustomer as never },
+  updateCustomer: { schema: S.updateCustomerSchema, access: { kind: "user", roles: STAFF }, handler: customers.updateCustomer as never },
   createWalkInService: { schema: S.createWalkInServiceSchema, access: staff("services.create"), handler: services.createWalkInService as never },
   completeServiceIntake: { schema: S.completeIntakeSchema, access: staff("services.update"), handler: services.completeServiceIntake as never },
   assignTechnician: { schema: S.assignTechnicianSchema, access: staff("services.assign"), handler: services.assignTechnician as never },
@@ -216,6 +221,8 @@ export const COMMANDS: Record<string, CommandDef> = {
   recordRefurbishedSale: { schema: S.recordRefurbishedSaleSchema, access: { kind: "user", roles: STAFF }, handler: productSales.recordRefurbishedSale as never },
   listRefurbishedSales: { schema: empty, access: { kind: "user", roles: STAFF }, handler: productSales.listRefurbishedSales as never },
   cancelRefurbishedSale: { schema: S.cancelRefurbishedSaleSchema, access: admin, handler: productSales.cancelRefurbishedSale as never },
+  getMoneySummary: { schema: S.getMoneySummarySchema, access: { kind: "user", roles: STAFF }, handler: money.getMoneySummary as never },
+  syncMoneyRecords: { schema: empty, access: admin, handler: money.syncMoneyRecords as never },
   createExpense: { schema: S.createExpenseSchema, access: staff("payments.create"), handler: expenses.createExpense as never },
   deleteExpense: { schema: S.deleteExpenseSchema, access: admin, handler: expenses.deleteExpense as never },
 
@@ -371,10 +378,13 @@ const NO_SIDE_EFFECTS = new Set<string>([
   "listGbpLocations",
   "searchCustomers",
   "getCustomerHistory",
+  "getMoneySummary",
+  "listCustomers",
   "listOffers",
   "listPromotionRecipients",
   "getReviewSyncStatus",
   "logWhatsAppOpened",
+  "getOrderBalance",
 ]);
 
 /**

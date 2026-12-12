@@ -1,10 +1,5 @@
-import { Suspense } from "react";
-import { AdminCustomers } from "@/features/admin/operations";
+import { CustomersPage } from "@/features/customers/customers-page";
 
 export default function Page() {
-  return (
-    <Suspense>
-      <AdminCustomers />
-    </Suspense>
-  );
+  return <CustomersPage portal="admin" />;
 }

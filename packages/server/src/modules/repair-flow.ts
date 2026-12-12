@@ -1,7 +1,7 @@
-import type { WaTemplateKey } from "@lsc/business-rules";
+import type { OrderBalance, WaTemplateKey } from "@lsc/business-rules";
 import { COLLECTIONS, type Permission } from "@lsc/constants";
 import type { z } from "@lsc/validation";
-import type { logWhatsAppOpenedSchema, saveWhatsAppTemplatesSchema, setRepairStageSchema, updateRepairDetailsSchema } from "@lsc/validation";
+import type { logWhatsAppOpenedSchema, orderBalanceSchema, saveWhatsAppTemplatesSchema, setRepairStageSchema, updateRepairDetailsSchema } from "@lsc/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
@@ -19,10 +19,8 @@ function requirePermission(ctx: CommandContext, permission: Permission) {
 
 const TEMPLATE_LABEL: Record<WaTemplateKey, string> = {
   received: "Laptop received",
-  diagnosis: "Diagnosis completed",
+  order_balance: "Order received – payment balance",
   estimate: "Estimate approval",
-  repairing: "Repair in progress",
-  repaired: "Repaired successfully",
   ready: "Ready to collect",
   payment: "Payment confirmation",
   delivered: "Delivered successfully",
@@ -118,9 +116,40 @@ export async function logWhatsAppOpened(ctx: CommandContext, input: z.output<typ
   requirePermission(ctx, "services.view");
   const actor = actorOf(ctx);
   return db().runTransaction(async (tx) => {
-    const { job } = await loadJob(tx, ctx, input.serviceId);
+    // Any team member who can see the repair may open WhatsApp for it (not only the assigned technician).
+    const { job } = await loadJob(tx, ctx, input.serviceId, { requireAssignment: false });
     addTimeline(tx, job, { type: "note", message: `WhatsApp opened by ${actor.name} with the "${TEMPLATE_LABEL[input.template]}" message`, visibility: "internal", actor });
     tx.update(db().collection(COLLECTIONS.serviceJobs).doc(job.id), { lastWhatsAppOpenedAt: FieldValue.serverTimestamp(), lastWhatsAppTemplate: input.template });
     return { logged: true };
   });
+}
+
+/**
+ * Fresh amounts for the "Order Received – Payment Balance" WhatsApp message, read at the moment the
+ * message is prepared (never from a cached screen):
+ *  1. invoices linked to the repair (not cancelled): their totals and the payments recorded on them;
+ *  2. otherwise the repair's own charges and payment ledger (payments − refunds/reversals);
+ *  3. otherwise the estimate, with nothing received.
+ */
+export async function getOrderBalance(ctx: CommandContext, input: z.output<typeof orderBalanceSchema>): Promise<OrderBalance> {
+  requirePermission(ctx, "services.view");
+  const jobSnap = await db().collection(COLLECTIONS.serviceJobs).doc(input.serviceId).get();
+  if (!jobSnap.exists || jobSnap.get("deleted")) throw new AppError("NOT_FOUND", "Repair not found.");
+  if (jobSnap.get("dealerId")) throw new AppError("BUSINESS_RULE", "Dealer repairs are billed to the dealer account.", { expose: true });
+  const eta = jobSnap.get("estimatedDeliveryAt") as { toDate?: () => Date } | null | undefined;
+  const expectedDelivery = eta?.toDate ? eta.toDate().toISOString().slice(0, 10) : null;
+  const base = { expectedDelivery, checkedAtMs: Date.now() };
+  const invs = await db().collection("productInvoices").where("serviceId", "==", input.serviceId).limit(20).get();
+  const live = invs.docs.filter((d) => d.get("status") !== "cancelled");
+  if (live.length) {
+    const totalPaise = live.reduce((s, d) => s + ((d.get("totalPaise") as number) ?? 0), 0);
+    const receivedPaise = live.reduce((s, d) => s + ((d.get("paidPaise") as number) ?? 0), 0);
+    return { source: "invoice", totalPaise, receivedPaise, balancePaise: Math.max(0, totalPaise - receivedPaise), ...base };
+  }
+  const charges = (jobSnap.get("finance.chargesTotalPaise") as number | undefined) ?? 0;
+  const paid = (jobSnap.get("finance.netPaidPaise") as number | undefined) ?? 0;
+  if (charges > 0 || paid > 0) return { source: "repair", totalPaise: charges, receivedPaise: paid, balancePaise: Math.max(0, charges - paid), ...base };
+  const estimate = (jobSnap.get("estimatedAmountPaise") as number | null | undefined) ?? 0;
+  if (estimate > 0) return { source: "estimate", totalPaise: estimate, receivedPaise: 0, balancePaise: estimate, ...base };
+  return { source: "none", totalPaise: 0, receivedPaise: 0, balancePaise: 0, ...base };
 }

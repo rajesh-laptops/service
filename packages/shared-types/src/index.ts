@@ -1193,6 +1193,9 @@ export interface ExpenseDoc extends Audited {
   method: PaymentMethod;
   vendor: string | null;
   notes: string | null;
+  /** Removed by an admin: kept for history, not counted. */
+  voided?: boolean;
+  voidReason?: string | null;
 }
 
 /** Laptop photo attached to a repair (serviceJobs/{id}/photos). */

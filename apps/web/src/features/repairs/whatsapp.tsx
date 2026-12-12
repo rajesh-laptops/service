@@ -7,8 +7,11 @@ import {
   GOOGLE_REVIEW_URL,
   SHOP_WHATSAPP_NUMBER,
   DEFAULT_WA_TEMPLATES,
+  formatAmountPlain,
   formatRupees,
   normalizeWaPhone,
+  orderBalanceVariables,
+  type OrderBalance,
   renderWaTemplate,
   templateForStatus,
   WA_TEMPLATE_KEYS,
@@ -17,9 +20,9 @@ import {
 } from "@lsc/business-rules";
 import { problemSummary, SETTINGS_DOC } from "@lsc/constants";
 import type { BusinessSettingsDoc, ServiceJobDoc } from "@lsc/shared-types";
-import { CheckCheckIcon, CopyIcon, MonitorIcon, RotateCcwIcon, SmartphoneIcon } from "lucide-react";
+import { CheckCheckIcon, CopyIcon, Loader2Icon, MonitorIcon, RefreshCwIcon, RotateCcwIcon, SmartphoneIcon } from "lucide-react";
 import { toast } from "sonner";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
@@ -82,6 +85,13 @@ export function repairVariables(job: JobForMessage, settings: BusinessSettingsDo
     reviewLink: GOOGLE_REVIEW_URL,
     status: customerStatusText(job.status),
     trackingLink: `${origin}/track?id=${encodeURIComponent(repairId)}`,
+    orderId: repairId,
+    orderDetails: [`${job.laptop?.brand ?? ""} ${job.laptop?.model ?? ""}`.trim(), problemSummary(job.problems, job.problemDescription)].filter(Boolean).join(" – ") || "Laptop service",
+    // Screen values for previews only; the composer replaces them with freshly fetched amounts before sending.
+    totalAmount: formatAmountPlain(charges || job.estimatedAmountPaise || 0),
+    advanceAmount: formatAmountPlain(paid),
+    balanceAmount: formatAmountPlain(Math.max(0, (charges || job.estimatedAmountPaise || 0) - paid)),
+    deliveryLine: "",
     ...shopVariables(settings),
   };
 }
@@ -134,10 +144,28 @@ export function WhatsAppComposer({
   const templates = useMemo(() => resolveTemplates(settings.data), [settings.data]);
   const [key, setKey] = useState<WaTemplateKey>(initialTemplate ?? templateForStatus(job.status));
   const [edited, setEdited] = useState<Record<string, string>>({});
-  const vars = repairVariables(job, settings.data);
-  const text = edited[key] ?? renderWaTemplate(templates[key], vars);
-  const link = buildWhatsAppLink(job.customerPhone, text);
-  const webLink = buildWhatsAppWebLink(job.customerPhone, text);
+  // Order balance: amounts are fetched from the payment records each time this message is chosen or refreshed.
+  const needsBalance = key === "order_balance";
+  const [tick, setTick] = useState(0);
+  const [balance, setBalance] = useState<{ tick: number; data: OrderBalance | null; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!needsBalance) return;
+    let live = true;
+    void runCommand<OrderBalance>("getOrderBalance", { serviceId }).then((res) => {
+      if (live) setBalance(res.ok ? { tick, data: res.data, error: null } : { tick, data: null, error: res.error.message });
+    });
+    return () => {
+      live = false;
+    };
+  }, [needsBalance, serviceId, tick]);
+  const balanceReady = !needsBalance || (balance?.tick === tick && !!balance.data);
+  const balanceVars = needsBalance && balanceReady ? orderBalanceVariables(balance!.data, (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })) : null;
+  const blocked = needsBalance && (!balanceReady || !balanceVars);
+  const vars = { ...repairVariables(job, settings.data), ...(balanceVars ?? {}) };
+  // Never keep an edited order message after the amounts are refreshed (it could hold old numbers).
+  const text = (needsBalance ? undefined : edited[key]) ?? renderWaTemplate(templates[key], vars);
+  const link = blocked ? null : buildWhatsAppLink(job.customerPhone, text);
+  const webLink = blocked ? null : buildWhatsAppWebLink(job.customerPhone, text);
   // History entry only — WhatsApp opens; the person still has to press Send there.
   const logOpened = () => void runCommand("logWhatsAppOpened", { serviceId, template: key });
 
@@ -184,15 +212,33 @@ export function WhatsAppComposer({
                   </Button>
                 ) : null}
               </div>
-              <Textarea id="wa-text" rows={12} value={text} onChange={(e) => setEdited((m) => ({ ...m, [key]: e.target.value }))} data-testid="wa-text" className="font-[inherit] text-sm" />
-              <p className="text-xs text-muted-foreground">{t("wa.editHint")}</p>
+              {needsBalance ? (
+                <div className={cn("flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs", blocked && balanceReady ? "bg-warning-soft text-foreground" : "bg-muted text-muted-foreground")} data-testid="wa-balance-status">
+                  <span>
+                    {!balanceReady
+                      ? balance?.tick === tick && balance.error
+                        ? balance.error
+                        : "Checking the latest payments…"
+                      : !balanceVars
+                        ? "No order amount yet. Add the estimate or create the invoice first."
+                        : balance!.data!.source === "estimate"
+                          ? "Amounts are from the estimate (no invoice yet). Checked just now."
+                          : "Amounts are from the payment records. Checked just now."}
+                  </span>
+                  <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0" onClick={() => setTick((n) => n + 1)} aria-label="Refresh amounts" data-testid="wa-balance-refresh">
+                    {!balanceReady && !(balance?.tick === tick && balance.error) ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+                  </Button>
+                </div>
+              ) : null}
+              <Textarea id="wa-text" rows={12} value={text} readOnly={needsBalance} onChange={(e) => setEdited((m) => ({ ...m, [key]: e.target.value }))} data-testid="wa-text" className="font-[inherit] text-sm" />
+              <p className="text-xs text-muted-foreground">{needsBalance ? "Amounts can't be typed here, so the customer always gets the real balance." : t("wa.editHint")}</p>
             </div>
           </div>
           <ChatPreview text={text} name={job.customerName} />
         </div>
         <div className="space-y-3 border-t border-border pt-4">
           <p className={cn("text-xs", link ? "text-muted-foreground" : "font-medium text-destructive")} data-testid="wa-phone-status">
-            {link ? t("wa.manualSend", { phone: `+91 ${normalizeWaPhone(job.customerPhone)}` }) : t("wa.invalidPhone")}
+            {link ? t("wa.manualSend", { phone: `+91 ${normalizeWaPhone(job.customerPhone)}` }) : blocked ? "Waiting for the latest amounts…" : t("wa.invalidPhone")}
           </p>
           <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs text-foreground" data-testid="wa-account-note">{t("wa.accountNote", { number: SHOP_WHATSAPP_NUMBER })}</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr_1fr]">

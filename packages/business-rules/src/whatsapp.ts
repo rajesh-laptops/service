@@ -6,7 +6,7 @@ import type { ServiceStatus } from "@lsc/constants";
  * the owner reviews the message and presses Send. Nothing here sends a message by itself.
  */
 
-export const WA_TEMPLATE_KEYS = ["received", "diagnosis", "estimate", "repairing", "repaired", "ready", "payment", "delivered", "thank_you"] as const;
+export const WA_TEMPLATE_KEYS = ["received", "order_balance", "estimate", "ready", "payment", "delivered", "thank_you"] as const;
 export type WaTemplateKey = (typeof WA_TEMPLATE_KEYS)[number];
 
 /** Official Google review link for Rajesh Laptop Repairs. */
@@ -15,7 +15,22 @@ export const GOOGLE_REVIEW_URL = "https://g.page/r/CXcojrqoYpdZEAE/review";
 export const SHOP_WHATSAPP_NUMBER = "+91 91824 57516";
 
 /** Placeholders the owner can use in a template. */
-export const WA_PLACEHOLDERS = ["customerName", "repairId", "laptop", "problem", "estimate", "paidAmount", "balance", "status", "shopName", "shopPhone", "shopAddress", "trackingLink", "reviewLink"] as const;
+export const WA_PLACEHOLDERS = [
+  "customerName", "repairId", "laptop", "problem", "estimate", "paidAmount", "balance", "status", "shopName", "shopPhone", "shopAddress", "trackingLink", "reviewLink",
+  // "Order Received – Payment Balance": plain amounts (no ₹ sign) from the actual payment records.
+  "orderId", "orderDetails", "totalAmount", "advanceAmount", "balanceAmount", "deliveryLine",
+] as const;
+/** The message format the owner asked for uses {{snake_case}} names; they map to these placeholders. */
+export const WA_PLACEHOLDER_ALIASES: Record<string, WaPlaceholder> = {
+  customer_name: "customerName",
+  order_id: "orderId",
+  order_details: "orderDetails",
+  total_amount: "totalAmount",
+  advance_amount: "advanceAmount",
+  balance_amount: "balanceAmount",
+  delivery_line: "deliveryLine",
+  repair_id: "repairId",
+};
 export type WaPlaceholder = (typeof WA_PLACEHOLDERS)[number];
 export type WaVariables = Record<WaPlaceholder, string>;
 
@@ -25,10 +40,8 @@ const REVIEW = "We hope you are happy with our service! Your feedback helps our 
 
 export const DEFAULT_WA_TEMPLATES: Record<WaTemplateKey, string> = {
   received: `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have received your laptop for service.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair anytime: {trackingLink}\n\n${SIGNATURE}`,
-  diagnosis: `Dear {customerName},\n\nOur technician has completed the diagnosis of your laptop.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Findings:* {problem}\n*Estimated amount:* {estimate}\n\nWe will share the estimate for your approval shortly.\n\n${SIGNATURE}`,
+  order_balance: "Hello {{customer_name}},\n\nYour order has been successfully received!\n\nOrder ID: {{order_id}}\nOrder Details: {{order_details}}\nTotal Amount: ₹{{total_amount}}\nAdvance Paid: ₹{{advance_amount}}\nRemaining Balance: ₹{{balance_amount}}{{delivery_line}}\n\nThank you for choosing Rajesh Laptop Repairs!",
   estimate: `Dear {customerName},\n\nThe repair estimate for your laptop is ready.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Work required:* {problem}\n*Estimated amount:* {estimate}\n\nPlease reply *YES* to approve so we can start the repair, or call us for any questions.\nView details: {trackingLink}\n\n${SIGNATURE}`,
-  repairing: `Dear {customerName},\n\nThank you for your approval. Repair work on your laptop is now in progress.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Status:* {status}\n\nWe will update you as soon as it is completed.\n\n${SIGNATURE}`,
-  repaired: `Dear {customerName},\n\nGood news! Your laptop has been repaired successfully and has passed our quality checks.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount:* {estimate}\n\nWe will inform you once it is ready for collection.\n\n${SIGNATURE}`,
   ready: `Dear {customerName},\n\nYour laptop is *ready to collect*.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount payable:* {balance}\n\nShop timings: 10:00 AM – 10:00 PM. Please mention your Repair ID at the counter.\n\n${SIGNATURE}`,
   payment: `Dear {customerName},\n\nWe have received your payment. Thank you!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount paid:* {paidAmount}\n*Balance:* {balance}\n\n${REVIEW}\n\n${SIGNATURE}`,
   delivered: `Dear {customerName},\n\nYour laptop has been delivered successfully. Thank you for trusting *{shopName}*!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n\nIf you face any issue, simply reply to this chat or call us.\n\n${REVIEW}\n\n${SIGNATURE}`,
@@ -55,11 +68,20 @@ export const WA_FALLBACKS: WaVariables = {
   shopAddress: "Karimnagar",
   trackingLink: "https://laptoprefix.in/track",
   reviewLink: GOOGLE_REVIEW_URL,
+  orderId: "—",
+  orderDetails: "Laptop service",
+  totalAmount: "0",
+  advanceAmount: "0",
+  balanceAmount: "0",
+  deliveryLine: "",
 };
 
 /** Fill `{placeholder}` tokens. Unknown tokens stay as typed so the owner can see the mistake in the preview. */
 export function renderWaTemplate(template: string, vars: Partial<WaVariables>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => {
+  // Accepts {name} and {{name}}; {{snake_case}} names from the order template map to their placeholder.
+  return template.replace(/\{\{\s*(\w+)\s*\}\}|\{(\w+)\}/g, (match, double: string | undefined, single: string | undefined) => {
+    const raw = (double ?? single)!;
+    const key = WA_PLACEHOLDER_ALIASES[raw] ?? raw;
     const value = (vars as Record<string, string | undefined | null>)[key];
     if (typeof value === "string" && value.trim() && value !== "undefined" && value !== "null") return value;
     const fallback = (WA_FALLBACKS as Record<string, string>)[key];
@@ -199,19 +221,19 @@ export function customerStatusText(status: ServiceStatus): string {
 const TEMPLATE_OF: Partial<Record<ServiceStatus, WaTemplateKey>> = {
   DIAGNOSIS_PENDING: "received",
   DIAGNOSIS_IN_PROGRESS: "received",
-  DIAGNOSIS_COMPLETED: "diagnosis",
+  DIAGNOSIS_COMPLETED: "received",
   ESTIMATE_PREPARED: "estimate",
   AWAITING_CUSTOMER_APPROVAL: "estimate",
-  APPROVED: "repairing",
-  REPAIR_PENDING: "repairing",
-  REPAIR_IN_PROGRESS: "repairing",
-  PARTS_REQUIRED: "repairing",
-  PARTS_ORDERED: "repairing",
-  PARTS_RECEIVED: "repairing",
-  QUALITY_TESTING: "repairing",
-  TESTING_FAILED: "repairing",
-  REPAIR_COMPLETED: "repaired",
-  TESTING_PASSED: "repaired",
+  APPROVED: "order_balance",
+  REPAIR_PENDING: "order_balance",
+  REPAIR_IN_PROGRESS: "order_balance",
+  PARTS_REQUIRED: "order_balance",
+  PARTS_ORDERED: "order_balance",
+  PARTS_RECEIVED: "order_balance",
+  QUALITY_TESTING: "order_balance",
+  TESTING_FAILED: "order_balance",
+  REPAIR_COMPLETED: "ready",
+  TESTING_PASSED: "ready",
   READY_FOR_COLLECTION: "ready",
   PAYMENT_PENDING: "ready",
   PARTIALLY_PAID: "payment",
@@ -239,6 +261,35 @@ export function formatRupees(paise: number | null | undefined): string {
   if (paise === null || paise === undefined || !Number.isFinite(paise) || paise <= 0) return "To be confirmed";
   const rupees = paise / 100;
   return `₹${rupees.toLocaleString("en-IN", { maximumFractionDigits: rupees % 1 ? 2 : 0 })}`;
+}
+
+/** Plain rupee amount for the order message ("₹" is in the template), e.g. 150000 paise → "1,500". */
+export function formatAmountPlain(paise: number): string {
+  const rupees = Math.max(0, Math.round(paise)) / 100;
+  return rupees.toLocaleString("en-IN", { minimumFractionDigits: rupees % 1 ? 2 : 0, maximumFractionDigits: 2 });
+}
+
+/** Amounts for "Order Received – Payment Balance", always taken fresh from the payment records. */
+export interface OrderBalance {
+  /** Where the numbers came from: the linked invoice(s), the repair's own payments, or only an estimate. */
+  source: "invoice" | "repair" | "estimate" | "none";
+  totalPaise: number;
+  receivedPaise: number;
+  balancePaise: number;
+  /** ISO date (YYYY-MM-DD) or null. */
+  expectedDelivery: string | null;
+  checkedAtMs: number;
+}
+
+/** Placeholders for the order template. Returns null when there is no amount yet (nothing should be sent). */
+export function orderBalanceVariables(b: OrderBalance | null, formatDate: (iso: string) => string): Partial<WaVariables> | null {
+  if (!b || b.source === "none" || b.totalPaise <= 0) return null;
+  return {
+    totalAmount: formatAmountPlain(b.totalPaise),
+    advanceAmount: formatAmountPlain(b.receivedPaise),
+    balanceAmount: formatAmountPlain(Math.max(0, b.totalPaise - b.receivedPaise)),
+    deliveryLine: b.expectedDelivery ? `\nExpected Delivery: ${formatDate(b.expectedDelivery)}` : "",
+  };
 }
 
 /* ---------------------------- offers & promotions ----------------------------- */

@@ -13,6 +13,9 @@ import {
   stagePath,
   templateForStatus,
   WA_PLACEHOLDERS,
+  WA_PLACEHOLDER_ALIASES,
+  orderBalanceVariables,
+  formatAmountPlain,
   WA_TEMPLATE_KEYS,
 } from "@lsc/business-rules";
 import { formatRepairId } from "@lsc/server";
@@ -63,10 +66,10 @@ describe("wa.me links", () => {
 });
 
 describe("message templates", () => {
-  it("has the nine stage templates and fills every placeholder", () => {
-    expect([...WA_TEMPLATE_KEYS]).toEqual(["received", "diagnosis", "estimate", "repairing", "repaired", "ready", "payment", "delivered", "thank_you"]);
+  it("has the repair templates (Order received – payment balance replaces the three removed ones) and fills every placeholder", () => {
+    expect([...WA_TEMPLATE_KEYS]).toEqual(["received", "order_balance", "estimate", "ready", "payment", "delivered", "thank_you"]);
     expect([...WA_TEMPLATE_KEY_VALUES]).toEqual([...WA_TEMPLATE_KEYS]);
-    for (const k of WA_TEMPLATE_KEYS) {
+    for (const k of WA_TEMPLATE_KEYS.filter((x) => x !== "order_balance")) {
       const out = renderWaTemplate(DEFAULT_WA_TEMPLATES[k], vars);
       expect(out).not.toMatch(/\{\w+\}|undefined|null/);
       expect(out).toContain("Ravi Kumar");
@@ -97,11 +100,23 @@ describe("message templates", () => {
     expect(buildWhatsAppWebLink("9876543210", "Hi & bye")).toBe(`https://web.whatsapp.com/send?phone=919876543210&text=${encodeURIComponent("Hi & bye")}`);
     expect(buildWhatsAppWebLink("123", "x")).toBeNull();
   });
+  it("Order received – payment balance uses the exact format, with live amounts and an optional delivery date", () => {
+    const amounts = orderBalanceVariables({ source: "invoice", totalPaise: 1_000_000, receivedPaise: 250_000, balancePaise: 750_000, expectedDelivery: "2026-12-20", checkedAtMs: 1 }, () => "20 Dec 2026")!;
+    const out = renderWaTemplate(DEFAULT_WA_TEMPLATES.order_balance, { ...vars, orderId: "RLR-101", orderDetails: "HP Pavilion 15 – Screen", ...amounts });
+    expect(out).toBe(
+      "Hello Ravi Kumar,\n\nYour order has been successfully received!\n\nOrder ID: RLR-101\nOrder Details: HP Pavilion 15 – Screen\nTotal Amount: ₹10,000\nAdvance Paid: ₹2,500\nRemaining Balance: ₹7,500\nExpected Delivery: 20 Dec 2026\n\nThank you for choosing Rajesh Laptop Repairs!",
+    );
+    const noDate = orderBalanceVariables({ source: "repair", totalPaise: 150_050, receivedPaise: 0, balancePaise: 150_050, expectedDelivery: null, checkedAtMs: 1 }, String)!;
+    expect(renderWaTemplate(DEFAULT_WA_TEMPLATES.order_balance, { ...vars, ...noDate })).toContain("Total Amount: ₹1,500.50\nAdvance Paid: ₹0\nRemaining Balance: ₹1,500.50\n\nThank you");
+    // No amount yet → nothing to send (never a ₹0 or made-up total).
+    expect(orderBalanceVariables({ source: "none", totalPaise: 0, receivedPaise: 0, balancePaise: 0, expectedDelivery: null, checkedAtMs: 1 }, String)).toBeNull();
+    expect(formatAmountPlain(123_456_789)).toBe("12,34,567.89");
+  });
   it("leaves unknown placeholders visible so the owner spots typos", () => {
     expect(renderWaTemplate("Hi {customerName} {oops}", vars)).toBe("Hi Ravi Kumar {oops}");
   });
   it("documents every placeholder used by the defaults", () => {
-    const used = new Set(Object.values(DEFAULT_WA_TEMPLATES).flatMap((t) => [...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1])));
+    const used = new Set(Object.values(DEFAULT_WA_TEMPLATES).flatMap((t) => [...t.matchAll(/\{\{\s*(\w+)\s*\}\}|\{(\w+)\}/g)].map((m) => WA_PLACEHOLDER_ALIASES[m[1] ?? ""] ?? m[1] ?? m[2])));
     for (const u of used) expect(WA_PLACEHOLDERS).toContain(u);
   });
   it("validates edited templates", () => {
@@ -114,10 +129,10 @@ describe("message templates", () => {
   it("picks the template that matches the status", () => {
     expect(templateForStatus("LAPTOP_RECEIVED")).toBe("received");
     expect(templateForStatus("DIAGNOSIS_IN_PROGRESS")).toBe("received");
-    expect(templateForStatus("DIAGNOSIS_COMPLETED")).toBe("diagnosis");
+    expect(templateForStatus("DIAGNOSIS_COMPLETED")).toBe("received");
     expect(templateForStatus("AWAITING_CUSTOMER_APPROVAL")).toBe("estimate");
-    expect(templateForStatus("REPAIR_IN_PROGRESS")).toBe("repairing");
-    expect(templateForStatus("REPAIR_COMPLETED")).toBe("repaired");
+    expect(templateForStatus("REPAIR_IN_PROGRESS")).toBe("order_balance");
+    expect(templateForStatus("REPAIR_COMPLETED")).toBe("ready");
     expect(templateForStatus("READY_FOR_COLLECTION")).toBe("ready");
     expect(templateForStatus("PAYMENT_PENDING")).toBe("ready");
     expect(templateForStatus("PAID")).toBe("payment");

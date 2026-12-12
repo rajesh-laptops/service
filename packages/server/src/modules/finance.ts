@@ -12,6 +12,7 @@ import { db } from "../firebase";
 import { reserveNumber } from "../ids";
 import { renderInvoicePdf } from "../pdf/invoice";
 import { getSettings } from "../settings";
+import { postMoney, repairPaymentMoneyEntry } from "./money";
 import { addTimeline, serviceRef } from "../timeline";
 import { isActiveDealerWithPermission } from "./dealers";
 import { applyTransition } from "./services";
@@ -37,6 +38,8 @@ function writePayment(
   p: { type: PaymentType; amountPaise: number; method: PaymentMethod; reference?: string | null; notes?: string | null; reversesPaymentId?: string | null },
   actor: ReturnType<typeof actorOf>,
 ) {
+  // Every repair payment / refund / reversal is also a money record (same transaction, same id).
+  postMoney(tx, repairPaymentMoneyEntry({ id: ref.id, type: p.type, amountPaise: p.amountPaise, method: p.method, atMs: Date.now() }, job, actor));
   tx.create(ref, {
     id: ref.id,
     code,

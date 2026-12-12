@@ -8,6 +8,8 @@ import { actorOf, type CommandContext } from "../context";
 import { deterministicId } from "../crypto";
 import { AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
+import { businessDateKey } from "../time";
+import { expenseMoneyEntry, postMoney } from "./money";
 import { reserveNumber } from "../ids";
 import { notifyInApp } from "../notifications/outbox";
 import { addTimeline } from "../timeline";
@@ -90,7 +92,13 @@ export async function recordStockMovement(ctx: CommandContext, input: z.output<t
       await loadJob(tx, ctx, input.serviceId, { requireAssignment: true });
     }
     const item = { ...(snap.data() as InventoryItemDoc), id: snap.id };
+    // Stock bought with a cost is a business expense (recorded once, with the same id as the movement).
+    const purchaseCost = input.type === "STOCK_IN" && input.unitCostPaise ? input.unitCostPaise * Math.abs(input.quantity) : 0;
+    const supplier = purchaseCost > 0 && item.supplierId ? await tx.get(db().collection(COLLECTIONS.suppliers).doc(item.supplierId)) : null;
     const next = writeMovement(tx, snap.ref, item, input.type, input.quantity, { ...input, actor, id });
+    if (purchaseCost > 0) {
+      postMoney(tx, expenseMoneyEntry({ id, date: businessDateKey(ctx.now), category: "parts_purchase", title: `Stock purchase: ${input.quantity} × ${item.name}`, amountPaise: purchaseCost, method: null, vendor: (supplier?.get("name") as string | undefined) ?? null, atMs: ctx.now.getTime() }, actor, "purchase"));
+    }
     writeAudit(tx, { action: `inventory.${input.type.toLowerCase()}`, actor, targetType: "inventoryItem", targetId: item.id, summary: `${input.type} ${input.quantity} × ${item.name}`, reason: input.reason ?? null, requestId: ctx.requestId });
     return { transactionId: id, stock: next.stock, reserved: next.reserved, duplicate: false };
   });

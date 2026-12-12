@@ -22,7 +22,7 @@ const TABS: Record<string, { href: string; label: string }[]> = {
   ],
   staff: [
     { href: "/staff/dashboard", label: "tabs.home" },
-    { href: "/staff/my-jobs", label: "tabs.myJobs" },
+    { href: "/staff/all-repairs", label: "tabs.repairs" },
     { href: "/staff/attendance", label: "tabs.attendance" },
     { href: "/staff/invoices", label: "tabs.invoices" },
   ],

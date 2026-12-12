@@ -813,12 +813,13 @@ export const updateMyProfileSchema = z.object({
 
 const waTemplateText = z.string().trim().min(10, V.tooShort).max(1500, V.tooLong);
 /** Keep in sync with WA_TEMPLATE_KEYS in @lsc/business-rules (checked by a unit test). */
-export const WA_TEMPLATE_KEY_VALUES = ["received", "diagnosis", "estimate", "repairing", "repaired", "ready", "payment", "delivered", "thank_you"] as const;
-/** Editable template keys: the nine repair stages plus the offers/promotions message. */
+export const WA_TEMPLATE_KEY_VALUES = ["received", "order_balance", "estimate", "ready", "payment", "delivered", "thank_you"] as const;
+/** Editable template keys: the repair messages plus the offers/promotions message. */
 export const WA_EDITABLE_TEMPLATE_KEYS = [...WA_TEMPLATE_KEY_VALUES, "offer", "laptop"] as const;
 /** Owner edits the WhatsApp Click-to-Chat templates. Missing keys keep the built-in defaults. */
 export const saveWhatsAppTemplatesSchema = z.object(Object.fromEntries(WA_EDITABLE_TEMPLATE_KEYS.map((k) => [k, waTemplateText.optional()])) as Record<(typeof WA_EDITABLE_TEMPLATE_KEYS)[number], z.ZodOptional<typeof waTemplateText>>);
 /** Activity history: the owner opened WhatsApp with a prefilled message (it is NOT a delivery receipt). */
+export const orderBalanceSchema = z.object({ serviceId: idSchema });
 export const logWhatsAppOpenedSchema = z.object({
   serviceId: idSchema,
   template: z.enum(WA_TEMPLATE_KEY_VALUES, { error: V.invalidOption }),
@@ -1288,6 +1289,11 @@ export const createExpenseSchema = z.object({
   clientRequestId: requestIdSchema,
 });
 
+/** Money summary for a date range (India dates, inclusive; at most about 3 years). */
+export const getMoneySummarySchema = z
+  .object({ from: dateKeySchema, to: dateKeySchema })
+  .refine((v) => v.from <= v.to, { message: "Start date must be before the end date.", path: ["from"] });
+
 export const deleteExpenseSchema = z.object({ expenseId: idSchema, reason: requiredText(3, 300) });
 
 /* ---------------------------- dealer laptop sales --------------------------- */
@@ -1555,6 +1561,11 @@ export const updateInvoicePaymentSchema = z.object({ invoiceId: idSchema, paymen
 /** Add one payment to an invoice (advance, part payment or the final payment at delivery). Never edits earlier entries. */
 export const customerSearchSchema = z.object({ q: z.string().trim().min(2, "Type at least 2 letters or 4 digits.").max(60) });
 export const customerHistorySchema = z.object({ customerId: idSchema });
+export const listCustomersSchema = z.object({ limit: z.number().int().min(1).max(100).default(30) }).prefault({});
+/** Add a customer from the Customers page. The mobile number is the unique key (no duplicates). */
+export const createCustomerSchema = z.object({ name: requiredText(2, 80), phone: indianMobileSchema, email: emailSchema.optional(), notes: optionalText(500) });
+/** Edit a customer. Leaving email/notes out keeps them; sending null clears them. Changing the mobile number is admin-only. */
+export const updateCustomerSchema = z.object({ customerId: idSchema, name: requiredText(2, 80), email: emailSchema.nullable().optional(), notes: optionalText(500).nullable(), phone: indianMobileSchema.optional() });
 
 export const recordInvoicePaymentSchema = z.object({
   invoiceId: idSchema,

@@ -2,8 +2,7 @@
 
 import { formatClock12, type AttendancePolicy } from "@lsc/business-rules";
 import { SUPPORTED_LOCALES, type ServiceStatus } from "@lsc/constants";
-import { problemSummary } from "@lsc/constants";
-import type { AttendanceDoc, InAppNotificationDoc, LeaveRequestDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
+import type { AttendanceDoc, LeaveRequestDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import {
@@ -17,15 +16,14 @@ import {
   ChevronRightIcon,
   HistoryIcon,
   UserCircleIcon,
-  BellIcon,
   CalendarIcon,
-  ClipboardListIcon,
   IdCardIcon,
   Loader2Icon,
   LogOutIcon,
   PackageIcon,
   PlusIcon,
   UserCheckIcon,
+  UsersIcon,
   WrenchIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -51,7 +49,6 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import {
   formatDate,
-  formatDateTime,
   formatDurationMinutes,
   formatDateRange,
   formatIstTime,
@@ -96,12 +93,6 @@ function useMinuteClock(): number {
     return () => window.clearInterval(id);
   }, []);
   return nowMs;
-}
-
-function isOverdueJob(job: ServiceJobDoc, nowMs: number): boolean {
-  if (TERMINAL_STATUSES.includes(job.status)) return false;
-  const etaMs = job.estimatedDeliveryAt?.toMillis?.() ?? 0;
-  return etaMs > 0 && etaMs < nowMs;
 }
 
 function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy } = {}) {
@@ -240,20 +231,11 @@ export function StaffDashboard() {
     isStaffRole && profile ? `staffProfiles/${profile.uid}` : null,
     [profile?.uid, isStaffRole],
   );
-  const notifications = useLiveCollection<InAppNotificationDoc>(
-    profile ? "notifications" : null,
-    [where("recipientUid", "==", profile?.uid ?? "-"), orderBy("createdAt", "desc")],
-    [profile?.uid],
-    15,
-  );
 
   const nowMs = useMinuteClock();
   const mine = jobs.data ?? [];
   const todayKey = toBusinessDateKey(new Date(nowMs));
   const activeCount = mine.filter((j) => !TERMINAL_STATUSES.includes(j.status)).length;
-  const fresh = mine.filter((j) => j.status === "ASSIGNED_TO_TECHNICIAN");
-  const overdue = mine.filter((j) => isOverdueJob(j, nowMs));
-  const unreadCount = (notifications.data ?? []).filter((item) => !item.read).length;
   const canCreateService = profile?.role === "admin" || Boolean(profile?.permissions?.includes("services.create"));
   const canInvoice = profile?.role === "admin" || Boolean(profile?.permissions?.includes("invoices.create"));
   const sp = staffProfile.data;
@@ -263,7 +245,7 @@ export function StaffDashboard() {
   const historyCount = mine.filter((j) => TERMINAL_STATUSES.includes(j.status)).length;
 
   const quick = [
-    { href: "/staff/my-jobs", label: t("nav.items.myJobs"), icon: ClipboardListIcon, tone: "bg-primary-soft text-primary", value: activeCount, testId: "staff-assigned" },
+    { href: "/staff/customers", label: t("nav.items.customers"), icon: UsersIcon, tone: "bg-primary-soft text-primary", value: null, testId: "staff-customers" },
     { href: "/staff/history", label: t("nav.items.myHistory"), icon: HistoryIcon, tone: "bg-success-soft text-success", value: historyCount, testId: undefined },
     { href: "/staff/attendance", label: t("nav.items.attendance"), icon: UserCheckIcon, tone: "bg-purple-soft text-purple", value: null, testId: undefined },
     { href: "/staff/profile", label: t("nav.items.profile"), icon: UserCircleIcon, tone: "bg-primary-soft text-primary", value: null, testId: undefined },
@@ -343,143 +325,8 @@ export function StaffDashboard() {
         ))}
       </section>
 
-      {/* Mobile stack: Attendance card + New Assignments cards */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <AttendanceCard />
-        <Card className="rounded-2xl lg:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ClipboardListIcon className="size-4 text-primary" aria-hidden="true" />
-              {t("staffPortal.newAssignments")}
-              {fresh.length > 0 ? <Badge tone="info">{fresh.length}</Badge> : null}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {fresh.length === 0 ? (
-              <EmptyState size="compact" icon={ClipboardListIcon} title={t("staffPortal.noNew")} />
-            ) : (
-              <ul className="space-y-2.5">
-                {fresh.map((j) => {
-                  const summary = problemSummary(j.problems, j.problemDescription);
-                  return (
-                    <li key={j.id}>
-                      <Link
-                        href={`/staff/job-details/${j.id}`}
-                        className="press-effect block rounded-xl border border-border/75 bg-muted/35 p-3.5 transition-colors hover:bg-muted/65 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-md bg-primary-soft px-2 py-0.5 font-mono text-xs font-semibold text-primary">
-                            {j.repairId ?? j.code}
-                          </span>
-                          <span className="text-xs text-muted-foreground tabular-nums">
-                            {j.updatedAt ? formatDate(j.updatedAt.toDate(), locale) : ""}
-                          </span>
-                        </div>
-                        <div className="mt-2 flex items-center justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-foreground">{j.laptop.brand} {j.laptop.model}</p>
-                            {summary ? <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{summary}</p> : null}
-                          </div>
-                          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        </div>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <AttendanceCard />
 
-      {/* Mobile card lists: Urgent & Overdue + Notifications */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="rounded-2xl">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <AlertTriangleIcon className="size-4 text-destructive" aria-hidden="true" />
-              {t("staffPortal.urgentTasks")}
-              {overdue.length > 0 ? <Badge tone="danger">{overdue.length}</Badge> : null}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {overdue.length === 0 ? (
-              <EmptyState size="compact" icon={AlertTriangleIcon} title={t("staffPortal.noUrgent")} />
-            ) : (
-              <ul className="space-y-2.5">
-                {overdue.slice(0, 8).map((j) => (
-                  <li key={j.id}>
-                    <Link
-                      href={`/staff/job-details/${j.id}`}
-                      className="press-effect block rounded-xl border border-destructive/25 bg-destructive/5 p-3.5 transition-colors hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-primary">{j.repairId ?? j.code}</span>
-                        <Badge tone="danger" className="tabular-nums">
-                          {j.estimatedDeliveryAt ? formatDate(j.estimatedDeliveryAt.toDate(), locale) : ""}
-                        </Badge>
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-                          {j.customerName} · {j.laptop.brand} {j.laptop.model}
-                        </p>
-                        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      </div>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <BellIcon className="size-4 text-primary" aria-hidden="true" />
-              {t("staffPortal.notifications")}
-              {unreadCount > 0 ? <Badge tone="warning">{unreadCount}</Badge> : null}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {(notifications.data ?? []).length === 0 ? (
-              <EmptyState size="compact" icon={BellIcon} title={t("staffPortal.noNotifications")} />
-            ) : (
-              <ul className="space-y-2.5">
-                {(notifications.data ?? []).slice(0, 8).map((item) => (
-                  <li
-                    key={item.id}
-                    className={`rounded-xl border p-3.5 text-sm ${item.read ? "border-border/70 bg-muted/25" : "border-primary/25 bg-primary-soft/20"}`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className={item.read ? "text-muted-foreground" : "font-semibold text-foreground"}>
-                          {item.link ? <Link href={item.link} className="hover:underline">{item.title}</Link> : item.title}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.body}</p>
-                        {item.createdAt ? (
-                          <p className="mt-1.5 text-[11px] text-muted-foreground tabular-nums">
-                            {formatDateTime(item.createdAt.toDate(), locale)}
-                          </p>
-                        ) : null}
-                      </div>
-                      {!item.read ? (
-                        <CommandButton
-                          command="markNotificationRead"
-                          input={{ notificationId: item.id }}
-                          label={t("staffPortal.markRead")}
-                          variant="outline"
-                          success={t("common.saved")}
-                        />
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
     </PortalPage>
   );
 }
@@ -520,7 +367,7 @@ export function StaffJobs({ queue, all = false }: { queue?: keyof typeof STAFF_Q
             ) : null}
           </div>
         ) : queue === "parts" ? (
-          <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href="/staff/my-jobs"><PackageIcon className="size-4" />{t("nav.items.myJobs")}</Link>
+          <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href="/staff/all-repairs"><PackageIcon className="size-4" />{t("nav.items.allRepairs")}</Link>
         ) : null
       }
     />
