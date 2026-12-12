@@ -166,8 +166,7 @@ export function invalidatePublicCache(keys?: string[]): void {
 const CACHE_KEY_ROUTES: Record<string, Array<{ path: string; type?: "page" | "layout" }>> = {
   "public:profile": [{ path: "/", type: "layout" }],
   "public:refurbished": [{ path: "/" }, { path: "/refurbished" }, { path: "/refurbished/[id]", type: "page" }],
-  "public:reviews": [{ path: "/" }, { path: "/reviews" }],
-  "public:customerReviews": [{ path: "/reviews" }],
+  "public:reviews": [{ path: "/" }],
   "public:media": [{ path: "/gallery" }],
   "public:blog": [{ path: "/blog" }, { path: "/blog/[slug]", type: "page" }],
   "public:laptops": [

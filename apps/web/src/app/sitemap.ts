@@ -18,7 +18,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...Object.values(PRODUCT_CATEGORY_SLUGS).map((s) => `/laptops/${s}`),
     "/refurbished",
     "/gallery",
-    "/reviews",
     "/blog",
     "/slot",
     "/track",
@@ -32,7 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Static pages carry no lastModified: a date that is always "now" teaches Google to ignore it.
   const base: MetadataRoute.Sitemap = [...staticPaths, ...servicePaths, ...brandPaths].map((path) => ({
     url: `${SITE_URL}${path}`,
-    changeFrequency: path === "" || path === "/reviews" || path === "/refurbished" || path.startsWith("/laptops") || path === "/blog" ? "weekly" : "monthly",
+    changeFrequency: path === "" || path === "/refurbished" || path.startsWith("/laptops") || path === "/blog" ? "weekly" : "monthly",
     priority:
       path === ""
         ? 1

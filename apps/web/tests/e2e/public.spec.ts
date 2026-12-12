@@ -77,9 +77,9 @@ test.describe("public website", () => {
     for (const brand of ["Dell", "HP", "Lenovo", "ASUS", "Acer", "MSI", "MacBook"]) await expect(page.getByText(brand, { exact: true }).first()).toBeVisible();
   });
 
-  test("reviews page offers search and filters", async ({ page }) => {
+  test("old /reviews links land on the home page Google reviews section", async ({ page }) => {
     await page.goto("/reviews");
-    await expect(page.getByTestId("reviews-explorer")).toBeVisible();
-    await expect(page.getByTestId("reviews-search")).toBeVisible();
+    await expect(page).toHaveURL(/\/#google-reviews$/);
+    await expect(page.getByTestId("landing-google-reviews-section")).toBeVisible();
   });
 });

@@ -45,7 +45,7 @@ describe("canonical URLs", () => {
         if (statSync(p).isDirectory()) walk(p);
         else if (name === "page.tsx") {
           const s = readFileSync(p, "utf8");
-          if (/index:\s*false/.test(s) || /redirect\(/.test(s) || /laptops\/\[slug\]|blog\/\[slug\]|category/.test(p)) continue;
+          if (/index:\s*false/.test(s) || /[rR]edirect\(/.test(s) || /laptops\/\[slug\]|blog\/\[slug\]|category/.test(p)) continue;
           if (!/canonical/.test(s)) missing.push(p.replace(APP, ""));
         }
       }

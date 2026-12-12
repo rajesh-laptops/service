@@ -1,10 +1,8 @@
 "use client";
 
-import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
-import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, MessageSquareQuoteIcon, MessageSquareReplyIcon, SearchIcon, StarIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, MessageSquareReplyIcon, StarIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { BUSINESS_DEFAULTS } from "@/config/business";
 import { runCommand } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/provider";
@@ -145,9 +143,9 @@ export function ReviewsMarquee({ reviews }: { reviews: ReviewItem[] }) {
   const paused = useRef(false);
   const resumeAt = useRef(0);
   const reduced = usePrefersReducedMotion();
-  // The home carousel shows the newest 24 (the full list is on /reviews): a loop doubles the cards,
-  // so hundreds of reviews here meant hundreds of extra DOM nodes on every phone.
-  const shown = useMemo(() => reviews.slice(0, 24), [reviews]);
+  // The strip scrolls through the newest 60 Google reviews (a loop doubles the cards, so it is capped
+  // to keep phones smooth); everything is also on Google via "Read on Google".
+  const shown = useMemo(() => reviews.slice(0, 60), [reviews]);
   const loop = shown.length > 2 && !reduced;
   const items = useMemo(() => (loop ? [...shown, ...shown] : shown), [shown, loop]);
 
@@ -249,11 +247,6 @@ export function GoogleReviewsNotice({ mapUrl }: { mapUrl?: string | null }) {
         <p className="mt-1 text-sm text-muted-foreground">{t("reviews.googleEmpty")}</p>
       </div>
       <div className="flex shrink-0 flex-wrap gap-2.5">
-        <Button asChild>
-          <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noreferrer" data-testid="notice-write-google-review">
-            <MessageSquareQuoteIcon className="size-4" /> {t("reviews.writeGoogle")}
-          </a>
-        </Button>
         <Button asChild variant="outline">
           <a href={url} target="_blank" rel="noreferrer">
             {t("reviews.viewOnGoogle")} <ExternalLinkIcon className="size-4" />
@@ -288,104 +281,4 @@ export function LiveHomeReviewsSection({
   }, [refresh]);
 
   return googleReviews.length > 0 ? <ReviewsMarquee reviews={googleReviews} /> : <GoogleReviewsNotice mapUrl={mapUrl} />;
-}
-
-type RatingFilter = "all" | "5" | "4" | "3" | "2" | "1" | "none";
-type Sort = "newest" | "highest" | "lowest";
-const PAGE = 12;
-
-/** /reviews: search, rating and reply filters, sorting and pagination over authentic reviews. */
-export function ReviewsExplorer({ reviews, mapUrl }: { reviews: ReviewItem[]; mapUrl?: string | null }) {
-  const { t } = useI18n();
-  const [query, setQuery] = useState("");
-  const [rating, setRating] = useState<RatingFilter>("all");
-  const [withReply, setWithReply] = useState(false);
-  const [sort, setSort] = useState<Sort>("newest");
-  const [page, setPage] = useState(1);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = reviews.filter((r) => {
-      if (q && !`${r.reviewerName} ${r.text ?? ""} ${r.ownerReply?.text ?? ""}`.toLowerCase().includes(q)) return false;
-      if (rating === "none" && r.rating !== null) return false;
-      if (rating !== "all" && rating !== "none" && r.rating !== Number(rating)) return false;
-      if (withReply && !r.ownerReply) return false;
-      return true;
-    });
-    const indexed = list.map((r) => ({ r, i: reviews.indexOf(r) }));
-    indexed.sort((a, b) => {
-      if (sort === "highest") return (b.r.rating ?? -1) - (a.r.rating ?? -1) || a.i - b.i;
-      if (sort === "lowest") return (a.r.rating ?? 6) - (b.r.rating ?? 6) || a.i - b.i;
-      return (b.r.publishedAt ?? "").localeCompare(a.r.publishedAt ?? "") || a.i - b.i;
-    });
-    return indexed.map((x) => x.r);
-  }, [reviews, query, rating, withReply, sort]);
-
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
-  const current = Math.min(page, pages);
-  const shown = filtered.slice((current - 1) * PAGE, current * PAGE);
-  const reset = () => setPage(1);
-
-  return (
-    <div className="space-y-6" data-testid="reviews-explorer">
-      {reviews.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
-          <label className="relative">
-            <span className="sr-only">{t("common.search")}</span>
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => { setQuery(e.target.value); reset(); }} placeholder={t("reviews.searchPlaceholder")} className="h-10 pl-9" data-testid="reviews-search" />
-          </label>
-          <select aria-label={t("reviews.filterRating")} value={rating} onChange={(e) => { setRating(e.target.value as RatingFilter); reset(); }} className="h-10 rounded-md border border-input bg-card px-3 text-sm" data-testid="reviews-rating">
-            <option value="all">{t("reviews.allRatings")}</option>
-            {(["5", "4", "3", "2", "1"] as const).map((n) => <option key={n} value={n}>{t("reviews.stars", { count: n })}</option>)}
-            <option value="none">{t("reviews.ratingNotStated")}</option>
-          </select>
-          <select aria-label={t("reviews.sort")} value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 rounded-md border border-input bg-card px-3 text-sm">
-            <option value="newest">{t("reviews.sortNewest")}</option>
-            <option value="highest">{t("reviews.sortHighest")}</option>
-            <option value="lowest">{t("reviews.sortLowest")}</option>
-          </select>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={withReply} onChange={(e) => { setWithReply(e.target.checked); reset(); }} className="size-4 accent-[var(--primary)]" />
-            {t("reviews.withReply")}
-          </label>
-        </div>
-      ) : null}
-
-      {reviews.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground" aria-live="polite">
-            {t("reviews.showing", { count: filtered.length, total: reviews.length })}
-          </p>
-          <a href={mapUrl || BUSINESS_DEFAULTS.mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-            Read & leave a review on Google <ExternalLinkIcon className="size-3.5" />
-          </a>
-        </div>
-      ) : null}
-
-      {shown.length ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((r) => (
-            <ReviewCard key={r.id} review={r} />
-          ))}
-        </div>
-      ) : reviews.length ? (
-        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">{t("reviews.noMatches")}</p>
-      ) : (
-        <GoogleReviewsNotice mapUrl={mapUrl} />
-      )}
-
-      {pages > 1 ? (
-        <nav className="flex items-center justify-center gap-2" aria-label={t("reviews.pagination")}>
-          <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>
-            <ChevronLeftIcon /> {t("common.previous")}
-          </Button>
-          <span className="text-sm tabular-nums text-muted-foreground">{t("common.pageOf", { page: current, total: pages })}</span>
-          <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>
-            {t("common.next")} <ChevronRightIcon />
-          </Button>
-        </nav>
-      ) : null}
-    </div>
-  );
 }

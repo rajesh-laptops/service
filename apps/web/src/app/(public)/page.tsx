@@ -343,11 +343,6 @@ export default async function HomePage() {
                 <span className="text-xs text-muted-foreground">({reviewsData.summary.rated})</span>
               </div>
             ) : null}
-            <Button asChild variant="outline" size="sm">
-              <Link href="/reviews" data-testid="view-all-reviews">
-                {t("homePage.allReviews")} <ArrowRightIcon className="size-4" />
-              </Link>
-            </Button>
             <Button asChild size="sm">
               <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noreferrer" data-testid="write-google-review">
                 <StarIcon className="size-4" /> {t("reviews.writeGoogle")}
