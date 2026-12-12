@@ -2,7 +2,7 @@
 
 import { ENQUIRY_TRANSITIONS } from "@lsc/business-rules";
 import { PRODUCT_APPROVAL_STATUSES, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_SLUGS, PRODUCT_ENQUIRY_STATUSES, type ProductEnquiryStatus } from "@lsc/constants";
-import type { DealerProfile, ProductEnquiryDoc, ProductHistoryEntry } from "@lsc/shared-types";
+import type { ProductEnquiryDoc, ProductHistoryEntry } from "@lsc/shared-types";
 import { orderBy, where } from "firebase/firestore";
 import {
   ArchiveIcon,
@@ -414,7 +414,7 @@ export function ProductCollection({ state, portal, initialStatus, emptyAction }:
       {f.total === 0 ? (
         <EmptyState size="compact" icon={SearchIcon} title={initialStatus === "PENDING_APPROVAL" ? t("sales.admin.queueEmpty") : t("sales.list.noMatch")} />
       ) : view === "grid" ? (
-        <div key={`${f.page}-${f.sort}`} className="grid animate-in fade-in-0 gap-4 duration-300 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 motion-reduce:animate-none">
+        <div key={`${f.page}-${f.sort}`} className="grid grid-cols-1 animate-in fade-in-0 gap-4 duration-300 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 motion-reduce:animate-none">
           {f.items.map((p) => (
             <ProductCardDealer key={p.id} p={p} portal={portal} />
           ))}
@@ -464,7 +464,7 @@ export function ProductSummary({ p, portal }: { p: ProductRow; portal: "dealer" 
   const images = p.images ?? [];
   const rows = specRows(p.specifications, t);
   return (
-    <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <Card className="overflow-hidden">
         <StorageImage key={images[active] ?? "none"} path={images[active] ?? null} alt={p.title} className="aspect-[4/3] w-full animate-in fade-in-0 duration-300 motion-reduce:animate-none" />
         {images.length > 1 ? (
@@ -536,7 +536,7 @@ export function ProductSummary({ p, portal }: { p: ProductRow; portal: "dealer" 
           <CardTitle className="text-base">{t("sales.public.about")}</CardTitle>
           <CardDescription>{p.shortDescription}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-6 md:grid-cols-2">
+        <CardContent className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <p className="whitespace-pre-line text-sm leading-relaxed">{p.description}</p>
           <div className="space-y-3">
             {rows.length ? (
@@ -623,7 +623,7 @@ export function DealerLaptopDetail({ productId }: { productId: string }) {
     <PortalPage title={p.title} actions={back}>
       <ProductActions product={p} portal="dealer" variant="buttons" />
       <ProductSummary p={p} portal="dealer" />
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <ProductPerformance p={p} />
         <ProductHistoryCard productId={p.id} />
       </div>
@@ -642,7 +642,7 @@ export function DealerLaptopCategories() {
       {state.status === "loading" ? (
         <LoadingSkeleton variant="cards" rows={3} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {PRODUCT_CATEGORIES.map((c) => {
             const list = (state.data ?? []).filter((p) => p.category === c && p.approvalStatus !== "ARCHIVED");
             return (
@@ -829,7 +829,7 @@ export function EnquiryDetail({ enquiryId, portal }: { enquiryId: string; portal
   const greeting = t("sales.enquiries.replyTemplate", { name: e.customerName, title: e.productTitle });
   return (
     <PortalPage title={e.customerName} description={e.productTitle} actions={back}>
-      <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.2fr_0.8fr]">
         <div className="space-y-5">
           <Card>
             <CardContent className="space-y-4 pt-6">
@@ -839,7 +839,7 @@ export function EnquiryDetail({ enquiryId, portal }: { enquiryId: string; portal
                   {t("sales.enquiries.received")}: {e.createdAt ? formatDateTime(e.createdAt.toDate(), locale) : ""}
                 </span>
               </div>
-              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-muted-foreground">{t("sales.enquiries.phone")}</dt>
                   <dd className="font-medium tabular-nums">{formatPhone(e.customerPhone)}</dd>
@@ -905,11 +905,10 @@ export function EnquiryDetail({ enquiryId, portal }: { enquiryId: string; portal
 
 /** Laptop-sales section of the dealer dashboard. Every number comes from the dealer's own live records. */
 export function DealerSalesOverview() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const did = useDid();
   const products = useDealerProducts(did);
   const enquiries = useDealerEnquiries(did);
-  const dealer = useLiveDoc<DealerProfile>(did ? `dealerProfiles/${did}` : null, [did]);
   const list = products.data ?? [];
   const enq = enquiries.data ?? [];
   const count = (fn: (p: ProductRow) => boolean) => list.filter(fn).length;
@@ -920,37 +919,30 @@ export function DealerSalesOverview() {
 
   return (
     <section className="space-y-4" aria-labelledby="sales-overview-title">
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-gradient-to-br from-primary-soft/60 to-card p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground">{formatDate(new Date(), locale)}</p>
-          <h2 id="sales-overview-title" className="text-lg font-semibold">
-            {t("sales.overview.welcome", { name: dealer.data?.businessName ?? "" })}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t("sales.overview.title")}</p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Button asChild>
-            <Link href="/dealer/laptops/new">
-              <PlusIcon /> {t("nav.items.addLaptop")}
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/dealer/laptops">
-              <LaptopIcon /> {t("sales.overview.viewListings")}
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/dealer/enquiries">
-              <InboxIcon /> {t("sales.overview.viewNewEnquiries")}
-              {eCount("NEW") ? <span className="ml-1 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">{eCount("NEW")}</span> : null}
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/dealer/submissions">
-              <WrenchIcon /> {t("sales.overview.viewRepairs")}
-            </Link>
-          </Button>
-        </div>
+      {/* Everyday dealer actions in one place (the page title already shows the business name). */}
+      <h2 id="sales-overview-title" className="sr-only">{t("sales.overview.title")}</h2>
+      <div className="grid grid-cols-2 gap-2 *:min-w-0 sm:flex sm:flex-wrap" data-testid="dealer-quick-actions">
+        <Button asChild className="justify-start">
+          <Link href="/dealer/laptops/new">
+            <PlusIcon /> <span className="truncate">{t("nav.items.addLaptop")}</span>
+          </Link>
+        </Button>
+        <Button asChild variant="outline" className="justify-start">
+          <Link href="/dealer/submit-laptop">
+            <WrenchIcon /> <span className="truncate">{t("nav.items.submitLaptop")}</span>
+          </Link>
+        </Button>
+        <Button asChild variant="outline" className="justify-start">
+          <Link href="/dealer/enquiries">
+            <InboxIcon /> <span className="truncate">{t("tabs.enquiries")}</span>
+            {eCount("NEW") ? <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">{eCount("NEW")}</span> : null}
+          </Link>
+        </Button>
+        <Button asChild variant="outline" className="justify-start">
+          <Link href="/dealer/catalogue">
+            <LaptopIcon /> <span className="truncate">{t("nav.items.catalogue")}</span>
+          </Link>
+        </Button>
       </div>
 
       {loading ? (
@@ -968,14 +960,13 @@ export function DealerSalesOverview() {
             <StatCard label={t("sales.overview.enquiries")} value={enq.length} icon={InboxIcon} tone="blue" />
             <StatCard label={t("sales.overview.newEnquiries")} value={eCount("NEW")} icon={MessageCircleIcon} tone="blue" />
             <StatCard label={t("sales.overview.contacted")} value={eCount("CONTACTED") + eCount("INTERESTED")} icon={PhoneIcon} tone="amber" />
-            <StatCard label={t("sales.overview.converted")} value={eCount("CONVERTED")} icon={TrendingUpIcon} tone="green" hint={t("sales.overview.convertedNote")} />
+            <StatCard label={t("sales.overview.converted")} value={eCount("CONVERTED")} icon={TrendingUpIcon} tone="green" />
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">{t("sales.overview.performance")}</CardTitle>
-                <CardDescription>{t("sales.detail.metricsNote")}</CardDescription>
               </CardHeader>
               <CardContent>
                 {top.length ? (

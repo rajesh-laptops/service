@@ -53,7 +53,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             <ArrowLeftIcon className="size-4" /> All Repair Services
           </Link>
 
-          <div className="mt-6 grid items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
+          <div className="mt-6 grid grid-cols-1 items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
             <div>
               <p className="text-xs font-semibold tracking-wider text-primary uppercase">{service.group} · Karimnagar</p>
               <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{service.title}</h1>
@@ -96,7 +96,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       </section>
 
       <Section>
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
             <h2 className="text-lg font-semibold text-foreground">Common Symptoms We Diagnose</h2>
             <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
@@ -152,7 +152,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       {related.length > 0 ? (
         <Section tinted>
           <SectionHeading eyebrow="Related Services" title={`More in ${service.group}`} />
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
             {related.map((r) => (
               <Link
                 key={r.slug}

@@ -165,7 +165,7 @@ export function WhatsAppTemplatesEditor() {
         </CardContent>
       </Card>
       {gallery ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="wa-gallery">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="wa-gallery">
           {EDIT_KEYS.map((k) => (
             <div key={k} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -180,7 +180,7 @@ export function WhatsAppTemplatesEditor() {
           ))}
         </div>
       ) : (
-      <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,340px)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_minmax(0,340px)]">
         <Card>
           <CardHeader>
             <div>

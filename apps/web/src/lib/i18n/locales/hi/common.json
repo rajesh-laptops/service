@@ -3452,5 +3452,14 @@
     "active": "सक्रिय",
     "total": "कुल",
     "today": "आज"
+  },
+  "tabs": {
+    "home": "होम",
+    "repairs": "रिपेयर",
+    "invoices": "इनवॉइस",
+    "attendance": "हाज़िरी",
+    "myJobs": "मेरे काम",
+    "laptops": "लैपटॉप",
+    "enquiries": "पूछताछ"
   }
 }

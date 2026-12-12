@@ -129,7 +129,7 @@ export function CorrectAttendanceDialog({
         </DialogHeader>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="corr-staff">Staff member</Label>
               <Select value={staffId} onValueChange={setStaffId} disabled={Boolean(defaultStaffId)}>
@@ -174,7 +174,7 @@ export function CorrectAttendanceDialog({
           </div>
 
           {!isAbsent ? (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="corr-checkin">Check-in time</Label>
                 <Input

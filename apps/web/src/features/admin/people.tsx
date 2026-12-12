@@ -30,7 +30,7 @@ import { WhatsAppGlyph } from "@/features/repairs/whatsapp";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
-import { formatDate, formatDateTime, formatDurationMinutes, formatIstTime, formatPhone, istMinuteOfDay, toBusinessDateKey } from "@/lib/utils/format";
+import { formatDate, formatDateRange, formatDateTime, formatDurationMinutes, formatIstTime, formatPhone, istMinuteOfDay, toBusinessDateKey } from "@/lib/utils/format";
 import { useOptions, useReady } from "./operations";
 import { AttendancePolicyEditor, AttendanceReports, useAttendancePolicy } from "@/features/attendance/attendance-reports";
 import { CorrectAttendanceDialog, MarkAbsentDialog } from "@/features/attendance/correct-attendance-dialog";
@@ -539,7 +539,7 @@ export function AdminRolesPermissions() {
   const groups = Object.entries(PERMISSIONS.reduce<Record<string, Permission[]>>((acc, p) => ((acc[p.split(".")[0]!] ??= []).push(p), acc), {}));
   return (
     <PortalPage title={t("nav.items.rolesPermissions")} description={t("roles.description")}>
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
         <Card>
           <CardHeader><CardTitle>{t("nav.items.staff")}</CardTitle></CardHeader>
           <CardContent className="space-y-1">
@@ -558,7 +558,7 @@ export function AdminRolesPermissions() {
           </CardHeader>
           <CardContent>
             {user ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {groups.map(([group, perms]) => (
                   <fieldset key={group} className="rounded-lg border border-border p-3">
                     <legend className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t(`permissionGroups.${group}` as TranslationKey)}</legend>
@@ -843,8 +843,8 @@ export function AdminAttendance() {
         const recLike = record
           ? {
               date,
-              checkInMinute: istMinuteOfDay(record.checkInAt?.toDate()),
-              checkOutMinute: istMinuteOfDay(record.checkOutAt?.toDate()),
+              checkInMinute: (record.checkInAt ? istMinuteOfDay(record.checkInAt.toDate()) : null),
+              checkOutMinute: (record.checkOutAt ? istMinuteOfDay(record.checkOutAt.toDate()) : null),
               workedMinutes: record.workedMinutes ?? 0,
               statusOverride: record.statusOverride ?? null,
               autoUnconfirmed: record.checkInMethod === "auto" && !record.corrected,
@@ -1119,7 +1119,7 @@ export function AdminAttendance() {
                 <li key={l.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <p className="text-foreground">
-                      <span className="font-medium">{l.staffName}</span> · <span className="tabular-nums">{l.from} → {l.to}</span> · {l.reason}
+                      <span className="font-medium">{l.staffName}</span> · <span className="tabular-nums">{formatDateRange(l.from, l.to)}</span> · {l.reason}
                     </p>
                     {l.decisionNote ? <p className="text-xs text-muted-foreground">{t("staffPortal.adminDecisionNote", { note: l.decisionNote })}</p> : null}
                   </div>

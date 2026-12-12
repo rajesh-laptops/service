@@ -130,7 +130,7 @@ function CustomerStatusForm({
 
   return (
     <>
-      <div className="grid gap-2" role="radiogroup" aria-label="New status" data-testid="customer-status-options">
+      <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="New status" data-testid="customer-status-options">
         {CUSTOMER_STATUSES.map((c, i) => {
           const Icon = CUSTOMER_STATUS_ICON[c];
           const isCurrent = c === current;
@@ -163,14 +163,14 @@ function CustomerStatusForm({
         })}
       </div>
       {choice === "estimation" ? (
-        <label className="grid gap-1.5 text-sm">
+        <label className="grid grid-cols-1 gap-1.5 text-sm">
           <span className="font-medium">Estimate amount (₹, optional)</span>
           <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 2500" data-testid="customer-status-amount" />
         </label>
       ) : null}
       {choice === "delivered" && due > 0 ? (
         isAdmin ? (
-          <label className="grid gap-1.5 text-sm">
+          <label className="grid grid-cols-1 gap-1.5 text-sm">
             <span className="font-medium text-warning-foreground">₹{(due / 100).toLocaleString("en-IN")} is still due — reason to deliver anyway</span>
             <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="e.g. Customer will pay by UPI tomorrow" data-testid="customer-status-reason" />
           </label>
@@ -179,7 +179,7 @@ function CustomerStatusForm({
         )
       ) : null}
       {choice ? (
-        <label className="grid gap-1.5 text-sm">
+        <label className="grid grid-cols-1 gap-1.5 text-sm">
           <span className="font-medium">Note for the customer (optional)</span>
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
         </label>

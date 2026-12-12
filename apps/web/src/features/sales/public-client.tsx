@@ -213,7 +213,7 @@ export function EnquiryForm({ productId }: { productId: string }) {
       <p id={`${uid}-desc`} className="text-sm text-muted-foreground">
         {t("sales.enquiryForm.description")}
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={`${uid}-name`} className="text-sm font-medium">
             {t("sales.enquiryForm.name")}

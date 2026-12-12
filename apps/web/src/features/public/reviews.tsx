@@ -317,7 +317,7 @@ export function LiveHomeReviewsSection({
               {t("customerReviews.writeTitle")} →
             </Link>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {websiteReviews.slice(0, 6).map((r) => (
               <article key={r.id} className="card-interactive flex flex-col rounded-2xl border border-border bg-card p-5 shadow-xs">
                 <div className="flex items-center justify-between gap-2">
@@ -381,7 +381,7 @@ export function ReviewsExplorer({ reviews, mapUrl }: { reviews: ReviewItem[]; ma
   return (
     <div className="space-y-6" data-testid="reviews-explorer">
       {reviews.length > 0 ? (
-        <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
+        <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
           <label className="relative">
             <span className="sr-only">{t("common.search")}</span>
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -416,7 +416,7 @@ export function ReviewsExplorer({ reviews, mapUrl }: { reviews: ReviewItem[]; ma
       ) : null}
 
       {shown.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((r) => (
             <ReviewCard key={r.id} review={r} />
           ))}

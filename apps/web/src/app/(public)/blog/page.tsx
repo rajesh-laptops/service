@@ -80,7 +80,7 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
             <p className="font-medium">{failed ? t("sales.public.error") : posts.length ? t("blog.empty") : t("blog.noneYet")}</p>
           </div>
         ) : (
-          <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((p) => (
               <li key={p.id}>
                 <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-card-hover motion-reduce:transform-none">

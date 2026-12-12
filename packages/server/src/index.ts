@@ -43,24 +43,4 @@ export {
 } from "./modules/invitations";
 export { filterPublicProducts, getPublicProduct, loadPublicProductSnapshot, PUBLIC_SNAPSHOT_LIMIT, type PublicProductPage } from "./modules/dealer-products";
 export { getCustomerReviewSummary, getPublishedPost, listApprovedCustomerReviews, listPublishedPosts, reviewHoldReason, type CustomerReviewSummary, type PublicBlogPost, type PublicCustomerReview } from "./modules/website";
-export { getProductInvoicePdfFor, getSharedInvoicePdf, retryInvoiceWhatsApp } from "./modules/sales";
-export {
-  buildInvoiceTemplatePayload,
-  deliverInvoiceWhatsApp,
-  formatWhatsAppAmount,
-  formatWhatsAppPaymentStatusLabel,
-  formatWhatsAppPhoneDigits,
-  formatWhatsAppProductLabel,
-  INVOICE_WHATSAPP_TEMPLATE_CATEGORY,
-  INVOICE_WHATSAPP_TEMPLATE_LANGUAGE,
-  INVOICE_WHATSAPP_TEMPLATE_NAME,
-  processWhatsAppWebhookPayload,
-  sendInvoiceGeneratedTemplate,
-  uploadPdfToWhatsAppMedia,
-  verifyWhatsAppWebhookSignature,
-  whatsappCloudConfig,
-  whatsappCloudHealth,
-  type WhatsAppCloudConfig,
-  type WhatsAppDeliveryState,
-  type WhatsAppDeliveryStatus,
-} from "./whatsapp/invoice-delivery";
+export { getProductInvoicePdfFor, getSharedInvoicePdf } from "./modules/sales";

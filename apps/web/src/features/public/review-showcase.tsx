@@ -46,7 +46,7 @@ export function ReviewShowcase({ initialReviews, initialSummary }: { initialRevi
   };
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" data-testid="review-showcase">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" data-testid="review-showcase">
       <div className="space-y-6">
         <div className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-5 shadow-xs sm:flex-row sm:items-center" data-testid="review-summary">
           <div className="text-center sm:w-40 sm:shrink-0">

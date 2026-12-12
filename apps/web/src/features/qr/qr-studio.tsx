@@ -120,7 +120,7 @@ function ColorField({ label: l, value, onChange, testId }: { label: string; valu
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? value;
   return (
-    <label className="grid gap-1.5 text-sm">
+    <label className="grid grid-cols-1 gap-1.5 text-sm">
       <span className="font-medium">{l}</span>
       <span className="flex items-center gap-2">
         <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className="size-9 shrink-0 cursor-pointer rounded-md border border-input bg-background p-0.5" aria-label={l} data-testid={testId} />
@@ -141,7 +141,7 @@ function ColorField({ label: l, value, onChange, testId }: { label: string; valu
 
 function Slider({ label: l, value, min, max, step = 1, format, onChange, testId }: { label: string; value: number; min: number; max: number; step?: number; format?: (v: number) => string; onChange: (v: number) => void; testId?: string }) {
   return (
-    <label className="grid gap-1.5 text-sm">
+    <label className="grid grid-cols-1 gap-1.5 text-sm">
       <span className="flex justify-between font-medium">
         {l} <span className="font-mono text-xs text-muted-foreground">{format ? format(value) : value}</span>
       </span>
@@ -152,7 +152,7 @@ function Slider({ label: l, value, min, max, step = 1, format, onChange, testId 
 
 function Field({ label: l, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <label className="grid gap-1.5 text-sm">
+    <label className="grid grid-cols-1 gap-1.5 text-sm">
       <span className="font-medium">{l}</span>
       {children}
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
@@ -312,7 +312,7 @@ export function QrStudio() {
         </div>
       }
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
         <Card className="min-w-0">
           <CardContent className="space-y-5 p-4 sm:p-6">
             <Field label="Name">
@@ -349,7 +349,7 @@ export function QrStudio() {
                   })}
                 </div>
                 <p className="text-sm text-muted-foreground">{def.hint}</p>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {def.fields.map((f) => {
                     const value = fields[f.name] ?? (f.type === "select" ? (f.options?.[0]?.value ?? "") : "");
                     const wide = f.type === "textarea";
@@ -393,14 +393,14 @@ export function QrStudio() {
                     ))}
                   </div>
                 </section>
-                <section className="grid gap-4">
+                <section className="grid grid-cols-1 gap-4">
                   <Field label="Pattern"><Segmented value={d.style.dotType} options={QR_DOT_TYPES} onChange={(v) => setStyle({ dotType: v })} testId="qr-dots" /></Field>
                   <Field label="Corner frames"><Segmented value={d.style.cornerSquareType} options={QR_CORNER_SQUARE_TYPES} onChange={(v) => setStyle({ cornerSquareType: v })} testId="qr-corner-square" /></Field>
                   <Field label="Corner centres"><Segmented value={d.style.cornerDotType} options={QR_CORNER_DOT_TYPES} onChange={(v) => setStyle({ cornerDotType: v })} testId="qr-corner-dot" /></Field>
                 </section>
-                <section className="grid gap-4 sm:grid-cols-2">
+                <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <ColorField label="Code colour" value={d.style.fg} onChange={(v) => setStyle({ fg: v }, "fg")} testId="qr-fg" />
-                  <div className="grid gap-2">
+                  <div className="grid grid-cols-1 gap-2">
                     <label className="flex items-center justify-between text-sm font-medium">Gradient <Switch checked={!!d.style.fg2} onCheckedChange={(on) => setStyle({ fg2: on ? "#7C3AED" : null })} data-testid="qr-gradient" /></label>
                     {d.style.fg2 ? <ColorField label="Second colour" value={d.style.fg2} onChange={(v) => setStyle({ fg2: v }, "fg2")} /> : <p className="text-xs text-muted-foreground">Blend two colours across the code.</p>}
                   </div>
@@ -410,16 +410,16 @@ export function QrStudio() {
                       {d.style.gradientType === "linear" ? <Slider label="Angle" value={d.style.gradientRotation} min={0} max={360} format={(v) => `${v}°`} onChange={(v) => setStyle({ gradientRotation: v }, "rot")} /> : <span />}
                     </>
                   ) : null}
-                  <div className="grid gap-2">
+                  <div className="grid grid-cols-1 gap-2">
                     <label className="flex items-center justify-between text-sm font-medium">Different corner colour <Switch checked={!!d.style.cornerColor} onCheckedChange={(on) => setStyle({ cornerColor: on ? "#C2410C" : null })} /></label>
                     {d.style.cornerColor ? <ColorField label="Corner colour" value={d.style.cornerColor} onChange={(v) => setStyle({ cornerColor: v }, "cc")} /> : null}
                   </div>
-                  <div className="grid gap-2">
+                  <div className="grid grid-cols-1 gap-2">
                     <label className="flex items-center justify-between text-sm font-medium">Transparent background <Switch checked={d.style.transparent} onCheckedChange={(on) => setStyle({ transparent: on })} data-testid="qr-transparent" /></label>
                     {!d.style.transparent ? <ColorField label="Background" value={d.style.bg} onChange={(v) => setStyle({ bg: v }, "bg")} testId="qr-bg" /> : null}
                   </div>
                 </section>
-                <section className="grid gap-4 sm:grid-cols-2">
+                <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Error correction" hint={d.style.logo.src ? "Locked to H (highest) because the code has a logo." : "Higher survives damage and logos, but makes a denser code."}>
                     <Select value={d.style.logo.src ? "H" : d.style.ecc} onValueChange={(v) => setStyle({ ecc: v as QrStyle["ecc"] })} disabled={!!d.style.logo.src}>
                       <SelectTrigger data-testid="qr-ecc"><SelectValue /></SelectTrigger>
@@ -446,11 +446,11 @@ export function QrStudio() {
                 </div>
                 <p className="text-xs text-muted-foreground">PNG, JPG, WebP or SVG up to 5 MB. It is resized and stored with the design. With a logo, error correction is set to the highest level automatically.</p>
                 {d.style.logo.src ? (
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Slider label="Logo size" value={Math.round(d.style.logo.size * 100)} min={10} max={40} format={(v) => `${v}%`} onChange={(v) => setLogo({ size: v / 100 }, "lsize")} testId="qr-logo-size" />
                     <Slider label="Padding" value={d.style.logo.padding} min={0} max={20} onChange={(v) => setLogo({ padding: v }, "lpad")} />
                     <Field label="Shape"><Segmented value={d.style.logo.shape} options={QR_LOGO_SHAPES} onChange={(v) => setLogo({ shape: v })} /></Field>
-                    <div className="grid gap-2">
+                    <div className="grid grid-cols-1 gap-2">
                       <label className="flex items-center justify-between text-sm font-medium">Background behind logo <Switch checked={!!d.style.logo.bg} onCheckedChange={(on) => setLogo({ bg: on ? "#FFFFFF" : null })} /></label>
                       {d.style.logo.bg ? <ColorField label="Logo background" value={d.style.logo.bg} onChange={(v) => setLogo({ bg: v }, "lbg")} /> : null}
                     </div>
@@ -461,7 +461,7 @@ export function QrStudio() {
               <TabsContent value="frame" className="mt-4 space-y-5">
                 <Field label="Frame"><Segmented value={d.style.frame.style} options={QR_FRAME_STYLES} onChange={(v) => setFrame({ style: v })} testId="qr-frame" /></Field>
                 {d.style.frame.style !== "none" ? (
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <ColorField label="Frame colour" value={d.style.frame.color} onChange={(v) => setFrame({ color: v }, "fc")} />
                     {d.style.frame.style === "badge" || d.style.frame.style === "ticket" ? (
                       <>
@@ -479,7 +479,7 @@ export function QrStudio() {
                 ) : saved.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">No saved QR codes yet. Design one and press Save.</p>
                 ) : (
-                  <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="qr-saved-list">
+                  <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="qr-saved-list">
                     {saved.map((s) => (
                       <li key={s.id} className={cn("rounded-xl border p-3", d.designId === s.id ? "border-primary" : "border-border")}>
                         <QrPreview payload={s.payload} style={qrStyleSchema.parse(s.style)} size={240} showStatus={false} alt={s.name} />

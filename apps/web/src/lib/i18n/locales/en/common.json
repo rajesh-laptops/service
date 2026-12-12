@@ -3452,5 +3452,14 @@
     "active": "active",
     "total": "total",
     "today": "today"
+  },
+  "tabs": {
+    "home": "Home",
+    "repairs": "Repairs",
+    "invoices": "Invoices",
+    "attendance": "Attendance",
+    "myJobs": "My jobs",
+    "laptops": "Laptops",
+    "enquiries": "Enquiries"
   }
 }

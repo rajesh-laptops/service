@@ -81,7 +81,7 @@ export default async function LaptopDetailPage({ params }: Props) {
             </Link>
           </nav>
 
-          <div className="mt-6 grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_0.9fr]">
             <ProductGallery images={images} title={p.title} />
 
             <div className="space-y-5">
@@ -136,7 +136,7 @@ export default async function LaptopDetailPage({ params }: Props) {
       </section>
 
       <Section>
-        <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="space-y-8">
             <div>
               <h2 className="text-lg font-semibold">{t("sales.public.about")}</h2>
@@ -180,7 +180,7 @@ export default async function LaptopDetailPage({ params }: Props) {
       {related.length ? (
         <Section tinted>
           <h2 className="text-xl font-semibold">{t("sales.public.related")}</h2>
-          <ul className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {related.map((r, i) => (
               <li key={r.id} className="flex">
                 <ProductCard p={r} imageUrl={publicImageUrl(bucket, r.images[0])} t={t} locale={locale} index={i} />

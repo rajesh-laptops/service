@@ -277,10 +277,10 @@ export function DigitalProfileCard({ p, labels }: { p: DigitalProfileView; label
           </ul>
         ) : null}
 
-        {contact.length ? <div className="mt-5 grid gap-2">{contact}</div> : null}
+        {contact.length ? <div className="mt-5 grid grid-cols-1 gap-2">{contact}</div> : null}
 
         {links.length ? (
-          <ul className="mt-3 grid gap-2" data-testid="profile-links">
+          <ul className="mt-3 grid grid-cols-1 gap-2" data-testid="profile-links">
             {links.map((l) => (
               <li key={l.id}>
                 <a href={safeHref(l.url)} target="_blank" rel="noreferrer noopener" className={btnCls(false)}>

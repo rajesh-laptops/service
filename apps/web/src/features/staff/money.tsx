@@ -124,7 +124,7 @@ export function StaffMoneyPage() {
   const s = sums(state.data ?? []);
   return (
     <PortalPage title={t("money.title")} description={t("money.staffDescription")} actions={<RecordMoneyDialog />}>
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard label={t("money.received")} value={<Money paise={s.received} />} icon={ArrowDownLeftIcon} tone="green" />
         <StatCard label={t("money.handed")} value={<Money paise={s.handed} />} icon={ArrowUpRightIcon} tone="blue" />
         <StatCard label={t("money.holding")} value={<Money paise={s.holding} />} icon={WalletIcon} tone="blue" hint={t("money.holdingHint")} />

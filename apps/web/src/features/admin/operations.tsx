@@ -118,7 +118,7 @@ function BookingDetailBody({ booking }: { booking: WithId<BookingDoc> }) {
         <Button asChild variant="outline" size="sm"><Link href={`/admin/services/${b.serviceId}`}>{t("bookings.openService", { code: b.serviceCode ?? "" })}</Link></Button>
       ) : null}
       </CardContent></Card>
-      <div className="stagger-children grid gap-4 lg:grid-cols-2">
+      <div className="stagger-children grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card><CardContent className="p-4 sm:p-5">
       <DetailSection title={t("bookings.customer")}>
         <DetailList items={[
@@ -459,7 +459,7 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
         </div>
       }
     >
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader><CardTitle>{t("customers.contact")}</CardTitle></CardHeader>
           <CardContent>
@@ -632,7 +632,7 @@ export function AdminCalendar() {
           <div className="border-t border-border p-4">
             <p className="mb-3 text-sm font-semibold">{formatDate(`${selectedDay}T12:00:00+05:30`, locale, { weekday: "long", day: "numeric", month: "long", year: undefined })}</p>
             {dayItems.length === 0 ? <EmptyState size="compact" icon={CalendarCheck2Icon} title={t("calendar.noBookingsDay")} /> : (
-              <ul className="stagger-children grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              <ul className="stagger-children grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {dayItems.map((b) => (
                   <li key={b.id}>
                     <Link href={`/admin/bookings/${b.id}`} className="card-interactive flex items-center gap-3 rounded-xl border border-border bg-card p-3">

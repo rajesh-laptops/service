@@ -118,14 +118,14 @@ export function AdminAnalytics() {
         </Button>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t("analytics.revenue30d")} value={<Money paise={total30dRevenuePaise} />} icon={IndianRupeeIcon} tone="green" />
         <StatCard label={t("analytics.expenses30d")} value={<Money paise={total30dExpensesPaise} />} icon={TrendingUpIcon} tone="amber" />
         <StatCard label={t("analytics.bookings30d")} value={total30dBookings} icon={ClipboardListIcon} tone="blue" />
         <StatCard label={t("analytics.completionRate")} value={`${completionRate}%`} icon={WrenchIcon} tone="blue" />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ChartCard title={t("analytics.revenueTrend")} description={t("analytics.last14Days")}>
           {chartData.every((c) => c.revenue === 0 && c.bookings === 0) ? (
             <EmptyState size="compact" icon={IndianRupeeIcon} title={t("analytics.noData")} />
@@ -188,7 +188,7 @@ export function AdminAnalytics() {
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>{t("analytics.technicianWorkload")}</CardTitle>
@@ -322,7 +322,7 @@ export function AdminRepairTracking() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t("nav.items.services")} ({matchedJobs.length})</CardTitle>
@@ -454,7 +454,7 @@ export function AdminCatalog() {
           </CardTitle>
           <CardDescription>{t("catalogAdmin.servicesHint")}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {SERVICES_CATALOG.map((svc) => (
             <div key={svc.slug} className="flex flex-col justify-between rounded-xl border border-border p-4 text-sm">
               <div>
@@ -477,7 +477,7 @@ export function AdminCatalog() {
           <CardTitle className="text-base">{t("catalogAdmin.brandsHeading", { count: BRANDS_CATALOG.length })}</CardTitle>
           <CardDescription>{t("catalogAdmin.brandsHint")}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
           {BRANDS_CATALOG.map((brand) => (
             <div key={brand.slug} className="flex flex-col justify-between rounded-xl border border-border p-4 text-sm">
               <div>
@@ -586,7 +586,7 @@ export function AdminSystemStatus() {
       {loading ? (
         <LoadingSkeleton variant="cards" rows={4} label={t("common.loading")} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {checks.map((item) => (
             <Card key={item.label}>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -613,7 +613,7 @@ export function AdminSystemStatus() {
           </CardTitle>
           <CardDescription>{t("systemStatus.securitySummaryHint")}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+        <CardContent className="grid grid-cols-1 gap-2 text-sm text-muted-foreground sm:grid-cols-2">
           <p>• {t("systemStatus.checks.0" as TranslationKey)}</p>
           <p>• {t("systemStatus.checks.1" as TranslationKey)}</p>
           <p>• {t("systemStatus.checks.2" as TranslationKey)}</p>

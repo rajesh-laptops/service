@@ -171,7 +171,7 @@ export function DigitalProfileEditor() {
   if (!form || !profile) {
     return (
       <PortalPage title={t("dprofile.title")} description={t("dprofile.hint")}>
-        <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,420px)]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_minmax(0,420px)]">
           <div className="skeleton-shimmer h-[32rem] rounded-2xl bg-muted" />
           <div className="skeleton-shimmer hidden h-[32rem] rounded-[1.75rem] bg-muted lg:block" />
         </div>
@@ -250,7 +250,7 @@ export function DigitalProfileEditor() {
   const labels = { call: t("dprofile.call"), whatsapp: t("dprofile.whatsapp"), email: t("dprofile.email"), website: t("dprofile.website"), save: t("dprofile.saveContact"), share: t("dprofile.share"), copy: t("dprofile.copy"), copied: t("dprofile.copied"), qr: t("dprofile.qr"), downloadQr: t("dprofile.downloadQr") };
   const err = (k: string) => (errors[k] ? <span className="text-xs text-destructive">{errors[k]}</span> : null);
   const field = (k: string, label: string, input: ReactNode, hint?: string) => (
-    <label className="grid gap-1.5 text-sm">
+    <label className="grid grid-cols-1 gap-1.5 text-sm">
       <span className="font-medium">{label}</span>
       {input}
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
@@ -298,7 +298,7 @@ export function DigitalProfileEditor() {
           {showPreview ? <><PencilIcon /> Edit</> : <><EyeIcon /> Preview</>}
         </Button>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <Card className={cn("min-w-0", showPreview && "hidden lg:block")}>
           <CardContent className="p-4 sm:p-6">
             <Tabs defaultValue="profile">
@@ -357,14 +357,14 @@ export function DigitalProfileEditor() {
                     <Input value={form.username} onChange={(e) => set("username", e.target.value.toLowerCase().replace(/\s+/g, "-"), "username")} className="border-0 pl-0.5 shadow-none focus-visible:ring-0" maxLength={30} data-testid="profile-username" />
                   </div>
                 ))}
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {field("displayName", t("dprofile.name"), <Input value={form.displayName} onChange={(e) => set("displayName", e.target.value, "displayName")} maxLength={80} />)}
                   {field("designation", t("dprofile.designation"), <Input value={form.designation} onChange={(e) => set("designation", e.target.value, "designation")} maxLength={80} />)}
                   {field("company", t("dprofile.company"), <Input value={form.company} onChange={(e) => set("company", e.target.value, "company")} maxLength={100} />)}
                   {field("website", t("dprofile.websiteUrl"), <Input value={form.website} onChange={(e) => set("website", e.target.value, "website")} placeholder="https://" />)}
                 </div>
                 {field("about", t("dprofile.about"), <Textarea value={form.about} onChange={(e) => set("about", e.target.value, "about")} maxLength={400} rows={3} />)}
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   {(["phone", "whatsapp", "email"] as const).map((k) => {
                     const showKey = (k === "phone" ? "showPhone" : k === "whatsapp" ? "showWhatsapp" : "showEmail") as "showPhone" | "showWhatsapp" | "showEmail";
                     return (
@@ -381,9 +381,9 @@ export function DigitalProfileEditor() {
               <TabsContent value="links" className="mt-5 space-y-6">
                 <section className="space-y-3">
                   <h3 className="text-sm font-semibold">Social media</h3>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {SOCIAL_PLATFORMS.map((s) => (
-                      <label key={s.key} className="grid gap-1.5 text-sm">
+                      <label key={s.key} className="grid grid-cols-1 gap-1.5 text-sm">
                         <span className="flex items-center gap-2 font-medium"><BrandGlyph brand={s.key} className="size-4" /> {s.label}</span>
                         <Input value={form.socials[s.key as SocialKey] ?? ""} onChange={(e) => h.set((f) => (f ? { ...f, socials: { ...f.socials, [s.key]: e.target.value } } : f), `social:${s.key}`)} placeholder={s.placeholder} maxLength={300} data-testid={`profile-social-${s.key}`} />
                         {err(`socials.${s.key}`)}
@@ -430,7 +430,7 @@ export function DigitalProfileEditor() {
 
                 <section className="space-y-3">
                   <h3 className="text-sm font-semibold">Buttons on the card</h3>
-                  <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     {PROFILE_BUTTON_KEYS.map((k) => (
                       <label key={k} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
                         {BUTTON_LABELS[k]}
@@ -461,22 +461,22 @@ export function DigitalProfileEditor() {
                     })}
                   </div>
                 </section>
-                <section className="grid gap-4 sm:grid-cols-2">
-                  <label className="grid gap-1.5 text-sm">
+                <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label className="grid grid-cols-1 gap-1.5 text-sm">
                     <span className="font-medium">Accent colour</span>
                     <span className="flex items-center gap-2">
                       <input type="color" value={form.theme.accent} onChange={(e) => setTheme({ accent: e.target.value.toUpperCase() }, "accent")} className="size-9 cursor-pointer rounded-md border border-input bg-background p-0.5" aria-label="Accent colour" data-testid="profile-accent" />
                       <Input value={form.theme.accent} onChange={(e) => /^#[0-9a-fA-F]{6}$/.test(e.target.value) && setTheme({ accent: e.target.value.toUpperCase() }, "accent")} className="font-mono uppercase" maxLength={7} />
                     </span>
                   </label>
-                  <label className="grid gap-1.5 text-sm"><span className="font-medium">Background</span><Segmented value={form.theme.background} options={PROFILE_BACKGROUNDS} onChange={(v) => setTheme({ background: v })} testId="profile-bg" /></label>
-                  <label className="grid gap-1.5 text-sm"><span className="font-medium">Typography</span><Segmented value={form.theme.font} options={PROFILE_FONTS} onChange={(v) => setTheme({ font: v })} /></label>
-                  <label className="grid gap-1.5 text-sm"><span className="font-medium">Layout</span><Segmented value={form.theme.align} options={PROFILE_ALIGNS} onChange={(v) => setTheme({ align: v })} /></label>
-                  <label className="grid gap-1.5 text-sm"><span className="font-medium">Button shape</span><Segmented value={form.theme.buttonShape} options={PROFILE_BUTTON_SHAPES} onChange={(v) => setTheme({ buttonShape: v })} /></label>
-                  <label className="grid gap-1.5 text-sm"><span className="font-medium">Button style</span><Segmented value={form.theme.buttonStyle} options={PROFILE_BUTTON_STYLES} onChange={(v) => setTheme({ buttonStyle: v })} testId="profile-button-style" /></label>
-                  <label className="grid gap-1.5 text-sm"><span className="font-medium">Photo shape</span><Segmented value={form.theme.avatarShape} options={PROFILE_AVATAR_SHAPES} onChange={(v) => setTheme({ avatarShape: v })} /></label>
-                  <label className="grid gap-1.5 text-sm"><span className="font-medium">Cover height</span><Segmented value={form.theme.coverHeight} options={PROFILE_COVER_HEIGHTS} onChange={(v) => setTheme({ coverHeight: v })} /></label>
-                  <label className="grid gap-1.5 text-sm"><span className="font-medium">Shadow</span><Segmented value={form.theme.shadow} options={PROFILE_SHADOWS} onChange={(v) => setTheme({ shadow: v })} /></label>
+                  <label className="grid grid-cols-1 gap-1.5 text-sm"><span className="font-medium">Background</span><Segmented value={form.theme.background} options={PROFILE_BACKGROUNDS} onChange={(v) => setTheme({ background: v })} testId="profile-bg" /></label>
+                  <label className="grid grid-cols-1 gap-1.5 text-sm"><span className="font-medium">Typography</span><Segmented value={form.theme.font} options={PROFILE_FONTS} onChange={(v) => setTheme({ font: v })} /></label>
+                  <label className="grid grid-cols-1 gap-1.5 text-sm"><span className="font-medium">Layout</span><Segmented value={form.theme.align} options={PROFILE_ALIGNS} onChange={(v) => setTheme({ align: v })} /></label>
+                  <label className="grid grid-cols-1 gap-1.5 text-sm"><span className="font-medium">Button shape</span><Segmented value={form.theme.buttonShape} options={PROFILE_BUTTON_SHAPES} onChange={(v) => setTheme({ buttonShape: v })} /></label>
+                  <label className="grid grid-cols-1 gap-1.5 text-sm"><span className="font-medium">Button style</span><Segmented value={form.theme.buttonStyle} options={PROFILE_BUTTON_STYLES} onChange={(v) => setTheme({ buttonStyle: v })} testId="profile-button-style" /></label>
+                  <label className="grid grid-cols-1 gap-1.5 text-sm"><span className="font-medium">Photo shape</span><Segmented value={form.theme.avatarShape} options={PROFILE_AVATAR_SHAPES} onChange={(v) => setTheme({ avatarShape: v })} /></label>
+                  <label className="grid grid-cols-1 gap-1.5 text-sm"><span className="font-medium">Cover height</span><Segmented value={form.theme.coverHeight} options={PROFILE_COVER_HEIGHTS} onChange={(v) => setTheme({ coverHeight: v })} /></label>
+                  <label className="grid grid-cols-1 gap-1.5 text-sm"><span className="font-medium">Shadow</span><Segmented value={form.theme.shadow} options={PROFILE_SHADOWS} onChange={(v) => setTheme({ shadow: v })} /></label>
                   <label className="flex items-center justify-between gap-2 self-end rounded-lg border border-border px-3 py-2 text-sm">Card border <Switch checked={form.theme.border} onCheckedChange={(v) => setTheme({ border: v })} /></label>
                 </section>
                 <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">

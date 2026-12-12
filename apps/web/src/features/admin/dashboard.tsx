@@ -53,36 +53,28 @@ function QuickAccessCard({ card }: { card: QuickCardDef }) {
     <Link
       href={card.href}
       data-testid={`dashboard-card-${card.id}`}
-      className="group flex flex-col justify-between gap-6 rounded-xl border border-border bg-card p-5 transition-colors duration-150 hover:border-primary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="group flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3.5 transition-colors duration-150 hover:border-primary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:gap-6 sm:p-5"
     >
-      <div className="flex items-start justify-between gap-3">
-        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", TONE_ICON[card.tone])}>
+      <div className="flex items-start justify-between gap-2">
+        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg sm:size-10", TONE_ICON[card.tone])}>
           <Icon className="size-5" aria-hidden />
         </span>
-        <div className="flex items-center gap-2.5">
-          {card.metricLoading ? (
-            <span className="skeleton-shimmer h-5 w-14 rounded bg-muted" aria-hidden />
-          ) : card.metric ? (
-            <span
-              className="inline-flex items-baseline gap-1 text-right tabular-nums"
-              data-testid={`dashboard-metric-${card.id}`}
-            >
-              <span className="text-lg font-semibold leading-none tracking-tight text-foreground">
-                {card.metric.value}
-              </span>
-              <span className="text-xs text-muted-foreground">{card.metric.label}</span>
-            </span>
-          ) : null}
-          <ArrowUpRightIcon
-            className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary"
-            aria-hidden
-          />
-        </div>
+        <ArrowUpRightIcon
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary"
+          aria-hidden
+        />
       </div>
-
-      <h2 className="text-[15px] font-semibold tracking-tight text-foreground group-hover:text-primary">
-        {card.title}
-      </h2>
+      <div className="min-w-0">
+        <h2 className="truncate text-sm font-semibold tracking-tight text-foreground group-hover:text-primary sm:text-[15px]">{card.title}</h2>
+        {card.metricLoading ? (
+          <span className="skeleton-shimmer mt-1 block h-5 w-14 rounded bg-muted" aria-hidden />
+        ) : card.metric ? (
+          <p className="mt-0.5 flex items-baseline gap-1 tabular-nums" data-testid={`dashboard-metric-${card.id}`}>
+            <span className="text-lg font-semibold leading-none text-foreground">{card.metric.value}</span>
+            <span className="text-xs text-muted-foreground">{card.metric.label}</span>
+          </p>
+        ) : null}
+      </div>
     </Link>
   );
 }
@@ -241,9 +233,9 @@ export function AdminDashboard() {
       ) : null}
 
       {!ready ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 7 }, (_, i) => (
-            <div key={i} className="skeleton-shimmer h-36 rounded-xl border border-border bg-muted/60" />
+            <div key={i} className="skeleton-shimmer h-28 sm:h-36 rounded-xl border border-border bg-muted/60" />
           ))}
         </div>
       ) : cards.length === 0 ? (
@@ -256,7 +248,7 @@ export function AdminDashboard() {
         <section
           aria-label="Quick access"
           data-testid="admin-dashboard-cards"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
         >
           {cards.map((card) => (
             <QuickAccessCard key={card.id} card={card} />

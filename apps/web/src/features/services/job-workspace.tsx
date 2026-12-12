@@ -146,7 +146,7 @@ function EtaDialog({ job }: { job: Job }) {
           <DialogDescription>{t("job.eta.description")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="eta-date">{t("job.eta.dateLabel")}</Label>
             <Input
               id="eta-date"
@@ -157,7 +157,7 @@ function EtaDialog({ job }: { job: Job }) {
               data-testid="eta-date-input"
             />
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="eta-reason">{t("job.eta.reasonLabel")}</Label>
             <Input
               id="eta-reason"
@@ -330,10 +330,10 @@ function EstimateEditor({
             <PlusIcon /> {t("estimate.addLine")}
           </Button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="grid gap-1 text-[13px] font-medium">{t("estimate.discount")}<Input type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
-          <label className="grid gap-1 text-[13px] font-medium">{t("estimate.validUntil")}<Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></label>
-          <label className="grid gap-1 text-[13px] font-medium">{t("common.notes")}<Input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="grid grid-cols-1 gap-1 text-[13px] font-medium">{t("estimate.discount")}<Input type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
+          <label className="grid grid-cols-1 gap-1 text-[13px] font-medium">{t("estimate.validUntil")}<Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></label>
+          <label className="grid grid-cols-1 gap-1 text-[13px] font-medium">{t("common.notes")}<Input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         </div>
         {totals ? (
           <dl className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/50 p-3.5 text-sm sm:grid-cols-4">

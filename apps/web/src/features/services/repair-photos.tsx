@@ -263,7 +263,7 @@ function AddPhotosDialog({ serviceId, open, onOpenChange }: { serviceId: string;
               </div>
             </div>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Button type="button" variant="outline" className="press-effect h-14" onClick={() => void startCamera()} data-testid="open-camera">
                 <CameraIcon /> {t("photos.takePhoto")}
               </Button>

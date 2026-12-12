@@ -355,7 +355,7 @@ function ProductFormInner({ did, existing, dealer }: { did: string; existing: Pr
       ) : null}
 
       <Section index={1} title={t("sales.form.basic")} description={t("sales.form.basicHint")}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field id={id("title")} label={t("sales.form.title")} error={err("title")} className="sm:col-span-2">
             <Input {...a11y("title")} value={f.title} maxLength={120} placeholder={t("sales.form.titlePlaceholder")} onChange={(e) => set("title", e.target.value)} />
           </Field>
@@ -381,7 +381,7 @@ function ProductFormInner({ did, existing, dealer }: { did: string; existing: Pr
       </Section>
 
       <Section index={2} title={t("sales.form.specs")} description={t("sales.form.specsHint")}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {textSpec("processorBrand", "Intel / AMD / Apple")}
           {textSpec("processorModel", "Core i5-1135G7")}
           {textSpec("processorGeneration", "11th Gen")}
@@ -404,7 +404,7 @@ function ProductFormInner({ did, existing, dealer }: { did: string; existing: Pr
       </Section>
 
       <Section index={3} title={t("sales.form.pricing")} description={t("sales.form.pricingHint")}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field id={id("pricePaise")} label={t("sales.form.price")} error={err("pricePaise")}>
             <Input {...a11y("pricePaise")} type="number" inputMode="numeric" min="1" step="1" value={f.price} onChange={(e) => set("price", e.target.value)} />
           </Field>
@@ -430,7 +430,7 @@ function ProductFormInner({ did, existing, dealer }: { did: string; existing: Pr
       </Section>
 
       <Section index={5} title={t("sales.form.availabilityWarranty")}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field id={id("availability")} label={t("sales.form.availability")} error={err("availability")}>
             <select {...a11y("availability")} className={inputClassName} value={f.availability} onChange={(e) => set("availability", e.target.value as FormState["availability"])}>
               <option value="available">{t("sales.availability.available")}</option>
@@ -462,7 +462,7 @@ function ProductFormInner({ did, existing, dealer }: { did: string; existing: Pr
 
       <Section index={6} title={t("sales.form.contact")} description={t("sales.form.contactHint")}>
         {dealer ? (
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-muted-foreground">{t("sales.detail.dealer")}</dt>
               <dd className="font-medium">{dealer.businessName}</dd>

@@ -73,7 +73,7 @@ export default async function BlogPostPage({ params }: Props) {
       {related.length ? (
         <Section tinted>
           <h2 className="text-xl font-semibold">{t("blog.related")}</h2>
-          <ul className="mt-5 grid gap-5 sm:grid-cols-3">
+          <ul className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
             {related.map((p) => (
               <li key={p.id} className="rounded-xl border border-border bg-card p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-primary">{t(`blog.categories.${p.category}` as TranslationKey)}</p>

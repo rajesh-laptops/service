@@ -86,11 +86,11 @@ function LaptopPromotions() {
         <p className="text-sm text-muted-foreground">{t("promo.laptopsHint")}</p>
       </div>
       {products.status === "loading" ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton-shimmer h-28 rounded-2xl bg-muted" />)}</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton-shimmer h-28 rounded-2xl bg-muted" />)}</div>
       ) : !available.length ? (
         <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{t("promo.noLaptops")}</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {available.map((p) => (
             <div key={p.id} className="flex gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm">
               {p.images?.[0] ? (
@@ -180,13 +180,13 @@ export function OffersPage() {
           {error} <Button variant="link" onClick={() => void load()}>{t("common.retry")}</Button>
         </div>
       ) : !offers ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton-shimmer h-72 rounded-2xl bg-muted" />)}</div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton-shimmer h-72 rounded-2xl bg-muted" />)}</div>
       ) : !shown.length ? (
         <EmptyState icon={TagIcon} title={offers.length ? t("offers.noneInFilter") : t("offers.empty")} description={offers.length ? undefined : t("offers.emptyHint")} />
       ) : (
         <>
           <p className="text-sm font-semibold text-muted-foreground">{filter === "all" ? t("offers.recent") : t(`offers.status.${filter}`)}</p>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="offer-list">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="offer-list">
             {shown.map((o) => (
               <OfferCard key={o.id} offer={o} status={offerStatus(o, today)} onEdit={() => setEditing(o)} onShare={() => setSharing(o)} onChanged={() => void load()} />
             ))}
@@ -384,7 +384,7 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
   };
 
   const field = (k: keyof Draft, label: string, input: React.ReactNode, hint?: string) => (
-    <label className="grid gap-1.5 text-sm">
+    <label className="grid grid-cols-1 gap-1.5 text-sm">
       <span className="font-medium">{label}</span>
       {input}
       {errors[k] ? <span className="text-xs text-destructive">{errors[k]}</span> : hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
@@ -398,11 +398,11 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
           <DialogTitle>{offer ? t("offers.editTitle") : t("offers.create")}</DialogTitle>
           <DialogDescription>{t("offers.editorHint")}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,340px)]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_minmax(0,340px)]">
           <div className="space-y-4">
             {field("title", t("offers.fields.title"), <Input value={d.title} onChange={(e) => set("title", e.target.value)} maxLength={90} placeholder={t("offers.titlePlaceholder")} data-testid="offer-title" />)}
             {field("description", t("offers.fields.description"), <Textarea value={d.description} onChange={(e) => set("description", e.target.value)} rows={3} maxLength={600} />)}
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {field("discountType", t("offers.fields.discountType"), (
                 <select value={d.discountType} onChange={(e) => set("discountType", e.target.value as Draft["discountType"])} className="h-10 rounded-md border border-input bg-background px-3 text-sm" data-testid="offer-discount-type">
                   <option value="percent">{t("offers.discount.percent")}</option>
@@ -413,7 +413,7 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
               {d.discountType === "percent" ? field("discountPercent", t("offers.fields.percent"), <Input type="number" inputMode="numeric" min={1} max={95} value={d.discountPercent} onChange={(e) => set("discountPercent", e.target.value)} data-testid="offer-percent" />) : null}
               {d.discountType === "fixed" ? field("discountAmount", t("offers.fields.amount"), <Input inputMode="decimal" value={d.discountAmount} onChange={(e) => set("discountAmount", e.target.value)} placeholder="₹" />) : null}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {field("originalPrice", t("offers.fields.originalPrice"), <Input inputMode="decimal" value={d.originalPrice} onChange={(e) => set("originalPrice", e.target.value)} placeholder="₹ (optional)" />)}
               {field("offerPrice", t("offers.fields.offerPrice"), <Input inputMode="decimal" value={d.offerPrice} onChange={(e) => set("offerPrice", e.target.value)} placeholder="₹ (optional)" />)}
               {field("startsOn", t("offers.fields.startsOn"), <Input type="date" value={d.startsOn} onChange={(e) => set("startsOn", e.target.value)} data-testid="offer-start" />)}

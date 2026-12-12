@@ -56,7 +56,7 @@ export default async function RefurbishedPage() {
       </PageHero>
 
       <Section>
-        <div className="grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
+        <div className="grid grid-cols-1 items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.95fr_1.05fr]">
           <RefurbishedShowcaseImage
             src="/images/service-refurbished-laptops.jpg"
             alt="Quality-checked refurbished business laptops"
@@ -94,7 +94,7 @@ export default async function RefurbishedPage() {
           eyebrow={t("publicRefurbished.standardEyebrow")}
           title={t("publicRefurbished.standardTitle")}
         />
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((idx) => (
             <div key={idx} className="flex items-start gap-2.5 rounded-xl border border-border bg-card p-4 text-sm text-foreground shadow-xs">
               <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-primary" />

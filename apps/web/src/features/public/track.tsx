@@ -85,7 +85,7 @@ export function QuickTrack() {
 
   return (
     <form
-      className="grid gap-3 sm:grid-cols-[1fr_auto]"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]"
       data-testid="quick-track"
       onSubmit={(e) => {
         e.preventDefault();
@@ -334,10 +334,10 @@ export function TrackRepair({
         </p>
       ) : null}
 
-      <form onSubmit={onSubmit} noValidate className="grid gap-4" data-testid="track-form">
-        <div className="grid gap-1.5">
+      <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4" data-testid="track-form">
+        <div className="grid grid-cols-1 gap-1.5">
           <Label htmlFor="track-repair-id">{t("track.repairId")}</Label>
-          <div className="grid gap-2.5 sm:grid-cols-[1fr_auto]">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]">
             <Input
               id="track-repair-id"
               value={repairId}
@@ -355,7 +355,7 @@ export function TrackRepair({
           <p className="text-xs text-muted-foreground">{t("track.repairIdHint")}</p>
         </div>
         {linkKey && repairId === cleanedInitial ? null : (
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="track-phone">{t("track.phoneLabel")}</Label>
             <Input
               id="track-phone"
@@ -451,7 +451,7 @@ export function TrackRepair({
               </div>
             ) : null}
 
-            <dl className="mt-4 grid gap-3 border-t border-border pt-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+            <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
               {result.bookingDate ? (
                 <div className="space-y-0.5">
                   <dt className="text-muted-foreground">{t("track.bookingDate")}</dt>
@@ -643,7 +643,7 @@ export function TrackRepair({
                           <p className="text-xs leading-relaxed text-muted-foreground">
                             {t("track.approvalLinkRequiredBody")}
                           </p>
-                          <form onSubmit={applyManualToken} className="grid gap-2 pt-1 sm:grid-cols-[1fr_auto]">
+                          <form onSubmit={applyManualToken} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-[1fr_auto]">
                             <Label htmlFor={`approval-token-${e.id}`} className="sr-only">
                               {t("track.approvalTokenPasteLabel")}
                             </Label>

@@ -53,7 +53,7 @@ export default async function ServicesPage() {
         return (
           <Section key={group} tinted={groupIdx % 2 === 1}>
             <SectionHeading eyebrow={t("servicesPage.categoryPrefix", { num: `0${groupIdx + 1}` })} title={group} />
-            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((svc) => (
                 <article
                   key={svc.slug}

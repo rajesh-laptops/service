@@ -37,16 +37,16 @@ export function StatCard({
   return (
     <Card
       className={cn(
-        "animate-card-enter card-interactive p-4 sm:p-5",
+        "animate-card-enter card-interactive min-w-0 p-3.5 sm:p-5",
         className,
       )}
       data-testid={testId}
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
+        <p className="min-w-0 text-xs leading-snug font-medium text-muted-foreground sm:text-[13px]">{label}</p>
         <span
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-[10px] border",
+            "flex size-8 shrink-0 items-center justify-center rounded-[10px] border sm:size-9",
             TONE[tone],
           )}
         >
@@ -54,7 +54,7 @@ export function StatCard({
         </span>
       </div>
       <p
-        className="mt-2.5 text-[26px] leading-none font-semibold tracking-tight text-navy tabular-nums dark:text-foreground"
+        className="mt-2 text-[22px] leading-none sm:mt-2.5 sm:text-[26px] font-semibold tracking-tight text-navy tabular-nums dark:text-foreground"
         data-slot="stat-value"
       >
         {value}

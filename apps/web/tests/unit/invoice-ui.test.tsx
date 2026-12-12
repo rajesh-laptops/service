@@ -106,7 +106,7 @@ vi.mock("@/lib/api/client", async (orig) => ({
 }));
 
 import { AdminDashboard } from "@/features/admin/dashboard";
-import { InvoiceBuilderPage, InvoiceHistory, InvoiceIssuedPanel, invoiceWhatsappHref, normalizeIndianMobile, rupeesToPaise } from "@/features/invoices/invoices";
+import { InvoiceBuilderPage, InvoiceHistory, invoiceWhatsappHref, normalizeIndianMobile, rupeesToPaise } from "@/features/invoices/invoices";
 import { RepairDashboard } from "@/features/repairs/dashboard";
 
 const type = (el: HTMLElement, v: string) => fireEvent.change(el, { target: { value: v } });
@@ -225,28 +225,6 @@ describe("invoice form", () => {
     expect(href.startsWith("https://wa.me/919123456789?text=")).toBe(true);
   });
 
-  it("shows failed WhatsApp delivery status and retries cleanly via retryInvoiceWhatsApp", async () => {
-    renderWithProviders(
-      <InvoiceIssuedPanel
-        issued={{
-          invoiceId: "inv1",
-          code: "INV-2026-0009",
-          totalPaise: 250_000,
-          customerName: "Kiran",
-          customerPhone: "+919876543210",
-          shareToken: "tok_abc",
-          whatsappDelivery: { status: "failed", lastError: "Meta rate limit", templateName: "invoice_generated" },
-        }}
-      />,
-    );
-    expect(screen.getByTestId("wa-status-badge")).toHaveTextContent("Send failed");
-    expect(screen.getByTestId("invoice-whatsapp-status")).toHaveTextContent("Meta rate limit");
-    fireEvent.click(screen.getByTestId("invoice-whatsapp-retry"));
-    await waitFor(() => expect(state.commands.some((c) => c.name === "retryInvoiceWhatsApp" && c.input.invoiceId === "inv1")).toBe(true));
-    expect(screen.getByTestId("wa-status-badge")).toHaveTextContent("PDF sent");
-    expect(screen.queryByTestId("invoice-whatsapp-retry")).toBeNull();
-  });
-
   it("renders the Invoice button beside Register a laptop on RepairDashboard only when permitted", () => {
     state.profile = { uid: "staff1", role: "staff", permissions: ["services.create", "invoices.create"], displayName: "Staff" };
     const { unmount } = renderWithProviders(<RepairDashboard basePath="/staff/job-details" newHref="/staff/repair/new" />);
@@ -286,7 +264,7 @@ describe("invoice form", () => {
       />,
     );
     expect(await screen.findByTestId("invoice-issued")).toBeInTheDocument();
-    expect(screen.getByTestId("wa-status-badge")).toHaveTextContent("PDF sent");
+    expect(screen.getByTestId("invoice-whatsapp").getAttribute("href")).toMatch(/^https:\/\/wa\.me\//);
     expect(screen.getByTestId("invoice-download")).toBeInTheDocument();
   });
 

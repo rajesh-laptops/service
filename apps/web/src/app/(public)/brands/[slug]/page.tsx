@@ -41,7 +41,7 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
             <ArrowLeftIcon className="size-4" /> All Repair Services
           </Link>
 
-          <div className="mt-6 grid items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
+          <div className="mt-6 grid grid-cols-1 items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
             <div>
               <p className="text-xs font-semibold tracking-wider text-primary uppercase">Independent Multi-Brand Service · Karimnagar</p>
               <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -83,7 +83,7 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
 
       <Section>
         <SectionHeading eyebrow="Common Faults" title={`Typical ${brand.name} Repairs We Handle`} />
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {brand.commonRepairs.map((item) => (
             <li key={item} className="flex items-start gap-2.5 rounded-xl border border-border bg-card p-4 text-sm text-foreground shadow-xs">
               <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -95,7 +95,7 @@ export default async function BrandDetailPage({ params }: { params: Promise<{ sl
 
       <Section tinted>
         <SectionHeading eyebrow="All Services" title={`Available Services for ${brand.name} Laptops`} />
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {SERVICES_CATALOG.map((svc) => (
             <Link
               key={svc.slug}

@@ -103,7 +103,7 @@ export default async function KarimnagarLandingPage() {
 
       <Section>
         <SectionHeading eyebrow="Why customers choose us" title="Skilled, transparent laptop repair in Karimnagar" />
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             "Chip-level motherboard repair, not just part swapping",
             "Estimate first — work starts only after you approve it",
@@ -120,7 +120,7 @@ export default async function KarimnagarLandingPage() {
 
       <Section tinted>
         <SectionHeading eyebrow="Services" title="Laptop repair services in Karimnagar" />
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {services.map((svc) => (
             <li key={svc.slug}>
               <Link href={`/services/${svc.slug}`} className="liquid-card card-interactive block h-full rounded-2xl p-4">
@@ -134,7 +134,7 @@ export default async function KarimnagarLandingPage() {
       </Section>
 
       <Section>
-        <div className="grid gap-8 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           <div>
             <SectionHeading eyebrow="Brands" title="Brand laptop service in Karimnagar" />
             <ul className="mt-5 flex flex-wrap gap-2">
@@ -160,7 +160,7 @@ export default async function KarimnagarLandingPage() {
 
       <Section tinted>
         <SectionHeading eyebrow="FAQ" title="Laptop repair in Karimnagar — common questions" />
-        <div className="mt-6 grid gap-3 lg:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
           {FAQS.map((f) => (
             <details key={f.question} className="liquid-card group rounded-2xl p-4">
               <summary className="cursor-pointer list-none font-semibold text-navy marker:hidden dark:text-foreground">{f.question}</summary>

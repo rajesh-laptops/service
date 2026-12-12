@@ -158,7 +158,7 @@ export function WhatsAppComposer({
             {job.customerName} · {job.repairId ?? job.code}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 md:grid-cols-[1fr_minmax(0,300px)]">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_minmax(0,300px)]">
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-3" role="tablist" aria-label={t("wa.template")}>
               {WA_TEMPLATE_KEYS.map((k) => (
@@ -195,7 +195,7 @@ export function WhatsAppComposer({
             {link ? t("wa.manualSend", { phone: `+91 ${normalizeWaPhone(job.customerPhone)}` }) : t("wa.invalidPhone")}
           </p>
           <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs text-foreground" data-testid="wa-account-note">{t("wa.accountNote", { number: SHOP_WHATSAPP_NUMBER })}</p>
-          <div className="grid gap-2 sm:grid-cols-[auto_1fr_1fr]">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr_1fr]">
             <Button
               type="button"
               variant="outline"

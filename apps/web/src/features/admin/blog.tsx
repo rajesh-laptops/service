@@ -171,7 +171,7 @@ function Editor({ post }: { post: Row | null }) {
         </div>
       }
     >
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
         <Card>
           <CardContent className="space-y-4 pt-6">
             {field("title", t("blog.admin.titleField"), <Input id="blog-title" value={f.title} maxLength={140} onChange={(e) => set("title", e.target.value)} />)}

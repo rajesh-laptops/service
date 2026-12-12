@@ -56,7 +56,7 @@ async function serverProblems(): Promise<string[]> {
 export function AuthFrame({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
-    <div className="grid min-h-dvh bg-[linear-gradient(160deg,#ffffff_0%,#f4f8ff_55%,#eaf3ff_100%)] lg:grid-cols-[1.05fr_1fr] dark:bg-none">
+    <div className="grid grid-cols-1 min-h-dvh bg-[linear-gradient(160deg,#ffffff_0%,#f4f8ff_55%,#eaf3ff_100%)] lg:grid-cols-[1.05fr_1fr] dark:bg-none">
       <aside className="relative hidden overflow-hidden border-r border-border p-10 lg:flex lg:flex-col lg:justify-between">
         <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-[28rem] rounded-full bg-[radial-gradient(circle,rgba(8,117,225,0.16),transparent_65%)]" />
         <div aria-hidden className="pointer-events-none absolute -bottom-28 -left-16 size-[22rem] rounded-full bg-[radial-gradient(circle,rgba(244,119,33,0.12),transparent_65%)]" />
@@ -195,13 +195,13 @@ export function LoginScreen() {
           {problems.length ? <ul className="mt-2 list-disc space-y-1 pl-5 font-mono text-xs">{problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
         </div>
       ) : null}
-      <form onSubmit={submit} noValidate className="mt-6 grid gap-4" data-testid="login-form">
-        <div className="grid gap-1.5">
+      <form onSubmit={submit} noValidate className="mt-6 grid grid-cols-1 gap-4" data-testid="login-form">
+        <div className="grid grid-cols-1 gap-1.5">
           <Label htmlFor="email">{t("common.email")}</Label>
           <Input id="email" type="email" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" aria-invalid={!!errors.email || undefined} aria-describedby={errors.email ? "email-error" : undefined} />
           {errors.email ? <p id="email-error" className="text-xs text-destructive">{errors.email}</p> : null}
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid grid-cols-1 gap-1.5">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">{t("auth.password")}</Label>
             <Link href={`/forgot-password${EMAIL_RE.test(email.trim()) ? `?email=${encodeURIComponent(email.trim())}` : ""}`} className="text-xs font-medium text-primary hover:underline">{t("auth.forgot")}</Link>
@@ -268,9 +268,9 @@ export function ForgotPasswordScreen() {
           </div>
         </div>
       ) : (
-        <form onSubmit={submit} noValidate className="mt-6 grid gap-4" data-testid="forgot-form">
+        <form onSubmit={submit} noValidate className="mt-6 grid grid-cols-1 gap-4" data-testid="forgot-form">
           {error ? <p role="alert" className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive-soft-foreground">{error}</p> : null}
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="reset-email">{t("common.email")}</Label>
             <Input id="reset-email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
           </div>
@@ -398,7 +398,7 @@ export function InviteScreen({ token }: { token: string }) {
           </Button>
         </div>
       ) : (
-        <form onSubmit={submit} noValidate className="mt-6 grid gap-4" data-testid="invite-form">
+        <form onSubmit={submit} noValidate className="mt-6 grid grid-cols-1 gap-4" data-testid="invite-form">
           <div className="rounded-lg border border-border bg-muted/35 p-3.5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-medium text-foreground">{info.displayName}</p>
@@ -416,11 +416,11 @@ export function InviteScreen({ token }: { token: string }) {
             </p>
           </div>
           {error ? <p role="alert" className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive-soft-foreground">{error}</p> : null}
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="invite-email">{t("auth.confirmEmail")}</Label>
             <Input id="invite-email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="pw">{t("auth.newPassword")}</Label>
             <PasswordInput id="pw" value={password} onChange={setPassword} autoComplete="new-password" />
             {strength ? (
@@ -436,7 +436,7 @@ export function InviteScreen({ token }: { token: string }) {
               </div>
             ) : null}
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="pw2">{t("auth.confirmPassword")}</Label>
             <PasswordInput id="pw2" value={confirm} onChange={setConfirm} autoComplete="new-password" />
           </div>

@@ -122,7 +122,7 @@ export function BrandsStrip() {
 
       {/* Preview content: single interactive card OR all 7 brands grid */}
       {showAllDetails ? (
-        <div className="animate-tab-enter grid gap-5 md:grid-cols-2 lg:grid-cols-3" data-testid="brands-all-details">
+        <div className="animate-tab-enter grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3" data-testid="brands-all-details">
           {BRANDS_CATALOG.map((brand) => (
             <article
               key={brand.slug}
@@ -177,7 +177,7 @@ export function BrandsStrip() {
         <div
           key={selected.slug}
           role="tabpanel"
-          className="animate-tab-enter grid items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.9fr_1.1fr]"
+          className="animate-tab-enter grid grid-cols-1 items-stretch overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:grid-cols-[0.9fr_1.1fr]"
           data-testid="brand-detail-preview"
         >
           <div className="group relative min-h-[240px] overflow-hidden bg-muted">
@@ -215,7 +215,7 @@ export function BrandsStrip() {
             </h3>
             <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{selected.summary}</p>
 
-            <ul className="mt-5 grid gap-2 sm:grid-cols-2">
+            <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {selected.commonRepairs.map((repair) => (
                 <li
                   key={repair}
@@ -282,7 +282,7 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
   const status = getOpenStatusIST(info.workingHours);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" data-testid="visit-us">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" data-testid="visit-us">
       <div className="space-y-5 rounded-2xl border border-border bg-card p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
           <div>
@@ -332,7 +332,7 @@ export function VisitUs({ profile }: { profile: PublicProfile | null }) {
             <p className="font-medium text-foreground">{info.hoursLabel}</p>
             <details className="mt-1.5 text-xs text-muted-foreground">
               <summary className="cursor-pointer font-medium text-primary hover:underline">View day-by-day hours</summary>
-              <ul className="mt-2 grid gap-1 border-t border-border pt-2">
+              <ul className="mt-2 grid grid-cols-1 gap-1 border-t border-border pt-2">
                 {info.workingHours.map((h) => (
                   <li key={h.day} className="flex justify-between gap-4">
                     <span>{t(`weekdaysLong.${h.day}` as TranslationKey)}</span>
@@ -459,7 +459,7 @@ export function RefurbishedGrid({ items, bucket, whatsapp }: { items: Refurbishe
   const { t } = useI18n();
   const waNumber = whatsapp || BUSINESS_DEFAULTS.whatsappNumber;
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="refurbished-grid">
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="refurbished-grid">
       {items.map((l) => {
         const validImages = (Array.isArray(l.images) ? l.images : [])
           .map((img) => refurbishedImageUrl(bucket, img))
@@ -491,7 +491,7 @@ export function RefurbishedGrid({ items, bucket, whatsapp }: { items: Refurbishe
               <h3 className="text-base font-bold leading-snug text-foreground">
                 <Link href={href} className="hover:text-primary hover:underline">{l.title}</Link>
               </h3>
-              <dl className="grid gap-1 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs">
+              <dl className="grid grid-cols-1 gap-1 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs">
                 {l.processor ? (
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-muted-foreground">{t("refurbished.processor")}</dt>

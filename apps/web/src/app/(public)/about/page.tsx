@@ -30,7 +30,7 @@ export default async function AboutPage() {
       />
 
       <Section>
-        <div className="grid items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+        <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="flex flex-col justify-center space-y-4">
             <h2 className="text-2xl font-bold tracking-tight text-foreground">{t("aboutPage.storyHeading")}</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
@@ -66,7 +66,7 @@ export default async function AboutPage() {
 
       <Section tinted>
         <SectionHeading eyebrow={t("aboutPage.principlesEyebrow")} title={t("aboutPage.principlesTitle")} />
-        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[
             { icon: CpuIcon, title: t("aboutPage.p1Title"), body: t("aboutPage.p1Body") },
             { icon: ShieldCheckIcon, title: t("aboutPage.p2Title"), body: t("aboutPage.p2Body") },

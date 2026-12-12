@@ -35,12 +35,6 @@ import { uploadMediaObject } from "../media-storage";
 import { renderProductInvoicePdf, type ProductInvoicePdfInput } from "../pdf/product-invoice";
 import { getSettings } from "../settings";
 import { addTimeline, serviceRef } from "../timeline";
-import {
-  deliverInvoiceWhatsApp,
-  formatWhatsAppPhoneDigits,
-  initialWhatsAppDeliveryState,
-  type WhatsAppDeliveryState,
-} from "../whatsapp/invoice-delivery";
 
 export const PRODUCT_INVOICES = "productInvoices";
 export const REFURBISHED_SALES = "refurbishedSales";
@@ -58,7 +52,6 @@ export interface ProductInvoiceDoc extends Omit<ProductInvoicePdfInput, "issuedA
   pdfPath: string | null;
   /** Secret for the customer's PDF link (sent on WhatsApp). */
   shareToken: string;
-  whatsappDelivery?: WhatsAppDeliveryState | null;
   clientRequestId: string;
   createdBy: Actor;
   cancelledReason?: string | null;
@@ -148,7 +141,6 @@ function invoiceDoc(
     listingId: o.listingId ?? null,
     pdfPath: null,
     shareToken: randomBytes(24).toString("base64url"),
-    whatsappDelivery: initialWhatsAppDeliveryState(formatWhatsAppPhoneDigits(o.customerPhone)),
     clientRequestId: o.clientRequestId,
     createdBy: o.actor,
   };
@@ -184,7 +176,6 @@ export interface InvoiceSummary {
   customerName: string;
   customerPhone: string;
   shareToken: string;
-  whatsappDelivery: WhatsAppDeliveryState | null;
   duplicate: boolean;
 }
 const summary = (d: ProductInvoiceDoc, duplicate: boolean): InvoiceSummary => ({
@@ -195,7 +186,6 @@ const summary = (d: ProductInvoiceDoc, duplicate: boolean): InvoiceSummary => ({
   customerName: d.customerName,
   customerPhone: d.customerPhone,
   shareToken: d.shareToken,
-  whatsappDelivery: d.whatsappDelivery ?? null,
   duplicate,
 });
 
@@ -235,16 +225,7 @@ export async function createInvoice(ctx: CommandContext, input: z.output<typeof 
     writeAudit(tx, { action: "invoice.create", actor, targetType: "productInvoice", targetId: ref.id, summary: `${number.code} · ${input.customerName} · ${totals.totalPaise / 100}`, after: { totalPaise: totals.totalPaise, paymentStatus: input.paymentStatus }, requestId: ctx.requestId });
     return summary(doc, false);
   });
-  if (!out.duplicate) {
-    const pdf = await storePdf(out.invoiceId);
-    const whatsappDelivery = await deliverInvoiceWhatsApp({
-      invoiceId: out.invoiceId,
-      pdfBytes: pdf.bytes,
-      actor,
-      requestId: ctx.requestId,
-    });
-    return { ...out, whatsappDelivery };
-  }
+  if (!out.duplicate) await storePdf(out.invoiceId);
   return out;
 }
 
@@ -375,7 +356,6 @@ export interface InvoiceListRow {
   createdBy: string;
   issuedAtMs: number;
   shareToken: string;
-  whatsappDelivery: WhatsAppDeliveryState | null;
 }
 
 /** Admin / staff with invoices.view: all invoices. Other staff: the invoices they created. */
@@ -418,8 +398,7 @@ export async function listInvoices(ctx: CommandContext, input: z.output<typeof l
       createdBy: d.createdBy?.name ?? "",
       issuedAtMs: d.issuedAt?.toMillis?.() ?? 0,
       shareToken: d.shareToken,
-      whatsappDelivery: d.whatsappDelivery ?? null,
-    };
+        };
   });
   rows.sort((a, b) => b.issuedAtMs - a.issuedAtMs);
   return { invoices: rows, scope: all ? "all" : "mine" };
@@ -491,7 +470,6 @@ export async function recordRefurbishedSale(ctx: CommandContext, input: z.output
         invoiceCode: s.invoiceCode,
         totalPaise: s.totalPaise,
         shareToken: (existingInv.get("shareToken") as string) ?? "",
-        whatsappDelivery: (existingInv.get("whatsappDelivery") as WhatsAppDeliveryState | undefined) ?? null,
         duplicate: true,
       };
     }
@@ -553,18 +531,9 @@ export async function recordRefurbishedSale(ctx: CommandContext, input: z.output
     // Stock updates automatically: the laptop leaves the website at once.
     tx.update(listingRef, { status: "sold", soldSaleId: saleRef.id, soldAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
     writeAudit(tx, { action: "refurbished.sale", actor, targetType: "refurbishedSale", targetId: saleRef.id, summary: `${saleNo.code}: ${String(l.title)} → ${input.customerName} · ${totals.totalPaise / 100}`, after: { invoice: invNo.code, paymentStatus: input.paymentStatus }, requestId: ctx.requestId });
-    return { saleId: saleRef.id, code: saleNo.code, invoiceId: invRef.id, invoiceCode: invNo.code, totalPaise: totals.totalPaise, shareToken: inv.shareToken, whatsappDelivery: inv.whatsappDelivery ?? null, duplicate: false };
+    return { saleId: saleRef.id, code: saleNo.code, invoiceId: invRef.id, invoiceCode: invNo.code, totalPaise: totals.totalPaise, shareToken: inv.shareToken, duplicate: false };
   });
-  if (!out.duplicate) {
-    const pdf = await storePdf(out.invoiceId);
-    const whatsappDelivery = await deliverInvoiceWhatsApp({
-      invoiceId: out.invoiceId,
-      pdfBytes: pdf.bytes,
-      actor,
-      requestId: ctx.requestId,
-    });
-    return { ...out, whatsappDelivery };
-  }
+  if (!out.duplicate) await storePdf(out.invoiceId);
   return out;
 }
 
@@ -606,7 +575,6 @@ export async function listRefurbishedSales(ctx: CommandContext) {
         soldAtMs: s.soldAt?.toMillis?.() ?? 0,
         soldAt: undefined,
         shareToken: inv?.shareToken ?? "",
-        whatsappDelivery: inv?.whatsappDelivery ?? null,
       };
     }),
   };
@@ -623,25 +591,4 @@ export async function getInvoiceShare(ctx: CommandContext, input: z.output<typeo
   return summary(d, false);
 }
 
-/** Retries automatic WhatsApp PDF delivery for a failed or previously unconfigured invoice (never duplicates sent invoices). */
-export async function retryInvoiceWhatsApp(ctx: CommandContext, input: z.output<typeof invoiceRefSchema>) {
-  const c = ctx.caller;
-  if (!c) throw forbidden();
-  if (!isAdmin(c) && !(c.role === "staff" && (c.permissions.includes("invoices.create") || c.permissions.includes("sales.create")))) {
-    throw forbidden("You don't have permission to send invoices.");
-  }
-  const snap = await invoices().doc(input.invoiceId).get();
-  if (!snap.exists) throw notFound("Invoice");
-  const d = snap.data() as ProductInvoiceDoc;
-  const canAccess =
-    isAdmin(c) ||
-    (c.role === "staff" && (c.permissions.includes("invoices.view") || c.permissions.includes("sales.view") || d.createdBy?.uid === c.uid));
-  if (!canAccess) throw notFound("Invoice");
-  const whatsappDelivery = await deliverInvoiceWhatsApp({
-    invoiceId: input.invoiceId,
-    actor: actorOf(ctx),
-    requestId: ctx.requestId,
-  });
-  return { invoiceId: input.invoiceId, whatsappDelivery };
-}
 

@@ -70,7 +70,7 @@ export function AdminReviews() {
 
   return (
     <PortalPage title={t("nav.items.reviews")} description={t("adminReviews.description")}>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <GbpCard status={status} onChange={refresh} />
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2"><FileTextIcon className="size-5" /> {t("adminReviews.historicalTitle")}</CardTitle></CardHeader>

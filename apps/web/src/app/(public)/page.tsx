@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { GooglePlaceReviews } from "@/features/public/google-place-reviews";
 import {
   ArrowRightIcon,
   BatteryChargingIcon,
@@ -126,7 +125,7 @@ export default async function HomePage() {
           aria-hidden="true"
           className="pointer-events-none absolute bottom-[-10rem] left-[-8rem] size-[26rem] rounded-full bg-[radial-gradient(circle,rgba(244,119,33,0.06),transparent_70%)]"
         />
-        <div className="animate-page-enter relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[1.03fr_0.97fr] lg:gap-12 lg:py-16">
+        <div className="animate-page-enter relative mx-auto grid grid-cols-1 max-w-7xl items-center gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[1.03fr_0.97fr] lg:gap-12 lg:py-16">
           <div>
             <h1 className="text-[2.35rem] leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
               <span className="block text-navy dark:text-foreground">{t("homeV2.title1")}</span>
@@ -356,7 +355,6 @@ export default async function HomePage() {
             </Button>
           </div>
         </div>
-        <GooglePlaceReviews className="mt-8" />
         <div className="mt-8">
           <LiveHomeReviewsSection
             initialGoogleReviews={reviewsData.reviews}
@@ -450,7 +448,7 @@ export default async function HomePage() {
 
       {/* 5. WHY CHOOSE US (Zero-gap full-height image container) */}
       <Section>
-        <div className="grid items-stretch gap-8 lg:grid-cols-[0.92fr_1.08fr]">
+        <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-[0.92fr_1.08fr]">
           <div className="group relative hidden min-h-[260px] overflow-hidden rounded-[1.5rem] shadow-card ring-1 ring-border lg:block">
             {/* eslint-disable-next-line @next/next/no-img-element -- local static asset */}
             <img
@@ -463,7 +461,7 @@ export default async function HomePage() {
           </div>
           <div className="flex flex-col justify-center">
             <SectionHeading eyebrow={t("homeV2.whyEyebrow")} title={t("homeV2.whyTitle")} />
-            <div className="mt-5 grid gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4">
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4">
               {[
                 { icon: CpuIcon, title: t("homePage.highlight1Title"), body: t("homePage.highlight1Body") },
                 { icon: ShieldCheckIcon, title: t("homePage.highlight2Title"), body: t("homePage.highlight2Body") },
@@ -505,7 +503,7 @@ export default async function HomePage() {
           title={t("homeHero.processTitle")}
           description={t("homePage.processDesc")}
         />
-        <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <ol className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {PROCESS_STEP_KEYS.map((step, i) => (
             <li
               key={step.num}
@@ -522,7 +520,7 @@ export default async function HomePage() {
 
       {/* 8. ABOUT RAJESH LAPTOP REPAIRS (Zero-gap full-height lab image) */}
       <Section>
-        <div className="grid items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+        <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="flex flex-col justify-center space-y-4">
             <SectionHeading
               eyebrow={t("homeHero.aboutEyebrow")}

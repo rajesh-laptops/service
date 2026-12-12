@@ -25,7 +25,7 @@ export function CustomerReviewList({ reviews }: { reviews: PublicCustomerReview[
   const { t, locale } = useI18n();
   if (!reviews.length) return <p className="text-sm text-muted-foreground">{t("customerReviews.empty")}</p>;
   return (
-    <ul className="grid gap-4 sm:grid-cols-2" data-testid="customer-review-list">
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2" data-testid="customer-review-list">
       {reviews.map((r) => (
         <li
           key={r.id}

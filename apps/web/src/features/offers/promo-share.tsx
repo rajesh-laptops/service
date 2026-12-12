@@ -119,7 +119,7 @@ export function PromoShareDialog({ title, subtitle, message, progressKey, onClos
           ))}
         </div>
 
-        <div className="grid gap-4 md:grid-cols-[1fr_minmax(0,300px)]">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_minmax(0,300px)]">
           <div className="space-y-3">
             <Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} className="text-sm" data-testid="promo-text" />
             <div className="flex flex-wrap gap-2">
@@ -143,7 +143,7 @@ export function PromoShareDialog({ title, subtitle, message, progressKey, onClos
                 ) : null}
                 <Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("offers.mobileOptional")} data-testid="promo-phone" />
                 {phone && !digits ? <p className="text-xs text-destructive">{t("wa.invalidPhone")}</p> : null}
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <Button asChild size="lg" className="h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b]" disabled={!digits}>
                     <a href={digits ? waApp(digits, personal(q && !/\d/.test(q) ? q : "")) : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!digits}><SmartphoneIcon className="size-4" /> {t("wa.open")}</a>
                   </Button>
@@ -204,7 +204,7 @@ export function PromoShareDialog({ title, subtitle, message, progressKey, onClos
             {mode === "group" ? (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">{t("promo.groupHint")}</p>
-                <div className="grid gap-2 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <Button asChild size="lg" className="h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b]" data-testid="promo-group-app">
                     <a href={waApp(null, text)} target="_blank" rel="noopener noreferrer"><SmartphoneIcon className="size-4" /> {t("wa.open")}</a>
                   </Button>

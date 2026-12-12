@@ -116,7 +116,7 @@ export function MediaGalleryGrid({ items, bucket }: { items: MediaItemDoc[]; buc
           {t("gallery.noMatch")}
         </p>
       ) : (
-        <div className="animate-tab-enter grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="animate-tab-enter grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => {
             if (item.type === "instagram") return <InstagramEmbedCard key={item.id} item={item} />;
             const mediaUrl = publicStorageUrl(bucket, item.storagePath);

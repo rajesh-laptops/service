@@ -65,7 +65,7 @@ export default async function RefurbishedDetailsPage({ params }: { params: Promi
       <Link href="/refurbished" className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
         <ArrowLeftIcon className="size-4" /> {t("publicRefurbished.title")}
       </Link>
-      <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr]" data-testid="refurb-details">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_1fr]" data-testid="refurb-details">
         <RefurbishedGallery images={images} title={l.title} />
         <div className="space-y-5">
           <div>
@@ -97,7 +97,7 @@ export default async function RefurbishedDetailsPage({ params }: { params: Promi
               <p className="mt-1 text-sm whitespace-pre-line text-muted-foreground">{l.conditionNotes}</p>
             </div>
           ) : null}
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button asChild size="lg" className="bg-success text-success-foreground hover:bg-success/90">
               <a href={waHref(info.whatsappNumber, t("refurbished.enquiry", { title: l.title }))} target="_blank" rel="noreferrer"><MessageCircleIcon className="size-4" /> {t("refurbished.enquireWhatsapp")}</a>
             </Button>

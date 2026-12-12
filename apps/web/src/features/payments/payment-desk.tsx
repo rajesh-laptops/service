@@ -94,7 +94,7 @@ export function PaymentDesk() {
   const balance = r ? Math.max(0, r.chargesPaise - r.paidPaise) : 0;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" data-testid="payment-desk">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" data-testid="payment-desk">
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base">{t("paymentDesk.selectTitle")}</CardTitle>

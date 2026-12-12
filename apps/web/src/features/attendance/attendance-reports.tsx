@@ -94,8 +94,8 @@ function buildRows(
       const rec = r
         ? {
             date,
-            checkInMinute: istMinuteOfDay(r.checkInAt?.toDate()),
-            checkOutMinute: istMinuteOfDay(r.checkOutAt?.toDate()),
+            checkInMinute: (r.checkInAt ? istMinuteOfDay(r.checkInAt.toDate()) : null),
+            checkOutMinute: (r.checkOutAt ? istMinuteOfDay(r.checkOutAt.toDate()) : null),
             workedMinutes: r.workedMinutes ?? 0,
             statusOverride: r.statusOverride ?? null,
             autoUnconfirmed: r.checkInMethod === "auto" && !r.corrected,
@@ -156,7 +156,8 @@ export function AttendanceReports({
   const policy = externalPolicy ?? livePolicy.policy;
   const policyLoading = hasExternalPolicy ? Boolean(externalPolicyLoading) : livePolicy.loading;
 
-  const [view, setView] = useState<View>("month");
+  // Staff see their week by default (a month is 31 rows on a phone); admins start with the month.
+  const [view, setView] = useState<View>(scope === "self" ? "week" : "month");
   const [anchor, setAnchor] = useState(() => toBusinessDateKey(new Date()));
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -296,7 +297,7 @@ export function AttendanceReports({
         <div className="space-y-1">
           <CardTitle>{t("attReport.title")}</CardTitle>
           <CardDescription>
-            {formatClock12(policy.shiftStartMin)}–{formatClock12(policy.shiftEndMin)} ({standardHours}h) · Half day &lt; {halfDayHours}h · Monthly basis: {policy.monthlyWorkingDays} working days (Sundays &amp; holidays excluded)
+            {formatClock12(policy.shiftStartMin)}–{formatClock12(policy.shiftEndMin)} ({standardHours}h) · Half day &lt; {halfDayHours}h<span className="hidden sm:inline"> · Monthly basis: {policy.monthlyWorkingDays} working days</span>
           </CardDescription>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
@@ -525,9 +526,6 @@ export function AttendanceReports({
           </>
         )}
 
-        <p className="text-xs text-muted-foreground">
-          Reports evaluate recorded check-in/out times and admin overrides using the active policy ({policy.monthlyWorkingDays} monthly working days). Historical check-in/out timestamps are never overwritten when policy settings change.
-        </p>
       </CardContent>
     </Card>
   );
@@ -543,7 +541,7 @@ function DayBreakdownList({
   statusLabel: (s: AttendanceDayStatus) => string;
 }) {
   return (
-    <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
       {days.map(({ evalResult: d, record }) => (
         <li key={d.date} className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-card px-2.5 py-2 text-xs">
           <div className="min-w-0">
@@ -597,6 +595,9 @@ export function AttendancePolicyEditor({
   const { settings, policy, loading } = shared ?? live;
   const save = useCommand("updateBusinessSettings", { success: t("common.saved") });
   const year = Number(toBusinessDateKey(new Date()).slice(0, 4));
+  // Settings are changed rarely: closed by default so the attendance page stays short.
+  const [open, setOpen] = useState(false);
+  const [showNational, setShowNational] = useState(false);
   const [draft, setDraft] = useState<null | {
     shiftStart: string;
     shiftEnd: string;
@@ -720,16 +721,15 @@ export function AttendancePolicyEditor({
 
   return (
     <Card data-testid="attendance-policy">
-      <CardHeader>
-        <div className="space-y-1">
+      <CardHeader className="p-0">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-6 py-4 text-left" data-testid="attendance-policy-toggle">
           <CardTitle>{t("attPolicy.title")}</CardTitle>
-          <CardDescription>
-            Configure working hours, thresholds, weekly offs, and holidays. Changes apply to report calculations immediately without overwriting historical check-in/check-out records.
-          </CardDescription>
-        </div>
+          <ChevronDownIcon className={cn("size-5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden="true" />
+        </button>
       </CardHeader>
+      {open ? (
       <CardContent className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label={t("attPolicy.shiftStart")}>
             <Input type="time" value={d.shiftStart} onChange={(e) => set({ shiftStart: e.target.value })} />
           </Field>
@@ -779,7 +779,12 @@ export function AttendancePolicyEditor({
             <Switch checked={d.includeNationalHolidays} onCheckedChange={(v) => set({ includeNationalHolidays: v })} />
           </label>
           {d.includeNationalHolidays ? (
-            <ul className="grid gap-1.5 sm:grid-cols-2">
+            <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => setShowNational((v) => !v)} aria-expanded={showNational}>
+              {showNational ? "Hide holiday list" : `Show holiday list (${national.length})`}
+            </button>
+          ) : null}
+          {d.includeNationalHolidays && showNational ? (
+            <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {national.map((h) => {
                 const working = d.workingOnHolidays.includes(h.date);
                 return (
@@ -856,7 +861,7 @@ export function AttendancePolicyEditor({
           </div>
 
           {d.extraHolidays.length > 0 ? (
-            <ul className="grid gap-1.5 sm:grid-cols-2" data-testid="shop-holidays-list">
+            <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2" data-testid="shop-holidays-list">
               {d.extraHolidays.map((h) => (
                 <li key={h.date} className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs">
                   <span className="min-w-0 truncate">
@@ -917,13 +922,14 @@ export function AttendancePolicyEditor({
           </Button>
         </div>
       </CardContent>
+      ) : null}
     </Card>
   );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="grid gap-1.5 text-sm">
+    <label className="grid grid-cols-1 gap-1.5 text-sm">
       <span className="font-medium text-foreground">{label}</span>
       {children}
     </label>

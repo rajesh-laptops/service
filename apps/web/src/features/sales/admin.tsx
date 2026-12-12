@@ -115,7 +115,7 @@ export function AdminLaptopReview({ productId }: { productId: string }) {
     <PortalPage title={t("sales.admin.reviewTitle")} description={p.title} actions={back}>
       <ReviewActions p={p} />
       <ProductSummary p={p} portal="admin" />
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t("sales.detail.dealer")}</CardTitle>

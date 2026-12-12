@@ -253,7 +253,7 @@ function RepairRow({ job, basePath, locale, canUpdate, canDelete }: { job: Job; 
   return (
     <article className="animate-card-enter rounded-2xl border border-border bg-card p-3.5 shadow-sm transition-shadow hover:shadow-md sm:p-4" data-testid="repair-row">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Link href={`${basePath}/${job.id}`} className="grid min-w-0 flex-1 gap-x-4 gap-y-1 sm:grid-cols-[120px_1fr_1fr]">
+        <Link href={`${basePath}/${job.id}`} className="grid grid-cols-1 min-w-0 flex-1 gap-x-4 gap-y-1 sm:grid-cols-[120px_1fr_1fr]">
           <div>
             <p className="font-mono text-sm font-bold text-primary">{job.repairId ?? job.code}</p>
             <p className="text-[11px] text-muted-foreground">{job.createdAt?.toDate ? formatDate(job.createdAt.toDate(), locale) : ""}</p>
@@ -267,36 +267,43 @@ function RepairRow({ job, basePath, locale, canUpdate, canDelete }: { job: Job; 
             <p className="truncate text-xs text-muted-foreground">{problemSummary(job.problems, job.problemDescription) || "—"}</p>
           </div>
         </Link>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span title={`Internal step: ${t(`status.service.${job.status}` as never)}`}><CustomerStatusBadge status={job.status} /></span>
-          <Button asChild variant="ghost" size="icon-sm" aria-label={t("repairs.actions.view")} title={t("repairs.actions.view")}>
-            <Link href={`${basePath}/${job.id}`}><EyeIcon /></Link>
-          </Button>
-          {canUpdate ? <EditRepairDialog job={job} /> : null}
-          {canUpdate && !done ? (
-            <Button variant="outline" size="sm" onClick={() => setStageOpen(true)} data-testid="repair-update-status">
-              <RefreshCwIcon /> {t("repairs.actions.status")}
-            </Button>
-          ) : null}
-          <Button variant="ghost" size="icon-sm" onClick={() => setHistoryOpen(true)} aria-label={t("repairs.actions.history")} title={t("repairs.actions.history")} data-testid="repair-history">
-            <HistoryIcon />
-          </Button>
-          <WhatsAppButton job={job} serviceId={job.id} />
-          {canDelete ? (
-            <ActionDialog
-              command="deleteServiceJob"
-              title={t("jobDelete.title")}
-              description={t("jobDelete.body")}
-              triggerLabel={<><Trash2Icon /><span className="sr-only">{t("jobDelete.button")}</span></>}
-              triggerVariant="ghost"
-              triggerSize="icon-sm"
-              triggerTestId="repair-delete"
-              schema={S.deleteServiceJobSchema}
-              extra={{ serviceId: job.id }}
-              success={t("jobDelete.done")}
-              fields={[{ name: "reason", label: t("common.reason"), type: "text", required: true }]}
-            />
-          ) : null}
+        {/* Phones: status + small icon actions on one line, the two main actions as full-width buttons. */}
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-1.5">
+          <div className="flex items-center justify-between gap-1.5">
+            <span title={`Internal step: ${t(`status.service.${job.status}` as never)}`}><CustomerStatusBadge status={job.status} /></span>
+            <div className="flex items-center gap-0.5">
+              <Button asChild variant="ghost" size="icon-sm" aria-label={t("repairs.actions.view")} title={t("repairs.actions.view")}>
+                <Link href={`${basePath}/${job.id}`}><EyeIcon /></Link>
+              </Button>
+              {canUpdate ? <EditRepairDialog job={job} /> : null}
+              <Button variant="ghost" size="icon-sm" onClick={() => setHistoryOpen(true)} aria-label={t("repairs.actions.history")} title={t("repairs.actions.history")} data-testid="repair-history">
+                <HistoryIcon />
+              </Button>
+              {canDelete ? (
+                <ActionDialog
+                  command="deleteServiceJob"
+                  title={t("jobDelete.title")}
+                  description={t("jobDelete.body")}
+                  triggerLabel={<><Trash2Icon /><span className="sr-only">{t("jobDelete.button")}</span></>}
+                  triggerVariant="ghost"
+                  triggerSize="icon-sm"
+                  triggerTestId="repair-delete"
+                  schema={S.deleteServiceJobSchema}
+                  extra={{ serviceId: job.id }}
+                  success={t("jobDelete.done")}
+                  fields={[{ name: "reason", label: t("common.reason"), type: "text", required: true }]}
+                />
+              ) : null}
+            </div>
+          </div>
+          <div className="flex gap-2 *:flex-1 lg:*:flex-none">
+            {canUpdate && !done ? (
+              <Button variant="outline" size="sm" onClick={() => setStageOpen(true)} data-testid="repair-update-status">
+                <RefreshCwIcon /> {t("repairs.actions.status")}
+              </Button>
+            ) : null}
+            <WhatsAppButton job={job} serviceId={job.id} />
+          </div>
         </div>
       </div>
       {historyOpen ? <HistoryDialog job={job} open={historyOpen} onOpenChange={setHistoryOpen} /> : null}

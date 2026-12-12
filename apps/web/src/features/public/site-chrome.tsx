@@ -135,7 +135,7 @@ export function SiteHeader() {
           aria-label={t("site.nav.label")}
         >
           <div className="mx-auto max-w-7xl">
-            <div className="grid sm:grid-cols-2 xl:grid-cols-4 xl:gap-x-6 xl:pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 xl:gap-x-6 xl:pt-2">
               {NAV_LINKS.map((l) => {
                 const active = l.href === "/" ? pathname === "/" : pathname === l.href || pathname.startsWith(`${l.href}/`);
                 return (

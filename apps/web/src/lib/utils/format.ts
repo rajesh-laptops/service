@@ -109,6 +109,7 @@ export function hourInBusinessTimezone(value: DateInput = new Date()): number {
 }
 
 /** Minutes since midnight (0–1439) in Asia/Kolkata. */
+/** Minutes since midnight in IST. Pass a date explicitly: with no argument it means "now". */
 export function istMinuteOfDay(value: DateInput = new Date()): number {
   const parts = HHMM_FMT_IST.formatToParts(toDate(value));
   const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
@@ -180,4 +181,13 @@ export function formatRelative(
     addSuffix: true,
     locale: DATE_FNS_LOCALES[locale],
   });
+}
+
+/** "12 Dec 2026" or "12 – 14 Dec 2026" for leave ranges given as YYYY-MM-DD (IST business dates). */
+export function formatDateRange(from: string, to: string, locale = "en-IN"): string {
+  const d = (k: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...o, timeZone: "UTC" }).format(new Date(`${k}T00:00:00Z`));
+  const full: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+  if (!from || !to || from === to) return d(from || to, full);
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${d(from, { day: "numeric" })} – ${d(to, full)}`;
+  return `${d(from, { day: "numeric", month: "short" })} – ${d(to, full)}`;
 }

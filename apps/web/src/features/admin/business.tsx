@@ -220,14 +220,14 @@ export function AdminReports() {
     <PortalPage title={t("nav.items.reports")} description={t("reports.description")}>
       <Card>
         <CardContent className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-[13px] font-medium">{t("reports.type")}
+          <label className="grid grid-cols-1 gap-1 text-[13px] font-medium">{t("reports.type")}
             <Select value={type} onValueChange={(v) => setType(v as typeof type)}>
               <SelectTrigger className="w-56" data-testid="report-type"><SelectValue /></SelectTrigger>
               <SelectContent>{REPORTS.map((r) => <SelectItem key={r} value={r}>{t(`reports.types.${r}`)}</SelectItem>)}</SelectContent>
             </Select>
           </label>
-          <label className="grid gap-1 text-[13px] font-medium">{t("common.from")}<Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label className="grid gap-1 text-[13px] font-medium">{t("common.to")}<Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
+          <label className="grid grid-cols-1 gap-1 text-[13px] font-medium">{t("common.from")}<Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="grid grid-cols-1 gap-1 text-[13px] font-medium">{t("common.to")}<Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
           <Button disabled={pending} data-testid="run-report" onClick={async () => { const r = await run({ type, from, to }); if (r.ok) setResult(r.data); }}>
             <PlayIcon /> {pending ? t("common.loading") : t("reports.run")}
           </Button>
@@ -236,7 +236,7 @@ export function AdminReports() {
       </Card>
       {!result ? <Card><EmptyState icon={BarChart3Icon} title={t("reports.prompt")} /></Card> : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="report-summary">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="report-summary">
             {Object.entries(result.summary).map(([k, v]) => (
               <Card key={k} className="p-4"><p className="text-xs text-muted-foreground">{k}</p><p className="text-xl font-semibold tabular-nums">{v}</p></Card>
             ))}

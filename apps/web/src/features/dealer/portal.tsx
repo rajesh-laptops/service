@@ -25,7 +25,6 @@ import {
   PackageIcon,
   PlusIcon,
   ReceiptIcon,
-  SendIcon,
   ShoppingBagIcon,
   ShoppingCartIcon,
   StoreIcon,
@@ -117,21 +116,11 @@ export function DealerDashboard() {
     <PortalPage
       title={dealer.data?.businessName ?? t("nav.items.dashboard")}
       description={dealer.data ? `${dealer.data.code} · ${dealer.data.ownerName}` : undefined}
-      actions={
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link href="/dealer/catalogue"><ShoppingBagIcon /> {t("nav.items.catalogue")}</Link>
-          </Button>
-          <Button asChild>
-            <Link href="/dealer/submit-laptop"><SendIcon /> {t("nav.items.submitLaptop")}</Link>
-          </Button>
-        </div>
-      }
     >
       <DealerSalesOverview />
 
       <h2 className="pt-2 text-base font-semibold text-foreground">{t("sales.overview.repairSection")}</h2>
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <StatCard label={t("dealerPortal.total")} value={list.length} icon={LaptopIcon} tone="blue" />
         <StatCard label={t("dealerPortal.inService")} value={n(["CONVERTED_TO_SERVICE", "ACCEPTED"])} icon={StoreIcon} tone="navy" />
         <StatCard label={t("dealerOrders.activeOrders")} value={openOrders} icon={ShoppingCartIcon} tone="blue" />
@@ -139,7 +128,7 @@ export function DealerDashboard() {
         <StatCard testId="dealer-balance" label={t("dealers.balance")} value={<Money paise={dealer.data?.balancePaise ?? 0} />} icon={WalletIcon} tone="green" />
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle>{t("dealerPortal.recent")}</CardTitle>
@@ -619,7 +608,7 @@ export function DealerSubmissionDetail({ submissionId }: { submissionId: string 
         {["DRAFT", "SUBMITTED", "NEEDS_INFORMATION"].includes(s.status) ? <CommandButton command="reviewDealerSubmission" input={{ submissionId: s.id, action: "cancel" }} label={t("common.cancel")} success={t("common.saved")} variant="ghost" confirm={t("dealerPortal.cancelConfirm")} /> : null}
       </>
     }>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader><CardTitle>{t("common.details")}</CardTitle><SubmissionStatusBadge status={s.status} /></CardHeader>
           <CardContent>

@@ -53,6 +53,7 @@ import {
   formatDate,
   formatDateTime,
   formatDurationMinutes,
+  formatDateRange,
   formatIstTime,
   formatPhone,
   greetingKeyFor,
@@ -313,29 +314,13 @@ export function StaffDashboard() {
         </span>
       </Link>
 
-      {/* Mobile card row: Availability + Register Laptop */}
-      <div className="grid gap-3 md:grid-cols-2">
+      {/* Availability (the header already has "Register a laptop", so it is not repeated here) */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <AvailabilityToggle availability={staffProfile.data?.availability} loading={isStaffRole && staffProfile.status === "loading"} />
-        <Link
-          href="/staff/repair/new"
-          data-testid="staff-register-laptop"
-          className="press-effect liquid-card card-interactive flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <span className="flex min-w-0 items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success-soft-foreground">
-              <PlusIcon className="size-5" aria-hidden="true" />
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-navy sm:text-base dark:text-foreground">{t("register.button")}</span>
-              <span className="block truncate text-xs text-muted-foreground">{t("register.description")}</span>
-            </span>
-          </span>
-          <ChevronRightIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </Link>
       </div>
 
       {/* Mobile 2x2 quick-action metric cards */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("staffPortal.quickActions")}>
+      <section className="grid grid-cols-2 gap-3 *:min-w-0 lg:grid-cols-4" aria-label={t("staffPortal.quickActions")}>
         {quick.map((q) => (
           <Link
             key={q.href}
@@ -359,7 +344,7 @@ export function StaffDashboard() {
       </section>
 
       {/* Mobile stack: Attendance card + New Assignments cards */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <AttendanceCard />
         <Card className="rounded-2xl lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
@@ -408,7 +393,7 @@ export function StaffDashboard() {
       </div>
 
       {/* Mobile card lists: Urgent & Overdue + Notifications */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="rounded-2xl">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -581,7 +566,7 @@ export function StaffAttendance() {
         />
       }
     >
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <AttendanceCard policy={sharedPolicy.policy} />
       </div>
       {profile ? (
@@ -597,7 +582,7 @@ export function StaffAttendance() {
           externalPolicyLoading={sharedPolicy.loading}
         />
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="rounded-2xl">
           <CardHeader><CardTitle>{t("attendance.leaves")}</CardTitle></CardHeader>
           <CardContent>
@@ -612,7 +597,7 @@ export function StaffAttendance() {
                 {(leaves.data ?? []).map((l) => (
                   <li key={l.id} className="rounded-xl border border-border/75 bg-muted/30 p-3 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium tabular-nums">{l.from} → {l.to}</span>
+                      <span className="font-medium tabular-nums">{formatDateRange(l.from, l.to)}</span>
                       <Badge tone={l.status === "approved" ? "success" : l.status === "rejected" ? "danger" : "neutral"}>{t(`leave.${l.status}`)}</Badge>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{l.reason}</p>
@@ -646,7 +631,7 @@ export function SelfProfile({ extra }: { extra?: React.ReactNode }) {
 
   return (
     <PortalPage title={t("nav.items.profile")} description={profile.email ?? profile.phone ?? ""}>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>{t("profile.details")}</CardTitle></CardHeader>
           <CardContent>

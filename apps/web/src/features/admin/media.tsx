@@ -137,7 +137,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
             </p>
           ) : null}
 
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label>{t("mediaAdmin.type")}</Label>
             <Select value={type} onValueChange={(v) => setType(v as MediaItemDoc["type"])}>
               <SelectTrigger>
@@ -153,7 +153,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
             </Select>
           </div>
 
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="media-title">{t("mediaAdmin.titleLabel")}</Label>
             <Input
               id="media-title"
@@ -165,7 +165,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
           </div>
 
           {type === "instagram" ? (
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="media-ig-url">{t("mediaAdmin.instagramUrl")}</Label>
               <Input
                 id="media-ig-url"
@@ -178,7 +178,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
               <p className="text-xs text-muted-foreground">{t("mediaAdmin.instagramHint")}</p>
             </div>
           ) : (
-            <div className="grid gap-2">
+            <div className="grid grid-cols-1 gap-2">
               <Label htmlFor="media-file">{type === "video" ? t("mediaAdmin.uploadVideo") : t("mediaAdmin.uploadPhoto")}</Label>
               <div className="flex items-center gap-2">
                 <Input
@@ -196,7 +196,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
             </div>
           )}
 
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="media-caption">{t("mediaAdmin.caption")}</Label>
             <Textarea
               id="media-caption"
@@ -208,7 +208,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
           </div>
 
           <div className="grid grid-cols-2 items-center gap-4">
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="media-order">{t("mediaAdmin.displayOrder")}</Label>
               <Input
                 id="media-order"

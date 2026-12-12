@@ -156,17 +156,13 @@ describe("refurbished laptops: admin → website", () => {
         invoiceId: string;
         invoiceCode: string;
         totalPaise: number;
-        whatsappDelivery: { status: string; messageId: string; templateName: string };
+        whatsappDelivery?: unknown;
       };
 
       expect(sale.totalPaise).toBe(2_300_000);
-      expect(sale.whatsappDelivery).toMatchObject({
-        status: "sent",
-        messageId: "wamid.STEP4_SALE",
-        templateName: "invoice_generated",
-      });
-      expect(fetchCalls.some((u) => u.endsWith("/media"))).toBe(true);
-      expect(fetchCalls.some((u) => u.endsWith("/messages"))).toBe(true);
+      // Click-to-Chat only: nothing is sent to WhatsApp automatically.
+      expect(sale.whatsappDelivery).toBeUndefined();
+      expect(fetchCalls.some((u) => u.includes("graph.facebook.com"))).toBe(false);
 
       // Listing becomes sold and disappears from public catalog + HomePage Section 2 automatically
       expect(h.db.all("refurbishedListings")[0]).toMatchObject({ status: "sold", soldSaleId: sale.saleId });
@@ -201,9 +197,10 @@ describe("refurbished laptops: admin → website", () => {
 
       // Sales history and invoice history reflect the sale & WhatsApp delivery
       const history = (await asAdmin("listRefurbishedSales", {})) as {
-        sales: { id: string; whatsappDelivery: { status: string } }[];
+        sales: { id: string; shareToken: string }[];
       };
-      expect(history.sales[0]).toMatchObject({ id: sale.saleId, whatsappDelivery: { status: "sent" } });
+      expect(history.sales[0]).toMatchObject({ id: sale.saleId });
+      expect(history.sales[0]!.shareToken.length).toBeGreaterThan(20);
 
       // Cancelling the sale restores the unit back to available stock on website
       await asAdmin("cancelRefurbishedSale", { saleId: sale.saleId, reason: "Customer upgraded to another model" });

@@ -312,8 +312,8 @@ function InviteStaffDialog({
             </p>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="staff-invite-name">Full name *</Label>
               <Input
                 id="staff-invite-name"
@@ -323,7 +323,7 @@ function InviteStaffDialog({
                 required
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="staff-invite-email">Work email *</Label>
               <Input
                 id="staff-invite-email"
@@ -334,7 +334,7 @@ function InviteStaffDialog({
                 required
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="staff-invite-phone">Mobile number (optional)</Label>
               <Input
                 id="staff-invite-phone"
@@ -344,7 +344,7 @@ function InviteStaffDialog({
                 placeholder="9876543210"
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="staff-invite-designation">Designation *</Label>
               <Select value={designation} onValueChange={(v) => setDesignation(v as StaffDesignation)}>
                 <SelectTrigger id="staff-invite-designation">
@@ -361,8 +361,8 @@ function InviteStaffDialog({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="staff-invite-ttl">Link validity (hours)</Label>
               <Select value={expiresInHours} onValueChange={setExpiresInHours}>
                 <SelectTrigger id="staff-invite-ttl">
@@ -375,7 +375,7 @@ function InviteStaffDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="staff-invite-notes">Internal note (optional)</Label>
               <Input
                 id="staff-invite-notes"
@@ -403,7 +403,7 @@ function InviteStaffDialog({
                 </Button>
               </div>
             </div>
-            <div className="grid max-h-56 gap-2 overflow-y-auto pt-1 sm:grid-cols-2">
+            <div className="grid grid-cols-1 max-h-56 gap-2 overflow-y-auto pt-1 sm:grid-cols-2">
               {PERMISSIONS.map((perm) => (
                 <label
                   key={perm}
@@ -550,8 +550,8 @@ function InviteDealerDialog({
             </p>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="dealer-invite-owner">Dealer / Owner name *</Label>
               <Input
                 id="dealer-invite-owner"
@@ -561,7 +561,7 @@ function InviteDealerDialog({
                 required
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="dealer-invite-business">Business / Shop name *</Label>
               <Input
                 id="dealer-invite-business"
@@ -571,7 +571,7 @@ function InviteDealerDialog({
                 required
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="dealer-invite-email">Email address *</Label>
               <Input
                 id="dealer-invite-email"
@@ -582,7 +582,7 @@ function InviteDealerDialog({
                 required
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="dealer-invite-phone">Contact number (optional)</Label>
               <Input
                 id="dealer-invite-phone"
@@ -592,7 +592,7 @@ function InviteDealerDialog({
                 placeholder="9876543210"
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="dealer-invite-type">Business type</Label>
               <Select value={businessType} onValueChange={(v) => setBusinessType(v as (typeof BUSINESS_TYPES)[number])}>
                 <SelectTrigger id="dealer-invite-type">
@@ -607,7 +607,7 @@ function InviteDealerDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="dealer-invite-discount">Dealer discount (%)</Label>
               <Input
                 id="dealer-invite-discount"
@@ -619,11 +619,11 @@ function InviteDealerDialog({
                 onChange={(e) => setDiscountPercent(e.target.value)}
               />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="dealer-invite-city">City (optional)</Label>
               <Input id="dealer-invite-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Karimnagar" />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label htmlFor="dealer-invite-ttl">Link validity (hours)</Label>
               <Select value={expiresInHours} onValueChange={setExpiresInHours}>
                 <SelectTrigger id="dealer-invite-ttl">
@@ -638,7 +638,7 @@ function InviteDealerDialog({
             </div>
           </div>
 
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="dealer-invite-address">Shop address (optional)</Label>
             <Input
               id="dealer-invite-address"
@@ -657,7 +657,7 @@ function InviteDealerDialog({
                 Reset defaults
               </Button>
             </div>
-            <div className="grid gap-2 pt-1">
+            <div className="grid grid-cols-1 gap-2 pt-1">
               {DEALER_PERMISSIONS.map((perm) => (
                 <label
                   key={perm}
@@ -677,7 +677,7 @@ function InviteDealerDialog({
             </div>
           </div>
 
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="dealer-invite-notes">Configuration notes (optional)</Label>
             <Textarea
               id="dealer-invite-notes"
@@ -867,7 +867,7 @@ export function AdminInvitations() {
         </div>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">Total Invitations</CardTitle>
@@ -1119,7 +1119,7 @@ export function AdminInvitations() {
               be accepted.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label htmlFor="revoke-reason">Reason (optional)</Label>
             <Input
               id="revoke-reason"

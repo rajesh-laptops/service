@@ -23,11 +23,13 @@ export function PageHeader({ title, description, actions, eyebrow, className }: 
           {title}
         </h1>
         {description ? (
-          <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
+          // Phones show the title only: long explanations push the actual content below the fold.
+          <p className="hidden max-w-2xl text-sm text-muted-foreground sm:block">{description}</p>
         ) : null}
       </div>
       {actions ? (
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:shrink-0 sm:justify-end">
+        // Phones: actions share one row (primary last), wrapping only when they don't fit.
+        <div className="flex w-full flex-wrap gap-2 *:min-w-[8.5rem] *:flex-1 sm:w-auto sm:flex-nowrap sm:items-center sm:shrink-0 sm:justify-end sm:*:min-w-0 sm:*:flex-none">
           {actions}
         </div>
       ) : null}
