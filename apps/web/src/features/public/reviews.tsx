@@ -147,26 +147,49 @@ export function ReviewsMarquee({ reviews }: { reviews: ReviewItem[] }) {
   const paused = useRef(false);
   const resumeAt = useRef(0);
   const reduced = usePrefersReducedMotion();
-  const loop = reviews.length > 2 && !reduced;
-  const items = useMemo(() => (loop ? [...reviews, ...reviews] : reviews), [reviews, loop]);
+  // The home carousel shows the newest 24 (the full list is on /reviews): a loop doubles the cards,
+  // so hundreds of reviews here meant hundreds of extra DOM nodes on every phone.
+  const shown = useMemo(() => reviews.slice(0, 24), [reviews]);
+  const loop = shown.length > 2 && !reduced;
+  const items = useMemo(() => (loop ? [...shown, ...shown] : shown), [shown, loop]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el || !loop) return;
     let frame = 0;
-    let last = performance.now();
+    let running = false;
+    let last = 0;
+    let half = el.scrollWidth / 2;
     const step = (now: number) => {
-      const dt = Math.min(64, now - last);
+      const dt = Math.min(64, now - (last || now));
       last = now;
       if (!paused.current && now > resumeAt.current && !document.hidden) {
         el.scrollLeft += dt * 0.04;
-        const half = el.scrollWidth / 2;
         if (el.scrollLeft >= half) el.scrollLeft -= half;
       }
       frame = requestAnimationFrame(step);
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    const run = (on: boolean) => {
+      if (on === running) return;
+      running = on;
+      if (on) {
+        last = 0;
+        half = el.scrollWidth / 2;
+        frame = requestAnimationFrame(step);
+      } else cancelAnimationFrame(frame);
+    };
+    // Only animate while the carousel is on screen; off screen it costs nothing.
+    const io = new IntersectionObserver((entries) => run(entries.some((e) => e.isIntersecting)));
+    io.observe(el);
+    const onResize = () => {
+      half = el.scrollWidth / 2;
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      io.disconnect();
+      window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(frame);
+    };
   }, [loop]);
 
   const nudge = (dir: 1 | -1) => {
@@ -270,10 +293,11 @@ export function LiveHomeReviewsSection({
     if (wRes?.ok && Array.isArray(wRes.data)) setWebsiteReviews(wRes.data);
   }, [showWebsiteReviews]);
 
+  // Reviews change at most daily (Google sync) — refresh every 5 minutes, not every 30 seconds.
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!document.hidden) void refresh();
-    }, 30_000);
+    }, 300_000);
     return () => window.clearInterval(id);
   }, [refresh]);
 

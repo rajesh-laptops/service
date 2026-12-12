@@ -45,6 +45,7 @@ const STATUS_TEXT_CLASS: Record<AttendanceDayStatus, string> = {
   weekly_off: "text-muted-foreground",
   in_progress: "text-info font-medium",
   upcoming: "text-muted-foreground",
+  needs_review: "text-warning font-medium",
 };
 
 /** Live attendance policy (Settings → Attendance) shared by every screen. */
@@ -97,6 +98,7 @@ function buildRows(
             checkOutMinute: istMinuteOfDay(r.checkOutAt?.toDate()),
             workedMinutes: r.workedMinutes ?? 0,
             statusOverride: r.statusOverride ?? null,
+            autoUnconfirmed: r.checkInMethod === "auto" && !r.corrected,
           }
         : null;
       return {
@@ -251,6 +253,7 @@ export function AttendanceReports({
       "Half Days",
       "Approved Leave",
       "Absent Days",
+      "Needs Review (auto check-in only)",
       "Late Arrivals",
       "Early Departures",
       "Payable Days",
@@ -268,6 +271,7 @@ export function AttendanceReports({
       r.summary.halfDays,
       r.summary.leave,
       r.summary.absent,
+      r.summary.needsReview,
       r.summary.late,
       r.summary.earlyDepartures,
       r.summary.payableDays,
@@ -413,6 +417,7 @@ export function AttendanceReports({
                     <th className="px-3 py-2.5 text-right">Present</th>
                     <th className="px-3 py-2.5 text-right">Half Day</th>
                     <th className="px-3 py-2.5 text-right">Absent</th>
+                    <th className="px-3 py-2.5 text-right" title="Only an automatic 11:00 check-in: confirm present or mark absent">Review</th>
                     <th className="px-3 py-2.5 text-right">Late</th>
                     <th className="px-3 py-2.5 text-right">Early Out</th>
                     <th className="px-3 py-2.5 text-right" title={t("attReport.percentHint")}>
@@ -437,6 +442,7 @@ export function AttendanceReports({
                           <td className="px-3 py-2.5 text-right tabular-nums text-success font-medium">{r.summary.present}</td>
                           <td className="px-3 py-2.5 text-right tabular-nums text-warning font-medium">{r.summary.halfDays}</td>
                           <td className="px-3 py-2.5 text-right tabular-nums text-destructive font-medium">{r.summary.absent}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-warning font-medium">{r.summary.needsReview}</td>
                           <td className="px-3 py-2.5 text-right tabular-nums">{r.summary.late}</td>
                           <td className="px-3 py-2.5 text-right tabular-nums">{r.summary.earlyDepartures}</td>
                           <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
@@ -502,6 +508,7 @@ export function AttendanceReports({
                         <span className="text-success font-medium">Present {r.summary.present}</span>
                         <span className="text-warning font-medium">Half {r.summary.halfDays}</span>
                         <span className="text-destructive font-medium">Absent {r.summary.absent}</span>
+                        {r.summary.needsReview ? <span className="text-warning font-medium">Review {r.summary.needsReview}</span> : null}
                         <span>Late {r.summary.late}</span>
                         <span>Early {r.summary.earlyDepartures}</span>
                       </div>

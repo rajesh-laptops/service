@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { GooglePlaceReviews } from "@/features/public/google-place-reviews";
 import {
   ArrowRightIcon,
   BatteryChargingIcon,
@@ -355,6 +356,7 @@ export default async function HomePage() {
             </Button>
           </div>
         </div>
+        <GooglePlaceReviews className="mt-8" />
         <div className="mt-8">
           <LiveHomeReviewsSection
             initialGoogleReviews={reviewsData.reviews}

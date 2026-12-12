@@ -79,8 +79,13 @@ export function LiveCustomerReviewList({ initialReviews }: { initialReviews: Pub
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!document.hidden) void syncNow(false);
-    }, 20_000);
-    const onFocus = () => void syncNow(false);
+    }, 300_000);
+    let lastFocus = 0;
+    const onFocus = () => {
+      if (Date.now() - lastFocus < 60_000) return;
+      lastFocus = Date.now();
+      void syncNow(false);
+    };
     window.addEventListener("focus", onFocus);
     return () => {
       window.clearInterval(id);

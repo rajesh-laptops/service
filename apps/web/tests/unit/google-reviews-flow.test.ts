@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({ db: null as unknown as FakeDb, session: { kind: "o
 vi.mock("../../../../packages/server/src/firebase", async (orig) => ({ ...(await orig<object>()), db: () => h.db, isAdminConfigured: () => true }));
 vi.mock("@/lib/session/server", () => ({ getSession: async () => h.session }));
 
-import { listPublicReviews, syncGoogleReviews } from "../../../../packages/server/src/reviews/service";
+import { clearPublicReviewsCache, listPublicReviews, syncGoogleReviews } from "../../../../packages/server/src/reviews/service";
 import { buildGbpAuthUrl, completeGbpOAuth, resolveGbpConfig } from "../../../../packages/server/src/reviews/gbp";
 
 const ENV = { GBP_CLIENT_ID: "client-id.apps.googleusercontent.com", GBP_CLIENT_SECRET: "test-secret", NEXT_PUBLIC_APP_URL: "https://laptoprefix.in" };
@@ -34,6 +34,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const review = (id: string, stars: string, comment: string, name = "Ravi") => ({ reviewId: id, reviewer: { displayName: name }, starRating: stars, comment, createTime: `2026-12-0${id.length % 9}T10:00:00Z` });
 
 beforeEach(() => {
+  clearPublicReviewsCache();
   h.db = new FakeDb();
   for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
   vi.stubEnv("GBP_REFRESH_TOKEN", "");
@@ -143,6 +144,8 @@ describe("Sync Now / automatic sync", () => {
   it("once synced, the old imported reviews are not shown (no duplicates)", async () => {
     h.db.docs.set("googleReviews/hist1", { id: "hist1", source: "historical_import", reviewerName: "Ravi", rating: 5, text: "Fixed my hinge fast", hidden: false, publishedAt: null });
     expect((await listPublicReviews()).source).toBe("database");
+    // Served from the 60-second cache until a sync clears it.
+    expect(await listPublicReviews()).toBe(await listPublicReviews());
     await syncGoogleReviews(null, fakeGoogle({ "https://oauth2.googleapis.com/token": tokenOk, [base]: () => json({ reviews: [review("r1", "FIVE", "Fixed my hinge fast")] }) }));
     const pub = await listPublicReviews();
     expect(pub.reviews.map((x) => x.id)).toEqual(["gbp_r1"]);

@@ -1,6 +1,6 @@
 "use client";
 
-import { evaluateDay, holidayOn, onApprovedLeave, weekdayOf } from "@lsc/business-rules";
+import { evaluateDay, formatClock12, holidayOn, onApprovedLeave, weekdayOf } from "@lsc/business-rules";
 import { DEALER_TXN_TYPES, DEFAULT_STAFF_PERMISSIONS, PERMISSIONS, STAFF_DESIGNATIONS, SUBMISSION_STATUSES, type Permission } from "@lsc/constants";
 import type { AttendanceDoc, DealerProfile, DealerSubmissionDoc, DealerTransactionDoc, DeliveryChannelStatus, LeaveRequestDoc, StaffProfile, UserDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
@@ -776,6 +776,7 @@ const DAILY_STATUS_STYLE: Record<string, string> = {
   upcoming: "text-muted-foreground font-medium",
   holiday: "text-primary font-semibold",
   weekly_off: "text-muted-foreground font-medium",
+  needs_review: "text-warning font-semibold",
 };
 
 export function AdminAttendance() {
@@ -846,6 +847,7 @@ export function AdminAttendance() {
               checkOutMinute: istMinuteOfDay(record.checkOutAt?.toDate()),
               workedMinutes: record.workedMinutes ?? 0,
               statusOverride: record.statusOverride ?? null,
+              autoUnconfirmed: record.checkInMethod === "auto" && !record.corrected,
             }
           : null;
         const evaluation = evaluateDay(date, recLike, onApprovedLeave(date, mine), todayKey, policy, currentMinute);
@@ -890,12 +892,13 @@ export function AdminAttendance() {
     if (status === "leave") return "On Leave";
     if (status === "holiday") return dayHoliday ? `Holiday (${dayHoliday.name})` : "Holiday";
     if (status === "weekly_off") return "Weekly Off";
+    if (status === "needs_review") return "Needs review (auto check-in)";
     return status;
   };
 
   const verificationText = (a: AttendanceDoc | null) => {
     if (!a || a.statusOverride === "absent") return "—";
-    if (a.checkInMethod === "auto" && !a.corrected) return "Auto 11:00 AM";
+    if (a.checkInMethod === "auto" && !a.corrected) return `Auto ${formatClock12(a.checkInAt ? istMinuteOfDay(a.checkInAt.toDate()) ?? 660 : 660)}`;
     if (a.verification === "photo_blink") return "Blink verified";
     if (a.verification === "photo") return "Photo only";
     if (a.checkInAt) return a.corrected ? "Admin entry" : "No photo";
@@ -928,11 +931,7 @@ export function AdminAttendance() {
               <span>{t("attendance.day", { date: formatDate(`${date}T12:00:00+05:30`, locale) })}</span>
             </CardTitle>
             <CardDescription>
-              {dayHoliday
-                ? `Holiday: ${dayHoliday.name} (excluded from absence counts)`
-                : isWeeklyOff
-                  ? "Weekly off (Sunday — excluded from absence counts)"
-                  : "Standard working day · Automatic checkout runs at 10:00 PM"}
+              {dayHoliday ? `Holiday: ${dayHoliday.name}` : isWeeklyOff ? "Weekly off" : `${formatClock12(policy.shiftStartMin)} – ${formatClock12(policy.shiftEndMin)}`}
             </CardDescription>
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -1017,7 +1016,7 @@ export function AdminAttendance() {
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="font-semibold text-foreground">{staffName}</span>
                           <span aria-hidden="true" className="text-muted-foreground">·</span>
-                          <span className={cn("text-xs", DAILY_STATUS_STYLE[ev.status])}>{statusText(ev.status)}</span>
+                          <span className={cn("text-xs", DAILY_STATUS_STYLE[ev.status])}>{ev.status === "in_progress" && a?.checkInMethod === "auto" && !a.corrected ? "Auto check-in (not confirmed)" : statusText(ev.status)}</span>
                           {ev.late ? <span className="text-xs font-medium text-warning">· Late ({ev.lateMinutes}m)</span> : null}
                           {ev.earlyDeparture ? <span className="text-xs font-medium text-warning">· Early out ({ev.earlyMinutes}m)</span> : null}
                         </div>
@@ -1031,7 +1030,7 @@ export function AdminAttendance() {
                             <strong className="font-medium text-foreground">
                               {a?.statusOverride === "absent" ? "—" : formatIstTime(a?.checkOutAt)}
                             </strong>
-                            {a?.checkOutMethod === "auto" ? " (Auto 10 PM)" : ""}
+                            {a?.checkOutMethod === "auto" ? " (Auto)" : ""}
                           </span>
                           <span>
                             Duration:{" "}

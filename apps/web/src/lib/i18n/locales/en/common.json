@@ -1339,7 +1339,7 @@
     "loadFailed": "Could not load today's attendance. Refresh the page; if it continues, ask the admin to publish the latest Firestore rules.",
     "workingHours": "10:00 AM – 10:00 PM",
     "autoCheckout": "Automatic",
-    "autoCheckoutNote": "Open sessions are closed automatically at 10:00 PM and marked as automatic check-out.",
+    "autoCheckoutNote": "Open sessions are closed automatically at {end} and marked as automatic check-out.",
     "verification": {
       "photo_blink": "Checked in with live selfie (blink verified)",
       "photo": "Checked in with selfie (no blink check)",
@@ -3151,7 +3151,8 @@
     "weekly_off": "Weekly off",
     "in_progress": "Working",
     "upcoming": "Upcoming",
-    "percentHint": "Payable days (present + ½ half days + approved leave) ÷ monthly basis"
+    "percentHint": "Payable days (present + ½ half days + approved leave) ÷ monthly basis",
+    "needs_review": "Needs review"
   },
   "attPolicy": {
     "title": "Attendance policy",
@@ -3444,5 +3445,12 @@
     "noLaptops": "No published laptops are available right now. Publish a listing under Laptops to promote it here.",
     "promote": "Promote on WhatsApp",
     "promoteTitle": "Promote laptop on WhatsApp"
+  },
+  "dashboardCards": {
+    "welcome": "Welcome back, {name}",
+    "open": "open",
+    "active": "active",
+    "total": "total",
+    "today": "today"
   }
 }

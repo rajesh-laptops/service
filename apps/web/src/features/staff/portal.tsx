@@ -222,7 +222,7 @@ function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy 
           </>
         )}
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {afterHours && canCheckIn ? `${workingHoursLabel} — ${t("attendance.autoCheckoutNote")}` : t("attendance.autoCheckoutNote")}
+          {t("attendance.autoCheckoutNote", { end: formatClock12(policy.shiftEndMin) })}
         </p>
         <AttendanceCheckInDialog open={cameraOpen} onOpenChange={setCameraOpen} />
       </CardContent>
@@ -271,7 +271,6 @@ export function StaffDashboard() {
   return (
     <PortalPage
       title={t("dashboard.greetingLine", { greeting, name: firstName })}
-      description={t("staffPortal.todayLine")}
       actions={canCreateService || canInvoice ? (
         <>
           {canInvoice ? <Button asChild variant="outline" data-testid="staff-invoice"><Link href="/staff/invoices/new"><ReceiptIcon /> Invoice</Link></Button> : null}
@@ -544,10 +543,8 @@ export function StaffJobs({ queue, all = false }: { queue?: keyof typeof STAFF_Q
 }
 
 export function StaffAttendance() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { profile } = useAuth();
-  const nowMs = useMinuteClock();
-  const todayKey = toBusinessDateKey(new Date(nowMs));
   const sharedPolicy = useAttendancePolicy(Boolean(profile));
   const history = useLiveCollection<AttendanceDoc>(
     profile ? "attendance" : null,
@@ -562,11 +559,7 @@ export function StaffAttendance() {
     100,
   );
 
-  const workedFor = (a: AttendanceDoc) => {
-    if (a.checkOutAt) return a.workedMinutes ?? 0;
-    if (a.checkInAt && a.date === todayKey) return Math.max(0, Math.round((nowMs - a.checkInAt.toMillis()) / 60_000));
-    return a.workedMinutes ?? 0;
-  };
+
 
   return (
     <PortalPage
@@ -605,51 +598,6 @@ export function StaffAttendance() {
         />
       ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="rounded-2xl">
-          <CardHeader><CardTitle>{t("attendance.history")}</CardTitle></CardHeader>
-          <CardContent>
-            {history.status === "error" ? (
-              <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{t("attendance.loadFailed")}</p>
-            ) : history.status === "loading" ? (
-              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2Icon className="size-4 animate-spin" /> {t("common.loading")}</div>
-            ) : (history.data ?? []).length === 0 ? (
-              <EmptyState size="compact" icon={UserCheckIcon} title={t("attendance.none")} />
-            ) : (
-              <ul className="space-y-2">
-                {(history.data ?? []).slice(0, 62).map((a) => {
-                  const worked = a.statusOverride === "absent" ? 0 : workedFor(a);
-                  const half =
-                    a.statusOverride !== "absent" &&
-                    (a.statusOverride === "half_day" || (Boolean(a.checkOutAt) && a.statusOverride !== "present" && worked < sharedPolicy.policy.halfDayBelowMinutes));
-                  return (
-                    <li key={a.id} className="rounded-xl border border-border/75 bg-muted/30 p-3 text-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium">{formatDate(`${a.date}T12:00:00+05:30`, locale)}</span>
-                        <span className="flex flex-wrap items-center gap-x-2 text-xs">
-                          {a.statusOverride === "absent" ? (
-                            <span className="font-semibold text-destructive">Absent</span>
-                          ) : half ? (
-                            <span className="font-semibold text-warning">Half Day</span>
-                          ) : (
-                            <span className="font-semibold text-success">Present</span>
-                          )}
-                          {a.late && a.statusOverride !== "absent" ? <span className="text-warning">· {t("attendance.late")}</span> : null}
-                          {a.checkOutMethod === "auto" ? <span className="text-muted-foreground">· {t("attendance.autoCheckout")}</span> : null}
-                          {a.corrected ? <span className="text-muted-foreground">· Corrected</span> : null}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                        {a.statusOverride === "absent"
-                          ? a.correctionReason ? `Reason: ${a.correctionReason}` : "Marked absent by admin"
-                          : `${formatIstTime(a.checkInAt)} – ${formatIstTime(a.checkOutAt)} · ${formatDurationMinutes(worked)}`}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
         <Card className="rounded-2xl">
           <CardHeader><CardTitle>{t("attendance.leaves")}</CardTitle></CardHeader>
           <CardContent>

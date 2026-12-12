@@ -2,7 +2,7 @@
   "name": "laptop-service-center-platform",
   "version": "0.1.0",
   "private": true,
-  "description": "Laptop Service Center Management Platform — monorepo (web admin, Cloud Functions, shared packages).",
+  "description": "Laptop Service Center Management Platform \u2014 monorepo (web admin, Cloud Functions, shared packages).",
   "engines": {
     "node": ">=22"
   },
@@ -34,17 +34,13 @@
     "@grpc/grpc-js": "^1.13.6",
     "uuid": "^11.1.1"
   },
-  "pnpm": {
-    "overrides": {
-      "@grpc/grpc-js": "^1.13.6",
-      "uuid": "^11.1.1"
-    },
-    "onlyBuiltDependencies": ["esbuild", "sharp"]
-  },
   "workspaces": [
     "apps/*",
     "packages/*",
     "functions"
   ],
-  "trustedDependencies": ["esbuild"]
+  "trustedDependencies": [
+    "esbuild"
+  ],
+  "packageManager": "pnpm@10.34.9"
 }

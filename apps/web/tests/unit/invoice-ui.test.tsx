@@ -305,7 +305,7 @@ describe("invoice form", () => {
       "/admin/customers",
       "/admin/attendance",
     ]);
-    for (const title of ["Bookings", "All Repairs", "Repair a Laptop", "Invoices", "WhatsApp", "Customers", "Attendance"]) {
+    for (const title of ["Bookings", "All repairs", "Repair a Laptop", "Invoices", "WhatsApp", "Customers", "Attendance"]) {
       expect(within(grid).getByText(title)).toBeInTheDocument();
     }
   });

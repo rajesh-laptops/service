@@ -18,7 +18,7 @@ export { inviteUrlFor, randomToken, sha256, trackingPathFor, trackingUrlFor } fr
 export { buildStaffInvitationEmail, getEmailProviderStatus, sendTransactionalEmail } from "./email/service";
 export { getPublicRefurbished, listPublicRefurbished, type PublicRefurbishedItem } from "./modules/refurbished";
 export { renderInvoicePdf } from "./pdf/invoice";
-export { listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";
+export { clearPublicReviewsCache, listPublicReviews, syncGoogleReviews, historicalReviews, type PublicReview } from "./reviews/service";
 export { parseReviewsText, reviewFingerprint, type ParsedReview } from "./reviews/parse";
 export {
   buildGbpAuthUrl,

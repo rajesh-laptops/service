@@ -36,7 +36,7 @@ export function ReviewShowcase({ initialReviews, initialSummary }: { initialRevi
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!document.hidden) void refresh();
-    }, 30_000);
+    }, 300_000);
     return () => window.clearInterval(id);
   }, [refresh]);
 

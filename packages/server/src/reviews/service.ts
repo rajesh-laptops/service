@@ -52,7 +52,27 @@ export function summarizeReviews(list: PublicReview[]): PublicReviewSummary {
  * are shown (they are the complete, current set — no duplicates with the old import). Before the
  * first sync, the reviews imported from the owner's Google export are shown instead.
  */
-export async function listPublicReviews(): Promise<{ reviews: PublicReview[]; source: "google" | "database" | "historical"; summary: PublicReviewSummary }> {
+type PublicReviewsResult = { reviews: PublicReview[]; source: "google" | "database" | "historical"; summary: PublicReviewSummary };
+let memo: { at: number; value: Promise<PublicReviewsResult> } | null = null;
+const MEMO_MS = 60_000;
+
+/** Clears the short server cache after a sync or moderation change. */
+export function clearPublicReviewsCache() {
+  memo = null;
+}
+
+/** Cached for 60 s per server instance: every open home page refreshes reviews, and each read scans the collection. */
+export function listPublicReviews(): Promise<PublicReviewsResult> {
+  if (memo && Date.now() - memo.at < MEMO_MS) return memo.value;
+  const value = loadPublicReviews();
+  memo = { at: Date.now(), value };
+  value.catch(() => {
+    if (memo?.value === value) memo = null;
+  });
+  return value;
+}
+
+async function loadPublicReviews(): Promise<PublicReviewsResult> {
   let list: PublicReview[] = [];
   let source: "google" | "database" | "historical" = "historical";
   if (isAdminConfigured()) {
@@ -90,6 +110,7 @@ export async function importHistoricalReviews(ctx: CommandContext) {
     });
     await batch.commit();
   }
+  clearPublicReviewsCache();
   await writeAuditNow({ action: "reviews.import_historical", actor: actorOf(ctx), targetType: "reviews", targetId: "historical", summary: `Imported ${created} of ${items.length} historical reviews`, requestId: ctx.requestId });
   return { total: items.length, created };
 }
@@ -99,6 +120,7 @@ export async function setReviewHidden(ctx: CommandContext, input: z.output<typeo
   const snap = await ref.get();
   if (!snap.exists) throw new AppError("NOT_FOUND", "Review not found.");
   await ref.update({ hidden: input.hidden, updatedAt: FieldValue.serverTimestamp() });
+  clearPublicReviewsCache();
   await writeAuditNow({ action: input.hidden ? "reviews.hide" : "reviews.show", actor: actorOf(ctx), targetType: "review", targetId: input.reviewId, summary: `${snap.get("reviewerName")}`, requestId: ctx.requestId });
   return { reviewId: input.reviewId, hidden: input.hidden };
 }
@@ -196,6 +218,7 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
       }
     }
     await fix.commit();
+    clearPublicReviewsCache();
     await statusRef().set({ lastSuccessAt: FieldValue.serverTimestamp(), lastError: null, needsReconnect: false, imported: count, removed }, { merge: true });
     if (ctx) await writeAuditNow({ action: "reviews.sync", actor: actorOf(ctx), targetType: "reviews", targetId: "gbp", summary: `Synced ${count} reviews from Google Business Profile${removed ? ` (${removed} removed on Google)` : ""}`, requestId: ctx.requestId });
     return { synced: count, removed };

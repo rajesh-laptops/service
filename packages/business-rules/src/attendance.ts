@@ -172,7 +172,7 @@ export function isWorkingDay(date: string, policy: AttendancePolicy): boolean {
   return !policy.weeklyOffDays.includes(weekdayOf(date)) && !holidayOn(date, policy);
 }
 
-export type AttendanceDayStatus = "present" | "half_day" | "absent" | "leave" | "holiday" | "weekly_off" | "in_progress" | "upcoming";
+export type AttendanceDayStatus = "present" | "half_day" | "absent" | "leave" | "holiday" | "weekly_off" | "in_progress" | "upcoming" | "needs_review";
 
 export interface AttendanceRecordLike {
   date: string;
@@ -182,6 +182,12 @@ export interface AttendanceRecordLike {
   workedMinutes: number;
   /** Optional explicit admin status override (takes precedence over threshold inference). */
   statusOverride?: "present" | "half_day" | "absent" | null;
+  /**
+   * True when the only check-in is the automatic 11:00 record (the person never checked in and no
+   * admin confirmed it). Such a past day is "needs review" with no pay credit — it is never counted
+   * as present on its own, because the person may not have come to work at all.
+   */
+  autoUnconfirmed?: boolean;
 }
 
 export interface AttendanceDayResult {
@@ -230,6 +236,11 @@ export function evaluateDay(
   if (record?.statusOverride === "absent") {
     if (!working) return { ...base, status: holiday ? "holiday" : "weekly_off" };
     return { ...base, status: "absent", credit: 0 };
+  }
+
+  if (record?.autoUnconfirmed && !record.statusOverride && record.checkInMinute !== null && date < today) {
+    if (!working) return { ...base, status: holiday ? "holiday" : "weekly_off" };
+    return { ...base, status: "needs_review", credit: 0 };
   }
 
   if (record && record.checkInMinute !== null) {
@@ -303,6 +314,8 @@ export interface AttendanceSummary {
   absent: number;
   holidays: number;
   weeklyOffs: number;
+  /** Past days with only an automatic check-in, waiting for the admin to confirm or mark absent. */
+  needsReview: number;
   late: number;
   earlyDepartures: number;
   workedMinutes: number;
@@ -328,6 +341,7 @@ export function summarizeDays(days: AttendanceDayResult[], policy: AttendancePol
     absent: 0,
     holidays: 0,
     weeklyOffs: 0,
+    needsReview: 0,
     late: 0,
     earlyDepartures: 0,
     workedMinutes: 0,
@@ -345,6 +359,7 @@ export function summarizeDays(days: AttendanceDayResult[], policy: AttendancePol
     if (d.status === "absent") sum.absent++;
     if (d.status === "holiday") sum.holidays++;
     if (d.status === "weekly_off") sum.weeklyOffs++;
+    if (d.status === "needs_review") sum.needsReview++;
     if (d.late) sum.late++;
     if (d.earlyDeparture) sum.earlyDepartures++;
     sum.workedMinutes += d.workedMinutes;

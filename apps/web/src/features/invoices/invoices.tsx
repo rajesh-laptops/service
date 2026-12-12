@@ -353,8 +353,9 @@ function InvoicePreviewDialog({
   );
 }
 
+/** Automatic WhatsApp PDF status. Nothing is shown until automatic sending is set up (Meta keys). */
 function WhatsAppStatusBadge({ delivery }: { delivery?: WhatsAppDeliveryState | null }) {
-  if (!delivery) return <Badge tone="neutral">Pending</Badge>;
+  if (!delivery || delivery.status === "not_configured") return null;
   switch (delivery.status) {
     case "read":
       return <Badge tone="success" data-testid="wa-status-badge">PDF read</Badge>;
@@ -366,9 +367,8 @@ function WhatsAppStatusBadge({ delivery }: { delivery?: WhatsAppDeliveryState | 
       return <Badge tone="warning" data-testid="wa-status-badge">Sending PDF…</Badge>;
     case "failed":
       return <Badge tone="danger" data-testid="wa-status-badge">Send failed</Badge>;
-    case "not_configured":
     default:
-      return <Badge tone="neutral" data-testid="wa-status-badge">Manual link only</Badge>;
+      return null;
   }
 }
 
@@ -388,7 +388,8 @@ function RetryWhatsAppButton({
   testId?: string;
 }) {
   const [busy, setBusy] = useState(false);
-  const canRetry = !delivery || delivery.status === "failed" || delivery.status === "not_configured";
+  // Only a real failed send can be retried; without WhatsApp keys staff use the manual Send button.
+  const canRetry = delivery?.status === "failed";
   if (!canRetry) return null;
   async function retry() {
     setBusy(true);
@@ -448,7 +449,7 @@ export function InvoiceIssuedPanel({
         </div>
       </div>
 
-      {delivery ? (
+      {delivery && delivery.status !== "not_configured" ? (
         <div
           className={cn(
             "rounded-xl border px-3.5 py-2.5 text-xs",
@@ -462,7 +463,7 @@ export function InvoiceIssuedPanel({
         >
           {sentOk ? (
             <p>
-              Automatic WhatsApp PDF delivered using template <span className="font-mono font-medium">{delivery.templateName ?? "invoice_generated"}</span>
+              {delivery.status === "sent" ? "Invoice PDF sent on WhatsApp (waiting for delivery confirmation)" : "Invoice PDF delivered on WhatsApp"}
               {delivery.messageId ? <> · ID <span className="font-mono">{delivery.messageId}</span></> : null}.
             </p>
           ) : delivery.status === "failed" ? (
@@ -471,7 +472,7 @@ export function InvoiceIssuedPanel({
               <span>Automatic WhatsApp delivery failed: {delivery.lastError ?? "Unknown error."} You can retry below or send manually.</span>
             </p>
           ) : (
-            <p>{delivery.lastError ?? "WhatsApp Cloud API is not configured yet — use the manual WhatsApp link below."}</p>
+            <p>Sending the invoice PDF on WhatsApp…</p>
           )}
         </div>
       ) : null}
@@ -1443,7 +1444,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
 
   if (embedded) return body;
   return (
-    <PortalPage title="Invoices" description="Create, edit, preview, download, and share invoices on WhatsApp." actions={canCreate ? <Button asChild data-testid="invoice-new"><Link href={newHref}><PlusIcon /> Create invoice</Link></Button> : null}>
+    <PortalPage title="Invoices" actions={canCreate ? <Button asChild data-testid="invoice-new"><Link href={newHref}><PlusIcon /> Create invoice</Link></Button> : null}>
       {body}
     </PortalPage>
   );

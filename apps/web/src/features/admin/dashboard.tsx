@@ -31,7 +31,6 @@ import { formatDate, toBusinessDateKey } from "@/lib/utils/format";
 interface QuickCardDef {
   id: string;
   title: string;
-  description: string;
   href: string;
   icon: LucideIcon;
   tone: "primary" | "info" | "success" | "warning" | "neutral";
@@ -81,12 +80,9 @@ function QuickAccessCard({ card }: { card: QuickCardDef }) {
         </div>
       </div>
 
-      <div className="space-y-1">
-        <h2 className="text-[15px] font-semibold tracking-tight text-foreground group-hover:text-primary">
-          {card.title}
-        </h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">{card.description}</p>
-      </div>
+      <h2 className="text-[15px] font-semibold tracking-tight text-foreground group-hover:text-primary">
+        {card.title}
+      </h2>
     </Link>
   );
 }
@@ -127,7 +123,7 @@ export function AdminDashboard() {
   );
   const totalCustomers = s?.totals?.customers ?? 0;
   const checkedInToday = useMemo(
-    () => (todayAttendance.data ?? []).filter((r) => Boolean(r.checkInAt) && r.statusOverride !== "absent").length,
+    () => (todayAttendance.data ?? []).filter((r) => Boolean(r.checkInAt) && r.statusOverride !== "absent" && !(r.checkInMethod === "auto" && !r.corrected)).length,
     [todayAttendance.data],
   );
 
@@ -146,30 +142,27 @@ export function AdminDashboard() {
   const allCards: QuickCardDef[] = [
     {
       id: "bookings",
-      title: "Bookings",
-      description: "Review, confirm, reschedule, or convert customer appointments.",
+      title: t("nav.items.bookings"),
       href: "/admin/bookings",
       icon: CalendarCheck2Icon,
       tone: "info",
-      metric: s ? { value: openBookings, label: "open" } : null,
+      metric: s ? { value: openBookings, label: t("dashboardCards.open") } : null,
       metricLoading: summaryLoading,
       visible: has("bookings.view"),
     },
     {
       id: "all-repairs",
-      title: "All Repairs",
-      description: "Track active jobs, update repair status, and manage deliveries.",
+      title: t("nav.items.allRepairs"),
       href: "/admin/services",
       icon: ClipboardListIcon,
       tone: "warning",
-      metric: s ? { value: activeJobs, label: "active" } : null,
+      metric: s ? { value: activeJobs, label: t("dashboardCards.active") } : null,
       metricLoading: summaryLoading,
       visible: has("services.viewAll"),
     },
     {
       id: "repair-laptop",
-      title: "Repair a Laptop",
-      description: "Register a walk-in laptop repair directly — no invoice required.",
+      title: t("nav.items.repairLaptop"),
       href: "/admin/services/new",
       icon: WrenchIcon,
       tone: "primary",
@@ -177,8 +170,7 @@ export function AdminDashboard() {
     },
     {
       id: "invoices",
-      title: "Invoices",
-      description: "Create optional invoices, edit, preview, download PDF, or share.",
+      title: t("nav.items.invoices"),
       href: canViewInvoices ? "/admin/invoices" : "/admin/invoices/new",
       icon: ReceiptIcon,
       tone: "success",
@@ -186,8 +178,7 @@ export function AdminDashboard() {
     },
     {
       id: "whatsapp",
-      title: "WhatsApp",
-      description: "Manage customer message templates and Click-to-Chat updates.",
+      title: t("nav.items.whatsapp"),
       href: "/admin/whatsapp",
       icon: MessageCircleIcon,
       tone: "success",
@@ -195,23 +186,21 @@ export function AdminDashboard() {
     },
     {
       id: "customers",
-      title: "Customers",
-      description: "Browse customer profiles, contact details, and repair history.",
+      title: t("nav.items.customers"),
       href: "/admin/customers",
       icon: UsersIcon,
       tone: "neutral",
-      metric: s ? { value: totalCustomers, label: "total" } : null,
+      metric: s ? { value: totalCustomers, label: t("dashboardCards.total") } : null,
       metricLoading: summaryLoading,
       visible: has("customers.view"),
     },
     {
       id: "attendance",
-      title: "Attendance",
-      description: "Monitor daily check-ins, working hours, and staff reports.",
+      title: t("nav.items.attendance"),
       href: "/admin/attendance",
       icon: UserCheckIcon,
       tone: "info",
-      metric: todayAttendance.status === "success" ? { value: checkedInToday, label: "today" } : null,
+      metric: todayAttendance.status === "success" ? { value: checkedInToday, label: t("dashboardCards.today") } : null,
       metricLoading: attendanceLoading,
       visible: canSeeAttendance,
     },
@@ -224,7 +213,7 @@ export function AdminDashboard() {
     <PortalPage
       title={
         <span data-testid="dashboard-greeting">
-          {greetingName ? `Welcome back, ${greetingName}` : t("nav.items.dashboard")}
+          {greetingName ? t("dashboardCards.welcome", { name: greetingName }) : t("nav.items.dashboard")}
         </span>
       }
       description={formatDate(new Date(), locale, {

@@ -145,3 +145,37 @@ describe("attendance policy", () => {
     ).toMatchObject({ status: "weekly_off", credit: 0 });
   });
 });
+
+describe("automatic 11:00 check-in is never counted as present on its own", () => {
+  // 2026-12-07 is a Monday (working day).
+  const auto = { ...rec("2026-12-07", "11:00", "22:00"), autoUnconfirmed: true };
+
+  it("a past day with only the auto check-in (auto-closed at 22:00) needs review and earns no pay", () => {
+    const d = evaluateDay("2026-12-07", auto, false, "2026-12-10", policy);
+    expect(d.status).toBe("needs_review");
+    expect(d.credit).toBe(0);
+    expect(d.workedMinutes).toBe(0);
+    const s = summarizeDays([d], policy);
+    expect(s.needsReview).toBe(1);
+    expect(s.present).toBe(0);
+    expect(s.payableDays).toBe(0);
+  });
+
+  it("once the admin confirms (override present) it counts normally", () => {
+    const d = evaluateDay("2026-12-07", { ...auto, statusOverride: "present" }, false, "2026-12-10", policy);
+    expect(d.status).toBe("present");
+    expect(d.credit).toBe(1);
+  });
+
+  it("a real check-in (not auto) is unaffected", () => {
+    expect(evaluateDay("2026-12-07", rec("2026-12-07", "10:05", "22:00"), false, "2026-12-10", policy).status).toBe("present");
+  });
+
+  it("today it still shows as in progress, because the person can still check in", () => {
+    expect(evaluateDay("2026-12-07", { ...auto, checkOutMinute: null, workedMinutes: 0 }, false, "2026-12-07", policy, 700).status).toBe("in_progress");
+  });
+
+  it("weekly off / holiday stay as they are", () => {
+    expect(evaluateDay("2026-12-06", { ...auto, date: "2026-12-06" }, false, "2026-12-10", policy).status).toBe("weekly_off");
+  });
+});

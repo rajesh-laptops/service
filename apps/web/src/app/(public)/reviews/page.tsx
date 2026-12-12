@@ -1,4 +1,5 @@
 import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
+import { GooglePlaceReviews } from "@/features/public/google-place-reviews";
 import { StarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Metadata } from "next";
@@ -79,6 +80,7 @@ export default async function ReviewsPage() {
         </div>
       </PageHero>
       <Section className="pt-10 sm:pt-12">
+        <GooglePlaceReviews className="mb-8" />
         <ReviewsExplorer reviews={data.reviews} mapUrl={info.mapUrl} />
       </Section>
       <Section tinted>
