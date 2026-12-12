@@ -2075,7 +2075,10 @@
     "title": "Customer reviews",
     "viewAll": "All reviews",
     "withReply": "With owner response",
-    "writeGoogle": "Write a Google review"
+    "writeGoogle": "Write a Google review",
+    "googleTitle": "Google reviews",
+    "googleEmpty": "Read what our customers say about us on Google, or share your own experience.",
+    "viewOnGoogle": "Read on Google"
   },
   "visit": {
     "addressOnMap": "See our location on Google Maps.",

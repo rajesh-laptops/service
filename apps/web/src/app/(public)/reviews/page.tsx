@@ -3,11 +3,10 @@ import { StarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Metadata } from "next";
 import { resolveBusinessInfo } from "@/config/business";
-import { ReviewShowcase } from "@/features/public/review-showcase";
 import { GoogleMark, ReviewsExplorer, Stars } from "@/features/public/reviews";
 import { PageHero, Section } from "@/features/public/section";
 import { getServerTranslator } from "@/lib/i18n/server";
-import { loadCustomerReviewSummary, loadCustomerReviews, loadPublicReviews } from "@/lib/public/content";
+import { loadPublicReviews } from "@/lib/public/content";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export const revalidate = 60;
@@ -18,13 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ReviewsPage() {
-  const [{ t }, data, profile, websiteReviews, reviewSummary] = await Promise.all([
-    getServerTranslator(),
-    loadPublicReviews(),
-    loadPublicProfile(),
-    loadCustomerReviews(),
-    loadCustomerReviewSummary(),
-  ]);
+  const [{ t }, data, profile] = await Promise.all([getServerTranslator(), loadPublicReviews(), loadPublicProfile()]);
   const info = resolveBusinessInfo(profile);
   const aggregateLd =
     data.summary.average !== null && data.summary.rated > 0
@@ -80,11 +73,6 @@ export default async function ReviewsPage() {
       </PageHero>
       <Section className="pt-10 sm:pt-12">
         <ReviewsExplorer reviews={data.reviews} mapUrl={info.mapUrl} />
-      </Section>
-      <Section tinted>
-        <h2 className="text-xl font-semibold">{t("customerReviews.sectionTitle")}</h2>
-        <p className="mt-1 mb-5 text-sm text-muted-foreground">{t("customerReviews.sectionNote")}</p>
-        <ReviewShowcase initialReviews={websiteReviews} initialSummary={reviewSummary} />
       </Section>
     </>
   );

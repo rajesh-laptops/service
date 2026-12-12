@@ -2075,7 +2075,10 @@
     "title": "ग्राहक रिव्यू",
     "viewAll": "सभी रिव्यू",
     "withReply": "मालिक के जवाब के साथ",
-    "writeGoogle": "Google पर समीक्षा लिखें"
+    "writeGoogle": "Google पर समीक्षा लिखें",
+    "googleTitle": "Google रिव्यू",
+    "googleEmpty": "Google पर पढ़ें कि हमारे ग्राहक हमारे बारे में क्या कहते हैं, या अपना अनुभव साझा करें।",
+    "viewOnGoogle": "Google पर पढ़ें"
   },
   "visit": {
     "addressOnMap": "Google Maps पर हमारी लोकेशन देखें।",

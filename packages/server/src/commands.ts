@@ -66,8 +66,6 @@ export const COMMANDS: Record<string, CommandDef> = {
   getSlotAvailability: { schema: z.object({ date: z.string().nullish().transform((v) => v ?? undefined) }), access: { kind: "public" }, handler: bookings.getSlotAvailability as never },
   listPublicRefurbished: { schema: empty, access: { kind: "public" }, handler: refurbished.listPublicRefurbished as never },
   listPublicReviews: { schema: empty, access: { kind: "public" }, handler: reviews.listPublicReviews as never },
-  listApprovedCustomerReviews: { schema: empty, access: { kind: "public" }, handler: (() => website.listApprovedCustomerReviews()) as never },
-  getCustomerReviewSummary: { schema: empty, access: { kind: "public" }, handler: (() => website.getCustomerReviewSummary()) as never },
   listPublicMedia: { schema: empty, access: { kind: "public" }, handler: media.listPublicMedia as never },
   trackByRepairId: { schema: S.trackRepairIdSchema, access: { kind: "public" }, handler: pub.trackByRepairId as never },
   decideEstimateByRepairId: { schema: S.repairIdDecisionSchema, access: { kind: "public" }, handler: pub.decideEstimateByRepairId as never },
@@ -81,7 +79,6 @@ export const COMMANDS: Record<string, CommandDef> = {
   listPublicProducts: { schema: S.listPublicProductsSchema, access: { kind: "public" }, handler: sales.listPublicProducts as never },
   getPublicProduct: { schema: S.productSlugSchema, access: { kind: "public" }, handler: sales.getPublicProduct as never },
   recordProductEvent: { schema: S.recordProductEventSchema, access: { kind: "public" }, handler: sales.recordProductEvent as never },
-  submitCustomerReview: { schema: S.submitCustomerReviewSchema, access: { kind: "public" }, handler: website.submitCustomerReview as never },
   submitProductEnquiry: { schema: S.submitProductEnquirySchema, access: { kind: "public" }, handler: sales.submitProductEnquiry as never },
 
   // ---- session ----
@@ -194,7 +191,6 @@ export const COMMANDS: Record<string, CommandDef> = {
   reviewStaffTransaction: { schema: S.reviewStaffTransactionSchema, access: admin, handler: staffMoney.reviewStaffTransaction as never },
 
   // ---- website content ----
-  moderateCustomerReview: { schema: S.moderateCustomerReviewSchema, access: staff("settings.manage"), handler: website.moderateCustomerReview as never },
   saveBlogPost: { schema: S.saveBlogPostSchema, access: staff("settings.manage"), handler: website.saveBlogPost as never },
   setBlogPostStatus: { schema: S.setBlogPostStatusSchema, access: staff("settings.manage"), handler: website.setBlogPostStatus as never },
   deleteBlogPost: { schema: S.blogPostRefSchema, access: admin, handler: website.deleteBlogPost as never },
@@ -367,7 +363,6 @@ const NO_SIDE_EFFECTS = new Set<string>([
   "markNotificationRead",
   "getMyDigitalProfile",
   "listMyQrDesigns",
-  "getCustomerReviewSummary",
   "listGbpLocations",
   "listOffers",
   "listPromotionRecipients",

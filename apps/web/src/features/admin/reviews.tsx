@@ -1,7 +1,6 @@
 "use client";
 
-import { CUSTOMER_REVIEW_STATUSES } from "@lsc/constants";
-import type { CustomerReviewDoc, GoogleReviewDoc } from "@lsc/shared-types";
+import type { GoogleReviewDoc } from "@lsc/shared-types";
 import { orderBy } from "firebase/firestore";
 import { CloudDownloadIcon, CopyIcon, FileTextIcon, LinkIcon, RefreshCwIcon, StarIcon, UnlinkIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -19,7 +18,6 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { runCommand } from "@/lib/api/client";
 import { useLiveCollection } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
-import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDateTime } from "@/lib/utils/format";
 
 interface SyncStatus {
@@ -100,49 +98,10 @@ export function AdminReviews() {
           ), value: (r) => (r.hidden ? 0 : 1) },
         ]}
       />
-      <WebsiteFeedback />
     </PortalPage>
   );
 }
 
-/** Moderation queue for feedback submitted on the website (shown separately from Google reviews). */
-function WebsiteFeedback() {
-  const { t, locale } = useI18n();
-  const state = useLiveCollection<CustomerReviewDoc>("customerReviews", [orderBy("createdAt", "desc")], [], 300);
-  return (
-    <section className="space-y-3">
-      <div>
-        <h2 className="text-base font-semibold">{t("customerReviews.adminTitle")}</h2>
-        <p className="text-sm text-muted-foreground">{t("customerReviews.adminHint")}</p>
-      </div>
-      <LiveTable
-        testId="website-feedback-table"
-        state={state}
-        csvName="website-feedback"
-        searchText={(r) => `${r.name} ${r.message}`}
-        statusFilter={{ label: t("common.status"), options: CUSTOMER_REVIEW_STATUSES.map((s) => ({ value: s, label: t(`customerReviews.status.${s}` as TranslationKey) })), get: (r) => r.status }}
-        empty={{ icon: StarIcon, title: t("customerReviews.none") }}
-        columns={[
-          { id: "name", header: t("adminReviews.reviewer"), cell: (r) => <span className="font-medium">{r.name}</span>, value: (r) => r.name, sortable: true },
-          { id: "rating", header: t("adminReviews.rating"), cell: (r) => <Stars rating={r.rating} />, value: (r) => r.rating, sortable: true },
-          { id: "text", header: t("adminReviews.text"), cell: (r) => <span className="line-clamp-3 max-w-md text-sm">{r.message}</span> },
-          { id: "date", header: t("fields.date"), cell: (r) => (r.createdAt ? formatDateTime(r.createdAt.toDate(), locale) : "…"), value: (r) => r.createdAt?.toMillis?.() ?? 0, sortable: true },
-          { id: "status", header: t("common.status"), cell: (r) => <Badge tone={r.status === "APPROVED" ? "success" : r.status === "REJECTED" ? "danger" : "warning"}>{t(`customerReviews.status.${r.status}` as TranslationKey)}</Badge>, value: (r) => r.status },
-          {
-            id: "actions",
-            header: "",
-            cell: (r) => (
-              <div className="flex gap-1.5">
-                {r.status !== "APPROVED" ? <CommandButton command="moderateCustomerReview" input={{ reviewId: r.id, status: "APPROVED" }} label={t("customerReviews.approve")} success={t("common.saved")} variant="default" /> : null}
-                {r.status !== "REJECTED" ? <CommandButton command="moderateCustomerReview" input={{ reviewId: r.id, status: "REJECTED" }} label={t("customerReviews.reject")} success={t("common.saved")} /> : null}
-              </div>
-            ),
-          },
-        ]}
-      />
-    </section>
-  );
-}
 
 interface GbpLocationOption {
   accountId: string;

@@ -50,8 +50,10 @@ describe("website reviews and blog", () => {
     expect(submitCustomerReviewSchema.safeParse({ ...ok, rating: 6 }).success).toBe(false);
     expect(submitCustomerReviewSchema.safeParse({ ...ok, rating: 0 }).success).toBe(false);
     expect(submitCustomerReviewSchema.safeParse({ ...ok, message: "ok" }).success).toBe(false);
-    expect(COMMANDS.submitCustomerReview!.access).toEqual({ kind: "public" });
-    expect(COMMANDS.moderateCustomerReview!.access).toMatchObject({ kind: "user", permission: "settings.manage" });
+    // Website feedback was removed (Google reviews only): nobody can submit or publish it any more.
+    expect(COMMANDS.submitCustomerReview).toBeUndefined();
+    expect(COMMANDS.moderateCustomerReview).toBeUndefined();
+    expect(COMMANDS.listApprovedCustomerReviews).toBeUndefined();
   });
   it("validates blog posts and restricts deletion to admins", () => {
     const post = { title: "How to keep your laptop cool", slug: "keep-laptop-cool", excerpt: "Simple habits that stop overheating and fan noise.", content: "x ".repeat(80), category: "heating" };

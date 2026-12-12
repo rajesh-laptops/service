@@ -1,8 +1,7 @@
 "use client";
 
-import type { PublicCustomerReview } from "@lsc/server";
+import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
 import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, MessageSquareQuoteIcon, MessageSquareReplyIcon, SearchIcon, StarIcon } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +9,6 @@ import { BUSINESS_DEFAULTS } from "@/config/business";
 import { runCommand } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
-import { formatDate } from "@/lib/utils/format";
 
 export interface ReviewItem {
   id: string;
@@ -239,27 +237,26 @@ export function ReviewsMarquee({ reviews }: { reviews: ReviewItem[] }) {
 }
 
 export function GoogleReviewsNotice({ mapUrl }: { mapUrl?: string | null }) {
+  const { t } = useI18n();
   const url = mapUrl || BUSINESS_DEFAULTS.mapUrl;
   return (
     <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs sm:flex-row sm:items-center">
       <div className="max-w-xl">
         <p className="flex items-center gap-2 font-semibold text-foreground">
           <GoogleMark className="size-4 shrink-0" />
-          <span>Google Customer Reviews</span>
+          <span>{t("reviews.googleTitle")}</span>
         </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Genuine reviews appear here once synced from Google Business Profile. We never display fabricated ratings or sample reviews.
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{t("reviews.googleEmpty")}</p>
       </div>
       <div className="flex shrink-0 flex-wrap gap-2.5">
         <Button asChild>
-          <Link href="/reviews#review-preview">
-            <MessageSquareQuoteIcon className="size-4" /> Preview &amp; Write Review
-          </Link>
+          <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noreferrer" data-testid="notice-write-google-review">
+            <MessageSquareQuoteIcon className="size-4" /> {t("reviews.writeGoogle")}
+          </a>
         </Button>
         <Button asChild variant="outline">
           <a href={url} target="_blank" rel="noreferrer">
-            View on Google <ExternalLinkIcon className="size-4" />
+            {t("reviews.viewOnGoogle")} <ExternalLinkIcon className="size-4" />
           </a>
         </Button>
       </div>
@@ -267,33 +264,22 @@ export function GoogleReviewsNotice({ mapUrl }: { mapUrl?: string | null }) {
   );
 }
 
-/** Real-time homepage reviews section that refreshes synced Google reviews and approved website reviews live. */
+/** Homepage Google reviews: the newest Google reviews in a carousel, refreshed every few minutes. */
 export function LiveHomeReviewsSection({
   initialGoogleReviews,
-  initialWebsiteReviews,
-  showWebsiteReviews = true,
   mapUrl,
 }: {
   initialGoogleReviews: ReviewItem[];
-  initialWebsiteReviews: PublicCustomerReview[];
-  /** The home page shows website reviews in their own section (with totals and the form). */
-  showWebsiteReviews?: boolean;
   mapUrl?: string | null;
 }) {
-  const { t, locale } = useI18n();
   const [googleReviews, setGoogleReviews] = useState<ReviewItem[]>(initialGoogleReviews);
-  const [websiteReviews, setWebsiteReviews] = useState<PublicCustomerReview[]>(initialWebsiteReviews);
 
   const refresh = useCallback(async () => {
-    const [gRes, wRes] = await Promise.all([
-      runCommand<{ reviews?: ReviewItem[] }>("listPublicReviews", {}),
-      showWebsiteReviews ? runCommand<PublicCustomerReview[]>("listApprovedCustomerReviews", {}) : Promise.resolve(null),
-    ]);
-    if (gRes.ok && Array.isArray(gRes.data?.reviews)) setGoogleReviews(gRes.data.reviews);
-    if (wRes?.ok && Array.isArray(wRes.data)) setWebsiteReviews(wRes.data);
-  }, [showWebsiteReviews]);
+    const res = await runCommand<{ reviews?: ReviewItem[] }>("listPublicReviews", {});
+    if (res.ok && Array.isArray(res.data?.reviews)) setGoogleReviews(res.data.reviews);
+  }, []);
 
-  // Reviews change at most daily (Google sync) — refresh every 5 minutes, not every 30 seconds.
+  // Reviews change at most daily (Google sync) — refresh every 5 minutes.
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!document.hidden) void refresh();
@@ -301,45 +287,7 @@ export function LiveHomeReviewsSection({
     return () => window.clearInterval(id);
   }, [refresh]);
 
-  return (
-    <div className="space-y-6">
-      {googleReviews.length > 0 ? (
-        <ReviewsMarquee reviews={googleReviews} />
-      ) : (
-        <GoogleReviewsNotice mapUrl={mapUrl} />
-      )}
-
-      {showWebsiteReviews && websiteReviews.length > 0 ? (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold tracking-wider text-primary uppercase">{t("customerReviews.sectionTitle")}</p>
-            <Link href="/reviews#review-preview" className="text-xs font-medium text-primary hover:underline">
-              {t("customerReviews.writeTitle")} →
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {websiteReviews.slice(0, 6).map((r) => (
-              <article key={r.id} className="card-interactive flex flex-col rounded-2xl border border-border bg-card p-5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate font-semibold text-foreground">{r.name}</p>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                    {t("customerReviews.badge")}
-                  </span>
-                </div>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <Stars rating={r.rating} />
-                  {r.createdAtMs ? (
-                    <span className="text-xs text-muted-foreground">{formatDate(new Date(r.createdAtMs), locale)}</span>
-                  ) : null}
-                </div>
-                <p className="mt-2.5 line-clamp-4 whitespace-pre-line text-sm leading-relaxed text-foreground/90">{r.message}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
+  return googleReviews.length > 0 ? <ReviewsMarquee reviews={googleReviews} /> : <GoogleReviewsNotice mapUrl={mapUrl} />;
 }
 
 type RatingFilter = "all" | "5" | "4" | "3" | "2" | "1" | "none";

@@ -358,8 +358,6 @@ export default async function HomePage() {
         <div className="mt-8">
           <LiveHomeReviewsSection
             initialGoogleReviews={reviewsData.reviews}
-            initialWebsiteReviews={[]}
-            showWebsiteReviews={false}
             mapUrl={info.mapUrl}
           />
         </div>

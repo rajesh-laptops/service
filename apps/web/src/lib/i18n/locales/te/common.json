@@ -2075,7 +2075,10 @@
     "title": "కస్టమర్ రివ్యూలు",
     "viewAll": "అన్ని రివ్యూలు",
     "withReply": "యజమాని స్పందనతో",
-    "writeGoogle": "Google రివ్యూ రాయండి"
+    "writeGoogle": "Google రివ్యూ రాయండి",
+    "googleTitle": "Google రివ్యూలు",
+    "googleEmpty": "మా కస్టమర్లు Googleలో మా గురించి ఏమంటున్నారో చదవండి, లేదా మీ అనుభవాన్ని పంచుకోండి.",
+    "viewOnGoogle": "Googleలో చదవండి"
   },
   "visit": {
     "addressOnMap": "Google Mapsలో మా లొకేషన్ చూడండి.",

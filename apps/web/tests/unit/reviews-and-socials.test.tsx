@@ -1,10 +1,9 @@
 import { reviewHoldReason } from "@lsc/server";
 import { businessProfileSchema } from "@lsc/validation";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiClient from "@/lib/api/client";
 import { resolveBusinessInfo } from "@/config/business";
-import { renderWithProviders } from "../setup/render";
 
 const state = vi.hoisted(() => ({ commands: [] as { name: string; input: unknown }[], published: true }));
 vi.mock("@/lib/api/client", async (orig) => ({
@@ -16,7 +15,6 @@ vi.mock("@/lib/api/client", async (orig) => ({
   }),
 }));
 
-import { addToSummary, ReviewShowcase } from "@/features/public/review-showcase";
 import { SocialLinks } from "@/features/public/social-links";
 
 beforeEach(() => {
@@ -37,38 +35,6 @@ describe("review spam checks", () => {
     expect(reviewHoldReason("A", "GREAT SERVICE BUY NOW CHEAP PRICES")).toMatch(/capitals/);
     expect(reviewHoldReason("A", "good good good good good good good good")).toMatch(/repeated/);
     expect(reviewHoldReason("A", "niceeeeeeeeeee shop")).toMatch(/repeated/);
-  });
-});
-
-describe("review totals", () => {
-  it("adding a review updates count, average and the star breakdown", () => {
-    const s = addToSummary({ count: 2, average: 4.5, distribution: [0, 0, 0, 1, 1] }, 3);
-    expect(s).toEqual({ count: 3, average: 4, distribution: [0, 0, 1, 1, 1] });
-    expect(addToSummary({ count: 0, average: null, distribution: [0, 0, 0, 0, 0] }, 5)).toEqual({ count: 1, average: 5, distribution: [0, 0, 0, 0, 1] });
-  });
-
-  it("submitting on the landing page shows the review and the new totals immediately", async () => {
-    renderWithProviders(<ReviewShowcase initialReviews={[]} initialSummary={{ count: 0, average: null, distribution: [0, 0, 0, 0, 0] }} />);
-    expect(screen.getByText(/No reviews yet/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "TEST – Claude – delete me" } });
-    fireEvent.click(screen.getByLabelText("4 out of 5 stars"));
-    fireEvent.change(screen.getByLabelText(/your feedback/i), { target: { value: "Quick and honest laptop repair, thank you." } });
-    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
-    await waitFor(() => expect(screen.getByTestId("review-success")).toHaveTextContent(/live/));
-    expect(screen.getByTestId("review-average")).toHaveTextContent("4.0");
-    expect(screen.getByTestId("review-count")).toHaveTextContent("1");
-    expect(within(screen.getByTestId("customer-review-list")).getByText("Quick and honest laptop repair, thank you.")).toBeInTheDocument();
-    expect(state.commands.find((c) => c.name === "submitCustomerReview")?.input).toMatchObject({ rating: 4, website: "" });
-  });
-
-  it("held reviews say they will appear after a check and are not shown yet", async () => {
-    state.published = false;
-    renderWithProviders(<ReviewShowcase initialReviews={[]} initialSummary={{ count: 0, average: null, distribution: [0, 0, 0, 0, 0] }} />);
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "TEST – Claude – delete me" } });
-    fireEvent.change(screen.getByLabelText(/your feedback/i), { target: { value: "Visit my site example.com for more deals" } });
-    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
-    await waitFor(() => expect(screen.getByTestId("review-success")).toHaveTextContent(/quick check/));
-    expect(screen.queryByTestId("review-average")).toBeNull();
   });
 });
 
