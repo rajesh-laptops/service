@@ -1,5 +1,7 @@
 "use client";
 
+import { refurbishedImageUrl } from "@/lib/public/image-url";
+
 import {
   ArrowRightIcon,
   BadgeCheckIcon,
@@ -400,18 +402,6 @@ export interface RefurbishedItem {
   status: string;
 }
 
-/**
- * Saved photos are either full Firebase download links (current uploads) or bare storage paths
- * (older listings). Both become a working public URL; full links are never wrapped twice.
- */
-export function refurbishedImageUrl(bucket: string | null, image: string | null | undefined): string | null {
-  const trimmed = typeof image === "string" ? image.trim() : "";
-  if (!trimmed) return null;
-  if (/^https:\/\//i.test(trimmed)) return trimmed;
-  if (trimmed.startsWith("/")) return trimmed;
-  return bucket ? `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(trimmed)}?alt=media` : null;
-}
-
 export function RefurbishedPrice({ pricePaise, discountPaise = 0, size = "md" }: { pricePaise: number; discountPaise?: number; size?: "md" | "lg" }) {
   const { t } = useI18n();
   const safePrice = Number.isFinite(pricePaise) && pricePaise > 0 ? pricePaise : 0;
@@ -584,3 +574,5 @@ export function FloatingWhatsApp({ number }: { number: string | null }) {
     </a>
   );
 }
+
+export { refurbishedImageUrl };

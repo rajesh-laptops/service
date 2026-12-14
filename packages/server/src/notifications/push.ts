@@ -115,5 +115,6 @@ export async function deliverRecentPushes(sinceMs: number): Promise<void> {
   const since = Timestamp.fromMillis(sinceMs - 2000);
   const snap = await db().collection(COLLECTIONS.notifications).where("createdAt", ">=", since).orderBy("createdAt", "asc").limit(25).get();
   const pending = snap.docs.filter((d) => !d.get("push.status"));
-  await Promise.all(pending.map((d) => deliverPushForNotification(d.id).catch(() => undefined)));
+  // Never hold up the user's request for long if the push service is slow.
+  await Promise.race([Promise.all(pending.map((d) => deliverPushForNotification(d.id).catch(() => undefined))), new Promise((r) => setTimeout(r, 8_000).unref?.())]);
 }

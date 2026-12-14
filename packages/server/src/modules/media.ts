@@ -12,8 +12,13 @@ const media = () => db().collection(COLLECTIONS.mediaItems);
 /** Public active gallery & approved Instagram embeds, ordered by displayOrder. */
 export async function listPublicMedia(): Promise<MediaItemDoc[]> {
   const snap = await media().where("active", "==", true).limit(100).get();
+  // Only plain public fields: Firestore Timestamps / staff ids must not reach the browser (they
+  // can't be passed to client components and aren't public anyway).
   return snap.docs
-    .map((d) => ({ ...(d.data() as MediaItemDoc), id: d.id }))
+    .map((d) => {
+      const m = d.data() as MediaItemDoc;
+      return { id: d.id, type: m.type, title: m.title, caption: m.caption ?? null, instagramUrl: m.instagramUrl ?? null, storagePath: m.storagePath ?? null, thumbnailPath: m.thumbnailPath ?? null, displayOrder: m.displayOrder ?? 0, active: m.active === true } as MediaItemDoc;
+    })
     .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
     .slice(0, 60);
 }

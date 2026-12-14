@@ -1,5 +1,7 @@
 "use client";
 
+import { themeVars } from "./theme-vars";
+
 import { BRAND_ICONS, DEFAULT_PROFILE_THEME, SOCIAL_KEYS, type BrandKey, type ProfileTheme, type SocialKey } from "@lsc/constants";
 import type { QrStyle } from "@lsc/validation";
 import {
@@ -122,13 +124,6 @@ function download(href: string, name: string) {
   a.click();
 }
 
-function readableOn(hex: string) {
-  const h = hex.replace("#", "");
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
-  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.45 ? "#0B1220" : "#FFFFFF";
-}
-
 export function BrandGlyph({ brand, className }: { brand: BrandKey; className?: string }) {
   const b = BRAND_ICONS[brand];
   return (
@@ -143,30 +138,6 @@ export function LinkGlyph({ icon, className }: { icon: string; className?: strin
   if (icon in BRAND_ICONS) return <BrandGlyph brand={icon as BrandKey} className={className} />;
   const I = LUCIDE_LINK_ICONS[icon] ?? LinkIcon;
   return <I className={className} aria-hidden="true" />;
-}
-
-const FONTS: Record<ProfileTheme["font"], string> = {
-  sans: "var(--font-sans, ui-sans-serif, system-ui, sans-serif)",
-  serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif',
-  rounded: 'ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif',
-  mono: 'ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", monospace',
-};
-
-/** CSS variables for a theme (used by the card and the public page background). */
-export function themeVars(t: ProfileTheme): CSSProperties {
-  const dark = t.background === "dark";
-  const surface = dark ? "#0F172A" : t.background === "tinted" ? `color-mix(in srgb, ${t.accent} 7%, #ffffff)` : "#FFFFFF";
-  return {
-    "--p-accent": t.accent,
-    "--p-on-accent": readableOn(t.accent),
-    "--p-surface": surface,
-    "--p-fg": dark ? "#F8FAFC" : "#0B1220",
-    "--p-muted": dark ? "#94A3B8" : "#475569",
-    "--p-border": dark ? "rgb(255 255 255 / 0.12)" : "rgb(15 23 42 / 0.10)",
-    "--p-soft": `color-mix(in srgb, ${t.accent} ${dark ? 22 : 12}%, transparent)`,
-    "--p-page": dark ? "#020617" : t.background === "gradient" ? `linear-gradient(160deg, color-mix(in srgb, ${t.accent} 18%, #ffffff), #ffffff 55%)` : `radial-gradient(80% 60% at 50% 0%, color-mix(in srgb, ${t.accent} 12%, transparent), transparent)`,
-    fontFamily: FONTS[t.font],
-  } as CSSProperties;
 }
 
 /* --------------------------------- card ----------------------------------- */
@@ -323,3 +294,5 @@ export function DigitalProfileCard({ p, labels }: { p: DigitalProfileView; label
     </article>
   );
 }
+
+export { themeVars };

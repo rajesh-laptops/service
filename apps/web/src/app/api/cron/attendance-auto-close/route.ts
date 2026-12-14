@@ -4,6 +4,8 @@ import { verifyCronAuth } from "@/lib/cron/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+/** Stop well before the platform limit if something hangs. */
+export const maxDuration = 120;
 
 /**
  * End-of-day attendance close (scheduled after 22:00 IST). Sessions still open are closed at the

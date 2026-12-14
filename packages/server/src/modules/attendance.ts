@@ -442,28 +442,32 @@ export async function sendAttendanceReminders(asOf: Date = new Date()): Promise<
       .filter((d) => Boolean(d.get("checkInAt")) || d.get("statusOverride") === "absent")
       .map((d) => d.get("staffId") as string),
   );
-  let sent = 0;
-  for (const s of staff) {
-    if (alreadyHandled.has(s.uid)) continue;
-    const ref = db().collection(COLLECTIONS.notifications).doc(`att-remind-${day.date}-${s.uid}`);
-    const created = await ref
-      .create({
-        id: ref.id,
-        recipientUid: s.uid,
-        recipientRole: null,
-        title: "Good morning — please check in",
-        body: `Hi ${s.name.split(" ")[0] || "there"}, please check in for today. If you haven't by 11:00 AM, attendance is recorded automatically at 11:00 for the admin to review.`,
-        link: "/staff/attendance",
-        read: false,
-        createdAt: FieldValue.serverTimestamp(),
-      })
-      .then(() => true)
-      .catch(() => false); // already sent today
-    if (created) {
-      sent++;
-      await deliverPushForNotification(ref.id).catch(() => undefined);
-    }
-  }
+  // Create all reminders at once (deterministic ids: a re-run never duplicates), then try the
+  // phone pushes with a time limit. A slow push service must never hang this job (it used to run
+  // into the 300 s limit); any push not sent here is still delivered by the notification trigger.
+  const todo = staff.filter((s) => !alreadyHandled.has(s.uid));
+  const created = await Promise.all(
+    todo.map(async (s) => {
+      const ref = db().collection(COLLECTIONS.notifications).doc(`att-remind-${day.date}-${s.uid}`);
+      const ok = await ref
+        .create({
+          id: ref.id,
+          recipientUid: s.uid,
+          recipientRole: null,
+          title: "Good morning — please check in",
+          body: `Hi ${s.name.split(" ")[0] || "there"}, please check in for today. If you haven't by 11:00 AM, attendance is recorded automatically at 11:00 for the admin to review.`,
+          link: "/staff/attendance",
+          read: false,
+          createdAt: FieldValue.serverTimestamp(),
+        })
+        .then(() => true)
+        .catch(() => false); // already sent today
+      return ok ? ref.id : null;
+    }),
+  );
+  const ids = created.filter((x): x is string => !!x);
+  await withTimeout(Promise.all(ids.map((id) => deliverPushForNotification(id).catch(() => undefined))), 20_000);
+  const sent = ids.length;
   return { date: day.date, sent };
 }
 
@@ -533,4 +537,9 @@ export async function markAttendanceAbsent(ctx: CommandContext, input: z.output<
     statusOverride: "absent",
     reason: input.reason,
   });
+}
+
+/** Resolve after `ms` even if the promise hasn't (the work may continue in the background). */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
+  return Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms).unref?.())]);
 }

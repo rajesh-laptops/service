@@ -4,6 +4,8 @@ import { verifyCronAuth } from "@/lib/cron/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+/** Stop well before the platform limit if something hangs. */
+export const maxDuration = 300;
 
 async function run(req: Request) {
   const requestId = newRequestId();

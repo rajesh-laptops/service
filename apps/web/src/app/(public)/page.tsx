@@ -45,7 +45,6 @@ import {
   INSTAGRAM_HANDLE,
   INSTAGRAM_PROFILE_URL,
   InstagramGlyph,
-  InstagramProfileCard,
   InstagramReelsStrip,
   parseInstagramUrl,
 } from "@/features/public/instagram-reels";
@@ -350,18 +349,13 @@ export default async function HomePage() {
           </div>
           <FollowInstagramButton href={instagramProfileUrl} label={t("homePage.followInstagram")} />
         </div>
-        <div className="mt-8">
-          {instagramMedia.length > 0 ? (
+        {/* Reels added in Admin → Media appear here. Until then the heading + one Follow button is enough
+            (no second card repeating the same button, and no placeholder posts). */}
+        {instagramMedia.length > 0 ? (
+          <div className="mt-8">
             <InstagramReelsStrip items={instagramMedia} bucket={bucket} />
-          ) : (
-            <InstagramProfileCard
-              profileUrl={instagramProfileUrl}
-              title={t("homePage.instagramEmptyTitle")}
-              body={t("homePage.instagramEmptyBody")}
-              ctaLabel={t("homePage.followInstagram")}
-            />
-          )}
-        </div>
+          </div>
+        ) : null}
       </Section>
 
       {/* 4. GOOGLE CUSTOMER REVIEWS — immediately after Instagram (synced from Google Business Profile) */}

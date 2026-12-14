@@ -77,12 +77,11 @@ describe("refurbished laptops: admin → website", () => {
     expect(within(refurbSection).getByRole("heading", { level: 2, name: "Quality Refurbished Laptops" })).toBeInTheDocument();
     expect(within(refurbSection).getByText(listing.title)).toBeInTheDocument();
     expect(within(refurbSection).queryByText("Sold Laptop Should Hide")).toBeNull();
-    // Hero <section> -> Section 2 (Refurbished) -> Section 3 (Google Reviews)
+    // Hero -> 2 Refurbished -> 3 Instagram -> 4 Google Reviews
     const sections = Array.from(document.querySelectorAll("section"));
-    const refurbIdx = sections.indexOf(refurbSection as HTMLElement);
-    const reviewsIdx = sections.indexOf(reviewsSection as HTMLElement);
-    expect(refurbIdx).toBe(1);
-    expect(reviewsIdx).toBe(2);
+    expect(sections.indexOf(refurbSection as HTMLElement)).toBe(1);
+    expect(sections.indexOf(screen.getByTestId("landing-instagram-section") as HTMLElement)).toBe(2);
+    expect(sections.indexOf(reviewsSection as HTMLElement)).toBe(3);
 
     // Mark the listing sold -> automatically disappears from landing page data
     await asAdmin("upsertRefurbishedListing", { ...listing, listingId, status: "sold" });
