@@ -326,7 +326,7 @@ export default async function HomePage() {
       </Section>
 
       {/* 3. INSTAGRAM REELS & POSTS — 3rd landing page section */}
-      <Section id="instagram-reels" testId="landing-instagram-section">
+      <Section id="instagram-reels" testId="landing-instagram-section" className={instagramMedia.length ? undefined : "py-8 sm:py-10"}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground">
@@ -359,7 +359,7 @@ export default async function HomePage() {
       </Section>
 
       {/* 4. GOOGLE CUSTOMER REVIEWS — immediately after Instagram (synced from Google Business Profile) */}
-      <Section id="google-reviews" testId="landing-google-reviews-section">
+      <Section id="google-reviews" testId="landing-google-reviews-section" className={reviewsData.reviews.length ? undefined : "py-8 sm:py-10"}>
         <LiveGoogleReviewsSection
           initialReviews={reviewsData.reviews}
           initialSummary={reviewsData.summary}

@@ -3,7 +3,7 @@
  * half day with an early departure. The bug: a missing check-out was read as "now".
  */
 import { screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../setup/render";
 
 vi.mock("@/lib/data/firestore-hooks", () => ({
@@ -19,7 +19,10 @@ import { formatDateRange, toBusinessDateKey } from "@/lib/utils/format";
 const ts = (ms: number) => ({ toDate: () => new Date(ms), toMillis: () => ms }) as never;
 
 describe("open shift in the attendance report", () => {
+  afterEach(() => vi.useRealTimers());
   it("today's open shift is In progress, not Half day / Early out", () => {
+    // Fixed afternoon time: "2 hours ago" must be the same day (the test failed just after midnight).
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-16T08:30:00.000Z") });
     const today = toBusinessDateKey(new Date());
     const checkIn = Date.now() - 2 * 60 * 60_000;
     renderWithProviders(

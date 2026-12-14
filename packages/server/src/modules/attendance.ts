@@ -493,6 +493,7 @@ export async function autoCheckInAttendance(asOf: Date = new Date()): Promise<{ 
   const { late } = computeAttendance(parseClock("11:00"), null, parseClock(day.settings.attendance.shiftStart), day.settings.attendance.graceMinutes);
   const snapshot = policySnapshotOf(day.settings);
   let recorded = 0;
+  const autoMarked: { uid: string; name: string }[] = [];
   for (const s of staff) {
     if (alreadyHandled.has(s.uid)) continue;
     const ref = attendance().doc(`${s.uid}_${day.date}`);
@@ -519,8 +520,36 @@ export async function autoCheckInAttendance(asOf: Date = new Date()): Promise<{ 
       });
       return true;
     });
-    if (did) recorded++;
+    if (did) {
+      recorded++;
+      autoMarked.push(s);
+    }
   }
+  // Personal "please check in" message (in-app + phone) to everyone who was marked automatically.
+  // Deterministic id per person per day, so a re-run never sends it twice.
+  const ids = (
+    await Promise.all(
+      autoMarked.map(async (s) => {
+        const ref = db().collection(COLLECTIONS.notifications).doc(`att-auto-${day.date}-${s.uid}`);
+        const first = s.name.trim().split(/\s+/)[0] || "there";
+        const ok = await ref
+          .create({
+            id: ref.id,
+            recipientUid: s.uid,
+            recipientRole: null,
+            title: `${first}, please check in`,
+            body: `Hi ${first}, you haven't checked in yet today. Attendance was recorded automatically at 11:00 AM for the admin to review — please open the app and check in now.`,
+            link: "/staff/attendance",
+            read: false,
+            createdAt: FieldValue.serverTimestamp(),
+          })
+          .then(() => true)
+          .catch(() => false);
+        return ok ? ref.id : null;
+      }),
+    )
+  ).filter((x): x is string => !!x);
+  await withTimeout(Promise.all(ids.map((id) => deliverPushForNotification(id).catch(() => undefined))), 20_000);
   if (recorded) await writeAuditNow({ action: "attendance.auto_checkin", actor: SYSTEM_ACTOR, targetType: "attendance", targetId: null, summary: `${recorded} staff checked in automatically at 11:00 IST on ${day.date}`, requestId: "system" });
   return { date: day.date, recorded };
 }
