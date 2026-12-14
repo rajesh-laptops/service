@@ -1241,7 +1241,7 @@ export const bootstrapAdminSchema = z
 
 /* ----------------------------- media & gallery ------------------------------ */
 
-export const INSTAGRAM_POST_RE = /^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\/[A-Za-z0-9_-]+\/?(\?.*)?$/i;
+export const INSTAGRAM_POST_RE = /^https:\/\/(www\.)?instagram\.com\/(?:[A-Za-z0-9._]+\/)?(p|reel|reels|tv)\/[A-Za-z0-9_-]+\/?(\?.*)?$/i;
 
 export const upsertMediaItemSchema = z
   .object({

@@ -286,6 +286,31 @@
   to { transform: scale(2.4); opacity: 0; }
 }
 
+@keyframes reel-play-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.56);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.56);
+    opacity: 0;
+  }
+}
+
+@keyframes reel-play-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
 @keyframes bar-grow {
   from {
     transform: scaleX(0);
@@ -490,6 +515,21 @@
 
 @utility animate-scan-line {
   animation: scan-line 2.4s ease-in-out infinite;
+}
+
+@utility animate-reel-play-ring {
+  animation: reel-play-ring 2.4s var(--ease-premium) infinite;
+  will-change: transform, opacity;
+}
+
+@utility animate-reel-play-ring-delayed {
+  animation: reel-play-ring 2.4s var(--ease-premium) 0.9s infinite;
+  will-change: transform, opacity;
+}
+
+@utility animate-reel-play-breathe {
+  animation: reel-play-breathe 2.4s ease-in-out infinite;
+  will-change: transform;
 }
 
 @utility press-effect {

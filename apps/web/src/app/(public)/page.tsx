@@ -41,7 +41,15 @@ import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
 import { loadPublicMedia, loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
-import { FollowInstagramButton, InstagramReelsStrip } from "@/features/public/instagram-reels";
+import {
+  FollowInstagramButton,
+  INSTAGRAM_HANDLE,
+  INSTAGRAM_PROFILE_URL,
+  InstagramGlyph,
+  InstagramProfileCard,
+  InstagramReelsStrip,
+  parseInstagramUrl,
+} from "@/features/public/instagram-reels";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export const revalidate = 60;
@@ -112,6 +120,8 @@ export default async function HomePage() {
 
   const info = resolveBusinessInfo(profile);
   const bucket = clientEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? FIREBASE_WEB_DEFAULTS.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+  const instagramProfileUrl = profile?.configured && profile.instagramUrl ? profile.instagramUrl : INSTAGRAM_PROFILE_URL;
+  const instagramMedia = media.filter((m) => m.type === "instagram" && m.active && parseInstagramUrl(m.instagramUrl) !== null);
 
   return (
     <>
@@ -317,18 +327,43 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 3. INSTAGRAM REELS — owner-added reels (Admin → Media); hidden when none are added */}
-      {media.some((m) => m.type === "instagram" && m.active && m.instagramUrl) ? (
-        <Section id="instagram-reels" testId="landing-instagram-section">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <SectionHeading eyebrow="Instagram" title="Watch our latest repairs" />
-            <FollowInstagramButton />
+      {/* 3. INSTAGRAM REELS & POSTS — 3rd landing page section */}
+      <Section id="instagram-reels" testId="landing-instagram-section">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground">
+              <InstagramGlyph className="size-4 shrink-0 text-[#dc2743]" />
+              <span className="text-foreground">Instagram</span>
+              <span aria-hidden="true">·</span>
+              <a
+                href={instagramProfileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition-colors hover:text-primary"
+              >
+                {INSTAGRAM_HANDLE}
+              </a>
+            </p>
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-balance text-navy sm:text-4xl dark:text-foreground">
+              {t("homePage.instagramTitle")}
+            </h2>
+            <p className="mt-2.5 text-muted-foreground">{t("homePage.instagramDesc")}</p>
           </div>
-          <div className="mt-6">
-            <InstagramReelsStrip items={media} bucket={bucket} />
-          </div>
-        </Section>
-      ) : null}
+          <FollowInstagramButton href={instagramProfileUrl} label={t("homePage.followInstagram")} />
+        </div>
+        <div className="mt-8">
+          {instagramMedia.length > 0 ? (
+            <InstagramReelsStrip items={instagramMedia} bucket={bucket} />
+          ) : (
+            <InstagramProfileCard
+              profileUrl={instagramProfileUrl}
+              title={t("homePage.instagramEmptyTitle")}
+              body={t("homePage.instagramEmptyBody")}
+              ctaLabel={t("homePage.followInstagram")}
+            />
+          )}
+        </div>
+      </Section>
 
       {/* 4. GOOGLE CUSTOMER REVIEWS — immediately after Refurbished Laptops (synced from Google Business Profile) */}
       <Section id="google-reviews" testId="landing-google-reviews-section">

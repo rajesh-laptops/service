@@ -45,23 +45,24 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
   const [error, setError] = useState<string | null>(null);
   const [folderKey] = useState(() => existing?.id ?? (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, ""));
 
-  const handleFile = async (file: File | null, asCover = false) => {
+  const handleFile = async (file: File | null, mode: "main" | "cover" | "previewVideo" = "main") => {
     if (!file) return;
     setError(null);
-    const allowed = type === "video" && !asCover ? VIDEO_TYPES : IMAGE_TYPES;
-    const maxBytes = type === "video" && !asCover ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+    const isVideo = mode === "previewVideo" || (type === "video" && mode === "main");
+    const allowed = isVideo ? VIDEO_TYPES : IMAGE_TYPES;
+    const maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
     if (!allowed.includes(file.type)) {
-      setError(type === "video" ? t("mediaAdmin.invalidVideoType") : t("validation.fileType"));
+      setError(isVideo ? t("mediaAdmin.invalidVideoType") : t("validation.fileType"));
       return;
     }
     if (file.size > maxBytes) {
-      setError(type === "video" ? t("mediaAdmin.videoTooLarge") : t("validation.fileSize"));
+      setError(isVideo ? t("mediaAdmin.videoTooLarge") : t("validation.fileSize"));
       return;
     }
     setUploading(true);
     try {
       const paths = await uploadFiles([file], `gallery/${folderKey}`);
-      if (paths[0]) (asCover ? setCoverPath : setStoragePath)(paths[0]);
+      if (paths[0]) (mode === "cover" ? setCoverPath : setStoragePath)(paths[0]);
     } catch {
       setError(t("errors.generic"));
     } finally {
@@ -78,7 +79,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
       title: title.trim(),
       caption: caption.trim() || undefined,
       instagramUrl: type === "instagram" ? instagramUrl.trim() : undefined,
-      storagePath: type !== "instagram" ? storagePath.trim() || undefined : undefined,
+      storagePath: storagePath.trim() || undefined,
       ...(type === "instagram" && coverPath ? { thumbnailPath: coverPath } : {}),
       displayOrder: Number(displayOrder) || 0,
       active,
@@ -175,16 +176,36 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
                 type="url"
                 value={instagramUrl}
                 onChange={(e) => setInstagramUrl(e.target.value)}
-                placeholder="https://www.instagram.com/reel/XXXXXXXXXXX/"
+                placeholder="https://www.instagram.com/reel/... or /p/..."
                 required
               />
               <p className="text-xs text-muted-foreground">{t("mediaAdmin.instagramHint")}</p>
-              <Label htmlFor="media-ig-cover" className="mt-2">Cover image for the home page (optional, tall 9:16)</Label>
+              <Label htmlFor="media-ig-cover" className="mt-2">Thumbnail image for the home page (optional — 9:16 for Reels, 4:5 for Posts)</Label>
               <div className="flex items-center gap-2">
-                <Input id="media-ig-cover" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(e) => void handleFile(e.target.files?.[0] ?? null, true)} />
+                <Input id="media-ig-cover" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(e) => void handleFile(e.target.files?.[0] ?? null, "cover")} />
                 {uploading ? <Loader2Icon className="size-4 shrink-0 animate-spin text-primary" /> : <UploadIcon className="size-4 shrink-0 text-muted-foreground" />}
               </div>
-              <p className="text-xs text-muted-foreground">{coverPath ? "Cover added." : "Without a cover, the reel's own Instagram preview is shown."}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">{coverPath ? "Custom thumbnail added." : "Without a thumbnail, Instagram's official embed preview is shown."}</p>
+                {coverPath ? (
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setCoverPath("")}>
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+              <Label htmlFor="media-ig-preview-video" className="mt-2">Hover preview clip for 9:16 Reels (optional — short MP4/WebM)</Label>
+              <div className="flex items-center gap-2">
+                <Input id="media-ig-preview-video" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={uploading} onChange={(e) => void handleFile(e.target.files?.[0] ?? null, "previewVideo")} />
+                {uploading ? <Loader2Icon className="size-4 shrink-0 animate-spin text-primary" /> : <UploadIcon className="size-4 shrink-0 text-muted-foreground" />}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">{storagePath ? "Preview video added (auto-plays muted on hover / scroll)." : "Optional short vertical clip that plays muted when hovering a Reel."}</p>
+                {storagePath ? (
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setStoragePath("")}>
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2">

@@ -32,7 +32,8 @@ export async function upsertMediaItem(ctx: CommandContext, input: z.output<typeo
       title: input.title,
       caption: input.caption ?? null,
       instagramUrl: input.type === "instagram" ? cleanInstagramUrl : null,
-      storagePath: input.type === "instagram" ? null : (input.storagePath ?? null),
+      // Photos/videos: main media. Instagram reels: optional short MP4/WebM hover preview clip.
+      storagePath: input.storagePath ?? null,
       // Videos: poster image. Instagram reels: the owner's 9:16 cover image shown on the home page.
       thumbnailPath: input.type === "video" || input.type === "instagram" ? (input.thumbnailPath ?? null) : null,
       displayOrder: input.displayOrder,

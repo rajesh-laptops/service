@@ -15,9 +15,10 @@ function publicStorageUrl(bucket: string | null, storagePath: string | null | un
 }
 
 function instagramEmbedUrl(rawUrl: string): string | null {
-  const m = /^https:\/\/(?:www\.)?instagram\.com\/(p|reel|tv)\/([A-Za-z0-9_-]+)/i.exec(rawUrl.trim());
+  const m = /^https:\/\/(?:www\.)?instagram\.com\/(?:[A-Za-z0-9._]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/i.exec(rawUrl.trim());
   if (!m) return null;
-  return `https://www.instagram.com/${m[1]!.toLowerCase()}/${m[2]}/embed/captioned/`;
+  const kind = m[1]!.toLowerCase() === "reels" ? "reel" : m[1]!.toLowerCase();
+  return `https://www.instagram.com/${kind}/${m[2]}/embed/captioned/`;
 }
 
 function InstagramEmbedCard({ item }: { item: MediaItemDoc }) {
