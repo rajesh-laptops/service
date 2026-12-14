@@ -1561,7 +1561,12 @@ export const updateInvoicePaymentSchema = z.object({ invoiceId: idSchema, paymen
 /** Add one payment to an invoice (advance, part payment or the final payment at delivery). Never edits earlier entries. */
 export const customerSearchSchema = z.object({ q: z.string().trim().min(2, "Type at least 2 letters or 4 digits.").max(60) });
 export const customerHistorySchema = z.object({ customerId: idSchema });
-export const listCustomersSchema = z.object({ limit: z.number().int().min(1).max(100).default(30) }).prefault({});
+export const listCustomersSchema = z.object({ limit: z.number().int().min(1).max(100).default(30), archived: z.boolean().default(false) }).prefault({});
+/** Archive (hide, keep everything) or reactivate a customer. */
+export const archiveCustomerSchema = z.object({ customerId: idSchema, reason: requiredText(3, 200) });
+export const restoreCustomerSchema = z.object({ customerId: idSchema });
+/** Permanent delete — only for a customer with no repairs, bookings, invoices, payments or account. */
+export const deleteCustomerSchema = z.object({ customerId: idSchema, reason: requiredText(3, 200) });
 /** Add a customer from the Customers page. The mobile number is the unique key (no duplicates). */
 export const createCustomerSchema = z.object({ name: requiredText(2, 80), phone: indianMobileSchema, email: emailSchema.optional(), notes: optionalText(500) });
 /** Edit a customer. Leaving email/notes out keeps them; sending null clears them. Changing the mobile number is admin-only. */

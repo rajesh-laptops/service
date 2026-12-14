@@ -1,10 +1,10 @@
 "use client";
 
 import * as S from "@lsc/validation";
-import { ChevronRightIcon, PencilIcon, PhoneIcon, ReceiptIcon, SearchIcon, UserPlusIcon, UsersIcon, WrenchIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, ChevronRightIcon, Trash2Icon, PencilIcon, PhoneIcon, ReceiptIcon, SearchIcon, UserPlusIcon, UsersIcon, WrenchIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ActionDialog } from "@/components/app/action-dialog";
+import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -17,6 +17,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { runCommand } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { formatDate, formatPhone } from "@/lib/utils/format";
+import { CustomerWhatsAppButton } from "./customer-whatsapp";
 
 type Portal = "admin" | "staff";
 
@@ -29,7 +30,7 @@ interface Row {
 }
 
 export interface CustomerProfileData {
-  customer: { id: string; code: string; name: string; phone: string; email: string | null; notes: string | null; repairs: number; createdAtMs: number };
+  customer: { id: string; code: string; name: string; phone: string; email: string | null; notes: string | null; repairs: number; createdAtMs: number; archived?: boolean; archivedReason?: string | null };
   repairs: { serviceId: string; repairId: string; laptop: string; status: string; chargesPaise: number; paidPaise: number; atMs: number }[];
   invoices: { invoiceId: string; kind: "counter" | "repair"; code: string; totalPaise: number; paidPaise: number; balancePaise: number; atMs: number }[];
   invoiceBalancePaise: number;
@@ -44,10 +45,75 @@ const routes = (portal: Portal) => ({
 
 function useCanUseCustomers() {
   const { profile } = useAuth();
-  if (!profile) return { ready: false, allowed: false, isAdmin: false };
+  if (!profile) return { ready: false, allowed: false, isAdmin: false, canArchive: false };
   const isAdmin = profile.role === "admin";
   const p = (profile.permissions ?? []) as readonly string[];
-  return { ready: true, isAdmin, allowed: isAdmin || (profile.role === "staff" && (p.includes("customers.view") || p.includes("services.create") || p.includes("invoices.create"))) };
+  return {
+    ready: true,
+    isAdmin,
+    allowed: isAdmin || (profile.role === "staff" && (p.includes("customers.view") || p.includes("services.create") || p.includes("invoices.create"))),
+    canArchive: isAdmin || (profile.role === "staff" && p.includes("customers.manage")),
+  };
+}
+
+/**
+ * Archive / reactivate / delete. Archive hides the customer and keeps every record. Delete is
+ * admin-only and only offered when the customer has no repairs, bookings, invoices, payments or login.
+ */
+function CustomerRecordActions({ c, isAdmin, canArchive, onChanged, onDeleted }: { c: CustomerProfileData["customer"]; isAdmin: boolean; canArchive: boolean; onChanged: () => void; onDeleted: () => void }) {
+  const [links, setLinks] = useState<{ id: string; linked: string[] } | null>(null);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let live = true;
+    void runCommand<{ linked: string[] }>("getCustomerLinks", { customerId: c.id }).then((res) => {
+      if (live && res.ok) setLinks({ id: c.id, linked: res.data.linked });
+    });
+    return () => {
+      live = false;
+    };
+  }, [c.id, isAdmin]);
+  if (!canArchive) return null;
+  const known = links?.id === c.id ? links : null;
+  return (
+    <section className="space-y-2 rounded-xl border border-dashed border-border p-3" data-testid="customer-record-actions">
+      <h3 className="text-sm font-semibold">Customer record</h3>
+      <div className="flex flex-wrap gap-2">
+        {c.archived ? (
+          <CommandButton command="restoreCustomer" input={{ customerId: c.id }} label={<><ArchiveRestoreIcon /> Reactivate</>} variant="outline" success="Customer reactivated" onDone={onChanged} testId="customer-restore" />
+        ) : (
+          <ActionDialog
+            command="archiveCustomer"
+            title={`Archive ${c.name}?`}
+            description="They are hidden from the customer list and search. Repairs, invoices and payments are kept. You can reactivate them any time, and they come back automatically if they visit again."
+            triggerLabel={<><ArchiveIcon /> Archive</>}
+            triggerVariant="outline"
+            triggerTestId="customer-archive"
+            schema={S.archiveCustomerSchema}
+            extra={{ customerId: c.id }}
+            success="Customer archived"
+            onDone={onChanged}
+            fields={[{ name: "reason", label: "Reason", type: "text", required: true }]}
+          />
+        )}
+        {isAdmin && known?.linked.length === 0 ? (
+          <ActionDialog
+            command="deleteCustomer"
+            title={`Delete ${c.name} permanently?`}
+            description="This customer has no repairs, bookings, invoices or payments. The record will be removed and can't be undone."
+            triggerLabel={<><Trash2Icon /> Delete</>}
+            triggerVariant="ghost"
+            triggerTestId="customer-delete"
+            schema={S.deleteCustomerSchema}
+            extra={{ customerId: c.id }}
+            success="Customer deleted"
+            onDone={onDeleted}
+            fields={[{ name: "reason", label: "Reason (e.g. added by mistake)", type: "text", required: true }]}
+          />
+        ) : null}
+      </div>
+      {isAdmin && known && known.linked.length > 0 ? <p className="text-xs text-muted-foreground" data-testid="customer-delete-blocked">Can&apos;t be deleted: has {known.linked.join(", ")}. Archive keeps their history.</p> : null}
+    </section>
+  );
 }
 
 /** Add customer: the mobile number is unique, so an existing customer is opened instead of a duplicate. */
@@ -100,13 +166,15 @@ export function EditCustomerDialog({ customer, isAdmin, onSaved }: { customer: C
 }
 
 /** Contact details, previous repairs, invoices and unpaid balance for one customer (same view for admin and staff). */
-export function CustomerProfileView({ data, portal, isAdmin, onChanged }: { data: CustomerProfileData; portal: Portal; isAdmin: boolean; onChanged: () => void }) {
+export function CustomerProfileView({ data, portal, isAdmin, canArchive = false, onChanged, onDeleted }: { data: CustomerProfileData; portal: Portal; isAdmin: boolean; canArchive?: boolean; onChanged: () => void; onDeleted?: () => void }) {
   const r = routes(portal);
   const c = data.customer;
   const prefill = new URLSearchParams({ name: c.name, phone: c.phone.replace(/^\+91/, "") }).toString();
   return (
     <div className="space-y-4" data-testid="customer-profile">
+      {c.archived ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm" data-testid="customer-archived-banner">Archived{c.archivedReason ? `: ${c.archivedReason}` : ""}. Hidden from the list and search.</p> : null}
       <div className="flex flex-wrap gap-2">
+        <CustomerWhatsAppButton data={data} />
         <Button asChild size="sm"><Link href={`${r.repairNew}?${prefill}`}><WrenchIcon /> Register repair</Link></Button>
         <Button asChild size="sm" variant="outline"><Link href={`${r.invoiceNew}?${new URLSearchParams({ customerName: c.name, customerPhone: c.phone }).toString()}`}><ReceiptIcon /> Create invoice</Link></Button>
         <EditCustomerDialog customer={c} isAdmin={isAdmin} onSaved={onChanged} />
@@ -154,6 +222,7 @@ export function CustomerProfileView({ data, portal, isAdmin, onChanged }: { data
           </ul>
         ) : <p className="text-sm text-muted-foreground">No invoices yet.</p>}
       </section>
+      <CustomerRecordActions c={c} isAdmin={isAdmin} canArchive={canArchive} onChanged={onChanged} onDeleted={onDeleted ?? onChanged} />
     </div>
   );
 }
@@ -164,7 +233,8 @@ export function CustomerProfileView({ data, portal, isAdmin, onChanged }: { data
  * records as the rest of the app; permissions are checked on the server for every action.
  */
 export function CustomersPage({ portal }: { portal: Portal }) {
-  const { ready, allowed, isAdmin } = useCanUseCustomers();
+  const { ready, allowed, isAdmin, canArchive } = useCanUseCustomers();
+  const [showArchived, setShowArchived] = useState(false);
   const [q, setQ] = useState("");
   const [list, setList] = useState<{ key: string; rows: Row[] | null; error: string | null } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -175,7 +245,7 @@ export function CustomersPage({ portal }: { portal: Portal }) {
   const digits = term.replace(/\D/g, "");
   const numeric = digits.length > 0 && digits.length === term.replace(/[\s+-]/g, "").length;
   const searching = term.length >= 2 && (!numeric || digits.length >= 4);
-  const key = searching ? `s:${term}` : `l:${tick}`;
+  const key = searching ? `s:${term}:${tick}` : `l:${showArchived ? "a" : "n"}:${tick}`;
 
   useEffect(() => {
     if (!allowed) return;
@@ -183,14 +253,14 @@ export function CustomersPage({ portal }: { portal: Portal }) {
     const timer = setTimeout(async () => {
       const res = searching
         ? await runCommand<{ customers: Row[] }>("searchCustomers", { q: term })
-        : await runCommand<{ customers: Row[] }>("listCustomers", { limit: 30 });
+        : await runCommand<{ customers: Row[] }>("listCustomers", { limit: 30, archived: showArchived });
       if (live) setList(res.ok ? { key, rows: res.data.customers, error: null } : { key, rows: null, error: res.error.message });
     }, searching ? 350 : 0);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [allowed, key, searching, term]);
+  }, [allowed, key, searching, term, showArchived]);
 
   useEffect(() => {
     if (!openId) return;
@@ -217,7 +287,12 @@ export function CustomersPage({ portal }: { portal: Portal }) {
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find customer: name, mobile or ID" className="pl-9" aria-label="Search customers" data-testid="customers-search" />
           </div>
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{searching ? "Search results" : "Newest customers"}</span>
+            <span>{searching ? "Search results" : showArchived ? "Archived customers" : "Newest customers"}</span>
+            {canArchive && !searching ? (
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setShowArchived((v) => !v)} data-testid="customers-archived-toggle">
+                {showArchived ? "Show active" : "Show archived"}
+              </button>
+            ) : null}
             {portal === "admin" ? <Link href="/admin/customers/all" className="font-medium text-primary hover:underline">All customers table (export)</Link> : null}
           </div>
           <Card>
@@ -258,7 +333,7 @@ export function CustomersPage({ portal }: { portal: Portal }) {
             ) : shown.error ? (
               <p className="text-sm text-destructive">{shown.error}</p>
             ) : (
-              <CustomerProfileView data={shown.data!} portal={portal} isAdmin={isAdmin} onChanged={() => setTick((n) => n + 1)} />
+              <CustomerProfileView data={shown.data!} portal={portal} isAdmin={isAdmin} canArchive={canArchive} onChanged={() => setTick((n) => n + 1)} onDeleted={() => { setOpenId(null); setTick((n) => n + 1); }} />
             )}
             {isAdmin && openId ? (
               <Button asChild variant="link" size="sm" className="mt-3 px-0"><Link href={`/admin/customers/${openId}`}>Open full profile (bookings &amp; payments)</Link></Button>

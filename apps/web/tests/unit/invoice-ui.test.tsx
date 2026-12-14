@@ -274,7 +274,6 @@ describe("invoice form", () => {
     const grid = screen.getByTestId("admin-dashboard-cards");
     const links = within(grid).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/admin/services/new",
       "/admin/services",
       "/admin/bookings",
       "/admin/invoices",
@@ -285,7 +284,7 @@ describe("invoice form", () => {
       "/admin/customers",
       "/admin/whatsapp",
     ]);
-    for (const title of ["Repair a Laptop", "All repairs", "Bookings", "Invoices", "Refurbished", "Staff", "Dealers", "Attendance", "Customers", "WhatsApp"]) {
+    for (const title of ["All repairs", "Bookings", "Invoices", "Refurbished", "Staff", "Dealers", "Attendance", "Customers", "WhatsApp"]) {
       expect(within(grid).getByText(title)).toBeInTheDocument();
     }
     // The floating "+ Add Repair" button opens the repair registration form.

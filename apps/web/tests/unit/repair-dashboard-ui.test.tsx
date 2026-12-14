@@ -21,6 +21,7 @@ vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof ApiClient>()),
   runCommand: vi.fn(async (name: string, input: unknown) => {
     state.commands.push({ name, input });
+    if (name === "getOrderBalance") return { ok: true, data: { source: "repair", totalPaise: 250_000, receivedPaise: 100_000, balancePaise: 150_000, expectedDelivery: null, checkedAtMs: 1 } };
     return { ok: true, data: { status: "READY_FOR_COLLECTION", customerStatus: "repaired", changed: true } };
   }),
 }));
@@ -134,14 +135,28 @@ describe("WhatsApp composer (Click-to-Chat)", () => {
     expect(screen.getByTestId("wa-open").getAttribute("target")).toBe("_blank");
   });
 
-  it("switches between all four templates", () => {
+  it("switches between templates; money messages wait for and use fresh payment amounts", async () => {
     renderWithProviders(<WhatsAppComposer job={j} serviceId="101" open onOpenChange={() => undefined} />);
     const expected = { estimate: "repair estimate", ready: "ready to collect", delivered: "has been delivered", received: "We have received your laptop" };
     for (const [k, phrase] of Object.entries(expected)) {
       fireEvent.click(screen.getByTestId(`wa-template-${k}`));
       expect((screen.getByTestId("wa-text") as HTMLTextAreaElement).value).toContain(phrase);
+      await waitFor(() => expect(screen.getByTestId("wa-open").getAttribute("href")).toBeTruthy());
       expect(decodeURIComponent(screen.getByTestId("wa-open").getAttribute("href")!.split("?text=")[1]!)).toContain(phrase);
     }
+    fireEvent.click(screen.getByTestId("wa-template-payment"));
+    await waitFor(() => expect((screen.getByTestId("wa-text") as HTMLTextAreaElement).value).toContain("₹1,500"));
+    expect(state.commands.some((c) => c.name === "getOrderBalance")).toBe(true);
+  });
+
+  it("repeated clicks on Open WhatsApp are logged once and show 'opened', never 'delivered'", async () => {
+    renderWithProviders(<WhatsAppComposer job={j} serviceId="101" open onOpenChange={() => undefined} />);
+    fireEvent.click(screen.getByTestId("wa-open"));
+    fireEvent.click(screen.getByTestId("wa-open"));
+    fireEvent.click(screen.getByTestId("wa-web"));
+    await waitFor(() => expect(screen.getByTestId("wa-opened-status").textContent).toMatch(/Opened in WhatsApp/));
+    expect(screen.getByTestId("wa-opened-status").textContent).not.toMatch(/delivered\b(?! )/i);
+    expect(state.commands.filter((c) => c.name === "logWhatsAppOpened")).toHaveLength(1);
   });
 
   it("uses the owner's saved template and keeps per-customer edits", () => {

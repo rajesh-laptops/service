@@ -1,4 +1,4 @@
-import type { createCustomerSchema, customerHistorySchema, customerSearchSchema, listCustomersSchema, updateCustomerSchema, z } from "@lsc/validation";
+import type { archiveCustomerSchema, deleteCustomerSchema, restoreCustomerSchema, createCustomerSchema, customerHistorySchema, customerSearchSchema, listCustomersSchema, updateCustomerSchema, z } from "@lsc/validation";
 import { writeAudit } from "../audit";
 import { actorOf } from "../context";
 import { AppError } from "../errors";
@@ -55,6 +55,11 @@ export function upsertCustomer(
     patch["whatsapp.source"] = c.consentSource;
     patch["whatsapp.updatedAt"] = FieldValue.serverTimestamp();
   }
+  // A returning customer who was archived is reactivated (same record, no duplicate).
+  if (r.existing.archived) {
+    patch.archived = false;
+    patch.archivedReason = null;
+  }
   tx.update(r.ref, patch);
   const consentGranted = !optedOut && (r.existing.whatsapp?.consent === "granted" || c.consent);
   return { id: r.ref.id, name: r.existing.name, locale: r.existing.preferredLocale ?? c.locale, consentGranted };
@@ -107,7 +112,7 @@ export async function searchCustomers(ctx: CommandContext, input: z.output<typeo
   for (const snap of snaps) {
     for (const d of snap.docs) {
       const c = d.data() as CustomerProfile;
-      if ((c as { deletedAt?: unknown }).deletedAt) continue;
+      if ((c as { deletedAt?: unknown }).deletedAt || c.archived) continue;
       if (!seen.has(d.id)) seen.set(d.id, { id: d.id, code: c.code, name: c.name, phone: c.phone, repairs: c.stats?.services ?? 0 });
     }
   }
@@ -148,7 +153,7 @@ export async function getCustomerHistory(ctx: CommandContext, input: z.output<ty
     .slice(0, 20);
   const invoiceBalancePaise = invoices.reduce((sum, i) => sum + i.balancePaise, 0);
   return {
-    customer: { id: snap.id, code: c.code, name: c.name, phone: c.phone, email: c.email ?? null, notes: c.notes ?? null, repairs: c.stats?.services ?? 0, createdAtMs: ms((c as { createdAt?: unknown }).createdAt) },
+    customer: { id: snap.id, code: c.code, name: c.name, phone: c.phone, email: c.email ?? null, notes: c.notes ?? null, repairs: c.stats?.services ?? 0, createdAtMs: ms((c as { createdAt?: unknown }).createdAt), archived: c.archived === true, archivedReason: c.archivedReason ?? null },
     repairs,
     invoices,
     invoiceBalancePaise,
@@ -158,9 +163,11 @@ export async function getCustomerHistory(ctx: CommandContext, input: z.output<ty
 /** Newest customers for the Customers page (search covers everyone else). */
 export async function listCustomers(ctx: CommandContext, input: z.output<typeof listCustomersSchema>): Promise<{ customers: CustomerSearchRow[] }> {
   canFindCustomers(ctx);
-  const snap = await db().collection(COLLECTIONS.customerProfiles).orderBy("createdAt", "desc").limit(input.limit).get();
+  const base = db().collection(COLLECTIONS.customerProfiles);
+  // Archived list: only archived customers. Active list: newest, archived ones skipped (fetch a few extra).
+  const snap = input.archived ? await base.where("archived", "==", true).limit(input.limit).get() : await base.orderBy("createdAt", "desc").limit(input.limit + 20).get();
   return {
-    customers: snap.docs.filter((d) => !d.get("deletedAt")).map((d) => {
+    customers: snap.docs.filter((d) => !d.get("deletedAt") && (input.archived ? true : !d.get("archived"))).slice(0, input.limit).map((d) => {
       const c = d.data() as CustomerProfile;
       return { id: d.id, code: c.code, name: c.name, phone: c.phone, repairs: c.stats?.services ?? 0 };
     }),
@@ -215,4 +222,95 @@ export async function updateCustomer(ctx: CommandContext, input: z.output<typeof
     });
     return { customerId: ref.id };
   });
+}
+
+/* ------------------------- archive / reactivate / delete ------------------------ */
+
+function canManageCustomers(ctx: CommandContext) {
+  const c = ctx.caller;
+  if (c?.role === "admin") return;
+  if (c?.role === "staff" && c.permissions.includes("customers.manage")) return;
+  throw forbidden("You don't have permission to archive customers.");
+}
+
+/** What is linked to a customer (repairs, bookings, invoices, payments, sign-in account). */
+async function linkedRecords(customerId: string, phone: string, uid: string | null) {
+  const one = (q: FirebaseFirestore.Query) => q.limit(1).get().then((s) => s.size);
+  const [repairs, bookings, invoices, counterInvoices, payments] = await Promise.all([
+    one(db().collection(COLLECTIONS.serviceJobs).where("customerId", "==", customerId)),
+    one(db().collection(COLLECTIONS.bookings).where("customerId", "==", customerId)),
+    one(db().collection(COLLECTIONS.invoices).where("customerId", "==", customerId)),
+    one(db().collection("productInvoices").where("customerPhone", "==", phone)),
+    one(db().collection(COLLECTIONS.payments).where("customerId", "==", customerId)),
+  ]);
+  const list: string[] = [];
+  if (repairs) list.push("repairs");
+  if (bookings) list.push("bookings");
+  if (invoices || counterInvoices) list.push("invoices");
+  if (payments) list.push("payments");
+  if (uid) list.push("a customer login");
+  return list;
+}
+
+/** Hide a customer from lists and search. Nothing is removed; their repairs, invoices and payments stay. */
+export async function archiveCustomer(ctx: CommandContext, input: z.output<typeof archiveCustomerSchema>) {
+  canManageCustomers(ctx);
+  const actor = actorOf(ctx);
+  const ref = db().collection(COLLECTIONS.customerProfiles).doc(input.customerId);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("deletedAt")) throw notFound("Customer");
+    if (snap.get("archived") === true) return { customerId: ref.id, archived: true };
+    tx.update(ref, { archived: true, archivedReason: input.reason, archivedAt: FieldValue.serverTimestamp(), archivedBy: actor.uid, updatedAt: FieldValue.serverTimestamp() });
+    writeAudit(tx, { action: "customer.archive", actor, targetType: "customer", targetId: ref.id, summary: `Archived customer ${snap.get("name")}: ${input.reason}`, requestId: ctx.requestId });
+    return { customerId: ref.id, archived: true };
+  });
+}
+
+export async function restoreCustomer(ctx: CommandContext, input: z.output<typeof restoreCustomerSchema>) {
+  canManageCustomers(ctx);
+  const actor = actorOf(ctx);
+  const ref = db().collection(COLLECTIONS.customerProfiles).doc(input.customerId);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("deletedAt")) throw notFound("Customer");
+    if (snap.get("archived") !== true) return { customerId: ref.id, archived: false };
+    tx.update(ref, { archived: false, archivedReason: null, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    writeAudit(tx, { action: "customer.restore", actor, targetType: "customer", targetId: ref.id, summary: `Reactivated customer ${snap.get("name")}`, requestId: ctx.requestId });
+    return { customerId: ref.id, archived: false };
+  });
+}
+
+/**
+ * Admin only. Permanently delete a customer record that has NOTHING linked to it (e.g. added by
+ * mistake). If any repair, booking, invoice, payment or login exists, this is refused — archive instead.
+ */
+export async function deleteCustomer(ctx: CommandContext, input: z.output<typeof deleteCustomerSchema>) {
+  if (ctx.caller?.role !== "admin") throw forbidden("Only the admin can permanently delete a customer.");
+  const actor = actorOf(ctx);
+  const ref = db().collection(COLLECTIONS.customerProfiles).doc(input.customerId);
+  const first = await ref.get();
+  if (!first.exists || first.get("deletedAt")) throw notFound("Customer");
+  const c = first.data() as CustomerProfile;
+  const linked = await linkedRecords(ref.id, c.phone, c.uid ?? null);
+  if (linked.length) {
+    throw new AppError("BUSINESS_RULE", `This customer has ${linked.join(", ")}, so they can't be deleted. Archive them instead — their history is kept.`, { expose: true, rule: "CUSTOMER_HAS_RECORDS" });
+  }
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound("Customer");
+    tx.delete(ref);
+    writeAudit(tx, { action: "customer.delete", actor, targetType: "customer", targetId: ref.id, summary: `Deleted customer ${c.name} (${c.code}) with no records: ${input.reason}`, before: { name: c.name, phone: c.phone, code: c.code, email: c.email ?? null }, requestId: ctx.requestId });
+    return { customerId: ref.id, deleted: true };
+  });
+}
+
+/** Whether delete is possible (no linked records) — used to show Delete or only Archive. */
+export async function getCustomerLinks(ctx: CommandContext, input: z.output<typeof restoreCustomerSchema>) {
+  canFindCustomers(ctx);
+  const snap = await db().collection(COLLECTIONS.customerProfiles).doc(input.customerId).get();
+  if (!snap.exists) throw notFound("Customer");
+  const c = snap.data() as CustomerProfile;
+  const linked = await linkedRecords(snap.id, c.phone, c.uid ?? null);
+  return { linked, canDelete: linked.length === 0 };
 }

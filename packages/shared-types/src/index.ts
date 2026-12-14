@@ -119,6 +119,9 @@ export interface CustomerProfile extends Audited {
   whatsapp: { consent: ConsentStatus; optedOut: boolean; source: string | null; updatedAt: TimestampLike | null };
   stats: { bookings: number; services: number; totalPaidPaise: Paise };
   notes?: string | null;
+  /** Archived customers are hidden from lists and search but keep all their history. */
+  archived?: boolean;
+  archivedReason?: string | null;
 }
 
 export interface StaffProfile extends Audited {

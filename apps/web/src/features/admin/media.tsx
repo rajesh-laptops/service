@@ -37,6 +37,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
   const [caption, setCaption] = useState(existing?.caption ?? "");
   const [instagramUrl, setInstagramUrl] = useState(existing?.instagramUrl ?? "");
   const [storagePath, setStoragePath] = useState(existing?.storagePath ?? "");
+  const [coverPath, setCoverPath] = useState(existing?.type === "instagram" ? (existing.thumbnailPath ?? "") : "");
   const [displayOrder, setDisplayOrder] = useState(String(existing?.displayOrder ?? 0));
   const [active, setActive] = useState(existing?.active ?? true);
   const [uploading, setUploading] = useState(false);
@@ -44,11 +45,11 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
   const [error, setError] = useState<string | null>(null);
   const [folderKey] = useState(() => existing?.id ?? (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, ""));
 
-  const handleFile = async (file: File | null) => {
+  const handleFile = async (file: File | null, asCover = false) => {
     if (!file) return;
     setError(null);
-    const allowed = type === "video" ? VIDEO_TYPES : IMAGE_TYPES;
-    const maxBytes = type === "video" ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+    const allowed = type === "video" && !asCover ? VIDEO_TYPES : IMAGE_TYPES;
+    const maxBytes = type === "video" && !asCover ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
     if (!allowed.includes(file.type)) {
       setError(type === "video" ? t("mediaAdmin.invalidVideoType") : t("validation.fileType"));
       return;
@@ -60,7 +61,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
     setUploading(true);
     try {
       const paths = await uploadFiles([file], `gallery/${folderKey}`);
-      if (paths[0]) setStoragePath(paths[0]);
+      if (paths[0]) (asCover ? setCoverPath : setStoragePath)(paths[0]);
     } catch {
       setError(t("errors.generic"));
     } finally {
@@ -78,6 +79,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
       caption: caption.trim() || undefined,
       instagramUrl: type === "instagram" ? instagramUrl.trim() : undefined,
       storagePath: type !== "instagram" ? storagePath.trim() || undefined : undefined,
+      ...(type === "instagram" && coverPath ? { thumbnailPath: coverPath } : {}),
       displayOrder: Number(displayOrder) || 0,
       active,
     };
@@ -101,6 +103,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
           setCaption("");
           setInstagramUrl("");
           setStoragePath("");
+          setCoverPath("");
           setDisplayOrder("0");
           setActive(true);
         }
@@ -176,6 +179,12 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
                 required
               />
               <p className="text-xs text-muted-foreground">{t("mediaAdmin.instagramHint")}</p>
+              <Label htmlFor="media-ig-cover" className="mt-2">Cover image for the home page (optional, tall 9:16)</Label>
+              <div className="flex items-center gap-2">
+                <Input id="media-ig-cover" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(e) => void handleFile(e.target.files?.[0] ?? null, true)} />
+                {uploading ? <Loader2Icon className="size-4 shrink-0 animate-spin text-primary" /> : <UploadIcon className="size-4 shrink-0 text-muted-foreground" />}
+              </div>
+              <p className="text-xs text-muted-foreground">{coverPath ? "Cover added." : "Without a cover, the reel's own Instagram preview is shown."}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2">

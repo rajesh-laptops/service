@@ -34,18 +34,18 @@ export const WA_PLACEHOLDER_ALIASES: Record<string, WaPlaceholder> = {
 export type WaPlaceholder = (typeof WA_PLACEHOLDERS)[number];
 export type WaVariables = Record<WaPlaceholder, string>;
 
-const SIGNATURE = "Regards,\n*{shopName}*\n📞 {shopPhone}\n📍 {shopAddress}";
+export const WA_SIGNATURE = "Regards,\n*{shopName}*\n📞 {shopPhone}\n📍 {shopAddress}";
 /** Review request — used only once the repair is finished (payment, delivery, thank-you). */
 const REVIEW = "We hope you are happy with our service! Your feedback helps our business grow. Please share your valuable Google review:\n{reviewLink}";
 
 export const DEFAULT_WA_TEMPLATES: Record<WaTemplateKey, string> = {
-  received: `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have received your laptop for service.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair anytime: {trackingLink}\n\n${SIGNATURE}`,
+  received: `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have received your laptop for service.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair anytime: {trackingLink}\n\n${WA_SIGNATURE}`,
   order_balance: "Hello {{customer_name}},\n\nYour order has been successfully received!\n\nOrder ID: {{order_id}}\nOrder Details: {{order_details}}\nTotal Amount: ₹{{total_amount}}\nAdvance Paid: ₹{{advance_amount}}\nRemaining Balance: ₹{{balance_amount}}{{delivery_line}}\n\nThank you for choosing Rajesh Laptop Repairs!",
-  estimate: `Dear {customerName},\n\nThe repair estimate for your laptop is ready.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Work required:* {problem}\n*Estimated amount:* {estimate}\n\nPlease reply *YES* to approve so we can start the repair, or call us for any questions.\nView details: {trackingLink}\n\n${SIGNATURE}`,
-  ready: `Dear {customerName},\n\nYour laptop is *ready to collect*.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount payable:* {balance}\n\nShop timings: 10:00 AM – 10:00 PM. Please mention your Repair ID at the counter.\n\n${SIGNATURE}`,
-  payment: `Dear {customerName},\n\nWe have received your payment. Thank you!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount paid:* {paidAmount}\n*Balance:* {balance}\n\n${REVIEW}\n\n${SIGNATURE}`,
-  delivered: `Dear {customerName},\n\nYour laptop has been delivered successfully. Thank you for trusting *{shopName}*!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n\nIf you face any issue, simply reply to this chat or call us.\n\n${REVIEW}\n\n${SIGNATURE}`,
-  thank_you: `Dear {customerName},\n\nThank you for choosing *{shopName}* for your laptop service (Repair ID {repairId}). It was a pleasure serving you.\n\n${REVIEW}\n\nThank you for choosing Rajesh Laptop Repairs!\n\n${SIGNATURE}`,
+  estimate: `Dear {customerName},\n\nThe repair estimate for your laptop is ready.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Work required:* {problem}\n*Estimated amount:* {estimate}\n\nPlease reply *YES* to approve so we can start the repair, or call us for any questions.\nView details: {trackingLink}\n\n${WA_SIGNATURE}`,
+  ready: `Dear {customerName},\n\nYour laptop is *ready to collect*.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount payable:* {balance}\n\nShop timings: 10:00 AM – 10:00 PM. Please mention your Repair ID at the counter.\n\n${WA_SIGNATURE}`,
+  payment: `Dear {customerName},\n\nWe have received your payment. Thank you!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount paid:* {paidAmount}\n*Balance:* {balance}\n\n${REVIEW}\n\n${WA_SIGNATURE}`,
+  delivered: `Dear {customerName},\n\nYour laptop has been delivered successfully. Thank you for trusting *{shopName}*!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n\nIf you face any issue, simply reply to this chat or call us.\n\n${REVIEW}\n\n${WA_SIGNATURE}`,
+  thank_you: `Dear {customerName},\n\nThank you for choosing *{shopName}* for your laptop service (Repair ID {repairId}). It was a pleasure serving you.\n\n${REVIEW}\n\nThank you for choosing Rajesh Laptop Repairs!\n\n${WA_SIGNATURE}`,
 };
 
 /** Templates that ask for a Google review (not every update — only once the job is finished). */
@@ -290,6 +290,16 @@ export function orderBalanceVariables(b: OrderBalance | null, formatDate: (iso: 
     balanceAmount: formatAmountPlain(Math.max(0, b.totalPaise - b.receivedPaise)),
     deliveryLine: b.expectedDelivery ? `\nExpected Delivery: ${formatDate(b.expectedDelivery)}` : "",
   };
+}
+
+/** Templates whose amounts must come from the payment records at the moment of sending. */
+export const WA_MONEY_TEMPLATES: readonly WaTemplateKey[] = ["order_balance", "ready", "payment"];
+
+/** {paidAmount} and {balance} from fresh payment records (for "ready" and "payment"). */
+export function moneyVariables(b: OrderBalance | null): Partial<WaVariables> | null {
+  if (!b) return null;
+  const bal = Math.max(0, b.totalPaise - b.receivedPaise);
+  return { paidAmount: formatRupees(b.receivedPaise), balance: b.totalPaise > 0 ? (bal > 0 ? formatRupees(bal) : "Nil (fully paid)") : "—" };
 }
 
 /* ---------------------------- offers & promotions ----------------------------- */

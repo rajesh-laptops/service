@@ -15,9 +15,6 @@ import {
   ArrowRightIcon,
   ChevronRightIcon,
   HistoryIcon,
-  UserCircleIcon,
-  CalendarIcon,
-  IdCardIcon,
   Loader2Icon,
   LogOutIcon,
   PackageIcon,
@@ -48,7 +45,6 @@ import { AttendanceCheckInDialog } from "@/features/staff/attendance-camera";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import {
-  formatDate,
   formatDurationMinutes,
   formatDateRange,
   formatIstTime,
@@ -223,7 +219,7 @@ function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy 
 }
 
 export function StaffDashboard() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { profile } = useAuth();
   const jobs = useMyJobs();
   const isStaffRole = profile?.role === "staff";
@@ -234,11 +230,9 @@ export function StaffDashboard() {
 
   const nowMs = useMinuteClock();
   const mine = jobs.data ?? [];
-  const todayKey = toBusinessDateKey(new Date(nowMs));
   const activeCount = mine.filter((j) => !TERMINAL_STATUSES.includes(j.status)).length;
   const canCreateService = profile?.role === "admin" || Boolean(profile?.permissions?.includes("services.create"));
   const canInvoice = profile?.role === "admin" || Boolean(profile?.permissions?.includes("invoices.create"));
-  const sp = staffProfile.data;
 
   const firstName = (profile?.displayName ?? "").split(" ")[0] ?? "";
   const greeting = t(greetingKeyFor(hourInBusinessTimezone(new Date(nowMs))));
@@ -247,8 +241,6 @@ export function StaffDashboard() {
   const quick = [
     { href: "/staff/customers", label: t("nav.items.customers"), icon: UsersIcon, tone: "bg-primary-soft text-primary", value: null, testId: "staff-customers" },
     { href: "/staff/history", label: t("nav.items.myHistory"), icon: HistoryIcon, tone: "bg-success-soft text-success", value: historyCount, testId: undefined },
-    { href: "/staff/attendance", label: t("nav.items.attendance"), icon: UserCheckIcon, tone: "bg-purple-soft text-purple", value: null, testId: undefined },
-    { href: "/staff/profile", label: t("nav.items.profile"), icon: UserCircleIcon, tone: "bg-primary-soft text-primary", value: null, testId: undefined },
   ];
 
   return (
@@ -261,21 +253,6 @@ export function StaffDashboard() {
         </>
       ) : null}
     >
-      {/* Mobile-first staff context strip */}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Badge tone="outline" className="gap-1.5 rounded-xl px-2.5 py-1">
-          <CalendarIcon className="size-3.5" aria-hidden="true" />
-          {t("staffPortal.todayDate", { date: formatDate(`${todayKey}T12:00:00+05:30`, locale) })}
-        </Badge>
-        {sp?.designation ? <Badge tone="neutral" className="rounded-xl px-2.5 py-1">{t(`designations.${sp.designation}` as TranslationKey)}</Badge> : null}
-        {sp?.employeeId ? (
-          <Badge tone="outline" className="gap-1 rounded-xl px-2.5 py-1 font-mono">
-            <IdCardIcon className="size-3.5" aria-hidden="true" />
-            {t("staffPortal.employeeCode", { id: sp.employeeId })}
-          </Badge>
-        ) : null}
-      </div>
-
       {/* Primary mobile hero action card */}
       <Link
         href="/staff/repair"
@@ -302,7 +279,7 @@ export function StaffDashboard() {
       </div>
 
       {/* Mobile 2x2 quick-action metric cards */}
-      <section className="grid grid-cols-2 gap-3 *:min-w-0 lg:grid-cols-4" aria-label={t("staffPortal.quickActions")}>
+      <section className="grid grid-cols-2 gap-3 *:min-w-0" aria-label={t("staffPortal.quickActions")}>
         {quick.map((q) => (
           <Link
             key={q.href}

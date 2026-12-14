@@ -40,7 +40,8 @@ import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { GOOGLE_REVIEW_URL } from "@lsc/business-rules";
-import { loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
+import { loadPublicMedia, loadPublicRefurbished, loadPublicReviews } from "@/lib/public/content";
+import { FollowInstagramButton, InstagramReelsStrip } from "@/features/public/instagram-reels";
 import { loadPublicProfile } from "@/lib/public/profile";
 
 export const revalidate = 60;
@@ -101,11 +102,12 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [{ t }, profile, refurbished, reviewsData] = await Promise.all([
+  const [{ t }, profile, refurbished, reviewsData, media] = await Promise.all([
     getServerTranslator(),
     loadPublicProfile(),
     loadPublicRefurbished(),
     loadPublicReviews(),
+    loadPublicMedia(),
   ]);
 
   const info = resolveBusinessInfo(profile);
@@ -315,7 +317,20 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 3. GOOGLE CUSTOMER REVIEWS — immediately after Refurbished Laptops (synced from Google Business Profile) */}
+      {/* 3. INSTAGRAM REELS — owner-added reels (Admin → Media); hidden when none are added */}
+      {media.some((m) => m.type === "instagram" && m.active && m.instagramUrl) ? (
+        <Section id="instagram-reels" testId="landing-instagram-section">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <SectionHeading eyebrow="Instagram" title="Watch our latest repairs" />
+            <FollowInstagramButton />
+          </div>
+          <div className="mt-6">
+            <InstagramReelsStrip items={media} bucket={bucket} />
+          </div>
+        </Section>
+      ) : null}
+
+      {/* 4. GOOGLE CUSTOMER REVIEWS — immediately after Refurbished Laptops (synced from Google Business Profile) */}
       <Section id="google-reviews" testId="landing-google-reviews-section">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

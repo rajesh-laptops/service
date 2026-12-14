@@ -118,8 +118,11 @@ export async function logWhatsAppOpened(ctx: CommandContext, input: z.output<typ
   return db().runTransaction(async (tx) => {
     // Any team member who can see the repair may open WhatsApp for it (not only the assigned technician).
     const { job } = await loadJob(tx, ctx, input.serviceId, { requireAssignment: false });
+    // Same message opened again within a minute (double tap, phone + desktop) → not logged twice.
+    const last = job as { lastWhatsAppOpenedAtMs?: number; lastWhatsAppTemplate?: string };
+    if (last.lastWhatsAppTemplate === input.template && Date.now() - (last.lastWhatsAppOpenedAtMs ?? 0) < 60_000) return { logged: false, duplicate: true };
     addTimeline(tx, job, { type: "note", message: `WhatsApp opened by ${actor.name} with the "${TEMPLATE_LABEL[input.template]}" message`, visibility: "internal", actor });
-    tx.update(db().collection(COLLECTIONS.serviceJobs).doc(job.id), { lastWhatsAppOpenedAt: FieldValue.serverTimestamp(), lastWhatsAppTemplate: input.template });
+    tx.update(db().collection(COLLECTIONS.serviceJobs).doc(job.id), { lastWhatsAppOpenedAt: FieldValue.serverTimestamp(), lastWhatsAppOpenedAtMs: Date.now(), lastWhatsAppTemplate: input.template });
     return { logged: true };
   });
 }

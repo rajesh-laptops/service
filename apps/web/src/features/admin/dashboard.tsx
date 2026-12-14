@@ -18,7 +18,6 @@ import {
   UserCheckIcon,
   UserCogIcon,
   UsersIcon,
-  WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -155,14 +154,6 @@ export function AdminDashboard() {
       visible: has("services.viewAll"),
     },
     {
-      id: "repair-laptop",
-      title: t("nav.items.repairLaptop"),
-      href: "/admin/services/new",
-      icon: WrenchIcon,
-      tone: "primary",
-      visible: has("services.create"),
-    },
-    {
       id: "invoices",
       title: t("nav.items.invoices"),
       href: canViewInvoices ? "/admin/invoices" : "/admin/invoices/new",
@@ -228,7 +219,7 @@ export function AdminDashboard() {
     },
   ];
   // Most-used first: start a repair, then the work lists, money, people, and the rest.
-  const ORDER = ["repair-laptop", "all-repairs", "bookings", "invoices", "refurbished", "staff", "dealers", "attendance", "customers", "whatsapp"];
+  const ORDER = ["all-repairs", "bookings", "invoices", "refurbished", "staff", "dealers", "attendance", "customers", "whatsapp"];
   const cards = allCards.filter((c) => c.visible).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 
   const greetingName = profile?.displayName?.split(" ")[0] ?? "";

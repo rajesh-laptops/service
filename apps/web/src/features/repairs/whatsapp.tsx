@@ -10,7 +10,9 @@ import {
   formatAmountPlain,
   formatRupees,
   normalizeWaPhone,
+  moneyVariables,
   orderBalanceVariables,
+  WA_MONEY_TEMPLATES,
   type OrderBalance,
   renderWaTemplate,
   templateForStatus,
@@ -145,7 +147,7 @@ export function WhatsAppComposer({
   const [key, setKey] = useState<WaTemplateKey>(initialTemplate ?? templateForStatus(job.status));
   const [edited, setEdited] = useState<Record<string, string>>({});
   // Order balance: amounts are fetched from the payment records each time this message is chosen or refreshed.
-  const needsBalance = key === "order_balance";
+  const needsBalance = WA_MONEY_TEMPLATES.includes(key);
   const [tick, setTick] = useState(0);
   const [balance, setBalance] = useState<{ tick: number; data: OrderBalance | null; error: string | null } | null>(null);
   useEffect(() => {
@@ -159,15 +161,26 @@ export function WhatsAppComposer({
     };
   }, [needsBalance, serviceId, tick]);
   const balanceReady = !needsBalance || (balance?.tick === tick && !!balance.data);
-  const balanceVars = needsBalance && balanceReady ? orderBalanceVariables(balance!.data, (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })) : null;
+  const balanceVars = !needsBalance || !balanceReady
+    ? null
+    : key === "order_balance"
+      ? orderBalanceVariables(balance!.data, (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }))
+      : moneyVariables(balance!.data);
   const blocked = needsBalance && (!balanceReady || !balanceVars);
   const vars = { ...repairVariables(job, settings.data), ...(balanceVars ?? {}) };
   // Never keep an edited order message after the amounts are refreshed (it could hold old numbers).
   const text = (needsBalance ? undefined : edited[key]) ?? renderWaTemplate(templates[key], vars);
   const link = blocked ? null : buildWhatsAppLink(job.customerPhone, text);
   const webLink = blocked ? null : buildWhatsAppWebLink(job.customerPhone, text);
-  // History entry only — WhatsApp opens; the person still has to press Send there.
-  const logOpened = () => void runCommand("logWhatsAppOpened", { serviceId, template: key });
+  // History entry only — WhatsApp opens; the person still has to press Send there. Repeated clicks
+  // within a few seconds are not logged again (the server also ignores repeats within a minute).
+  const [opened, setOpened] = useState<{ key: WaTemplateKey; atMs: number; saved: boolean | null } | null>(null);
+  const logOpened = () => {
+    if (opened && opened.key === key && Date.now() - opened.atMs < 5_000) return;
+    const at = Date.now();
+    setOpened({ key, atMs: at, saved: null });
+    void runCommand("logWhatsAppOpened", { serviceId, template: key }).then((res) => setOpened((o) => (o && o.atMs === at ? { ...o, saved: res.ok } : o)));
+  };
 
   return (
     <Dialog
@@ -240,6 +253,12 @@ export function WhatsAppComposer({
           <p className={cn("text-xs", link ? "text-muted-foreground" : "font-medium text-destructive")} data-testid="wa-phone-status">
             {link ? t("wa.manualSend", { phone: `+91 ${normalizeWaPhone(job.customerPhone)}` }) : blocked ? "Waiting for the latest amounts…" : t("wa.invalidPhone")}
           </p>
+          {opened && opened.key === key ? (
+            <p className="rounded-lg border border-[#25D366]/40 px-3 py-2 text-xs" data-testid="wa-opened-status" role="status">
+              Opened in WhatsApp at {new Date(opened.atMs).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}. Press <strong>Send</strong> in WhatsApp — the app can&apos;t confirm delivery.
+              {opened.saved === false ? <span className="text-destructive"> (Couldn&apos;t save this to the repair history.)</span> : null}
+            </p>
+          ) : null}
           <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs text-foreground" data-testid="wa-account-note">{t("wa.accountNote", { number: SHOP_WHATSAPP_NUMBER })}</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr_1fr]">
             <Button
