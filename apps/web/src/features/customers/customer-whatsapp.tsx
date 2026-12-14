@@ -1,6 +1,6 @@
 "use client";
 
-import { buildWhatsAppLink, buildWhatsAppWebLink, normalizeWaPhone, renderWaTemplate, SHOP_WHATSAPP_NUMBER, WA_SIGNATURE } from "@lsc/business-rules";
+import { buildWhatsAppLink, buildWhatsAppWebLink, formatIndianMobile, renderWaTemplate, resolveBusinessWhatsAppNumber, WA_SIGNATURE } from "@lsc/business-rules";
 import type { ServiceJobDoc } from "@lsc/shared-types";
 import { ChevronRightIcon, MessageSquareTextIcon, MonitorIcon, ReceiptIcon, SmartphoneIcon, WrenchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -68,22 +68,40 @@ function GeneralMessage({ data }: { data: CustomerProfileData }) {
 }
 
 function SendBlock({ phone, name, text, disabled }: { phone: string; name: string; text: string; disabled?: boolean }) {
+  const settings = useBusinessSettings();
+  const businessWaNumber = resolveBusinessWhatsAppNumber(settings.data?.profile);
+  const formattedCustomer = formatIndianMobile(phone);
   const link = disabled ? null : buildWhatsAppLink(phone, text);
   const web = disabled ? null : buildWhatsAppWebLink(phone, text);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
+  const markOpened = () => {
+    setOpenedAt((prev) => (prev && Date.now() - prev < 5_000 ? prev : Date.now()));
+  };
   return (
     <div className="space-y-3">
       <ChatPreview text={text} name={name} />
-      <p className="text-xs text-muted-foreground">To +91 {normalizeWaPhone(phone)} · from your shop WhatsApp {SHOP_WHATSAPP_NUMBER}</p>
-      {openedAt ? <p className="rounded-lg border border-[#25D366]/40 px-3 py-2 text-xs" role="status" data-testid="cwa-opened">Opened in WhatsApp at {new Date(openedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}. Press <strong>Send</strong> in WhatsApp — the app can&apos;t confirm delivery.</p> : null}
+      {formattedCustomer ? (
+        <p className="text-xs text-muted-foreground">
+          To {formattedCustomer} · send from official <strong>WhatsApp Business ({businessWaNumber})</strong>, not personal WhatsApp.
+        </p>
+      ) : (
+        <p className="text-xs font-medium text-destructive">
+          Customer mobile number isn&apos;t a valid 10-digit Indian mobile. Update it before opening WhatsApp Business.
+        </p>
+      )}
+      {openedAt ? (
+        <p className="rounded-lg border border-[#25D366]/40 px-3 py-2 text-xs" role="status" data-testid="cwa-opened">
+          Opened in WhatsApp Business at {new Date(openedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}. Message is prepared only — press <strong>Send</strong> in WhatsApp Business (the app can&apos;t confirm delivery).
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {link ? (
           <>
-            <Button asChild size="lg" className="h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b]" data-testid="cwa-open"><a href={link} target="_blank" rel="noopener noreferrer" onClick={() => setOpenedAt(Date.now())}><SmartphoneIcon /> Open WhatsApp</a></Button>
-            <Button asChild size="lg" variant="outline" className="h-11 border-[#25D366] text-[#128C7E]"><a href={web!} target="_blank" rel="noopener noreferrer" onClick={() => setOpenedAt(Date.now())}><MonitorIcon /> WhatsApp Web</a></Button>
+            <Button asChild size="lg" className="h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b]" data-testid="cwa-open"><a href={link} target="_blank" rel="noopener noreferrer" onClick={markOpened}><SmartphoneIcon /> Open WhatsApp Business</a></Button>
+            <Button asChild size="lg" variant="outline" className="h-11 border-[#25D366] text-[#128C7E]"><a href={web!} target="_blank" rel="noopener noreferrer" onClick={markOpened}><MonitorIcon /> WhatsApp Business Web</a></Button>
           </>
         ) : (
-          <Button size="lg" disabled className="h-11 sm:col-span-2" data-testid="cwa-open"><WhatsAppGlyph className="size-5" /> Open WhatsApp</Button>
+          <Button size="lg" disabled className="h-11 sm:col-span-2" data-testid="cwa-open"><WhatsAppGlyph className="size-5" /> Open WhatsApp Business</Button>
         )}
       </div>
     </div>
@@ -91,12 +109,17 @@ function SendBlock({ phone, name, text, disabled }: { phone: string; name: strin
 }
 
 /**
- * WhatsApp from the customer profile (admin and staff). Pick what the message is about — one of
+ * WhatsApp Business from the customer profile (admin and staff). Pick what the message is about — one of
  * the customer's repairs (all repair templates, live amounts), an unpaid invoice, or a short general
- * message — then preview and open WhatsApp on the customer's registered mobile number.
+ * message — then preview and open WhatsApp Business on the customer's registered mobile number.
  */
-export function CustomerWhatsAppButton({ data }: { data: CustomerProfileData }) {
-  const [open, setOpen] = useState(false);
+export function CustomerWhatsAppButton({ data, openExternal, onOpenExternalChange }: { data: CustomerProfileData; openExternal?: boolean; onOpenExternalChange?: (open: boolean) => void }) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = openExternal ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    setInternalOpen(next);
+    onOpenExternalChange?.(next);
+  };
   const [pick, setPick] = useState<Pick>(null);
   const c = data.customer;
   const unpaid = data.invoices.filter((i) => i.kind === "counter" && i.balancePaise > 0);
@@ -106,13 +129,13 @@ export function CustomerWhatsAppButton({ data }: { data: CustomerProfileData }) 
 
   return (
     <>
-      <Button size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5b]" onClick={() => setOpen(true)} data-testid="customer-whatsapp" aria-label={`WhatsApp ${c.name}`}>
-        <WhatsAppGlyph className="size-4" /> WhatsApp
+      <Button size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5b]" onClick={() => setOpen(true)} data-testid="customer-whatsapp" aria-label={`WhatsApp Business ${c.name}`}>
+        <WhatsAppGlyph className="size-4" /> WhatsApp Business
       </Button>
       <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>WhatsApp {c.name}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2"><WhatsAppGlyph className="size-5 text-[#25D366]" /> WhatsApp Business · {c.name}</DialogTitle>
             <DialogDescription>{formatPhone(c.phone)} · {c.code}</DialogDescription>
           </DialogHeader>
           {pick?.kind === "invoice" ? (

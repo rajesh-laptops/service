@@ -98,6 +98,24 @@ export function normalizeWaPhone(input: string | null | undefined): string | nul
   return /^[6-9]\d{9}$/.test(digits) ? digits : null;
 }
 
+/** Human-readable Indian mobile (`+91 98765 43210`), or null when invalid. */
+export function formatIndianMobile(input: string | null | undefined): string | null {
+  const digits = normalizeWaPhone(input);
+  if (!digits) return null;
+  return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+}
+
+/** Verified phone dialer link (`tel:+919876543210`), or null when the number is not a valid Indian mobile. */
+export function buildTelLink(phone: string | null | undefined): string | null {
+  const digits = normalizeWaPhone(phone);
+  return digits ? `tel:+91${digits}` : null;
+}
+
+/** Official shop WhatsApp Business number from configured business settings, falling back to SHOP_WHATSAPP_NUMBER. */
+export function resolveBusinessWhatsAppNumber(profile?: { whatsappNumber?: string | null; phone?: string | null } | null): string {
+  return formatIndianMobile(profile?.whatsappNumber) ?? formatIndianMobile(profile?.phone) ?? SHOP_WHATSAPP_NUMBER;
+}
+
 /** `https://wa.me/91XXXXXXXXXX?text=…`, or null when the number is not a valid Indian mobile. */
 export function buildWhatsAppLink(phone: string | null | undefined, message: string): string | null {
   const digits = normalizeWaPhone(phone);

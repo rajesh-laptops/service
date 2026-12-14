@@ -167,7 +167,7 @@ const CACHE_KEY_ROUTES: Record<string, Array<{ path: string; type?: "page" | "la
   "public:profile": [{ path: "/", type: "layout" }],
   "public:refurbished": [{ path: "/" }, { path: "/refurbished" }, { path: "/refurbished/[id]", type: "page" }],
   "public:reviews": [{ path: "/" }],
-  "public:media": [{ path: "/gallery" }],
+  "public:media": [{ path: "/" }, { path: "/gallery" }],
   "public:blog": [{ path: "/blog" }, { path: "/blog/[slug]", type: "page" }],
   "public:laptops": [
     { path: "/laptops" },

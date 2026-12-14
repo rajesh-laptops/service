@@ -9,6 +9,7 @@ import { ClipboardListIcon, EyeIcon, HistoryIcon, PencilIcon, PlusIcon, ReceiptI
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { ActionDialog } from "@/components/app/action-dialog";
+import { Money } from "@/components/app/money";
 import { PortalPage } from "@/components/app/page";
 import { Timeline } from "@/components/app/timeline";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -17,10 +18,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useReady } from "@/features/admin/operations";
+import { CustomerPhoneWithActions } from "@/features/customers/customer-contact-actions";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
-import { formatDate, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
+import { formatDate, toBusinessDateKey } from "@/lib/utils/format";
 import { CustomerStatusBadge, CustomerStatusDialog } from "@/features/repairs/customer-status";
 import { WhatsAppButton, WhatsAppComposer } from "./whatsapp";
 
@@ -249,24 +251,40 @@ function RepairRow({ job, basePath, locale, canUpdate, canDelete }: { job: Job; 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [stageOpen, setStageOpen] = useState(false);
   const [notify, setNotify] = useState<WaTemplateKey | null>(null);
+  const [waOpen, setWaOpen] = useState(false);
   const done = ["delivered", "cancelled"].includes(repairBucketOf(job.status));
+  const charges = job.finance?.chargesTotalPaise ?? 0;
+  const paid = job.finance?.netPaidPaise ?? 0;
+  const balance = Math.max(0, charges - paid);
   return (
     <article className="animate-card-enter rounded-2xl border border-border bg-card p-3.5 shadow-sm transition-shadow hover:shadow-md sm:p-4" data-testid="repair-row">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Link href={`${basePath}/${job.id}`} className="grid grid-cols-1 min-w-0 flex-1 gap-x-4 gap-y-1 sm:grid-cols-[120px_1fr_1fr]">
-          <div>
-            <p className="font-mono text-sm font-bold text-primary">{job.repairId ?? job.code}</p>
+        <div className="grid grid-cols-1 min-w-0 flex-1 gap-x-4 gap-y-2 sm:grid-cols-[132px_1fr_1fr]">
+          <Link href={`${basePath}/${job.id}`} className="min-w-0">
+            <p className="font-mono text-sm font-bold text-primary hover:underline">{job.repairId ?? job.code}</p>
             <p className="text-[11px] text-muted-foreground">{job.createdAt?.toDate ? formatDate(job.createdAt.toDate(), locale) : ""}</p>
-          </div>
+            {charges > 0 ? (
+              <p className={cn("mt-0.5 text-[11px] font-semibold", balance > 0 ? "text-warning" : "text-success")} data-testid="repair-row-balance">
+                {balance > 0 ? <>Due <Money paise={balance} /></> : "Paid"}
+              </p>
+            ) : null}
+          </Link>
           <div className="min-w-0">
-            <p className="truncate font-semibold">{job.customerName}</p>
-            <p className="text-xs text-muted-foreground">{formatPhone(job.customerPhone)}</p>
+            <Link href={`${basePath}/${job.id}`} className="block truncate font-semibold hover:text-primary">{job.customerName}</Link>
+            <CustomerPhoneWithActions
+              phone={job.customerPhone}
+              customerName={job.customerName}
+              onWhatsAppClick={() => setWaOpen(true)}
+              size="sm"
+              testIdPrefix={`repair-row-${job.id}`}
+              className="mt-1"
+            />
           </div>
-          <div className="min-w-0">
+          <Link href={`${basePath}/${job.id}`} className="min-w-0">
             <p className="truncate text-sm font-medium">{job.laptop.brand} {job.laptop.model}</p>
             <p className="truncate text-xs text-muted-foreground">{problemSummary(job.problems, job.problemDescription) || "—"}</p>
-          </div>
-        </Link>
+          </Link>
+        </div>
         {/* Phones: status + small icon actions on one line, the two main actions as full-width buttons. */}
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-1.5">
           <div className="flex items-center justify-between gap-1.5">
@@ -316,6 +334,7 @@ function RepairRow({ job, basePath, locale, canUpdate, canDelete }: { job: Job; 
         />
       ) : null}
       {notify ? <WhatsAppComposer job={job} serviceId={job.id} open onOpenChange={(o) => !o && setNotify(null)} initialTemplate={notify} /> : null}
+      {waOpen ? <WhatsAppComposer job={job} serviceId={job.id} open={waOpen} onOpenChange={setWaOpen} /> : null}
     </article>
   );
 }

@@ -311,6 +311,16 @@
   }
 }
 
+@keyframes reel-eq-bar {
+  0%,
+  100% {
+    transform: scaleY(0.38);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
 @keyframes bar-grow {
   from {
     transform: scaleX(0);

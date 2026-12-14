@@ -23,7 +23,6 @@ import {
   SparklesIcon,
   WrenchIcon,
   ZapIcon,
-  StarIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -31,7 +30,7 @@ import { prettyPhone, resolveBusinessInfo, waHref } from "@/config/business";
 import { HOME_FAQS } from "@/config/services-catalog";
 import { BrandsStrip, RefurbishedGrid, VisitUs } from "@/features/public/business";
 import { FaqAccordion } from "@/features/public/faq-accordion";
-import { GoogleMark, LiveHomeReviewsSection, Stars } from "@/features/public/reviews";
+import { LiveGoogleReviewsSection } from "@/features/public/reviews";
 import { Section, SectionHeading } from "@/features/public/section";
 import { HeroMedia } from "@/features/public/hero-media";
 import { LandingIntro } from "@/features/public/laptop-intro";
@@ -365,38 +364,16 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 4. GOOGLE CUSTOMER REVIEWS — immediately after Refurbished Laptops (synced from Google Business Profile) */}
+      {/* 4. GOOGLE CUSTOMER REVIEWS — immediately after Instagram (synced from Google Business Profile) */}
       <Section id="google-reviews" testId="landing-google-reviews-section">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-2xs">
-              <GoogleMark className="size-3.5" />
-              <span>{t("reviews.eyebrow")}</span>
-            </p>
-            <SectionHeading
-              title={t("homeHero.reviewsTitle")}
-              description={t("homePage.reviewsDesc")}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {reviewsData.summary.average !== null ? (
-              <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-sm shadow-2xs" data-testid="landing-google-rating">
-                <GoogleMark className="size-4 shrink-0" />
-                <span className="text-xl font-bold tabular-nums">{reviewsData.summary.average.toFixed(1)}</span>
-                <Stars rating={Math.round(reviewsData.summary.average)} />
-                <span className="text-xs text-muted-foreground">({reviewsData.summary.rated})</span>
-              </div>
-            ) : null}
-            <Button asChild size="sm">
-              <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noreferrer" data-testid="write-google-review">
-                <StarIcon className="size-4" /> {t("reviews.writeGoogle")}
-              </a>
-            </Button>
-          </div>
-        </div>
-        <div className="mt-8">
-          <LiveHomeReviewsSection initialGoogleReviews={reviewsData.reviews} />
-        </div>
+        <LiveGoogleReviewsSection
+          initialReviews={reviewsData.reviews}
+          initialSummary={reviewsData.summary}
+          initialSource={reviewsData.source}
+          initialLastSyncedAt={reviewsData.lastSyncedAt ?? null}
+          googleProfileUrl={info.mapUrl}
+          googleReviewUrl={GOOGLE_REVIEW_URL}
+        />
       </Section>
 
       {/* 4. SERVICES (All 17 Specialist Laptop Repair Services + Zero-Gap Visual Strip) */}

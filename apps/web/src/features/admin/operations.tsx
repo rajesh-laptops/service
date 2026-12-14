@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/features/auth/auth-provider";
+import { CustomerPhoneWithActions } from "@/features/customers/customer-contact-actions";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
@@ -124,7 +125,7 @@ function BookingDetailBody({ booking }: { booking: WithId<BookingDoc> }) {
         <DetailList items={[
           { label: t("track.repairId"), value: <span className="font-mono font-semibold">{b.repairId ?? "—"}</span> },
           { label: t("common.name"), value: b.customerName },
-          { label: t("common.phone"), value: formatPhone(b.customerPhone) },
+          { label: t("common.phone"), value: <CustomerPhoneWithActions phone={b.customerPhone} customerName={b.customerName} size="sm" testIdPrefix="booking-detail-contact" /> },
           { label: t("common.email"), value: b.customerEmail ?? "—" },
           { label: t("fields.language"), value: LOCALE_NATIVE_NAMES[b.preferredLocale] },
           { label: t("fields.whatsappConsent"), value: b.whatsappConsent ? t("common.yes") : t("common.no") },
@@ -206,7 +207,7 @@ export function AdminBookings() {
             value: (b) => b.code,
             sortable: true,
           },
-          { id: "customer", header: t("fields.customer"), cell: (b) => <div><p className="font-medium">{b.customerName}</p><p className="text-xs text-muted-foreground">{formatPhone(b.customerPhone)}</p></div>, value: (b) => b.customerName, sortable: true },
+          { id: "customer", header: t("fields.customer"), cell: (b) => <div><p className="font-medium">{b.customerName}</p><CustomerPhoneWithActions phone={b.customerPhone} customerName={b.customerName} size="sm" className="mt-1" /></div>, value: (b) => b.customerName, sortable: true },
           { id: "laptop", header: t("fields.laptop"), cell: (b) => `${b.laptop.brand} ${b.laptop.model}`, value: (b) => `${b.laptop.brand} ${b.laptop.model}` },
           { id: "category", header: t("fields.category"), cell: (b) => t(`categories.${b.problemCategory}`), value: (b) => b.problemCategory },
           { id: "slot", header: t("fields.appointment"), cell: (b) => `${formatDate(`${b.preferredDate}T12:00:00+05:30`, locale)} · ${b.preferredSlot}`, value: (b) => `${b.preferredDate} ${b.preferredSlot}`, sortable: true },
@@ -341,7 +342,21 @@ export function ServicesTable({ constraints, deps, basePath, title, description,
             value: (j) => j.code,
             sortable: true,
           },
-          { id: "customer", header: t("fields.customer"), cell: (j) => <div><p className="font-medium">{j.customerName}</p><p className="text-xs text-muted-foreground">{formatPhone(j.customerPhone)}</p></div>, value: (j) => j.customerName, sortable: true },
+          {
+            id: "customer",
+            header: t("fields.customer"),
+            cell: (j) => (
+              <div>
+                <p className="font-medium">{j.customerName}</p>
+                <CustomerPhoneWithActions phone={j.customerPhone} customerName={j.customerName} size="sm" className="mt-1" />
+                {j.finance?.chargesTotalPaise > j.finance?.netPaidPaise ? (
+                  <p className="mt-0.5 text-[11px] font-semibold text-warning">Due <Money paise={j.finance.chargesTotalPaise - j.finance.netPaidPaise} /></p>
+                ) : null}
+              </div>
+            ),
+            value: (j) => j.customerName,
+            sortable: true,
+          },
           { id: "laptop", header: t("fields.laptop"), cell: (j) => `${j.laptop.brand} ${j.laptop.model}`, value: (j) => `${j.laptop.brand} ${j.laptop.model}` },
           { id: "problem", header: t("fields.problem"), cell: (j) => <span className="block max-w-[220px] truncate">{problemSummary(j.problems, j.problemDescription) || "—"}</span>, value: (j) => problemSummary(j.problems, j.problemDescription) },
           { id: "tech", header: t("fields.technician"), cell: (j) => j.assignedTechnicianName ?? <span className="text-muted-foreground">{t("job.unassigned")}</span>, value: (j) => j.assignedTechnicianName ?? "", sortable: true },
@@ -402,7 +417,7 @@ export function AdminCustomers() {
         columns={[
           { id: "code", header: t("fields.customerId"), cell: (c) => <span className="font-mono text-xs">{c.code}</span>, value: (c) => c.code, sortable: true },
           { id: "name", header: t("common.name"), cell: (c) => <span className="font-medium">{c.name}</span>, value: (c) => c.name, sortable: true },
-          { id: "phone", header: t("common.phone"), cell: (c) => formatPhone(c.phone), value: (c) => c.phone },
+          { id: "phone", header: t("common.phone"), cell: (c) => <CustomerPhoneWithActions phone={c.phone} customerName={c.name} size="sm" />, value: (c) => c.phone },
           { id: "lang", header: t("fields.language"), cell: (c) => LOCALE_NATIVE_NAMES[c.preferredLocale] ?? c.preferredLocale, value: (c) => c.preferredLocale },
           { id: "consent", header: t("fields.whatsappConsent"), cell: (c) => <Badge tone={c.whatsapp?.optedOut ? "danger" : c.whatsapp?.consent === "granted" ? "success" : "neutral"}>{t(`consent.${c.whatsapp?.optedOut ? "optedOut" : (c.whatsapp?.consent ?? "unknown")}` as TranslationKey)}</Badge>, value: (c) => c.whatsapp?.consent ?? "" },
           { id: "services", header: t("customers.services"), cell: (c) => c.stats?.services ?? 0, value: (c) => c.stats?.services ?? 0, sortable: true },
@@ -435,6 +450,7 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
     );
   }
   const p = c.data;
+  const invoiceBalancePaise = (invoices.data ?? []).reduce((sum, inv) => sum + Math.max(0, inv.balancePaise ?? 0), 0);
   return (
     <PortalPage
       title={p.name}
@@ -464,12 +480,14 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
           <CardHeader><CardTitle>{t("customers.contact")}</CardTitle></CardHeader>
           <CardContent>
             <DetailList items={[
-              { label: t("common.phone"), value: formatPhone(p.phone) },
+              { label: t("fields.customerId"), value: <span className="font-mono font-medium">{p.code}</span> },
+              { label: t("common.phone"), value: <CustomerPhoneWithActions phone={p.phone} customerName={p.name} size="md" testIdPrefix="admin-customer-contact" phoneClassName="text-sm font-medium text-foreground" /> },
               { label: t("common.email"), value: p.email ?? "—" },
               { label: t("fields.language"), value: LOCALE_NATIVE_NAMES[p.preferredLocale] },
               { label: t("fields.whatsappConsent"), value: `${t(`consent.${p.whatsapp?.optedOut ? "optedOut" : (p.whatsapp?.consent ?? "unknown")}` as TranslationKey)}${p.whatsapp?.source ? ` · ${p.whatsapp.source}` : ""}` },
               { label: t("customers.portalAccount"), value: p.uid ? t("common.yes") : t("common.no") },
               { label: t("customers.totalPaid"), value: <Money paise={p.stats?.totalPaidPaise ?? 0} /> },
+              { label: "Unpaid balance", value: <span className={cn("font-semibold", invoiceBalancePaise > 0 ? "text-warning" : "text-success")}><Money paise={invoiceBalancePaise} /></span> },
             ]} />
           </CardContent>
         </Card>
@@ -478,13 +496,17 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
           <CardContent>
             {(services.data ?? []).length === 0 ? <EmptyState size="compact" icon={LaptopIcon} title={t("services.empty")} /> : (
               <ul className="divide-y divide-border">
-                {(services.data ?? []).map((j) => (
-                  <li key={j.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <Link className="font-mono text-xs text-primary hover:underline" href={`/admin/services/${j.id}`}>{j.code}</Link>
-                    <span className="flex-1 truncate">{j.laptop.brand} {j.laptop.model}</span>
-                    <ServiceStatusBadge status={j.status} />
-                  </li>
-                ))}
+                {(services.data ?? []).map((j) => {
+                  const due = Math.max(0, (j.finance?.chargesTotalPaise ?? 0) - (j.finance?.netPaidPaise ?? 0));
+                  return (
+                    <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm sm:flex-nowrap sm:gap-3">
+                      <Link className="font-mono text-xs font-semibold text-primary hover:underline" href={`/admin/services/${j.id}`}>{j.repairId ?? j.code}</Link>
+                      <span className="min-w-0 flex-1 truncate">{j.laptop.brand} {j.laptop.model}</span>
+                      {due > 0 ? <span className="text-xs font-semibold text-warning">Due <Money paise={due} /></span> : null}
+                      <ServiceStatusBadge status={j.status} />
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>

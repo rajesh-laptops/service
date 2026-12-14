@@ -4,14 +4,15 @@ import {
   buildWhatsAppLink,
   buildWhatsAppWebLink,
   customerStatusText,
+  formatIndianMobile,
   GOOGLE_REVIEW_URL,
-  SHOP_WHATSAPP_NUMBER,
   DEFAULT_WA_TEMPLATES,
   formatAmountPlain,
   formatRupees,
   normalizeWaPhone,
   moneyVariables,
   orderBalanceVariables,
+  resolveBusinessWhatsAppNumber,
   WA_MONEY_TEMPLATES,
   type OrderBalance,
   renderWaTemplate,
@@ -59,11 +60,9 @@ export function resolveTemplates(settings: BusinessSettingsDoc | null | undefine
 
 export function shopVariables(settings: BusinessSettingsDoc | null | undefined) {
   const p = settings?.profile;
-  const phone = p?.phone ?? BUSINESS_DEFAULTS.phones[0];
-  const digits = normalizeWaPhone(phone);
   return {
     shopName: p?.businessName || BUSINESS_DEFAULTS.name,
-    shopPhone: digits ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : phone,
+    shopPhone: resolveBusinessWhatsAppNumber(p),
     shopAddress: p ? [p.address, p.city, p.pincode].filter(Boolean).join(", ") : `${BUSINESS_DEFAULTS.streetAddress}, ${BUSINESS_DEFAULTS.city} – ${BUSINESS_DEFAULTS.pincode}`,
   };
 }
@@ -107,7 +106,7 @@ export function ChatPreview({ text, name, className }: { text: string; name: str
         <div className="flex size-8 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">{name.slice(0, 1).toUpperCase()}</div>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{name}</p>
-          <p className="text-[11px] opacity-80">WhatsApp</p>
+          <p className="text-[11px] opacity-80">WhatsApp Business</p>
         </div>
       </div>
       <div className="max-h-[46vh] overflow-y-auto p-3 sm:max-h-[52vh]" style={{ backgroundColor: "#ECE5DD" }}>
@@ -251,15 +250,15 @@ export function WhatsAppComposer({
         </div>
         <div className="space-y-3 border-t border-border pt-4">
           <p className={cn("text-xs", link ? "text-muted-foreground" : "font-medium text-destructive")} data-testid="wa-phone-status">
-            {link ? t("wa.manualSend", { phone: `+91 ${normalizeWaPhone(job.customerPhone)}` }) : blocked ? "Waiting for the latest amounts…" : t("wa.invalidPhone")}
+            {link ? t("wa.manualSend", { phone: formatIndianMobile(job.customerPhone) ?? `+91 ${normalizeWaPhone(job.customerPhone)}` }) : blocked ? "Waiting for the latest amounts…" : t("wa.invalidPhone")}
           </p>
           {opened && opened.key === key ? (
             <p className="rounded-lg border border-[#25D366]/40 px-3 py-2 text-xs" data-testid="wa-opened-status" role="status">
-              Opened in WhatsApp at {new Date(opened.atMs).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}. Press <strong>Send</strong> in WhatsApp — the app can&apos;t confirm delivery.
+              Opened in WhatsApp Business at {new Date(opened.atMs).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}. Message is prepared only — press <strong>Send</strong> in WhatsApp Business (the app can&apos;t confirm sending).
               {opened.saved === false ? <span className="text-destructive"> (Couldn&apos;t save this to the repair history.)</span> : null}
             </p>
           ) : null}
-          <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs text-foreground" data-testid="wa-account-note">{t("wa.accountNote", { number: SHOP_WHATSAPP_NUMBER })}</p>
+          <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs text-foreground" data-testid="wa-account-note">{t("wa.accountNote", { number: resolveBusinessWhatsAppNumber(settings.data?.profile) })}</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr_1fr]">
             <Button
               type="button"

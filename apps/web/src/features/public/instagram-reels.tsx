@@ -11,7 +11,7 @@ import {
   Volume2Icon,
   VolumeXIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -85,12 +85,6 @@ function storageMediaUrl(bucket: string | null, path: string | null | undefined)
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function"
     ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    : false;
-}
-
-function isTouchPrimary(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(hover: none)").matches
     : false;
 }
 
@@ -444,19 +438,22 @@ function InstagramCard({
   parsed,
   cover,
   previewVideo,
-  scrollerRef,
-  lightboxOpen,
+  isActivePreview,
+  docHidden,
+  onRegisterCard,
+  onHoverChange,
   onOpenLightbox,
 }: {
   item: MediaItemDoc;
   parsed: ParsedInstagramUrl;
   cover: string | null;
   previewVideo: string | null;
-  scrollerRef: RefObject<HTMLDivElement | null>;
-  lightboxOpen: boolean;
+  isActivePreview: boolean;
+  docHidden: boolean;
+  onRegisterCard: (id: string, el: HTMLElement | null) => void;
+  onHoverChange: (id: string, active: boolean) => void;
   onOpenLightbox: (id: string) => void;
 }) {
-  const cardRef = useRef<HTMLElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -465,8 +462,8 @@ function InstagramCard({
   const [embedFailed, setEmbedFailed] = useState(false);
   const [embedLoaded, setEmbedLoaded] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const [inView, setInView] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(false);
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
   const [muted, setMuted] = useState(true);
 
   const isReel = parsed.kind === "reel";
@@ -474,10 +471,16 @@ function InstagramCard({
   const hasWorkingCover = Boolean(cover && !imgFailed);
   const hasWorkingVideo = Boolean(isReel && previewVideo && !videoFailed);
   const hasRichTile = hasWorkingCover || hasWorkingVideo;
-  const shouldPlayVideo =
-    !lightboxOpen &&
-    hasWorkingVideo &&
-    (hovered || (inView && isTouchPrimary() && !prefersReducedMotion()));
+  const shouldPlayVideo = !docHidden && hasWorkingVideo && isActivePreview;
+
+  const setCardElement = useCallback(
+    (el: HTMLElement | null) => {
+      if (isReel && hasWorkingVideo) {
+        onRegisterCard(item.id, el);
+      }
+    },
+    [isReel, hasWorkingVideo, item.id, onRegisterCard],
+  );
 
   const handleReelOpen = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (!isReel || !isUnmodifiedPrimaryClick(e)) return;
@@ -493,23 +496,16 @@ function InstagramCard({
     return () => frame.removeEventListener("error", onErr);
   }, [hasRichTile, embedFailed]);
 
-  // Auto-play centered 9:16 Reel preview clip on touch/mobile devices as the user scrolls horizontally.
+  // Keep video muted state synchronized without restarting or seeking playback when toggling audio.
   useEffect(() => {
-    const el = cardRef.current;
-    if (!el || !hasWorkingVideo || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setInView(Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.72)),
-      { root: scrollerRef.current ?? null, threshold: [0, 0.72, 1] },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [hasWorkingVideo, scrollerRef]);
+    const v = videoRef.current;
+    if (v) v.muted = muted;
+  }, [muted]);
 
-  // Drive HTMLVideoElement playback on hover (desktop) or centered scroll-in-view (touch).
+  // Drive HTMLVideoElement playback on hover (desktop) or single-active centered scroll-in-view.
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !hasWorkingVideo) return;
-    v.muted = muted;
     if (shouldPlayVideo) {
       const p = v.play();
       if (p && typeof p.catch === "function") {
@@ -525,28 +521,40 @@ function InstagramCard({
         }
       }
     }
-  }, [shouldPlayVideo, hasWorkingVideo, muted]);
+  }, [shouldPlayVideo, hasWorkingVideo]);
 
   const isVideoActive = hasWorkingVideo && shouldPlayVideo && videoPlaying;
+  const isPreviewEngaged = hovered || isActivePreview;
   const cardWidthClass = isReel
     ? "w-[191px] sm:w-[218px] lg:w-[232px]"
     : "w-[272px] max-w-[82vw] sm:w-[310px] lg:w-[330px]";
   const frameAspectClass = isReel ? "aspect-[9/16]" : "aspect-[4/5]";
 
+  const enterPreview = () => {
+    setHovered(true);
+    onHoverChange(item.id, true);
+  };
+
+  const leavePreview = () => {
+    setHovered(false);
+    onHoverChange(item.id, false);
+  };
+
   return (
     <article
-      ref={cardRef}
+      ref={setCardElement}
       role="listitem"
       data-kind={parsed.kind}
-      data-preview-active={hovered || isVideoActive ? "true" : "false"}
+      data-reel-id={item.id}
+      data-preview-active={isPreviewEngaged || isVideoActive ? "true" : "false"}
       data-testid="instagram-card"
-      onMouseEnter={isReel ? () => setHovered(true) : undefined}
-      onMouseLeave={isReel ? () => setHovered(false) : undefined}
-      onFocus={isReel ? () => setHovered(true) : undefined}
+      onMouseEnter={isReel ? enterPreview : undefined}
+      onMouseLeave={isReel ? leavePreview : undefined}
+      onFocus={isReel ? enterPreview : undefined}
       onBlur={
         isReel
           ? (e) => {
-              if (!e.currentTarget.contains(e.relatedTarget)) setHovered(false);
+              if (!e.currentTarget.contains(e.relatedTarget)) leavePreview();
             }
           : undefined
       }
@@ -556,6 +564,7 @@ function InstagramCard({
         className={cn(
           "relative w-full overflow-hidden rounded-2xl border border-border/90 bg-card shadow-card transition-[transform,box-shadow,border-color] duration-200 ease-out",
           "hover:-translate-y-1 hover:border-primary/35 hover:shadow-card-hover motion-reduce:hover:translate-y-0",
+          isVideoActive && "border-primary/40 shadow-card-hover",
           frameAspectClass,
         )}
       >
@@ -583,8 +592,9 @@ function InstagramCard({
                 className={cn(
                   "block size-full object-cover transition-transform ease-out motion-reduce:transform-none",
                   isReel
-                    ? "duration-700 group-hover:scale-[1.06] group-focus-visible:scale-[1.06]"
+                    ? "duration-700 group-hover:scale-[1.07] group-focus-visible:scale-[1.07]"
                     : "duration-500 group-hover:scale-[1.04]",
+                  isReel && isPreviewEngaged && "scale-[1.07]",
                 )}
               />
             ) : null}
@@ -601,11 +611,23 @@ function InstagramCard({
                 aria-hidden="true"
                 data-testid="reel-preview-video"
                 onPlaying={() => setVideoPlaying(true)}
-                onPause={() => setVideoPlaying(false)}
-                onError={() => setVideoFailed(true)}
+                onPause={() => {
+                  setVideoPlaying(false);
+                  setVideoProgress(null);
+                }}
+                onTimeUpdate={(e) => {
+                  const v = e.currentTarget;
+                  if (v.duration && Number.isFinite(v.duration) && v.duration > 0) {
+                    setVideoProgress(Math.min(1, Math.max(0, v.currentTime / v.duration)));
+                  }
+                }}
+                onError={() => {
+                  setVideoPlaying(false);
+                  setVideoFailed(true);
+                }}
                 className={cn(
                   "absolute inset-0 block size-full object-cover transition-opacity duration-300 ease-out",
-                  hasWorkingCover ? (isVideoActive || hovered ? "opacity-100" : "opacity-0") : "opacity-100",
+                  hasWorkingCover ? (isVideoActive ? "opacity-100" : "opacity-0") : "opacity-100",
                 )}
               />
             ) : null}
@@ -622,25 +644,41 @@ function InstagramCard({
               <InstagramGlyph className="size-4" />
             </span>
 
-            {hasWorkingVideo && (isVideoActive || hovered) ? (
-              <button
-                type="button"
-                aria-label={muted ? "Unmute preview" : "Mute preview"}
-                data-testid="reel-mute-toggle"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setMuted((m) => !m);
-                }}
-                className="absolute top-3 left-3 z-10 flex size-8 items-center justify-center rounded-full bg-navy/60 text-white backdrop-blur-sm transition-colors hover:bg-navy/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                {muted ? <VolumeXIcon className="size-4" /> : <Volume2Icon className="size-4" />}
-              </button>
+            {hasWorkingVideo && (isVideoActive || isPreviewEngaged) ? (
+              <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={muted ? "Unmute preview" : "Mute preview"}
+                  data-testid="reel-mute-toggle"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMuted((m) => !m);
+                  }}
+                  className="flex size-8 items-center justify-center rounded-full bg-navy/65 text-white backdrop-blur-sm transition-colors hover:bg-navy/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  {muted ? <VolumeXIcon className="size-4" /> : <Volume2Icon className="size-4" />}
+                </button>
+                {isVideoActive ? (
+                  <span
+                    aria-hidden="true"
+                    data-testid="reel-live-preview-badge"
+                    className="pointer-events-none inline-flex h-6 items-center gap-1 rounded-full bg-navy/65 px-2 text-[10px] font-semibold tracking-wide text-white backdrop-blur-sm"
+                  >
+                    <span className="inline-flex h-2.5 items-end gap-[2px]">
+                      <span className="h-full w-[2px] origin-bottom rounded-full bg-white animate-[reel-eq-bar_0.9s_ease-in-out_infinite] motion-reduce:animate-none" />
+                      <span className="h-full w-[2px] origin-bottom rounded-full bg-white animate-[reel-eq-bar_0.75s_ease-in-out_0.2s_infinite] motion-reduce:animate-none" />
+                      <span className="h-full w-[2px] origin-bottom rounded-full bg-white animate-[reel-eq-bar_1.05s_ease-in-out_0.35s_infinite] motion-reduce:animate-none" />
+                    </span>
+                    <span>Preview</span>
+                  </span>
+                ) : null}
+              </div>
             ) : null}
 
             {isReel ? (
               <ReelPlayBadge
-                active={hovered}
+                active={isPreviewEngaged}
                 playing={isVideoActive}
                 showWatchLabel={!hasWorkingVideo}
               />
@@ -662,19 +700,26 @@ function InstagramCard({
               </p>
             </div>
 
-            {/* Subtle hover/playback preview progress hairline on 9:16 Reels */}
+            {/* Real-time playback or hover preview progress hairline on 9:16 Reels */}
             {isReel ? (
               <span
                 aria-hidden="true"
                 data-testid="reel-hover-progress"
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-white/20"
               >
-                <span
-                  className={cn(
-                    "block h-full w-full origin-left bg-white/90 transition-transform ease-linear motion-reduce:transition-none",
-                    hovered || isVideoActive ? "scale-x-100 duration-[2600ms]" : "scale-x-0 duration-200",
-                  )}
-                />
+                {isVideoActive && videoProgress !== null ? (
+                  <span
+                    className="block h-full w-full origin-left bg-white/95 transition-transform duration-150 ease-linear motion-reduce:transition-none"
+                    style={{ transform: `scaleX(${videoProgress})` }}
+                  />
+                ) : (
+                  <span
+                    className={cn(
+                      "block h-full w-full origin-left bg-white/90 transition-transform ease-linear motion-reduce:transition-none",
+                      isPreviewEngaged || isVideoActive ? "scale-x-100 duration-[2600ms]" : "scale-x-0 duration-200",
+                    )}
+                  />
+                )}
               </span>
             ) : null}
           </a>
@@ -708,7 +753,7 @@ function InstagramCard({
                 data-testid="reel-embed-trigger"
                 className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-navy/10 transition-colors duration-200 hover:bg-navy/25 focus-visible:bg-navy/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
-                <ReelPlayBadge active={hovered} showWatchLabel />
+                <ReelPlayBadge active={isPreviewEngaged} showWatchLabel />
               </button>
             ) : null}
           </div>
@@ -726,7 +771,7 @@ function InstagramCard({
             </span>
             <div className="flex flex-col items-center space-y-3">
               {isReel ? (
-                <ReelPlayBadge active={hovered} compact />
+                <ReelPlayBadge active={isPreviewEngaged} compact />
               ) : (
                 <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-white/12 text-white backdrop-blur-xs">
                   <InstagramGlyph className="size-5" />
@@ -786,19 +831,26 @@ const AUTO_SCROLL_MANUAL_COOLDOWN_MS = 4500;
 
 /**
  * Horizontally scrollable carousel of owner-curated Instagram Reels (9:16) and Posts (4:5)
- * from Admin → Media (type "instagram"). Supports smooth automatic horizontal scrolling
- * (pausing on hover, touch, focus, or when playing a Reel in the lightbox), touch/swipe,
- * desktop drag-to-scroll, prev/next arrows, keyboard arrows, and click-to-play in-website
- * Reel lightbox playback. Returns null when empty (zero fake posts).
+ * from Admin → Media (type "instagram"). Supports single-active muted video hover & centered
+ * auto-play previews, smooth automatic horizontal scrolling (pausing on hover, touch, focus,
+ * or when playing a Reel in the lightbox), touch/swipe, desktop drag-to-scroll, prev/next
+ * arrows, keyboard arrows, and click-to-play in-website Reel lightbox playback.
+ * Returns null when empty (zero fake posts).
  */
 export function InstagramReelsStrip({ items, bucket }: { items: MediaItemDoc[]; bucket: string | null }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const cardElementsRef = useRef<Map<string, HTMLElement>>(new Map());
+  const ratiosRef = useRef<Map<string, number>>(new Map());
   const dragRef = useRef({ active: false, startX: 0, startScroll: 0, moved: false });
   const manualCooldownRef = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
   const [lightboxReelId, setLightboxReelId] = useState<string | null>(null);
+  const [hoveredReelId, setHoveredReelId] = useState<string | null>(null);
+  const [centeredReelId, setCenteredReelId] = useState<string | null>(null);
+  const [carouselVisible, setCarouselVisible] = useState(true);
+  const [docHidden, setDocHidden] = useState(false);
   const [autoScrollPaused, setAutoScrollPaused] = useState(false);
   const [interactionPaused, setInteractionPaused] = useState(false);
 
@@ -817,12 +869,100 @@ export function InstagramReelsStrip({ items, bucket }: { items: MediaItemDoc[]; 
     .filter((x): x is CarouselEntry => x !== null);
 
   const reelEntries = entries.filter((e) => e.parsed.kind === "reel");
+  const videoReelCount = reelEntries.filter((e) => Boolean(e.previewVideo)).length;
   const isAutoScrollActive =
     entries.length > 1 &&
     !autoScrollPaused &&
     !interactionPaused &&
     !dragging &&
     !lightboxReelId;
+
+  // Coordinate a single active 9:16 Reel preview at a time (hover/focus wins; otherwise the single centered Reel).
+  const activePreviewId =
+    lightboxReelId || dragging || docHidden
+      ? null
+      : (hoveredReelId ?? (!prefersReducedMotion() && carouselVisible ? centeredReelId : null));
+
+  const onRegisterCard = useCallback((id: string, el: HTMLElement | null) => {
+    if (el) cardElementsRef.current.set(id, el);
+    else {
+      cardElementsRef.current.delete(id);
+      ratiosRef.current.delete(id);
+    }
+  }, []);
+
+  const onHoverChange = useCallback((id: string, active: boolean) => {
+    setHoveredReelId((cur) => (active ? id : cur === id ? null : cur));
+  }, []);
+
+  // Pause video previews automatically when browser tab goes hidden.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVis = () => setDocHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  // Pause centered auto-play when the carousel itself scrolls off-screen vertically.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (obsEntries) => {
+        setCarouselVisible(obsEntries.some((e) => e.isIntersecting));
+      },
+      { threshold: 0.2 },
+    );
+    io.observe(scroller);
+    return () => io.disconnect();
+  }, [entries.length]);
+
+  // Pick ONLY the single most-centered visible 9:16 Reel for muted auto-play (never 3–4 at once).
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || videoReelCount === 0 || typeof IntersectionObserver === "undefined") return;
+    const pickBest = () => {
+      const scrollerRect = scroller.getBoundingClientRect();
+      const scrollerCenter = scrollerRect.left + scrollerRect.width / 2;
+      let bestId: string | null = null;
+      let bestScore = -1;
+      for (const [id, ratio] of ratiosRef.current.entries()) {
+        if (ratio < 0.65) continue;
+        const el = cardElementsRef.current.get(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const cardCenter = rect.left + rect.width / 2;
+        const distPenalty = Math.min(0.35, Math.abs(cardCenter - scrollerCenter) / Math.max(1, scrollerRect.width));
+        const score = ratio - distPenalty;
+        if (score > bestScore) {
+          bestScore = score;
+          bestId = id;
+        }
+      }
+      setCenteredReelId(bestId);
+    };
+
+    const io = new IntersectionObserver(
+      (obsEntries) => {
+        for (const entry of obsEntries) {
+          const id = (entry.target as HTMLElement).dataset.reelId;
+          if (!id) continue;
+          ratiosRef.current.set(id, entry.isIntersecting ? entry.intersectionRatio : 0);
+        }
+        pickBest();
+      },
+      { root: scroller, threshold: [0, 0.35, 0.65, 0.85, 1] },
+    );
+
+    for (const el of cardElementsRef.current.values()) {
+      io.observe(el);
+    }
+    scroller.addEventListener("scroll", pickBest, { passive: true });
+    return () => {
+      io.disconnect();
+      scroller.removeEventListener("scroll", pickBest);
+    };
+  }, [videoReelCount, entries.length]);
 
   const syncScrollState = useCallback(() => {
     const el = scrollerRef.current;
@@ -950,10 +1090,16 @@ export function InstagramReelsStrip({ items, bucket }: { items: MediaItemDoc[]; 
       <div
         className="relative"
         onMouseEnter={() => setInteractionPaused(true)}
-        onMouseLeave={() => setInteractionPaused(false)}
+        onMouseLeave={() => {
+          setInteractionPaused(false);
+          setHoveredReelId(null);
+        }}
         onFocus={() => setInteractionPaused(true)}
         onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setInteractionPaused(false);
+          if (!e.currentTarget.contains(e.relatedTarget)) {
+            setInteractionPaused(false);
+            setHoveredReelId(null);
+          }
         }}
         onTouchStart={() => {
           setInteractionPaused(true);
@@ -1000,8 +1146,10 @@ export function InstagramReelsStrip({ items, bucket }: { items: MediaItemDoc[]; 
               parsed={parsed}
               cover={cover}
               previewVideo={previewVideo}
-              scrollerRef={scrollerRef}
-              lightboxOpen={Boolean(lightboxReelId)}
+              isActivePreview={activePreviewId === item.id}
+              docHidden={docHidden}
+              onRegisterCard={onRegisterCard}
+              onHoverChange={onHoverChange}
               onOpenLightbox={setLightboxReelId}
             />
           ))}

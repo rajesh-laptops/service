@@ -1,7 +1,8 @@
 "use client";
 
+import type { ServiceStatus } from "@lsc/constants";
 import * as S from "@lsc/validation";
-import { ArchiveIcon, ArchiveRestoreIcon, ChevronRightIcon, Trash2Icon, PencilIcon, PhoneIcon, ReceiptIcon, SearchIcon, UserPlusIcon, UsersIcon, WrenchIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, ChevronRightIcon, Trash2Icon, PencilIcon, ReceiptIcon, SearchIcon, UserPlusIcon, UsersIcon, WrenchIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
@@ -14,9 +15,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/features/auth/auth-provider";
+import { CustomerStatusBadge } from "@/features/repairs/customer-status";
 import { runCommand } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { formatDate, formatPhone } from "@/lib/utils/format";
+import { CustomerContactActions, CustomerPhoneWithActions } from "./customer-contact-actions";
 import { CustomerWhatsAppButton } from "./customer-whatsapp";
 
 type Portal = "admin" | "staff";
@@ -167,6 +170,7 @@ export function EditCustomerDialog({ customer, isAdmin, onSaved }: { customer: C
 
 /** Contact details, previous repairs, invoices and unpaid balance for one customer (same view for admin and staff). */
 export function CustomerProfileView({ data, portal, isAdmin, canArchive = false, onChanged, onDeleted }: { data: CustomerProfileData; portal: Portal; isAdmin: boolean; canArchive?: boolean; onChanged: () => void; onDeleted?: () => void }) {
+  const [waOpen, setWaOpen] = useState(false);
   const r = routes(portal);
   const c = data.customer;
   const prefill = new URLSearchParams({ name: c.name, phone: c.phone.replace(/^\+91/, "") }).toString();
@@ -174,13 +178,25 @@ export function CustomerProfileView({ data, portal, isAdmin, canArchive = false,
     <div className="space-y-4" data-testid="customer-profile">
       {c.archived ? <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm" data-testid="customer-archived-banner">Archived{c.archivedReason ? `: ${c.archivedReason}` : ""}. Hidden from the list and search.</p> : null}
       <div className="flex flex-wrap gap-2">
-        <CustomerWhatsAppButton data={data} />
+        <CustomerWhatsAppButton data={data} openExternal={waOpen} onOpenExternalChange={setWaOpen} />
         <Button asChild size="sm"><Link href={`${r.repairNew}?${prefill}`}><WrenchIcon /> Register repair</Link></Button>
         <Button asChild size="sm" variant="outline"><Link href={`${r.invoiceNew}?${new URLSearchParams({ customerName: c.name, customerPhone: c.phone }).toString()}`}><ReceiptIcon /> Create invoice</Link></Button>
         <EditCustomerDialog customer={c} isAdmin={isAdmin} onSaved={onChanged} />
       </div>
-      <div className="grid grid-cols-1 gap-2 rounded-xl border border-border p-3 text-sm sm:grid-cols-2">
-        <p><span className="text-muted-foreground">Mobile</span><br /><a className="inline-flex items-center gap-1 font-medium text-primary" href={`tel:${c.phone}`}><PhoneIcon className="size-3.5" />{formatPhone(c.phone)}</a></p>
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-border p-3 text-sm sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <span className="text-muted-foreground">Mobile</span>
+          <div className="mt-1">
+            <CustomerPhoneWithActions
+              phone={c.phone}
+              customerName={c.name}
+              onWhatsAppClick={() => setWaOpen(true)}
+              size="md"
+              testIdPrefix="customer-profile-contact"
+              phoneClassName="text-sm font-medium text-foreground"
+            />
+          </div>
+        </div>
         <p><span className="text-muted-foreground">Customer ID</span><br /><span className="font-mono font-medium">{c.code}</span></p>
         <p><span className="text-muted-foreground">Email</span><br />{c.email ?? "—"}</p>
         <p><span className="text-muted-foreground">Customer since</span><br />{c.createdAtMs ? formatDate(new Date(c.createdAtMs)) : "—"}</p>
@@ -196,9 +212,10 @@ export function CustomerProfileView({ data, portal, isAdmin, canArchive = false,
           <ul className="divide-y divide-border rounded-xl border border-border">
             {data.repairs.map((j) => (
               <li key={j.serviceId}>
-                <Link href={r.repair(j.serviceId)} className="flex items-center gap-3 px-3 py-2.5 text-sm hover:bg-muted/50">
+                <Link href={r.repair(j.serviceId)} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm hover:bg-muted/50 sm:flex-nowrap sm:gap-3">
                   <span className="font-mono text-xs font-semibold text-primary">{j.repairId}</span>
                   <span className="min-w-0 flex-1 truncate">{j.laptop}</span>
+                  <CustomerStatusBadge status={j.status as ServiceStatus} />
                   {j.chargesPaise > j.paidPaise ? <span className="text-xs font-medium text-warning">Due <Money paise={j.chargesPaise - j.paidPaise} /></span> : null}
                   <span className="text-xs text-muted-foreground">{j.atMs ? formatDate(new Date(j.atMs)) : ""}</span>
                 </Link>
@@ -306,12 +323,28 @@ export function CustomersPage({ portal }: { portal: Portal }) {
               ) : (
                 <ul className="divide-y divide-border" data-testid="customers-list">
                   {current.rows.map((c) => (
-                    <li key={c.id}>
-                      <button type="button" onClick={() => setOpenId(c.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none" data-testid={`customer-row-${c.id}`}>
+                    <li key={c.id} className="flex items-center gap-2 px-3 py-2.5 transition-colors hover:bg-muted/50 sm:gap-3 sm:px-4">
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(c.id)}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:rounded-lg"
+                        data-testid={`customer-row-${c.id}`}
+                      >
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">{c.name.slice(0, 1).toUpperCase()}</span>
-                        <span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className="block text-xs text-muted-foreground">{formatPhone(c.phone)} · {c.code}</span></span>
-                        <span className="shrink-0 text-xs text-muted-foreground">{c.repairs} repair{c.repairs === 1 ? "" : "s"}</span>
-                        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{c.name}</span>
+                          <span className="block truncate font-mono text-xs text-muted-foreground">{formatPhone(c.phone)} · {c.code}</span>
+                        </span>
+                        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{c.repairs} repair{c.repairs === 1 ? "" : "s"}</span>
+                      </button>
+                      <CustomerContactActions phone={c.phone} customerName={c.name} size="sm" testIdPrefix={`customer-row-${c.id}`} />
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(c.id)}
+                        aria-label={`Open ${c.name} profile`}
+                        className="hidden shrink-0 rounded-md p-1 text-muted-foreground hover:text-foreground sm:inline-flex"
+                      >
+                        <ChevronRightIcon className="size-4" />
                       </button>
                     </li>
                   ))}

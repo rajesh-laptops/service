@@ -27,7 +27,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, inputClassName, Textarea } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth-provider";
+import { CustomerPhoneWithActions } from "@/features/customers/customer-contact-actions";
 import { CustomerPicker, type PickedCustomer } from "@/features/customers/customer-picker";
+import { WhatsAppGlyph } from "@/features/repairs/whatsapp";
 import { newRequestId, runCommand } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
@@ -242,7 +244,7 @@ function InvoicePreviewDialog({
             <div>
               <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Bill to</p>
               <p className="mt-0.5 font-semibold">{preview.customerName || "—"}</p>
-              <p className="text-xs text-muted-foreground">{preview.customerPhone || "—"}</p>
+              <CustomerPhoneWithActions phone={preview.customerPhone} customerName={preview.customerName} size="sm" className="mt-1" />
             </div>
             <div className="text-right text-xs text-muted-foreground">
               <p className="font-mono font-semibold text-foreground">{preview.code}</p>
@@ -322,7 +324,7 @@ function InvoicePreviewDialog({
               {preview.status !== "cancelled" && preview.shareToken ? (
                 <Button asChild size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5a]">
                   <a href={invoiceWhatsappHref({ customerName: preview.customerName, customerPhone: preview.customerPhone, code: preview.code, totalPaise: preview.totalPaise, invoiceId: preview.invoiceId, shareToken: preview.shareToken, businessName: preview.businessName })} target="_blank" rel="noopener noreferrer">
-                    <SendIcon /> Share on WhatsApp
+                    <WhatsAppGlyph className="size-4" /> Share on WhatsApp Business
                   </a>
                 </Button>
               ) : null}
@@ -366,7 +368,7 @@ export function InvoiceIssuedPanel({
 
       <div className="flex flex-wrap gap-2">
         <Button asChild className="bg-[#25D366] text-white hover:bg-[#1ebe5a]" data-testid="invoice-whatsapp">
-          <a href={invoiceWhatsappHref(issued)} target="_blank" rel="noopener noreferrer"><SendIcon /> Send on WhatsApp</a>
+          <a href={invoiceWhatsappHref(issued)} target="_blank" rel="noopener noreferrer"><WhatsAppGlyph className="size-4" /> Send on WhatsApp Business</a>
         </Button>
         {previewData ? (
           <Button type="button" variant="outline" onClick={() => setPreviewOpen(true)} data-testid="invoice-issued-preview">
@@ -1274,7 +1276,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
       <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.id}?download=1`} aria-label={`Download ${r.code}`} title="Download PDF"><FileDownIcon /></a></Button>
       <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.id}`} target="_blank" rel="noreferrer" aria-label={`Print ${r.code}`} title="Print"><PrinterIcon /></a></Button>
       {r.status !== "cancelled" ? (
-        <Button asChild size="sm" variant="outline" className="border-[#25D366]/50 text-[#128C7E]"><a href={invoiceWhatsappHref({ ...r, invoiceId: r.id })} target="_blank" rel="noopener noreferrer" aria-label={`Send ${r.code} on WhatsApp`}><SendIcon /> WhatsApp</a></Button>
+        <Button asChild size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5b]"><a href={invoiceWhatsappHref({ ...r, invoiceId: r.id })} target="_blank" rel="noopener noreferrer" aria-label={`Send ${r.code} on WhatsApp Business`}><WhatsAppGlyph className="size-3.5" /> WhatsApp Business</a></Button>
       ) : null}
       {r.status !== "cancelled" && canCreate ? <UpdatePaymentDialog row={r} isAdmin={isAdmin} onDone={() => void reload()} /> : null}
       {r.status !== "cancelled" && isAdmin && r.kind === "manual" ? <ReasonDialog label="Cancel" title={`Cancel invoice ${r.code}?`} command="cancelInvoice" input={{ invoiceId: r.id }} onDone={() => void reload()} testId={`invoice-cancel-${r.id}`} /> : null}
@@ -1347,7 +1349,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
                   <div className="min-w-0">
                     <p className="font-mono text-xs font-semibold">{r.code}</p>
                     <p className="truncate font-medium">{r.customerName}</p>
-                    <p className="text-xs text-muted-foreground">{r.customerPhone}</p>
+                    <CustomerPhoneWithActions phone={r.customerPhone} customerName={r.customerName} size="sm" className="mt-1" />
                   </div>
                   <div className="text-right">
                     <Money paise={r.totalPaise} className="font-semibold" />
@@ -1381,7 +1383,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
                       <p className="font-mono text-xs">{r.code}</p>
                       {r.status === "cancelled" ? <Badge tone="danger">Cancelled</Badge> : r.kind === "refurbished_sale" ? <span className="text-xs text-muted-foreground">Laptop sale {r.saleCode}</span> : r.repairId ? <span className="font-mono text-[11px] text-primary">{r.repairId}</span> : null}
                     </td>
-                    <td className="px-3 py-2"><p className="font-medium">{r.customerName}</p><p className="text-xs text-muted-foreground">{r.customerPhone}</p></td>
+                    <td className="px-3 py-2"><p className="font-medium">{r.customerName}</p><CustomerPhoneWithActions phone={r.customerPhone} customerName={r.customerName} size="sm" className="mt-1" /></td>
                     <td className="px-3 py-2">{r.firstItem}{r.itemCount > 1 ? <span className="text-xs text-muted-foreground"> +{r.itemCount - 1} more</span> : null}</td>
                     <td className="px-3 py-2 text-right"><Money paise={r.totalPaise} />{r.balancePaise > 0 && r.status !== "cancelled" ? <p className="text-xs text-warning">Due <Money paise={r.balancePaise} /></p> : null}</td>
                     <td className="px-3 py-2"><PaymentStatusBadge status={r.paymentStatus} /></td>
@@ -1578,14 +1580,14 @@ export function RefurbishedSalesHistory({ reloadKey = 0 }: { reloadKey?: number 
                 <tr key={r.id} className={cn("border-t border-border align-top", r.status === "cancelled" && "opacity-60")} data-testid={`sale-row-${r.id}`}>
                   <td className="px-3 py-2"><p className="font-mono text-xs">{r.code}</p><p className="font-mono text-xs text-muted-foreground">{r.invoiceCode}</p>{r.status === "cancelled" ? <Badge tone="danger">Cancelled</Badge> : null}</td>
                   <td className="px-3 py-2"><p className="font-medium">{r.laptop.title}</p><p className="text-xs text-muted-foreground">{r.laptop.brand} {r.laptop.model}</p></td>
-                  <td className="px-3 py-2"><p>{r.customerName}</p><p className="text-xs text-muted-foreground">{r.customerPhone}</p></td>
+                  <td className="px-3 py-2"><p>{r.customerName}</p><CustomerPhoneWithActions phone={r.customerPhone} customerName={r.customerName} size="sm" className="mt-1" /></td>
                   <td className="px-3 py-2 text-right"><Money paise={r.totalPaise} />{r.discountPaise ? <p className="text-xs text-muted-foreground">incl. <Money paise={r.discountPaise} /> off</p> : null}</td>
                   <td className="px-3 py-2"><PaymentStatusBadge status={r.paymentStatus} /></td>
                   <td className="px-3 py-2 text-xs whitespace-nowrap">{r.soldAtMs ? new Date(r.soldAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}<p className="text-muted-foreground">{r.soldBy?.name}</p></td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1">
                       <Button asChild size="sm" variant="ghost"><a href={`/api/product-invoices/${r.invoiceId}`} target="_blank" rel="noreferrer" aria-label={`Invoice ${r.invoiceCode}`}><FileDownIcon /></a></Button>
-                      {r.status === "completed" && r.shareToken ? <Button asChild size="sm" variant="ghost" className="text-[#128C7E]"><a href={invoiceWhatsappHref({ customerName: r.customerName, customerPhone: r.customerPhone, code: r.invoiceCode, totalPaise: r.totalPaise, invoiceId: r.invoiceId, shareToken: r.shareToken })} target="_blank" rel="noopener noreferrer" aria-label="Send invoice on WhatsApp"><SendIcon /></a></Button> : null}
+                      {r.status === "completed" && r.shareToken ? <Button asChild size="sm" variant="ghost" className="text-[#128C7E]"><a href={invoiceWhatsappHref({ customerName: r.customerName, customerPhone: r.customerPhone, code: r.invoiceCode, totalPaise: r.totalPaise, invoiceId: r.invoiceId, shareToken: r.shareToken })} target="_blank" rel="noopener noreferrer" aria-label="Send invoice on WhatsApp Business"><SendIcon /></a></Button> : null}
                       {r.status === "completed" && isAdmin ? <ReasonDialog label="Cancel sale" title={`Cancel sale ${r.code}?`} command="cancelRefurbishedSale" input={{ saleId: r.id }} onDone={() => void reload()} testId={`sale-cancel-${r.id}`} /> : null}
                     </div>
                   </td>

@@ -52,7 +52,12 @@ export function summarizeReviews(list: PublicReview[]): PublicReviewSummary {
  * are shown (they are the complete, current set — no duplicates with the old import). Before the
  * first sync, the reviews imported from the owner's Google export are shown instead.
  */
-type PublicReviewsResult = { reviews: PublicReview[]; source: "google" | "database" | "historical"; summary: PublicReviewSummary };
+type PublicReviewsResult = {
+  reviews: PublicReview[];
+  source: "google" | "database" | "historical";
+  summary: PublicReviewSummary;
+  lastSyncedAt?: string | null;
+};
 let memo: { at: number; value: Promise<PublicReviewsResult> } | null = null;
 const MEMO_MS = 60_000;
 
@@ -75,9 +80,22 @@ export function listPublicReviews(): Promise<PublicReviewsResult> {
 async function loadPublicReviews(): Promise<PublicReviewsResult> {
   let list: PublicReview[] = [];
   let source: "google" | "database" | "historical" = "historical";
+  let lastSyncedAt: string | null = null;
   if (isAdminConfigured()) {
     try {
-      const snap = await reviews().where("hidden", "==", false).limit(2000).get();
+      const [snap, statusSnap] = await Promise.all([
+        reviews().where("hidden", "==", false).limit(2000).get(),
+        statusRef().get().catch(() => null),
+      ]);
+      const statusData = statusSnap?.data() as { lastSuccessAt?: Timestamp | string | null } | undefined;
+      if (statusData?.lastSuccessAt) {
+        lastSyncedAt =
+          typeof statusData.lastSuccessAt === "string"
+            ? statusData.lastSuccessAt
+            : typeof (statusData.lastSuccessAt as Timestamp).toDate === "function"
+              ? (statusData.lastSuccessAt as Timestamp).toDate().toISOString()
+              : null;
+      }
       const all = snap.docs.map((d) => {
         const r = d.data() as GoogleReviewDoc;
         return { id: d.id, reviewerName: r.reviewerName, rating: r.rating, text: r.text, dateLabel: r.dateLabel, publishedAt: r.publishedAt, ownerReply: r.ownerReply, source: r.source };
@@ -92,7 +110,7 @@ async function loadPublicReviews(): Promise<PublicReviewsResult> {
   }
   if (!list.length) list = historicalReviews();
   list.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
-  return { reviews: list, source, summary: summarizeReviews(list) };
+  return { reviews: list, source, summary: summarizeReviews(list), lastSyncedAt };
 }
 
 /** Copies the committed historical reviews into Firestore, keeping existing moderation flags. */
@@ -168,6 +186,8 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
     const access_token = await gbpAccessToken(cfg, fetcher);
     let pageToken: string | undefined;
     let count = 0;
+    let googleAverageRating: number | null = null;
+    let googleTotalReviewCount: number | null = null;
     const seen = new Set<string>();
     do {
       const url = new URL(`https://mybusiness.googleapis.com/v4/accounts/${cfg.accountId}/locations/${cfg.locationId}/reviews`);
@@ -175,51 +195,82 @@ export async function syncGoogleReviews(ctx: CommandContext | null, fetcher: typ
       if (pageToken) url.searchParams.set("pageToken", pageToken);
       const res = await fetchWithRetry(fetcher, url, { headers: { Authorization: `Bearer ${access_token}` } });
       if (!res.ok) throw new GoogleApiError(res.status, explainGoogleError(res.status, await res.text().catch(() => "")));
-      const page = (await res.json()) as { reviews?: GbpReview[]; nextPageToken?: string };
-      const batch = db().batch();
-      for (const r of page.reviews ?? []) {
-        const id = `gbp_${r.reviewId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100)}`;
-        seen.add(id);
-        const name = r.reviewer?.isAnonymous ? "Google user" : (r.reviewer?.displayName ?? "Google user");
-        batch.set(
-          reviews().doc(id),
-          {
-            id,
-            source: "google_business_profile",
-            reviewerName: name,
-            rating: r.starRating && STARS[r.starRating] ? STARS[r.starRating] : null,
-            text: r.comment ?? null,
-            dateLabel: null,
-            publishedAt: r.createTime ?? null,
-            ownerReply: r.reviewReply?.comment ? { text: r.reviewReply.comment, dateLabel: r.reviewReply.updateTime ?? null } : null,
-            fingerprint: reviewFingerprint(name, r.comment ?? null),
-            removedOnGoogle: false,
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true },
-        );
-        count++;
+      const page = (await res.json()) as {
+        reviews?: GbpReview[];
+        averageRating?: number;
+        totalReviewCount?: number;
+        nextPageToken?: string;
+      };
+      if (typeof page.averageRating === "number" && Number.isFinite(page.averageRating)) {
+        googleAverageRating = Math.round(page.averageRating * 10) / 10;
       }
-      await batch.commit();
+      if (typeof page.totalReviewCount === "number" && Number.isFinite(page.totalReviewCount)) {
+        googleTotalReviewCount = page.totalReviewCount;
+      }
+      const pageReviews = page.reviews ?? [];
+      if (pageReviews.length > 0) {
+        const batch = db().batch();
+        for (const r of pageReviews) {
+          const id = `gbp_${r.reviewId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100)}`;
+          seen.add(id);
+          const name = r.reviewer?.isAnonymous ? "Google user" : (r.reviewer?.displayName ?? "Google user");
+          batch.set(
+            reviews().doc(id),
+            {
+              id,
+              source: "google_business_profile",
+              reviewerName: name,
+              rating: r.starRating && STARS[r.starRating] ? STARS[r.starRating] : null,
+              text: r.comment ?? null,
+              dateLabel: null,
+              publishedAt: r.createTime ?? null,
+              ownerReply: r.reviewReply?.comment ? { text: r.reviewReply.comment, dateLabel: r.reviewReply.updateTime ?? null } : null,
+              fingerprint: reviewFingerprint(name, r.comment ?? null),
+              removedOnGoogle: false,
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true },
+          );
+          count++;
+        }
+        await batch.commit();
+      }
       pageToken = page.nextPageToken;
     } while (pageToken);
     // New reviews are visible; reviews deleted on Google are hidden; ones that came back are shown again.
+    // Chunk updates into batches of 400 so locations with >500 reviews never hit Firestore's 500-op batch cap.
     const existing = await reviews().where("source", "==", "google_business_profile").get();
-    const fix = db().batch();
+    type ReviewDocRef = (typeof existing.docs)[number]["ref"];
+    const pendingOps: Array<{ ref: ReviewDocRef; data: Record<string, unknown> }> = [];
     let removed = 0;
     for (const d of existing.docs) {
       if (!seen.has(d.id)) {
         if (!d.get("removedOnGoogle")) {
-          fix.update(d.ref, { removedOnGoogle: true, hidden: true, hiddenReason: "removed_on_google", updatedAt: FieldValue.serverTimestamp() });
+          pendingOps.push({ ref: d.ref, data: { removedOnGoogle: true, hidden: true, hiddenReason: "removed_on_google", updatedAt: FieldValue.serverTimestamp() } });
           removed++;
         }
       } else if (typeof d.get("hidden") !== "boolean" || d.get("hiddenReason") === "removed_on_google") {
-        fix.update(d.ref, { hidden: false, hiddenReason: null });
+        pendingOps.push({ ref: d.ref, data: { hidden: false, hiddenReason: null } });
       }
     }
-    await fix.commit();
+    for (let i = 0; i < pendingOps.length; i += 400) {
+      const fix = db().batch();
+      for (const op of pendingOps.slice(i, i + 400)) fix.update(op.ref, op.data);
+      await fix.commit();
+    }
     clearPublicReviewsCache();
-    await statusRef().set({ lastSuccessAt: FieldValue.serverTimestamp(), lastError: null, needsReconnect: false, imported: count, removed }, { merge: true });
+    await statusRef().set(
+      {
+        lastSuccessAt: FieldValue.serverTimestamp(),
+        lastError: null,
+        needsReconnect: false,
+        imported: count,
+        removed,
+        ...(googleAverageRating !== null ? { googleAverageRating } : {}),
+        ...(googleTotalReviewCount !== null ? { googleTotalReviewCount } : {}),
+      },
+      { merge: true },
+    );
     if (ctx) await writeAuditNow({ action: "reviews.sync", actor: actorOf(ctx), targetType: "reviews", targetId: "gbp", summary: `Synced ${count} reviews from Google Business Profile${removed ? ` (${removed} removed on Google)` : ""}`, requestId: ctx.requestId });
     return { synced: count, removed };
   } catch (error) {

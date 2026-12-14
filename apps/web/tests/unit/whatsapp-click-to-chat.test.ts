@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildTelLink,
   buildWhatsAppLink,
   buildWhatsAppWebLink,
+  formatIndianMobile,
   GOOGLE_REVIEW_URL,
+  resolveBusinessWhatsAppNumber,
   WA_REVIEW_TEMPLATES,
   customerStatusText,
   DEFAULT_WA_TEMPLATES,
@@ -48,6 +51,18 @@ describe("Indian mobile validation for wa.me", () => {
   });
   it("rejects invalid numbers", () => {
     for (const bad of ["", null, undefined, "12345", "5876543210", "98765432101", "abcdefghij", "+1 415 555 0100"]) expect(normalizeWaPhone(bad)).toBeNull();
+  });
+  it("formats verified Indian mobiles and builds tel: links safely", () => {
+    expect(formatIndianMobile("9876543210")).toBe("+91 98765 43210");
+    expect(formatIndianMobile("+91 91824 57516")).toBe("+91 91824 57516");
+    expect(formatIndianMobile("12345")).toBeNull();
+    expect(buildTelLink("09876543210")).toBe("tel:+919876543210");
+    expect(buildTelLink("invalid")).toBeNull();
+  });
+  it("resolves the configured official business WhatsApp number before falling back", () => {
+    expect(resolveBusinessWhatsAppNumber({ whatsappNumber: "9000112233", phone: "9888776655" })).toBe("+91 90001 12233");
+    expect(resolveBusinessWhatsAppNumber({ whatsappNumber: "", phone: "+91 98887 76655" })).toBe("+91 98887 76655");
+    expect(resolveBusinessWhatsAppNumber(null)).toBe("+91 91824 57516");
   });
 });
 

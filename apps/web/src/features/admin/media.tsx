@@ -45,6 +45,21 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
   const [error, setError] = useState<string | null>(null);
   const [folderKey] = useState(() => existing?.id ?? (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, ""));
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (nextOpen) {
+      setType(existing?.type ?? "instagram");
+      setTitle(existing?.title ?? "");
+      setCaption(existing?.caption ?? "");
+      setInstagramUrl(existing?.instagramUrl ?? "");
+      setStoragePath(existing?.storagePath ?? "");
+      setCoverPath(existing?.type === "instagram" ? (existing.thumbnailPath ?? "") : "");
+      setDisplayOrder(String(existing?.displayOrder ?? 0));
+      setActive(existing?.active ?? true);
+      setError(null);
+    }
+  };
+
   const handleFile = async (file: File | null, mode: "main" | "cover" | "previewVideo" = "main") => {
     if (!file) return;
     setError(null);
@@ -80,7 +95,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
       caption: caption.trim() || undefined,
       instagramUrl: type === "instagram" ? instagramUrl.trim() : undefined,
       storagePath: storagePath.trim() || undefined,
-      ...(type === "instagram" && coverPath ? { thumbnailPath: coverPath } : {}),
+      ...(type === "instagram" && coverPath.trim() ? { thumbnailPath: coverPath.trim() } : {}),
       displayOrder: Number(displayOrder) || 0,
       active,
     };
@@ -117,7 +132,7 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         {existing ? (
           <Button variant="ghost" size="sm">
@@ -336,9 +351,13 @@ export function AdminMedia() {
             header: t("mediaAdmin.source"),
             cell: (m) =>
               m.instagramUrl ? (
-                <a href={m.instagramUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                  Instagram <ExternalLinkIcon className="size-3" />
-                </a>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <a href={m.instagramUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                    Instagram <ExternalLinkIcon className="size-3" />
+                  </a>
+                  {m.storagePath ? <Badge tone="success">Hover clip</Badge> : null}
+                  {m.thumbnailPath ? <Badge tone="neutral">Cover</Badge> : null}
+                </div>
               ) : (
                 <span className="font-mono text-xs text-muted-foreground">{m.storagePath ?? "—"}</span>
               ),

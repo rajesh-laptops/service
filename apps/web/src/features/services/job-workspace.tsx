@@ -37,9 +37,26 @@ import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
 import { problemLabel } from "@lsc/constants";
 import { RepairPhotos } from "@/features/services/repair-photos";
-import { WhatsAppButton } from "@/features/repairs/whatsapp";
+import { CustomerPhoneWithActions } from "@/features/customers/customer-contact-actions";
+import { WhatsAppButton, WhatsAppComposer } from "@/features/repairs/whatsapp";
 
 type Job = ServiceJobDoc & { id: string };
+
+function JobCustomerContact({ job }: { job: Job }) {
+  const [waOpen, setWaOpen] = useState(false);
+  return (
+    <>
+      <CustomerPhoneWithActions
+        phone={job.customerPhone}
+        customerName={job.customerName}
+        onWhatsAppClick={() => setWaOpen(true)}
+        size="sm"
+        testIdPrefix="job-customer-contact"
+      />
+      {waOpen ? <WhatsAppComposer job={job} serviceId={job.id} open={waOpen} onOpenChange={setWaOpen} /> : null}
+    </>
+  );
+}
 
 const ETA_LOCKED_STATUSES: ServiceStatus[] = ["DELIVERED", "WARRANTY_ACTIVE", "CLOSED", "CANCELLED"];
 
@@ -587,10 +604,11 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
               ) : null}
               <span data-testid="job-status"><ServiceStatusBadge status={j.status} /></span>
             </div>
-            <p className="text-sm text-muted-foreground">
-              {j.laptop.brand} {j.laptop.model} · {j.customerName} · {j.customerPhone}
-              {j.dealerName ? ` · ${t("job.viaDealer", { dealer: j.dealerName })}` : ""}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <span>{j.laptop.brand} {j.laptop.model} · <strong className="font-medium text-foreground">{j.customerName}</strong></span>
+              <JobCustomerContact job={j} />
+              {j.dealerName ? <span>· {t("job.viaDealer", { dealer: j.dealerName })}</span> : null}
+            </div>
             <p className="text-xs text-muted-foreground">
               {t("job.technician")}: {j.assignedTechnicianName ?? t("job.unassigned")} · {t(`sources.${j.source.type}`)} {j.source.refCode ?? ""} ·{" "}
               <span data-testid="job-eta">
@@ -603,6 +621,16 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
                 <>
                   {" · "}
                   {t("job.estimatedAmount")}: <span className="font-medium text-foreground"><Money paise={j.estimatedAmountPaise} /></span>
+                </>
+              ) : null}
+              {j.finance?.chargesTotalPaise > 0 ? (
+                <>
+                  {" · "}
+                  {j.finance.chargesTotalPaise > j.finance.netPaidPaise ? (
+                    <span className="font-semibold text-warning">Balance due: <Money paise={j.finance.chargesTotalPaise - j.finance.netPaidPaise} /></span>
+                  ) : (
+                    <span className="font-semibold text-success">Paid</span>
+                  )}
                 </>
               ) : null}
             </p>

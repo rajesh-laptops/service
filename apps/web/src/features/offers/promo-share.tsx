@@ -1,6 +1,6 @@
 "use client";
 
-import { normalizeWaPhone } from "@lsc/business-rules";
+import { normalizeWaPhone, resolveBusinessWhatsAppNumber } from "@lsc/business-rules";
 import type { CustomerProfile } from "@lsc/shared-types";
 import { orderBy } from "firebase/firestore";
 import { CheckIcon, CopyIcon, Loader2Icon, MonitorIcon, RotateCcwIcon, SendIcon, Share2Icon, SmartphoneIcon, UsersIcon } from "lucide-react";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { ChatPreview, WhatsAppGlyph } from "@/features/repairs/whatsapp";
+import { ChatPreview, useBusinessSettings, WhatsAppGlyph } from "@/features/repairs/whatsapp";
 import { runCommand } from "@/lib/api/client";
 import { useLiveCollection } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
@@ -58,6 +58,8 @@ function useProgress(key: string) {
  */
 export function PromoShareDialog({ title, subtitle, message, progressKey, onClose }: { title: string; subtitle: string; message: string; progressKey: string; onClose: () => void }) {
   const { t } = useI18n();
+  const settings = useBusinessSettings();
+  const businessWaNumber = resolveBusinessWhatsAppNumber(settings.data?.profile);
   const [mode, setMode] = useState<Mode>("all");
   const [text, setText] = useState(message);
   const [greet, setGreet] = useState(true);
@@ -220,7 +222,7 @@ export function PromoShareDialog({ title, subtitle, message, progressKey, onClos
           </div>
           <ChatPreview text={mode === "all" && greet ? `Hello ${firstName(pending[0]?.name ?? t("offers.customer"))},\n\n${text}` : text} name={mode === "all" ? (pending[0]?.name ?? t("offers.customer")) : t("offers.customer")} />
         </div>
-        <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs">{t("wa.accountNote", { number: "+91 91824 57516" })} {t("promo.noAuto")}</p>
+        <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs">{t("wa.accountNote", { number: businessWaNumber })} {t("promo.noAuto")}</p>
       </DialogContent>
     </Dialog>
   );

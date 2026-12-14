@@ -27,7 +27,7 @@ export const loadPublicReviews = cache(async (): Promise<PublicReviews> => {
     });
   } catch (error) {
     log.warn("reviews.load_failed", { error: error instanceof Error ? error.message : String(error) });
-    return { reviews: [], source: "historical", summary: { count: 0, rated: 0, average: null, distribution: [0, 0, 0, 0, 0] } };
+    return { reviews: [], source: "historical", summary: { count: 0, rated: 0, average: null, distribution: [0, 0, 0, 0, 0] }, lastSyncedAt: null };
   }
 });
 
