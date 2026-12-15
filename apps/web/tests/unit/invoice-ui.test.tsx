@@ -312,3 +312,36 @@ describe("invoice form", () => {
   });
 });
 
+
+describe("staff invoice module (form + history)", () => {
+  it("sends address, laptop details, due date and line types; due date only when not fully paid", async () => {
+    renderWithProviders(<InvoiceBuilderPage historyHref="/staff/invoices" />);
+    type(screen.getByTestId("invoice-customer-name"), "TEST – Claude – delete me");
+    type(screen.getByTestId("invoice-customer-phone"), "9876543210");
+    type(screen.getByTestId("invoice-customer-address"), "Mukarampura, Karimnagar");
+    type(screen.getByTestId("invoice-device"), "HP Pavilion 15");
+    const item = screen.getByTestId("invoice-item-0");
+    type(within(item).getByPlaceholderText(/Screen replacement/), "Screen replacement");
+    fireEvent.change(within(item).getByTestId("invoice-item-type"), { target: { value: "service" } });
+    type(within(item).getByPlaceholderText("0.00"), "4500");
+    expect(screen.queryByTestId("invoice-due-date")).toBeNull(); // default "Paid"
+    fireEvent.change(screen.getByTestId("invoice-payment-status"), { target: { value: "unpaid" } });
+    type(screen.getByTestId("invoice-due-date"), "2026-12-31");
+    fireEvent.click(screen.getByTestId("invoice-submit"));
+    await waitFor(() => expect(state.commands.some((c) => c.name === "createInvoice")).toBe(true));
+    const sent = state.commands.find((c) => c.name === "createInvoice")!.input;
+    expect(sent).toMatchObject({ customerAddress: "Mukarampura, Karimnagar", deviceDetails: "HP Pavilion 15", dueDate: "2026-12-31", paymentStatus: "unpaid" });
+    expect((sent.items as { itemType: string }[])[0]!.itemType).toBe("service");
+  });
+
+  it("history: Overdue filter, date filter, and clicking a customer shows only their invoices", async () => {
+    renderWithProviders(<InvoiceHistory newHref="/staff/invoices/new" />);
+    await screen.findByTestId("invoice-row-inv1");
+    expect(screen.getByRole("button", { name: /Overdue \(0\)/ })).toBeTruthy();
+    fireEvent.click(screen.getByTestId("invoice-customer-inv1"));
+    expect((screen.getByLabelText("Search invoices") as HTMLInputElement).value).toBe("9876543210");
+    expect(screen.getByTestId("invoice-row-inv1")).toBeTruthy();
+    type(screen.getByTestId("invoice-filter-from"), "2099-01-01");
+    expect(screen.queryByTestId("invoice-row-inv1")).toBeNull();
+  });
+});

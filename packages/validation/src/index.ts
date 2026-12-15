@@ -1524,6 +1524,8 @@ export const invoiceItemSchema = z
     quantity: z.number().int().min(1, "Quantity must be at least 1").max(999, "Quantity must be 999 or less"),
     unitPricePaise: positivePaiseAmount,
     discountPaise: paiseAmount.optional().default(0),
+    /** Service charge, spare part or product (shown on the invoice). */
+    itemType: z.enum(["service", "part", "product"]).optional(),
   })
   .refine((i) => (i.discountPaise ?? 0) <= i.quantity * i.unitPricePaise, { message: "Discount can't be more than the item price.", path: ["discountPaise"] });
 
@@ -1538,6 +1540,11 @@ const invoicePaymentFields = {
 export const createInvoiceSchema = z.object({
   customerName: requiredText(2, 80),
   customerPhone: indianMobileSchema,
+  customerAddress: optionalText(200),
+  /** Laptop / device details, e.g. "Dell Latitude 5490 · SN 7XK2". */
+  deviceDetails: optionalText(200),
+  /** Payment due date (YYYY-MM-DD); optional. */
+  dueDate: dateKeySchema.optional(),
   items: z.array(invoiceItemSchema).min(1, "Add at least one item.").max(50, "Up to 50 items per invoice."),
   ...invoicePaymentFields,
   /** Optional link to a registered repair. */
@@ -1550,6 +1557,11 @@ export const updateInvoiceSchema = z.object({
   invoiceId: idSchema,
   customerName: requiredText(2, 80),
   customerPhone: indianMobileSchema,
+  customerAddress: optionalText(200),
+  /** Laptop / device details, e.g. "Dell Latitude 5490 · SN 7XK2". */
+  deviceDetails: optionalText(200),
+  /** Payment due date (YYYY-MM-DD); optional. */
+  dueDate: dateKeySchema.optional(),
   items: z.array(invoiceItemSchema).min(1, "Add at least one item.").max(50, "Up to 50 items per invoice."),
   ...invoicePaymentFields,
   notes: optionalText(500),

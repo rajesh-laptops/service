@@ -32,6 +32,7 @@ import { CustomerPicker, type PickedCustomer } from "@/features/customers/custom
 import { WhatsAppGlyph } from "@/features/repairs/whatsapp";
 import { newRequestId, runCommand } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+import { toBusinessDateKey } from "@/lib/utils/format";
 
 /* -------------------------------- helpers --------------------------------- */
 
@@ -200,6 +201,9 @@ interface InvoicePreviewData {
   balancePaise: number;
   paymentMethod?: string | null;
   notes?: string | null;
+  customerAddress?: string | null;
+  deviceDetails?: string | null;
+  dueDate?: string | null;
   repairId?: string | null;
   saleCode?: string | null;
   issuedAtMs?: number;
@@ -245,10 +249,13 @@ function InvoicePreviewDialog({
               <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Bill to</p>
               <p className="mt-0.5 font-semibold">{preview.customerName || "—"}</p>
               <CustomerPhoneWithActions phone={preview.customerPhone} customerName={preview.customerName} size="sm" className="mt-1" />
+              {preview.customerAddress ? <p className="mt-1 max-w-xs text-xs text-muted-foreground">{preview.customerAddress}</p> : null}
+              {preview.deviceDetails ? <p className="mt-1 text-xs"><span className="font-medium">Laptop:</span> {preview.deviceDetails}</p> : null}
             </div>
             <div className="text-right text-xs text-muted-foreground">
               <p className="font-mono font-semibold text-foreground">{preview.code}</p>
               <p>{dateLabel}</p>
+              {preview.dueDate && preview.paymentStatus !== "paid" ? <p className="font-medium text-warning">Due {new Date(`${preview.dueDate}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p> : null}
               {preview.paymentMethod && preview.paidPaise > 0 ? <p>Method: {PAYMENT_METHOD_LABEL[preview.paymentMethod] ?? preview.paymentMethod}</p> : null}
             </div>
           </div>
@@ -396,6 +403,7 @@ interface ItemRow {
   quantity: string;
   unitPrice: string;
   discount: string;
+  itemType: "service" | "part" | "product";
 }
 
 const blankItem = (prefill?: Partial<Omit<ItemRow, "key">>): ItemRow => ({
@@ -406,6 +414,7 @@ const blankItem = (prefill?: Partial<Omit<ItemRow, "key">>): ItemRow => ({
   quantity: prefill?.quantity ?? "1",
   unitPrice: prefill?.unitPrice ?? "",
   discount: prefill?.discount ?? "",
+  itemType: prefill?.itemType ?? "product",
 });
 
 function parseItemRows(items: ItemRow[]) {
@@ -416,7 +425,43 @@ function parseItemRows(items: ItemRow[]) {
     quantity: Number(r.quantity),
     unitPricePaise: rupeesToPaise(r.unitPrice),
     discountPaise: rupeesToPaise(r.discount),
+    itemType: r.itemType,
   }));
+}
+
+const ITEM_TYPES = [
+  { value: "service", label: "Service charge" },
+  { value: "part", label: "Spare part" },
+  { value: "product", label: "Product" },
+] as const;
+
+function ItemTypeField({ value, onChange }: { value: ItemRow["itemType"]; onChange: (v: ItemRow["itemType"]) => void }) {
+  return (
+    <Field className="sm:col-span-1" label="Type">
+      <select className={inputClassName} value={value} onChange={(e) => onChange(e.target.value as ItemRow["itemType"])} data-testid="invoice-item-type">
+        {ITEM_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+      </select>
+    </Field>
+  );
+}
+
+/** Customer address, laptop/device details and payment due date — shared by the new and edit forms. */
+function InvoiceExtraFields({ address, setAddress, device, setDevice, dueDate, setDueDate, showDue, errors }: { address: string; setAddress: (v: string) => void; device: string; setDevice: (v: string) => void; dueDate: string; setDueDate: (v: string) => void; showDue: boolean; errors: Record<string, string> }) {
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <Field label="Address (optional)" error={errors.customerAddress} className="sm:col-span-2">
+        <Input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} placeholder="House / street, area, city" data-testid="invoice-customer-address" />
+      </Field>
+      <Field label="Laptop / device details (optional)" error={errors.deviceDetails}>
+        <Input value={device} onChange={(e) => setDevice(e.target.value)} maxLength={200} placeholder="e.g. Dell Latitude 5490 · SN 7XK2" data-testid="invoice-device" />
+      </Field>
+      {showDue ? (
+        <Field label="Payment due date (optional)" error={errors.dueDate}>
+          <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} data-testid="invoice-due-date" />
+        </Field>
+      ) : null}
+    </div>
+  );
 }
 
 function validateInvoiceDraft(args: {
@@ -486,6 +531,9 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
   const [paid, setPaid] = useState("");
   const [method, setMethod] = useState<string>("cash");
   const [notes, setNotes] = useState("");
+  const [address, setAddress] = useState(() => searchParams?.get("customerAddress") ?? "");
+  const [device, setDevice] = useState(() => searchParams?.get("device") ?? "");
+  const [dueDate, setDueDate] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
@@ -531,6 +579,9 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
     setPaid("");
     setMethod("cash");
     setNotes("");
+    setAddress("");
+    setDevice("");
+    setDueDate("");
     setErrors({});
     setIssued(null);
     setIssuedPreview(null);
@@ -556,8 +607,11 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
       balancePaise: Math.max(0, totals.totalPaise - paidPaise),
       paymentMethod: status === "unpaid" ? null : method,
       notes: notes.trim() || null,
+      customerAddress: address.trim() || null,
+      deviceDetails: device.trim() || null,
+      dueDate: status !== "paid" && dueDate ? dueDate : null,
     };
-  }, [totals, status, paid, customerName, customerPhone, method, notes]);
+  }, [totals, status, paid, customerName, customerPhone, method, notes, address, device, dueDate]);
 
   function openDraftPreview() {
     const check = validateInvoiceDraft({ customerName, customerPhone, parsed, totals, status, paid });
@@ -585,6 +639,9 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
       paymentMethod: status === "unpaid" ? undefined : method,
       serviceId: serviceId || undefined,
       notes: notes.trim() || undefined,
+      customerAddress: address.trim() || undefined,
+      deviceDetails: device.trim() || undefined,
+      dueDate: status !== "paid" && dueDate ? dueDate : undefined,
       clientRequestId: requestId,
     });
     setBusy(false);
@@ -617,6 +674,9 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
         balancePaise: Math.max(0, res.data.totalPaise - finalPaid),
         paymentMethod: status === "unpaid" ? null : method,
         notes: notes.trim() || null,
+        customerAddress: address.trim() || null,
+        deviceDetails: device.trim() || null,
+        dueDate: status !== "paid" && dueDate ? dueDate : null,
         shareToken: res.data.shareToken,
       });
     }
@@ -674,6 +734,7 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
                 />
               </Field>
             </div>
+            <InvoiceExtraFields address={address} setAddress={setAddress} device={device} setDevice={setDevice} dueDate={dueDate} setDueDate={setDueDate} showDue={status !== "paid"} errors={errors} />
           </section>
 
           <section className="liquid-card space-y-4 rounded-2xl p-5">
@@ -702,7 +763,8 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
                       <Field className="sm:col-span-3" label="Product name / repair charge *" error={errors[`items.${i}.productName`]}>
                         <Input value={r.productName} onChange={(e) => setItem(r.key, i, { productName: e.target.value })} placeholder="e.g. Screen replacement or Laptop charger 65W" />
                       </Field>
-                      <Field className="sm:col-span-3" label="Brand (optional)" error={errors[`items.${i}.brand`]}>
+                      <ItemTypeField value={r.itemType} onChange={(v) => setItem(r.key, i, { itemType: v })} />
+                      <Field className="sm:col-span-2" label="Brand (optional)" error={errors[`items.${i}.brand`]}>
                         <Input list="invoice-brands" value={r.brand} onChange={(e) => setItem(r.key, i, { brand: e.target.value })} placeholder="e.g. Dell, HP, Lenovo" />
                       </Field>
                       <Field className="sm:col-span-2" label="Model (optional)" error={errors[`items.${i}.model`]}>
@@ -739,7 +801,7 @@ export function InvoiceBuilderPage({ historyHref }: { historyHref: string }) {
               totalPaise={totals?.totalPaise ?? 0}
               errors={errors}
             />
-            <Field label="Notes / warranty / laptop details (optional)">
+            <Field label="Notes / warranty (optional)">
               <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Optional remarks, serial number, or warranty terms" />
             </Field>
             <TotalsBox totals={totals} />
@@ -769,6 +831,9 @@ interface InvoiceRow {
   status: "issued" | "cancelled";
   customerName: string;
   customerPhone: string;
+  customerAddress?: string | null;
+  deviceDetails?: string | null;
+  dueDate?: string | null;
   itemCount: number;
   firstItem: string;
   items?: InvoiceItemLine[];
@@ -819,6 +884,9 @@ function rowToPreview(r: InvoiceRow): InvoicePreviewData {
     balancePaise: r.balancePaise,
     paymentMethod: r.paymentMethod ?? null,
     notes: r.notes ?? null,
+    customerAddress: r.customerAddress ?? null,
+    deviceDetails: r.deviceDetails ?? null,
+    dueDate: r.dueDate ?? null,
     repairId: r.repairId,
     saleCode: r.saleCode,
     issuedAtMs: r.issuedAtMs,
@@ -867,6 +935,7 @@ function EditInvoiceForm({
           quantity: String(it.quantity),
           unitPrice: (it.unitPricePaise / 100).toFixed(2),
           discount: it.discountPaise > 0 ? (it.discountPaise / 100).toFixed(2) : "",
+          itemType: (it as { itemType?: ItemRow["itemType"] | null }).itemType ?? "product",
         }))
       : [blankItem({ productName: row.firstItem, unitPrice: (row.totalPaise / 100).toFixed(2) })],
   );
@@ -875,6 +944,9 @@ function EditInvoiceForm({
   const [paid, setPaid] = useState(() => (row.paymentStatus === "partial" ? (row.paidPaise / 100).toFixed(2) : ""));
   const [method, setMethod] = useState(() => row.paymentMethod ?? "cash");
   const [notes, setNotes] = useState(() => row.notes ?? "");
+  const [address, setAddress] = useState(() => row.customerAddress ?? "");
+  const [device, setDevice] = useState(() => row.deviceDetails ?? "");
+  const [dueDate, setDueDate] = useState(() => row.dueDate ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -922,6 +994,9 @@ function EditInvoiceForm({
       paidPaise: check.paidPaise,
       paymentMethod: status === "unpaid" ? undefined : method,
       notes: notes.trim() || undefined,
+      customerAddress: address.trim() || undefined,
+      deviceDetails: device.trim() || undefined,
+      dueDate: status !== "paid" && dueDate ? dueDate : undefined,
     });
     setBusy(false);
     onBusyChange(false);
@@ -946,6 +1021,7 @@ function EditInvoiceForm({
           <Input inputMode="tel" value={customerPhone} onChange={(e) => { setCustomerPhone(e.target.value); clearError("customerPhone"); }} data-testid="edit-invoice-customer-phone" />
         </Field>
       </div>
+      <InvoiceExtraFields address={address} setAddress={setAddress} device={device} setDevice={setDevice} dueDate={dueDate} setDueDate={setDueDate} showDue={status !== "paid"} errors={errors} />
 
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -962,7 +1038,8 @@ function EditInvoiceForm({
               <Field className="sm:col-span-3" label="Product name / repair charge *" error={errors[`items.${i}.productName`]}>
                 <Input value={r.productName} onChange={(e) => setItem(r.key, i, { productName: e.target.value })} />
               </Field>
-              <Field className="sm:col-span-3" label="Brand (optional)" error={errors[`items.${i}.brand`]}>
+              <ItemTypeField value={r.itemType} onChange={(v) => setItem(r.key, i, { itemType: v })} />
+              <Field className="sm:col-span-2" label="Brand (optional)" error={errors[`items.${i}.brand`]}>
                 <Input list="invoice-brands" value={r.brand} onChange={(e) => setItem(r.key, i, { brand: e.target.value })} />
               </Field>
               <Field className="sm:col-span-2" label="Model (optional)" error={errors[`items.${i}.model`]}>
@@ -1229,7 +1306,7 @@ function ReasonDialog({ label, title, command, input, onDone, testId }: { label:
   );
 }
 
-type HistoryFilter = "all" | "paid" | "partial" | "unpaid" | "cancelled";
+type HistoryFilter = "all" | "paid" | "partial" | "unpaid" | "overdue" | "cancelled";
 
 export function InvoiceHistory({ newHref, embedded = false }: { newHref: string; embedded?: boolean }) {
   const { profile } = useAuth();
@@ -1239,6 +1316,10 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
   const { rows, error, reload, extra } = useCommandList<InvoiceRow>("listInvoices", (d: { invoices: InvoiceRow[] }) => d.invoices, !!allowed);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<HistoryFilter>("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const todayKey = toBusinessDateKey(new Date());
+  const isOverdue = (r: InvoiceRow) => r.status !== "cancelled" && r.balancePaise > 0 && !!r.dueDate && r.dueDate < todayKey;
   const [previewRow, setPreviewRow] = useState<InvoiceRow | null>(null);
   const [editRow, setEditRow] = useState<InvoiceRow | null>(null);
 
@@ -1249,19 +1330,26 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
       paid: all.filter((r) => r.status !== "cancelled" && r.paymentStatus === "paid").length,
       partial: all.filter((r) => r.status !== "cancelled" && r.paymentStatus === "partial").length,
       unpaid: all.filter((r) => r.status !== "cancelled" && r.paymentStatus === "unpaid").length,
+      overdue: all.filter(isOverdue).length,
       cancelled: all.filter((r) => r.status === "cancelled").length,
     };
-  }, [rows]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isOverdue depends only on todayKey
+  }, [rows, todayKey]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (rows ?? []).filter((r) => {
       if (filter === "cancelled" && r.status !== "cancelled") return false;
-      if (filter !== "all" && filter !== "cancelled" && (r.status === "cancelled" || r.paymentStatus !== filter)) return false;
+      if (filter === "overdue" && !isOverdue(r)) return false;
+      if (filter !== "all" && filter !== "cancelled" && filter !== "overdue" && (r.status === "cancelled" || r.paymentStatus !== filter)) return false;
+      const day = r.issuedAtMs ? toBusinessDateKey(new Date(r.issuedAtMs)) : "";
+      if (from && day < from) return false;
+      if (to && day > to) return false;
       if (!needle) return true;
       return `${r.code} ${r.customerName} ${r.customerPhone} ${r.firstItem} ${r.repairId ?? ""} ${r.saleCode ?? ""}`.toLowerCase().includes(needle);
     });
-  }, [rows, q, filter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isOverdue depends only on todayKey
+  }, [rows, q, filter, from, to, todayKey]);
 
   const renderActions = (r: InvoiceRow) => (
     <div className="flex flex-wrap items-center gap-1">
@@ -1290,6 +1378,12 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Input className="w-full sm:w-72" placeholder="Search invoice, customer, mobile…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search invoices" />
+          <span className="flex items-center gap-1.5">
+            <Input type="date" className="h-9 w-auto" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="From date" data-testid="invoice-filter-from" />
+            <span className="text-xs text-muted-foreground">to</span>
+            <Input type="date" className="h-9 w-auto" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="To date" data-testid="invoice-filter-to" />
+          </span>
+          {q || from || to ? <Button variant="ghost" size="sm" onClick={() => { setQ(""); setFrom(""); setTo(""); }}>Clear</Button> : null}
           <Button variant="ghost" size="sm" onClick={() => void reload()}><RefreshCwIcon /> Refresh</Button>
         </div>
         {extra.scope === "mine" ? <span className="text-xs text-muted-foreground">Showing invoices you created.</span> : null}
@@ -1301,6 +1395,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
           ["paid", "Paid"],
           ["partial", "Partial"],
           ["unpaid", "Unpaid"],
+          ["overdue", "Overdue"],
           ["cancelled", "Cancelled"],
         ] as const).map(([key, label]) => (
           <Button
@@ -1348,7 +1443,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-mono text-xs font-semibold">{r.code}</p>
-                    <p className="truncate font-medium">{r.customerName}</p>
+                    <button type="button" className="truncate text-left font-medium hover:text-primary hover:underline" onClick={() => setQ(r.customerPhone.replace(/^\+91/, ""))} title="Show this customer's invoices">{r.customerName}</button>
                     <CustomerPhoneWithActions phone={r.customerPhone} customerName={r.customerName} size="sm" className="mt-1" />
                   </div>
                   <div className="text-right">
@@ -1361,6 +1456,7 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
                 <p className="text-xs text-muted-foreground">
                   {r.firstItem}{r.itemCount > 1 ? ` +${r.itemCount - 1} more` : ""}
                   {r.balancePaise > 0 && r.status !== "cancelled" ? <> · <span className="font-medium text-warning">Due <Money paise={r.balancePaise} /></span></> : null}
+                  {isOverdue(r) ? <> · <span className="font-semibold text-destructive">Overdue</span></> : null}
                 </p>
                 <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
                   <span>{r.issuedAtMs ? new Date(r.issuedAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</span>
@@ -1383,9 +1479,9 @@ export function InvoiceHistory({ newHref, embedded = false }: { newHref: string;
                       <p className="font-mono text-xs">{r.code}</p>
                       {r.status === "cancelled" ? <Badge tone="danger">Cancelled</Badge> : r.kind === "refurbished_sale" ? <span className="text-xs text-muted-foreground">Laptop sale {r.saleCode}</span> : r.repairId ? <span className="font-mono text-[11px] text-primary">{r.repairId}</span> : null}
                     </td>
-                    <td className="px-3 py-2"><p className="font-medium">{r.customerName}</p><CustomerPhoneWithActions phone={r.customerPhone} customerName={r.customerName} size="sm" className="mt-1" /></td>
+                    <td className="px-3 py-2"><button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => setQ(r.customerPhone.replace(/^\+91/, ""))} title="Show this customer's invoices" data-testid={`invoice-customer-${r.id}`}>{r.customerName}</button><CustomerPhoneWithActions phone={r.customerPhone} customerName={r.customerName} size="sm" className="mt-1" /></td>
                     <td className="px-3 py-2">{r.firstItem}{r.itemCount > 1 ? <span className="text-xs text-muted-foreground"> +{r.itemCount - 1} more</span> : null}</td>
-                    <td className="px-3 py-2 text-right"><Money paise={r.totalPaise} />{r.balancePaise > 0 && r.status !== "cancelled" ? <p className="text-xs text-warning">Due <Money paise={r.balancePaise} /></p> : null}</td>
+                    <td className="px-3 py-2 text-right"><Money paise={r.totalPaise} />{r.balancePaise > 0 && r.status !== "cancelled" ? <p className="text-xs text-warning">Due <Money paise={r.balancePaise} /></p> : null}{r.dueDate && r.balancePaise > 0 && r.status !== "cancelled" ? <p className={cn("text-[11px]", isOverdue(r) ? "font-semibold text-destructive" : "text-muted-foreground")}>{isOverdue(r) ? "Overdue · " : "By "}{new Date(`${r.dueDate}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p> : null}</td>
                     <td className="px-3 py-2"><PaymentStatusBadge status={r.paymentStatus} /></td>
                     <td className="px-3 py-2 whitespace-nowrap text-xs">{r.issuedAtMs ? new Date(r.issuedAtMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}<p className="text-muted-foreground">{r.createdBy}</p></td>
                     <td className="px-3 py-2">{renderActions(r)}</td>

@@ -14,9 +14,13 @@ export interface ProductInvoicePdfInput {
   issuedAt: Date;
   customerName: string;
   customerPhone: string;
+  customerAddress?: string | null;
+  deviceDetails?: string | null;
+  /** YYYY-MM-DD */
+  dueDate?: string | null;
   repairId?: string | null;
   saleCode?: string | null;
-  items: { productName: string; brand: string; model: string | null; quantity: number; unitPricePaise: number; discountPaise: number; amountPaise: number }[];
+  items: { productName: string; brand: string; model: string | null; quantity: number; unitPricePaise: number; discountPaise: number; amountPaise: number; itemType?: "service" | "part" | "product" | null }[];
   subtotalPaise: number;
   discountPaise: number;
   taxableValuePaise: number;
@@ -125,6 +129,11 @@ export async function renderProductInvoicePdf(inv: ProductInvoicePdfInput): Prom
   right(`Invoice no: ${inv.code}`, R, metaTop, bold, 10);
   right(`Date: ${inv.issuedAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" })}`, R, metaTop - 13, font, 9, MUTED);
   let metaY = metaTop - 26;
+  if (inv.dueDate && inv.paymentStatus !== "paid") {
+    const due = new Date(`${inv.dueDate}T12:00:00+05:30`).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" });
+    right(`Due date: ${due}`, R, metaY, bold, 9, AMBER);
+    metaY -= 12;
+  }
   if (inv.saleCode) {
     right(`Sale: ${inv.saleCode}`, R, metaY, font, 9, MUTED);
     metaY -= 12;
@@ -142,12 +151,24 @@ export async function renderProductInvoicePdf(inv: ProductInvoicePdfInput): Prom
   text(inv.customerName, L, y, bold, 11);
   y -= 13;
   text(inv.customerPhone, L, y, font, 9, MUTED);
+  if (inv.customerAddress) {
+    for (const l of wrap(inv.customerAddress, font, 9, 300).slice(0, 3)) {
+      y -= 12;
+      text(l, L, y, font, 9, MUTED);
+    }
+  }
+  if (inv.deviceDetails) {
+    y -= 16;
+    text("Laptop / device:", L, y, bold, 9);
+    text(inv.deviceDetails, L + bold.widthOfTextAtSize("Laptop / device:", 9) + 5, y, font, 9);
+  }
   y -= 26;
 
   tableHeader();
   inv.items.forEach((it, i) => {
     const name = wrap(it.productName, bold, 9, COL.qty - L - 60);
-    const sub = [it.brand, it.model].filter(Boolean).join(" · ");
+    const typeLabel = it.itemType === "service" ? "Service charge" : it.itemType === "part" ? "Spare part" : null;
+    const sub = [typeLabel, it.brand, it.model].filter(Boolean).join(" · ");
     const needed = name.length * 12 + (sub ? 11 : 0) + 10;
     if (y - needed < 150) {
       newPage(false);

@@ -143,6 +143,10 @@ function invoiceDoc(
     paidPaise: number;
     paymentMethod: string | null;
     notes: string | null;
+    customerAddress?: string | null;
+    deviceDetails?: string | null;
+    dueDate?: string | null;
+    itemTypes?: (string | undefined)[];
     serviceId?: string | null;
     repairId?: string | null;
     saleId?: string | null;
@@ -166,7 +170,10 @@ function invoiceDoc(
     customerPhone: o.customerPhone,
     repairId: o.repairId ?? null,
     saleCode: o.saleCode ?? null,
-    items: t.items.map((i) => ({ productName: i.productName, brand: i.brand, model: i.model, quantity: i.quantity, unitPricePaise: i.unitPricePaise, discountPaise: i.discountPaise, amountPaise: i.amountPaise })),
+    customerAddress: o.customerAddress ?? null,
+    deviceDetails: o.deviceDetails ?? null,
+    dueDate: o.dueDate ?? null,
+    items: t.items.map((i, idx) => ({ productName: i.productName, brand: i.brand, model: i.model, quantity: i.quantity, unitPricePaise: i.unitPricePaise, discountPaise: i.discountPaise, amountPaise: i.amountPaise, itemType: (o.itemTypes?.[idx] as "service" | "part" | "product" | undefined) ?? null })),
     subtotalPaise: t.subtotalPaise,
     discountPaise: t.discountPaise,
     taxableValuePaise: t.taxableValuePaise,
@@ -261,6 +268,10 @@ export async function createInvoice(ctx: CommandContext, input: z.output<typeof 
       paidPaise,
       paymentMethod: input.paymentMethod ?? null,
       notes: input.notes ?? null,
+      customerAddress: input.customerAddress ?? null,
+      deviceDetails: input.deviceDetails ?? null,
+      dueDate: input.dueDate ?? null,
+      itemTypes: input.items.map((i) => i.itemType),
       serviceId: input.serviceId ?? null,
       repairId: (job?.get("repairId") as string | undefined) ?? null,
       settings,
@@ -300,7 +311,10 @@ export async function updateInvoice(ctx: CommandContext, input: z.output<typeof 
     const patch = {
       customerName: input.customerName,
       customerPhone: input.customerPhone,
-      items: totals.items,
+      customerAddress: input.customerAddress ?? null,
+      deviceDetails: input.deviceDetails ?? null,
+      dueDate: input.dueDate ?? null,
+      items: totals.items.map((i, idx) => ({ ...i, itemType: input.items[idx]?.itemType ?? null })),
       subtotalPaise: totals.subtotalPaise,
       discountPaise: totals.discountPaise,
       taxableValuePaise: totals.taxableValuePaise,
@@ -423,6 +437,9 @@ export interface InvoiceListRow {
   status: ProductInvoiceDoc["status"];
   customerName: string;
   customerPhone: string;
+  customerAddress: string | null;
+  deviceDetails: string | null;
+  dueDate: string | null;
   itemCount: number;
   firstItem: string;
   items: ProductInvoiceDoc["items"];
@@ -472,6 +489,9 @@ export async function listInvoices(ctx: CommandContext, input: z.output<typeof l
       status: d.status,
       customerName: d.customerName,
       customerPhone: d.customerPhone,
+      customerAddress: d.customerAddress ?? null,
+      deviceDetails: d.deviceDetails ?? null,
+      dueDate: d.dueDate ?? null,
       itemCount: d.items.length,
       firstItem: [d.items[0]?.brand, d.items[0]?.productName].filter(Boolean).join(" "),
       items: d.items,
