@@ -188,7 +188,13 @@
       "repairHistory": "Repair History",
       "digitalProfile": "Digital profile",
       "offers": "Offers & Promotions",
-      "qrStudio": "QR Studio"
+      "qrStudio": "QR Studio",
+      "websitePosts": "Posts",
+      "gallery": "Gallery",
+      "instagramPosts": "Instagram posts",
+      "contentReview": "Content approvals",
+      "mySubmissions": "My submissions",
+      "websiteContent": "Website content"
     }
   },
   "shell": {
@@ -1126,7 +1132,8 @@
     "settings": "Settings",
     "users": "Users",
     "audit": "Audit",
-    "sales": "Refurbished sales"
+    "sales": "Refurbished sales",
+    "content": "Website content"
   },
   "permissions": {
     "dashboard_view": "View dashboard",
@@ -1163,7 +1170,9 @@
     "users_manage": "Manage users",
     "audit_view": "View audit log",
     "sales_view": "View refurbished sales",
-    "sales_create": "Record refurbished sales"
+    "sales_create": "Record refurbished sales",
+    "content_create": "Create website content (drafts)",
+    "content_publish": "Approve & publish website content (Manager)"
   },
   "dealers": {
     "description": "Dealer partners, submissions and account ledger.",

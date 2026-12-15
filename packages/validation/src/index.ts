@@ -1006,6 +1006,11 @@ export const refurbishedListingSchema = z
   ramGb: z.number().int().min(1).max(256).optional(),
   storage: optionalText(60),
   display: optionalText(60),
+  graphics: optionalText(80),
+  batteryCondition: optionalText(80),
+  serialNumber: optionalText(60),
+  /** Longer description shown on the product page. */
+  description: optionalText(2000),
   grade: z.enum(REFURBISHED_GRADES, { error: V.invalidOption }),
   conditionNotes: optionalText(500),
   pricePaise: z.number().int().min(100, V.invalidAmount).max(100_000_000, V.invalidAmount),
@@ -1247,6 +1252,8 @@ export const upsertMediaItemSchema = z
   .object({
     mediaId: idSchema.optional(),
     type: z.enum(MEDIA_ITEM_TYPES, { error: V.invalidOption }),
+    category: optionalText(40),
+    altText: optionalText(160),
     title: requiredText(2, 120),
     caption: optionalText(500),
     instagramUrl: z.string().trim().max(400).optional().transform((v) => (v ? v : undefined)),
@@ -1495,6 +1502,30 @@ export const saveBlogPostSchema = z.object({
   seoDescription: optionalText(170),
 });
 export const blogPostRefSchema = z.object({ postId: idSchema });
+/* ------------------------- website content workflow ------------------------- */
+export const CONTENT_TYPE_VALUES = ["refurbished", "blog", "post", "gallery", "instagram"] as const;
+export const contentRefSchema = z.object({ type: z.enum(CONTENT_TYPE_VALUES), id: idSchema });
+export const reviewContentSchema = z.object({ type: z.enum(CONTENT_TYPE_VALUES), id: idSchema, decision: z.enum(["approve", "reject"]), note: optionalText(500), publish: z.boolean().optional() });
+export const setContentPublishedSchema = z.object({ type: z.enum(CONTENT_TYPE_VALUES), id: idSchema, published: z.boolean() });
+export const listContentSchema = z.object({ type: z.enum(CONTENT_TYPE_VALUES).optional(), scope: z.enum(["mine", "pending", "all"]).default("mine") }).prefault({});
+
+export const SITE_POST_CATEGORIES = ["repair_update", "offer", "refurbished", "announcement"] as const;
+/** Promotional post (repair update, offer, refurbished promo, workshop announcement). */
+export const saveSitePostSchema = z.object({
+  postId: idSchema.optional(),
+  title: requiredText(3, 120),
+  caption: requiredText(3, 2000),
+  category: z.enum(SITE_POST_CATEGORIES, { error: V.invalidOption }),
+  images: z
+    .array(z.string().trim().max(1000).refine((v) => /^posts\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(v) || (isSafeMediaReference(v) && mediaObjectPath(v).startsWith("posts/")), V.invalidOption))
+    .max(6)
+    .default([]),
+  /** Optional schedule: shown on the website from this time (ISO). */
+  publishAt: z.string().datetime({ offset: true }).optional(),
+  link: z.string().trim().url().max(500).refine((v) => v.startsWith("https://"), "Use an https:// link.").optional(),
+});
+export const sitePostRefSchema = z.object({ postId: idSchema });
+
 export const setBlogPostStatusSchema = z.object({ postId: idSchema, status: z.enum(BLOG_STATUSES) });
 
 /** Flatten Zod issues into `{ "a.b": ["validation.required"] }`. */

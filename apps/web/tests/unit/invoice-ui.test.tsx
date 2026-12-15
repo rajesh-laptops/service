@@ -36,7 +36,7 @@ vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ profile: sta
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/staff/invoices/new" }));
 vi.mock("@/lib/data/firestore-hooks", () => ({
   useLiveCollection: () => ({ status: "success", data: [] }),
-  useLiveDoc: () => ({ status: "success", data: null }),
+  useStaffProfiles: () => ({ status: "success", data: [] }), useLiveDoc: () => ({ status: "success", data: null }),
 }));
 vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof ApiClient>()),

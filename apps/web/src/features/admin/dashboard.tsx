@@ -32,7 +32,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 import { formatDate, toBusinessDateKey } from "@/lib/utils/format";
 
-interface QuickCardDef {
+export interface QuickCardDef {
   id: string;
   title: string;
   href: string;
@@ -51,7 +51,7 @@ const TONE_ICON: Record<QuickCardDef["tone"], string> = {
   neutral: "bg-muted text-foreground/80",
 };
 
-function QuickAccessCard({ card }: { card: QuickCardDef }) {
+export function QuickAccessCard({ card }: { card: QuickCardDef }) {
   const Icon = card.icon;
   return (
     <Link

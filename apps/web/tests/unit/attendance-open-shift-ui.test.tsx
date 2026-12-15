@@ -8,7 +8,7 @@ import { renderWithProviders } from "../setup/render";
 
 vi.mock("@/lib/data/firestore-hooks", () => ({
   useLiveCollection: () => ({ status: "success", data: [] }),
-  useLiveDoc: () => ({ status: "success", data: null }),
+  useStaffProfiles: () => ({ status: "success", data: [] }), useLiveDoc: () => ({ status: "success", data: null }),
 }));
 vi.mock("@/hooks/use-command", () => ({ useCommand: () => ({ run: async () => ({ ok: true, data: {} }), pending: false }) }));
 

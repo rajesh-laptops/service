@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({ role: "staff" as "staff" | "admin", perms: [] 
 
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ profile: { uid: "u1", role: state.role, permissions: state.perms, displayName: "TEST – Claude – delete me" } }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/staff/customers" }));
-vi.mock("@/lib/data/firestore-hooks", () => ({ useLiveCollection: () => ({ status: "success", data: [] }), useLiveDoc: () => ({ status: "success", data: null }) }));
+vi.mock("@/lib/data/firestore-hooks", () => ({ useLiveCollection: () => ({ status: "success", data: [] }), useStaffProfiles: () => ({ status: "success", data: [] }), useLiveDoc: () => ({ status: "success", data: null }) }));
 vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof ApiClient>()),
   runCommand: vi.fn(async (name: string, input: unknown) => {

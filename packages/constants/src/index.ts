@@ -53,6 +53,10 @@ export const PERMISSIONS = [
   "settings.manage",
   "users.manage",
   "audit.view",
+  /** Create website content drafts (refurbished laptops, blogs, posts, gallery, Instagram) and submit them. */
+  "content.create",
+  /** Manager: approve, publish, unpublish and archive website content. */
+  "content.publish",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -364,7 +368,7 @@ export type CustomerReviewStatus = (typeof CUSTOMER_REVIEW_STATUSES)[number];
 
 export const BLOG_CATEGORIES = ["repair_tips", "maintenance", "common_problems", "buying_guides", "windows_troubleshooting", "upgrades", "heating", "data_protection"] as const;
 export type BlogCategory = (typeof BLOG_CATEGORIES)[number];
-export const BLOG_STATUSES = ["DRAFT", "PUBLISHED"] as const;
+export const BLOG_STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
 export type BlogStatus = (typeof BLOG_STATUSES)[number];
 
 /* ------------------------------ estimates/payments --------------------------- */

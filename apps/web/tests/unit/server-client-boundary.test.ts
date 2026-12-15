@@ -36,7 +36,7 @@ describe("public media is plain data", () => {
     h.docs = [{ id: "m1", data: () => ({ type: "instagram", title: "Reel", caption: null, instagramUrl: "https://www.instagram.com/reel/A/", storagePath: null, thumbnailPath: null, displayOrder: 1, active: true, createdAt: new Ts(1), updatedAt: new Ts(2), createdBy: "uid1" }) }];
     const { listPublicMedia } = await import("../../../../packages/server/src/modules/media");
     const [m] = await listPublicMedia();
-    expect(m).toEqual({ id: "m1", type: "instagram", title: "Reel", caption: null, instagramUrl: "https://www.instagram.com/reel/A/", storagePath: null, thumbnailPath: null, displayOrder: 1, active: true });
+    expect(m).toEqual({ id: "m1", type: "instagram", title: "Reel", caption: null, category: null, altText: null, instagramUrl: "https://www.instagram.com/reel/A/", storagePath: null, thumbnailPath: null, displayOrder: 1, active: true });
     expect(() => structuredClone(m)).not.toThrow();
   });
 });

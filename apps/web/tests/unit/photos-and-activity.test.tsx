@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 vi.mock("@/features/admin/operations", async (orig) => ({ ...(await orig<typeof Ops>()), useReady: () => ({ ready: true }) }));
 vi.mock("@/lib/data/firestore-hooks", () => ({
   useLiveCollection: (path: string | null) => (path?.endsWith("/photos") ? { status: "success", data: state.photos } : path === "auditLogs" ? { status: "success", data: state.audit } : { status: "success", data: [] }),
-  useLiveDoc: (path: string | null) => {
+  useStaffProfiles: () => ({ status: "success", data: [] }), useLiveDoc: (path: string | null) => {
     state.docPaths.push(path);
     return path?.startsWith("serviceIntake/") ? { status: "success", data: state.intake } : { status: "success", data: null };
   },

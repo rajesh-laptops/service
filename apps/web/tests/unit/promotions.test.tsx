@@ -6,7 +6,7 @@ import { renderWithProviders } from "../setup/render";
 
 const state = vi.hoisted(() => ({ calls: [] as { name: string; input: unknown }[] }));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ profile: { uid: "admin1", role: "admin", permissions: [] } }) }));
-vi.mock("@/lib/data/firestore-hooks", () => ({ useLiveCollection: () => ({ status: "success", data: [] }), useLiveDoc: () => ({ status: "success", data: null }) }));
+vi.mock("@/lib/data/firestore-hooks", () => ({ useLiveCollection: () => ({ status: "success", data: [] }), useStaffProfiles: () => ({ status: "success", data: [] }), useLiveDoc: () => ({ status: "success", data: null }) }));
 vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof ApiClient>()),
   runCommand: vi.fn(async (name: string, input: unknown) => {

@@ -31,7 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useCommand } from "@/hooks/use-command";
-import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
+import { useLiveCollection, useStaffProfiles, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatDateTime, toBusinessDateKey } from "@/lib/utils/format";
@@ -565,7 +565,7 @@ export function JobWorkspace({ serviceId, backHref }: { serviceId: string; backH
   const estimates = useLiveCollection<EstimateDoc>(ready && has("services.view") ? "estimates" : null, [where("serviceId", "==", serviceId), orderBy("version", "desc")], [ready, serviceId]);
   const payments = useLiveCollection<PaymentDoc>(ready && has("payments.view") ? "payments" : null, [where("serviceId", "==", serviceId), orderBy("createdAt", "asc")], [ready, serviceId]);
   const notes = useLiveCollection<{ note: string; actor: { name: string }; at?: { toDate(): Date } }>(ready && has("services.view") ? `serviceJobs/${serviceId}/internalNotes` : null, [orderBy("at", "desc")], [ready, serviceId]);
-  const staff = useLiveCollection<StaffProfile>(ready && has("services.assign") ? "staffProfiles" : null, [], [ready]);
+  const staff = useStaffProfiles<StaffProfile>(ready && has("services.assign") ? "staffProfiles" : null, [], [ready]);
   const items = useLiveCollection<InventoryItemDoc>(ready && has("inventory.view") ? "inventoryItems" : null, [where("active", "==", true)], [ready]);
   const settings = useLiveDoc<BusinessSettingsDoc>(ready ? "businessSettings/main" : null, [ready]);
   const gstBps = settings.data?.tax?.gstRateBps ?? 1800;

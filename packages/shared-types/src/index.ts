@@ -900,6 +900,10 @@ export interface RefurbishedListingDoc extends Audited {
   ramGb: number | null;
   storage: string | null;
   display: string | null;
+  graphics?: string | null;
+  batteryCondition?: string | null;
+  serialNumber?: string | null;
+  description?: string | null;
   grade: RefurbishedGrade;
   conditionNotes: string | null;
   pricePaise: Paise;
@@ -912,6 +916,12 @@ export interface RefurbishedListingDoc extends Audited {
   deleted?: boolean;
   /** Set when sold through Refurbished sales. */
   soldSaleId?: string | null;
+  /** Content approval workflow (see server content-workflow). */
+  workflow?: "draft" | "pending" | "approved" | "rejected";
+  createdByUid?: string | null;
+  createdByName?: string | null;
+  reviewNote?: string | null;
+  reviewedByName?: string | null;
 }
 
 /* ---------------------------- staff money entries --------------------------- */
@@ -967,6 +977,11 @@ export interface BlogPostDoc {
   createdAt: TimestampLike;
   updatedAt: TimestampLike;
   updatedBy: string;
+  workflow?: "draft" | "pending" | "approved" | "rejected";
+  createdByUid?: string | null;
+  createdByName?: string | null;
+  reviewNote?: string | null;
+  reviewedByName?: string | null;
 }
 
 /* --------------------------- dealer laptop sales ---------------------------- */
@@ -1183,6 +1198,13 @@ export interface MediaItemDoc extends Audited {
   thumbnailPath: string | null;
   displayOrder: number;
   active: boolean;
+  category?: string | null;
+  altText?: string | null;
+  workflow?: "draft" | "pending" | "approved" | "rejected";
+  createdByUid?: string | null;
+  createdByName?: string | null;
+  reviewNote?: string | null;
+  reviewedByName?: string | null;
 }
 
 /* -------------------------------- expenses ---------------------------------- */

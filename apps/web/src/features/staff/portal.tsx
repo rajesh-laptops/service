@@ -43,6 +43,7 @@ import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { AttendanceCheckInDialog } from "@/features/staff/attendance-camera";
 import { cn } from "@/lib/utils";
+import { QuickAccessCard, type QuickCardDef } from "@/features/admin/dashboard";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import {
@@ -234,6 +235,16 @@ export function StaffDashboard() {
   const activeCount = mine.filter((j) => !TERMINAL_STATUSES.includes(j.status)).length;
   const canCreateService = profile?.role === "admin" || Boolean(profile?.permissions?.includes("services.create"));
   const canInvoice = profile?.role === "admin" || Boolean(profile?.permissions?.includes("invoices.create"));
+  const canViewInvoices = profile?.role === "admin" || Boolean(profile?.permissions?.includes("invoices.view"));
+  // Same card as the admin dashboard's Invoices card (design, size, behaviour).
+  const invoicesCard: QuickCardDef = {
+    id: "invoices",
+    title: t("nav.items.invoices"),
+    href: canViewInvoices || canInvoice ? "/staff/invoices" : "/staff/invoices/new",
+    icon: ReceiptIcon,
+    tone: "success",
+    visible: canViewInvoices || canInvoice,
+  };
 
   const firstName = (profile?.displayName ?? "").split(" ")[0] ?? "";
   const greeting = t(greetingKeyFor(hourInBusinessTimezone(new Date(nowMs))));
@@ -241,7 +252,6 @@ export function StaffDashboard() {
 
   const quick = [
     { href: "/staff/customers", label: t("nav.items.customers"), icon: UsersIcon, tone: "bg-primary-soft text-primary", value: null, testId: "staff-customers" },
-    ...(canInvoice ? [{ href: "/staff/invoices", label: t("nav.items.invoices"), icon: ReceiptIcon, tone: "bg-warning-soft text-warning", value: null, testId: "staff-invoices" }] : []),
     { href: "/staff/history", label: t("nav.items.myHistory"), icon: HistoryIcon, tone: "bg-success-soft text-success", value: historyCount, testId: undefined },
   ];
 
@@ -274,6 +284,12 @@ export function StaffDashboard() {
           <ArrowRightIcon className="size-5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
         </span>
       </Link>
+
+      {invoicesCard.visible ? (
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t("nav.items.invoices")} data-testid="staff-invoices">
+          <QuickAccessCard card={invoicesCard} />
+        </section>
+      ) : null}
 
       {/* Availability (the header already has "Register a laptop", so it is not repeated here) */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

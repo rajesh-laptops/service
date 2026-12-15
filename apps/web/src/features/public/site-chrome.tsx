@@ -264,6 +264,7 @@ export function SiteFooter({ profile }: { profile: PublicProfile | null }) {
             <li><Link href="/gallery" className="transition-colors hover:text-white">{t("site.nav.gallery")}</Link></li>
             <li><Link href="/#google-reviews" className="transition-colors hover:text-white">{t("site.nav.reviews")}</Link></li>
             <li><Link href="/blog" className="transition-colors hover:text-white">{t("site.nav.blog")}</Link></li>
+            <li><Link href="/updates" className="transition-colors hover:text-white">Updates &amp; offers</Link></li>
             <li><Link href="/about" className="transition-colors hover:text-white">{t("site.nav.about")}</Link></li>
             <li><Link href="/contact" className="transition-colors hover:text-white">{t("site.nav.contact")}</Link></li>
           </ul>

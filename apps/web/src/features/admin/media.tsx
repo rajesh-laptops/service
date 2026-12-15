@@ -19,6 +19,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useReady } from "@/features/admin/operations";
+import { useContentRole, WorkflowActions, WorkflowBadge } from "@/features/content/workflow-ui";
+import { INSTAGRAM_PROFILE_URL } from "@/features/public/instagram-reels";
 import { runCommand } from "@/lib/api/client";
 import { useLiveCollection } from "@/lib/data/firestore-hooks";
 import { uploadFiles } from "@/lib/data/uploads";
@@ -29,10 +31,15 @@ import type { TranslationKey } from "@/lib/i18n/types";
 const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
 
-function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
+const GALLERY_CATEGORIES = ["Workshop", "Repairs", "Before & after", "Refurbished laptops", "Team", "Events"];
+
+function MediaEditorDialog({ existing, defaultType = "instagram" }: { existing?: MediaItemDoc; defaultType?: MediaItemDoc["type"] }) {
   const { t } = useI18n();
+  const { canPublish } = useContentRole();
   const [open, setOpen] = useState(false);
-  const [type, setType] = useState<MediaItemDoc["type"]>(existing?.type ?? "instagram");
+  const [type, setType] = useState<MediaItemDoc["type"]>(existing?.type ?? defaultType);
+  const [category, setCategory] = useState(existing?.category ?? "");
+  const [altText, setAltText] = useState(existing?.altText ?? "");
   const [title, setTitle] = useState(existing?.title ?? "");
   const [caption, setCaption] = useState(existing?.caption ?? "");
   const [instagramUrl, setInstagramUrl] = useState(existing?.instagramUrl ?? "");
@@ -48,7 +55,9 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
     if (nextOpen) {
-      setType(existing?.type ?? "instagram");
+      setType(existing?.type ?? defaultType);
+      setCategory(existing?.category ?? "");
+      setAltText(existing?.altText ?? "");
       setTitle(existing?.title ?? "");
       setCaption(existing?.caption ?? "");
       setInstagramUrl(existing?.instagramUrl ?? "");
@@ -93,6 +102,8 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
       type,
       title: title.trim(),
       caption: caption.trim() || undefined,
+      category: category.trim() || undefined,
+      altText: altText.trim() || undefined,
       instagramUrl: type === "instagram" ? instagramUrl.trim() : undefined,
       storagePath: storagePath.trim() || undefined,
       ...(type === "instagram" && coverPath.trim() ? { thumbnailPath: coverPath.trim() } : {}),
@@ -182,6 +193,23 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
               required
             />
           </div>
+          {type !== "instagram" ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-1.5">
+                <Label htmlFor="media-category">Category</Label>
+                <Input id="media-category" list="media-categories" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={40} placeholder="e.g. Workshop" />
+                <datalist id="media-categories">{GALLERY_CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
+              </div>
+              <div className="grid grid-cols-1 gap-1.5">
+                <Label htmlFor="media-alt">Alt text (describes the image)</Label>
+                <Input id="media-alt" value={altText} onChange={(e) => setAltText(e.target.value)} maxLength={160} placeholder="e.g. Technician replacing a laptop screen" />
+              </div>
+            </div>
+          ) : null}
+          {!canPublish ? <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">Saved as a draft. Submit it for approval — it appears on the website after a manager approves it.</p> : null}
+          {type === "instagram" ? (
+            <p className="rounded-lg bg-[#E1306C]/10 px-3 py-2 text-xs">This only adds the post to <strong>our website</strong>. Post it on Instagram (@rajesh_laptop_repairs) yourself first, then paste its link here.</p>
+          ) : null}
 
           {type === "instagram" ? (
             <div className="grid grid-cols-1 gap-1.5">
@@ -264,10 +292,12 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
                 onChange={(e) => setDisplayOrder(e.target.value)}
               />
             </div>
-            <label className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5 text-sm">
-              <span>{t("mediaAdmin.activeLabel")}</span>
-              <Switch checked={active} onCheckedChange={setActive} />
-            </label>
+            {canPublish ? (
+              <label className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5 text-sm">
+                <span>{t("mediaAdmin.activeLabel")}</span>
+                <Switch checked={active} onCheckedChange={setActive} />
+              </label>
+            ) : null}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -285,28 +315,81 @@ function MediaEditorDialog({ existing }: { existing?: MediaItemDoc }) {
   );
 }
 
-export function AdminMedia() {
-  const { t } = useI18n();
-  const { ready, has } = useReady();
-  const state = useLiveCollection<MediaItemDoc>(
-    ready && has("settings.manage") ? "mediaItems" : null,
-    [orderBy("displayOrder", "asc")],
-    [ready],
+/** Add several gallery photos at once — each becomes its own gallery item (optimised on upload). */
+function BulkPhotoUpload() {
+  const { canPublish } = useContentRole();
+  const [busy, setBusy] = useState<string | null>(null);
+  const onFiles = async (list: FileList | null) => {
+    const files = Array.from(list ?? []).slice(0, 20);
+    if (!files.length) return;
+    const key = (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, "");
+    let saved = 0;
+    let failed = 0;
+    try {
+      setBusy(`Uploading ${files.length} photo${files.length > 1 ? "s" : ""}…`);
+      const paths = await uploadFiles(files, `gallery/${key}`);
+      for (const [i, storagePath] of paths.entries()) {
+        setBusy(`Saving ${i + 1} of ${paths.length}…`);
+        const name = files[i]?.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 80) || `Photo ${i + 1}`;
+        const res = await runCommand("upsertMediaItem", { type: "photo", title: name, storagePath, displayOrder: 0, active: canPublish });
+        if (res.ok) saved += 1;
+        else failed += 1;
+      }
+      failed += files.length - paths.length;
+    } catch {
+      failed = files.length - saved;
+    } finally {
+      setBusy(null);
+    }
+    if (saved) toast.success(`${saved} photo${saved > 1 ? "s" : ""} added${canPublish ? "" : " as drafts — submit them for approval"}.`);
+    if (failed) toast.error(`${failed} photo${failed > 1 ? "s" : ""} could not be uploaded. Please try again.`);
+  };
+  return (
+    <Button asChild variant="outline" disabled={!!busy}>
+      <label className="cursor-pointer" data-testid="media-bulk-upload">
+        {busy ? <Loader2Icon className="size-4 animate-spin" /> : <UploadIcon className="size-4" />}
+        {busy ?? "Add many photos"}
+        <input type="file" multiple accept="image/*" className="sr-only" disabled={!!busy} onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
+      </label>
+    </Button>
   );
-  const canManage = has("settings.manage");
+}
+
+/**
+ * Website media. `only` shows just the gallery (photos/videos) or just Instagram entries — the
+ * staff portal has one screen for each. Instagram entries are shown newest first.
+ */
+export function AdminMedia({ only }: { only?: "gallery" | "instagram" } = {}) {
+  const { t } = useI18n();
+  const { ready } = useReady();
+  const { canAuthor, canPublish, uid } = useContentRole();
+  const all = useLiveCollection<MediaItemDoc>(
+    ready && canAuthor ? "mediaItems" : null,
+    [orderBy("displayOrder", "asc")],
+    [ready, canAuthor],
+  );
+  const state = all.data
+    ? { ...all, data: all.data.filter((m) => (only === "instagram" ? m.type === "instagram" : only === "gallery" ? m.type !== "instagram" : true)).sort((a, b) => (only === "instagram" ? ((b.createdAt as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0) - ((a.createdAt as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0) : 0)) }
+    : all;
+  const canManage = canAuthor;
+  const canEdit = (m: MediaItemDoc) => canPublish || ((m.createdByUid ?? (m as { createdBy?: string }).createdBy) === uid && !m.active && m.workflow !== "approved");
 
   return (
     <PortalPage
-      title={t("nav.items.mediaGallery")}
+      title={only === "instagram" ? "Instagram posts" : only === "gallery" ? "Gallery" : t("nav.items.mediaGallery")}
       description={t("mediaAdmin.description")}
       actions={
         <div className="flex flex-wrap gap-2">
+          {only === "instagram" ? (
+            <Button asChild variant="outline"><a href={INSTAGRAM_PROFILE_URL} target="_blank" rel="noopener noreferrer"><ExternalLinkIcon className="size-4" /> Open @rajesh_laptop_repairs</a></Button>
+          ) : null}
           <Button asChild variant="outline">
             <Link href="/gallery" target="_blank">
               <ExternalLinkIcon className="size-4" /> {t("mediaAdmin.viewPublic")}
             </Link>
           </Button>
-          {canManage ? <MediaEditorDialog /> : null}
+          {canManage && only !== "instagram" ? <BulkPhotoUpload /> : null}
+          {canManage ? <MediaEditorDialog defaultType={only === "gallery" ? "photo" : "instagram"} /> : null}
         </div>
       }
     >
@@ -366,9 +449,10 @@ export function AdminMedia() {
             id: "active",
             header: t("common.status"),
             cell: (m) => (
-              <Badge tone={m.active ? "success" : "neutral"}>
-                {m.active ? t("mediaAdmin.published") : t("mediaAdmin.hidden")}
-              </Badge>
+              <div className="flex flex-col items-start gap-1">
+                <WorkflowBadge doc={m} live={m.active} />
+                {m.createdByName ? <span className="text-[11px] text-muted-foreground">by {m.createdByName}</span> : null}
+              </div>
             ),
             value: (m) => (m.active ? "published" : "hidden"),
           },
@@ -377,9 +461,10 @@ export function AdminMedia() {
             header: t("common.actions"),
             cell: (m) =>
               canManage ? (
-                <div className="flex items-center gap-1">
-                  <MediaEditorDialog existing={m} />
-                  <ActionDialog
+                <div className="flex flex-wrap items-center gap-1">
+                  <WorkflowActions type={m.type === "instagram" ? "instagram" : "gallery"} doc={m} live={m.active} compact />
+                  {canEdit(m) ? <MediaEditorDialog existing={m} /> : null}
+                  {canEdit(m) ? <ActionDialog
                     command="deleteMediaItem"
                     title={t("mediaAdmin.deleteTitle")}
                     description={t("mediaAdmin.deleteConfirm", { title: m.title })}
@@ -389,7 +474,7 @@ export function AdminMedia() {
                     extra={{ mediaId: m.id }}
                     success={t("mediaAdmin.deleted")}
                     fields={[]}
-                  />
+                  /> : null}
                 </div>
               ) : null,
           },

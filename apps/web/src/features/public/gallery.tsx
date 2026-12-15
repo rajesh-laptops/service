@@ -142,7 +142,7 @@ export function MediaGalleryGrid({ items, bucket }: { items: MediaItemDoc[]; buc
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={mediaUrl}
-                        alt={item.title}
+                        alt={item.altText || item.title}
                         loading="lazy"
                         className="size-full object-cover transition-transform duration-300 group-hover/btn:scale-[1.03]"
                       />
@@ -180,7 +180,7 @@ export function MediaGalleryGrid({ items, bucket }: { items: MediaItemDoc[]; buc
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={activePhoto.url}
-                  alt={activePhoto.item.title}
+                  alt={activePhoto.item.altText || activePhoto.item.title}
                   className="max-h-[70dvh] w-full object-contain"
                 />
                 {photos.length > 1 ? (

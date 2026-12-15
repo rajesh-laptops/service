@@ -72,7 +72,7 @@ export function AdminPayments() {
 
 /* ================================ invoices ================================= */
 
-export function AdminInvoices({ embedded = false }: { embedded?: boolean } = {}) {
+export function AdminInvoices({ embedded = false, serviceHref = (id: string) => `/admin/services/${id}` }: { embedded?: boolean; serviceHref?: (serviceId: string) => string } = {}) {
   const { t, locale } = useI18n();
   const { ready } = useReady();
   const state = useLiveCollection<InvoiceDoc>(ready ? "invoices" : null, [orderBy("createdAt", "desc")], [ready]);
@@ -88,7 +88,7 @@ export function AdminInvoices({ embedded = false }: { embedded?: boolean } = {})
             id: "service",
             header: t("fields.serviceId"),
             cell: (i) => (
-              <Link href={`/admin/services/${i.serviceId}`} className="font-mono text-xs text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
+              <Link href={serviceHref(i.serviceId)} className="font-mono text-xs text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
                 {i.serviceCode}
               </Link>
             ),

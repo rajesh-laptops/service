@@ -6,8 +6,8 @@ import { saveBlogPostSchema, toFieldErrors } from "@lsc/validation";
 import { orderBy } from "firebase/firestore";
 import { ArrowLeftIcon, ExternalLinkIcon, ImagePlusIcon, Loader2Icon, NewspaperIcon, PlusIcon, SaveIcon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { CommandButton } from "@/components/app/action-dialog";
 import { LiveTable } from "@/components/app/live-table";
@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Textarea, inputClassName } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth-provider";
+import { ArticleBody } from "@/features/blog/article";
+import { useContentRole, WorkflowActions, WorkflowBadge } from "@/features/content/workflow-ui";
 import { useCommand } from "@/hooks/use-command";
 import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { uploadFiles, validateUpload } from "@/lib/data/uploads";
@@ -30,9 +32,17 @@ import { formatDate } from "@/lib/utils/format";
 
 type Row = BlogPostDoc & { id: string };
 
+/** Admin and staff share these screens; links follow the current portal. */
+function useBlogBase() {
+  const path = usePathname() ?? "";
+  return path.startsWith("/staff") ? "/staff/blog" : "/admin/blog";
+}
+
 export function AdminBlog() {
   const { t, locale } = useI18n();
   const router = useRouter();
+  const base = useBlogBase();
+  const { canPublish } = useContentRole();
   const state = useLiveCollection<Row>("blogPosts", [orderBy("updatedAt", "desc")], [], 500);
   return (
     <PortalPage
@@ -40,7 +50,7 @@ export function AdminBlog() {
       description={t("blog.admin.description")}
       actions={
         <Button asChild>
-          <Link href="/admin/blog/new"><PlusIcon /> {t("blog.admin.new")}</Link>
+          <Link href={`${base}/new`}><PlusIcon /> {t("blog.admin.new")}</Link>
         </Button>
       }
     >
@@ -49,13 +59,15 @@ export function AdminBlog() {
         state={state}
         csvName="blog-posts"
         searchText={(p) => `${p.title} ${p.slug} ${p.tags?.join(" ") ?? ""}`}
-        statusFilter={{ label: t("common.status"), options: [{ value: "DRAFT", label: t("blog.admin.status.DRAFT") }, { value: "PUBLISHED", label: t("blog.admin.status.PUBLISHED") }], get: (p) => p.status }}
-        onRowClick={(p) => router.push(`/admin/blog/${p.id}`)}
+        statusFilter={{ label: t("common.status"), options: [{ value: "DRAFT", label: t("blog.admin.status.DRAFT") }, { value: "PENDING", label: "Waiting for approval" }, { value: "PUBLISHED", label: t("blog.admin.status.PUBLISHED") }, { value: "ARCHIVED", label: "Archived" }], get: (p) => (p.workflow === "pending" ? "PENDING" : p.status) }}
+        onRowClick={(p) => router.push(`${base}/${p.id}`)}
         empty={{ icon: NewspaperIcon, title: t("blog.admin.empty") }}
         columns={[
           { id: "title", header: t("blog.admin.titleField"), cell: (p) => <span className="font-medium">{p.title}</span>, value: (p) => p.title, sortable: true },
           { id: "category", header: t("blog.admin.category"), cell: (p) => t(`blog.categories.${p.category}` as TranslationKey), value: (p) => p.category },
-          { id: "status", header: t("common.status"), cell: (p) => <Badge tone={p.status === "PUBLISHED" ? "success" : "neutral"}>{t(`blog.admin.status.${p.status}` as TranslationKey)}</Badge>, value: (p) => p.status },
+          { id: "status", header: t("common.status"), cell: (p) => <div className="flex flex-col items-start gap-1"><WorkflowBadge doc={p} live={p.status === "PUBLISHED"} />{p.status === "ARCHIVED" ? <Badge tone="outline">Archived</Badge> : null}</div>, value: (p) => p.status },
+          { id: "author", header: "Author", cell: (p) => p.createdByName ?? p.authorName ?? "—", value: (p) => p.createdByName ?? p.authorName ?? "" },
+          ...(canPublish ? [{ id: "review", header: "", cell: (p: Row) => <div onClick={(e) => e.stopPropagation()}><WorkflowActions type="blog" doc={p} live={p.status === "PUBLISHED"} compact /></div> }] : []),
           { id: "updated", header: t("blog.admin.updated", { date: "" }).trim(), cell: (p) => (p.updatedAt ? formatDate(p.updatedAt.toDate(), locale) : "…"), value: (p) => p.updatedAt?.toMillis?.() ?? 0, sortable: true },
         ]}
       />
@@ -73,6 +85,23 @@ const slugify = (s: string) =>
     .slice(0, 90)
     .replace(/-+$/g, "");
 
+/** Insert Markdown-style formatting around the selection in the content box. */
+function FormatToolbar({ onInsert }: { onInsert: (before: string, after?: string, block?: boolean) => void }) {
+  const btn = (label: string, title: string, fn: () => void) => (
+    <Button type="button" size="sm" variant="ghost" className="h-8 px-2 font-semibold" title={title} aria-label={title} onClick={fn}>{label}</Button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-0.5 rounded-md border border-border bg-muted/40 p-0.5" role="toolbar" aria-label="Formatting" data-testid="blog-toolbar">
+      {btn("H", "Heading", () => onInsert("## ", "", true))}
+      {btn("B", "Bold", () => onInsert("**", "**"))}
+      {btn("I", "Italic", () => onInsert("_", "_"))}
+      {btn("•", "Bullet list", () => onInsert("- ", "", true))}
+      {btn("1.", "Numbered list", () => onInsert("1. ", "", true))}
+      {btn("🔗", "Link", () => onInsert("[", "](https://)"))}
+    </div>
+  );
+}
+
 export function AdminBlogEditor({ postId }: { postId?: string }) {
   const { t } = useI18n();
   const doc = useLiveDoc<Row>(postId ? `blogPosts/${postId}` : null, [postId]);
@@ -85,6 +114,25 @@ function Editor({ post }: { post: Row | null }) {
   const { t } = useI18n();
   const router = useRouter();
   const { profile } = useAuth();
+  const base = useBlogBase();
+  const { canPublish } = useContentRole();
+  const [preview, setPreview] = useState(false);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const insert = (before: string, after = "", block = false) => {
+    const el = contentRef.current;
+    const v = f.content;
+    const start = el?.selectionStart ?? v.length;
+    const end = el?.selectionEnd ?? v.length;
+    const sel = v.slice(start, end);
+    const lead = block && start > 0 && v[start - 1] !== "\n" ? "\n" : "";
+    const next = `${v.slice(0, start)}${lead}${before}${sel}${after}${v.slice(end)}`;
+    set("content", next);
+    requestAnimationFrame(() => {
+      el?.focus();
+      const pos = start + lead.length + before.length + sel.length;
+      el?.setSelectionRange(pos, pos);
+    });
+  };
   const [f, setF] = useState(() => ({
     title: post?.title ?? "",
     slug: post?.slug ?? "",
@@ -135,7 +183,7 @@ function Editor({ post }: { post: Row | null }) {
       return notifyApiError(t, res.error);
     }
     toast.success(t("blog.admin.saved"));
-    if (!post) router.replace(`/admin/blog/${res.data.postId}`);
+    if (!post) router.replace(`${base}/${res.data.postId}`);
   };
 
   const onCover = async (file: File | undefined) => {
@@ -166,7 +214,7 @@ function Editor({ post }: { post: Row | null }) {
       title={post ? t("blog.admin.edit") : t("blog.admin.new")}
       actions={
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="ghost" size="sm"><Link href="/admin/blog"><ArrowLeftIcon /> {t("blog.admin.back")}</Link></Button>
+          <Button asChild variant="ghost" size="sm"><Link href={base}><ArrowLeftIcon /> {t("blog.admin.back")}</Link></Button>
           {post?.status === "PUBLISHED" ? <Button asChild variant="outline" size="sm"><Link href={`/blog/${post.slug}`} target="_blank"><ExternalLinkIcon /> {t("blog.admin.view")}</Link></Button> : null}
         </div>
       }
@@ -177,23 +225,36 @@ function Editor({ post }: { post: Row | null }) {
             {field("title", t("blog.admin.titleField"), <Input id="blog-title" value={f.title} maxLength={140} onChange={(e) => set("title", e.target.value)} />)}
             {field("slug", t("blog.admin.slug"), <Input id="blog-slug" value={f.slug} maxLength={90} onChange={(e) => setF((s) => ({ ...s, slug: slugify(e.target.value), slugTouched: true }))} />, t("blog.admin.slugHint"))}
             {field("excerpt", t("blog.admin.excerpt"), <Textarea id="blog-excerpt" rows={2} maxLength={300} value={f.excerpt} onChange={(e) => set("excerpt", e.target.value)} />, t("blog.admin.excerptHint"))}
-            {field("content", t("blog.admin.content"), <Textarea id="blog-content" rows={20} value={f.content} onChange={(e) => set("content", e.target.value)} className="font-mono text-sm" />, t("blog.admin.contentHint"))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FormatToolbar onInsert={insert} />
+              <Button type="button" size="sm" variant={preview ? "default" : "outline"} onClick={() => setPreview((p) => !p)} data-testid="blog-preview-toggle">{preview ? "Back to editing" : "Preview"}</Button>
+            </div>
+            {preview ? (
+              <div className="rounded-xl border border-border p-4" data-testid="blog-preview">
+                <h1 className="text-2xl font-semibold">{f.title || "Untitled"}</h1>
+                {f.excerpt ? <p className="mt-2 text-muted-foreground">{f.excerpt}</p> : null}
+                <div className="prose mt-4 max-w-none"><ArticleBody content={f.content} /></div>
+              </div>
+            ) : (
+              field("content", t("blog.admin.content"), <Textarea ref={contentRef} id="blog-content" rows={20} value={f.content} onChange={(e) => set("content", e.target.value)} className="font-mono text-sm" />, t("blog.admin.contentHint"))
+            )}
           </CardContent>
         </Card>
         <div className="space-y-4">
           <Card>
             <CardContent className="space-y-3 pt-6">
-              {post ? <Badge tone={post.status === "PUBLISHED" ? "success" : "neutral"}>{t(`blog.admin.status.${post.status}` as TranslationKey)}</Badge> : null}
+              {post ? <WorkflowBadge doc={post} live={post.status === "PUBLISHED"} /> : <p className="text-xs text-muted-foreground">{canPublish ? "Save, then publish when ready." : "Save as a draft, then submit it for approval."}</p>}
               <Button className="w-full" onClick={() => void onSave()} disabled={save.pending || uploading} data-testid="blog-save">
                 {save.pending ? <Loader2Icon className="animate-spin" /> : <SaveIcon />} {t("common.save")}
               </Button>
-              {post ? (
+              {post && canPublish ? (
                 post.status === "PUBLISHED" ? (
-                  <CommandButton command="setBlogPostStatus" input={{ postId: post.id, status: "DRAFT" }} label={t("blog.admin.unpublish")} success={t("blog.admin.done")} />
+                  <CommandButton command="setBlogPostStatus" input={{ postId: post.id, status: "ARCHIVED" }} label="Unpublish (archive)" success={t("blog.admin.done")} />
                 ) : (
                   <CommandButton command="setBlogPostStatus" input={{ postId: post.id, status: "PUBLISHED" }} label={t("blog.admin.publish")} success={t("blog.admin.done")} testId="blog-publish" />
                 )
               ) : null}
+              {post ? <WorkflowActions type="blog" doc={post} live={post.status === "PUBLISHED"} /> : null}
               {post && profile?.role === "admin" ? (
                 <Button variant="ghost" className="w-full text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
                   <Trash2Icon /> {t("blog.admin.delete")}
@@ -246,7 +307,7 @@ function Editor({ post }: { post: Row | null }) {
           destructive
           onConfirm={async () => {
             const res = await del.run({ postId: post.id });
-            if (res.ok) router.replace("/admin/blog");
+            if (res.ok) router.replace(base);
           }}
         />
       ) : null}

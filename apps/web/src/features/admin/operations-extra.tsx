@@ -35,7 +35,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { BRANDS_CATALOG, SERVICES_CATALOG } from "@/config/services-catalog";
 import { ServicesTable, useReady } from "@/features/admin/operations";
-import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
+import { useLiveCollection, useStaffProfiles, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { formatDate, formatPhone, toBusinessDateKey } from "@/lib/utils/format";
@@ -56,7 +56,7 @@ export function AdminAnalytics() {
   );
   const jobs = useLiveCollection<ServiceJobDoc>(ready && canView ? "serviceJobs" : null, [orderBy("updatedAt", "desc")], [ready, canView], 250);
   const expenses = useLiveCollection<ExpenseDoc>(ready && canView ? "expenses" : null, [orderBy("date", "desc")], [ready, canView], 200);
-  const staff = useLiveCollection<StaffProfile>(ready && canView ? "staffProfiles" : null, [], [ready, canView], 100);
+  const staff = useStaffProfiles<StaffProfile>(ready && canView ? "staffProfiles" : null, [], [ready, canView], 100);
 
   const days = useMemo(() => daily.data ?? [], [daily.data]);
   const total30dRevenuePaise = days.reduce((a, d) => a + (d.collectedPaise ?? 0) - (d.refundedPaise ?? 0), 0);

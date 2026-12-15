@@ -6,6 +6,8 @@ import {
   listPublicMedia,
   listPublicRefurbished,
   listPublicReviews,
+  listPublicSitePosts,
+  type PublicSitePost,
 } from "@lsc/server";
 import { createLogger } from "@/lib/logging";
 import { getOrFetchPublic } from "./cache";
@@ -79,3 +81,14 @@ export const loadPublicMedia = cache(async (): Promise<PublicMedia> => {
 });
 
 
+
+/** Published promotional posts (repair updates, offers, refurbished promos, announcements). */
+export const loadPublicPosts = cache(async (): Promise<PublicSitePost[]> => {
+  if (!isAdminConfigured()) return [];
+  try {
+    return await getOrFetchPublic("public:posts", () => listPublicSitePosts(), { ttlMs: 60_000, staleMs: 600_000, timeoutMs: 4_000 });
+  } catch (error) {
+    log.warn("posts.load_failed", { error: error instanceof Error ? error.message : String(error) });
+    return [];
+  }
+});

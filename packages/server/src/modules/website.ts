@@ -5,6 +5,7 @@ import { COLLECTIONS } from "@lsc/constants";
 import type { BlogPostDoc, CustomerReviewDoc } from "@lsc/shared-types";
 import type { blogPostRefSchema, moderateCustomerReviewSchema, saveBlogPostSchema, setBlogPostStatusSchema, submitCustomerReviewSchema, z } from "@lsc/validation";
 import { FieldValue, type Timestamp } from "firebase-admin/firestore";
+import { assertCanEdit, newWorkflowFields, requireAuthor, requirePublisher } from "./content-workflow";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
 import { deterministicId, sha256 } from "../crypto";
@@ -143,6 +144,7 @@ const posts = () => db().collection(COLLECTIONS.blogPosts);
 
 /** Create or update a post. Slugs are unique; a published post stays published when edited. */
 export async function saveBlogPost(ctx: CommandContext, input: z.output<typeof saveBlogPostSchema>) {
+  requireAuthor(ctx);
   const actor = actorOf(ctx);
   const clash = await posts().where("slug", "==", input.slug).limit(2).get();
   if (clash.docs.some((d) => d.id !== input.postId)) {
@@ -152,23 +154,25 @@ export async function saveBlogPost(ctx: CommandContext, input: z.output<typeof s
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (input.postId && !snap.exists) throw notFound("Post");
+    if (snap.exists) assertCanEdit(ctx, "blog", snap.data()!);
     const { postId: _ignored, ...data } = input;
     const fields = { ...data, coverAlt: data.coverAlt ?? null, seoTitle: data.seoTitle ?? null, seoDescription: data.seoDescription ?? null, tags: [...new Set(data.tags)], updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid };
-    if (snap.exists) tx.update(ref, fields);
-    else tx.create(ref, { ...fields, id: ref.id, status: "DRAFT", publishedAt: null, authorName: actor.name, createdAt: FieldValue.serverTimestamp() });
+    if (snap.exists) tx.update(ref, { ...fields, ...(snap.get("workflow") === "rejected" ? { workflow: "draft" } : {}) });
+    else tx.create(ref, { ...fields, id: ref.id, status: "DRAFT", authorName: actor.name, createdAt: FieldValue.serverTimestamp(), ...newWorkflowFields(ctx, false) });
     writeAudit(tx, { action: snap.exists ? "blog.update" : "blog.create", actor, targetType: "blogPost", targetId: ref.id, summary: input.title, requestId: ctx.requestId });
     return { postId: ref.id };
   });
 }
 
 export async function setBlogPostStatus(ctx: CommandContext, input: z.output<typeof setBlogPostStatusSchema>) {
+  requirePublisher(ctx);
   const actor = actorOf(ctx);
   const ref = posts().doc(input.postId);
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound("Post");
     const publish = input.status === "PUBLISHED";
-    tx.update(ref, { status: input.status, ...(publish && !snap.get("publishedAt") ? { publishedAt: FieldValue.serverTimestamp() } : {}), updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    tx.update(ref, { status: input.status, ...(publish ? { workflow: "approved", publishedBy: actor.uid, ...(!snap.get("publishedAt") ? { publishedAt: FieldValue.serverTimestamp() } : {}) } : {}), updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
     writeAudit(tx, { action: publish ? "blog.publish" : "blog.unpublish", actor, targetType: "blogPost", targetId: ref.id, summary: String(snap.get("title")), requestId: ctx.requestId });
     return { postId: ref.id, status: input.status };
   });

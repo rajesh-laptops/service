@@ -103,7 +103,7 @@ export function applyTransition(
   bumpSummary(tx, serviceStatusDelta(from, to));
   if (job.assignedTechnicianId) {
     const delta = (isServiceActive(to) ? 1 : 0) - (isServiceActive(from) ? 1 : 0);
-    if (delta !== 0) tx.set(db().collection(COLLECTIONS.staffProfiles).doc(job.assignedTechnicianId), { activeJobs: inc(delta) }, { merge: true });
+    if (delta !== 0 && hasStaffProfile(job as { assignedTechnicianRole?: string | null })) tx.set(db().collection(COLLECTIONS.staffProfiles).doc(job.assignedTechnicianId), { activeJobs: inc(delta) }, { merge: true });
   }
   if (job.source.type === "dealer" && job.source.refId) {
     tx.update(db().collection(COLLECTIONS.dealerSubmissions).doc(job.source.refId), { serviceStatus: to, updatedAt: FieldValue.serverTimestamp() });
@@ -241,20 +241,29 @@ async function readTechnician(tx: Transaction, uid: string | undefined) {
   if (!snap.exists || !["staff", "admin"].includes(snap.get("role") as string) || snap.get("status") !== "active") {
     throw new AppError("BUSINESS_RULE", "Select an active technician.", { rule: "INVALID_TECHNICIAN" });
   }
-  return { uid, name: snap.get("displayName") as string };
+  return { uid, name: snap.get("displayName") as string, role: snap.get("role") as "staff" | "admin" };
 }
 
-function assignInTx(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc, tech: { uid: string; name: string }, actor: Actor): ServiceJobDoc {
-  if (job.assignedTechnicianId && isServiceActive(job.status)) {
+/**
+ * Only staff members have a staff profile. An admin can also take a repair, but writing the job
+ * counter for them would create an empty `staffProfiles` record (no name/status) that then shows
+ * up — and used to break — the staff and attendance screens.
+ */
+function hasStaffProfile(job: { assignedTechnicianRole?: string | null }): boolean {
+  return job.assignedTechnicianRole !== "admin";
+}
+
+function assignInTx(tx: Transaction, ref: DocumentReference, job: ServiceJobDoc, tech: { uid: string; name: string; role?: "staff" | "admin" }, actor: Actor): ServiceJobDoc {
+  if (job.assignedTechnicianId === tech.uid) return job; // already assigned: no duplicate counters or messages
+  if (job.assignedTechnicianId && isServiceActive(job.status) && hasStaffProfile(job as { assignedTechnicianRole?: string | null })) {
     tx.set(db().collection(COLLECTIONS.staffProfiles).doc(job.assignedTechnicianId), { activeJobs: inc(-1) }, { merge: true });
   }
-  if (job.assignedTechnicianId === tech.uid) return job; // already assigned: no duplicate counters or messages
-  if (isServiceActive(job.status)) tx.set(db().collection(COLLECTIONS.staffProfiles).doc(tech.uid), { activeJobs: inc(1), lastAssignedAt: FieldValue.serverTimestamp() }, { merge: true });
-  tx.update(ref, { assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name, updatedAt: FieldValue.serverTimestamp() });
+  if (isServiceActive(job.status) && tech.role !== "admin") tx.set(db().collection(COLLECTIONS.staffProfiles).doc(tech.uid), { activeJobs: inc(1), lastAssignedAt: FieldValue.serverTimestamp() }, { merge: true });
+  tx.update(ref, { assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name, assignedTechnicianRole: tech.role ?? null, updatedAt: FieldValue.serverTimestamp() });
   const previous = job.assignedTechnicianName;
   addTimeline(tx, job, { type: "assignment", message: previous ? `Transferred from ${previous} to ${tech.name}` : `Assigned to ${tech.name}`, visibility: "internal", actor });
   notifyInApp(tx, { recipientUid: tech.uid, title: `New job ${job.code}`, body: `${job.laptop.brand} ${job.laptop.model} — ${problemSummary(job.problems, job.problemDescription).slice(0, 80)}`, link: `/staff/job-details/${job.id}` });
-  return { ...job, assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name };
+  return { ...job, assignedTechnicianId: tech.uid, assignedTechnicianName: tech.name, assignedTechnicianRole: tech.role ?? null } as ServiceJobDoc;
 }
 
 /** The single service-creation path for converted bookings and dealer submissions. */

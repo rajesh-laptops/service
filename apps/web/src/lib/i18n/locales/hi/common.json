@@ -188,7 +188,13 @@
       "repairHistory": "रिपेयर इतिहास",
       "digitalProfile": "डिजिटल प्रोफ़ाइल",
       "offers": "ऑफ़र और प्रमोशन",
-      "qrStudio": "QR स्टूडियो"
+      "qrStudio": "QR स्टूडियो",
+      "websitePosts": "पोस्ट",
+      "gallery": "गैलरी",
+      "instagramPosts": "इंस्टाग्राम पोस्ट",
+      "contentReview": "कंटेंट स्वीकृति",
+      "mySubmissions": "मेरे सबमिशन",
+      "websiteContent": "वेबसाइट कंटेंट"
     }
   },
   "shell": {
@@ -1126,7 +1132,8 @@
     "settings": "सेटिंग्स",
     "users": "यूज़र",
     "audit": "ऑडिट",
-    "sales": "रिफर्बिश्ड बिक्री"
+    "sales": "रिफर्बिश्ड बिक्री",
+    "content": "वेबसाइट कंटेंट"
   },
   "permissions": {
     "dashboard_view": "डैशबोर्ड देखें",
@@ -1163,7 +1170,9 @@
     "users_manage": "यूज़र प्रबंधित करें",
     "audit_view": "ऑडिट लॉग देखें",
     "sales_view": "रिफर्बिश्ड बिक्री देखें",
-    "sales_create": "रिफर्बिश्ड बिक्री दर्ज करें"
+    "sales_create": "रिफर्बिश्ड बिक्री दर्ज करें",
+    "content_create": "वेबसाइट कंटेंट बनाएं (ड्राफ्ट)",
+    "content_publish": "वेबसाइट कंटेंट स्वीकृत व प्रकाशित करें (मैनेजर)"
   },
   "dealers": {
     "description": "डीलर पार्टनर, सबमिशन और खाता लेजर।",

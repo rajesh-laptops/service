@@ -25,7 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommand } from "@/hooks/use-command";
-import { useLiveCollection } from "@/lib/data/firestore-hooks";
+import { useLiveCollection, useStaffProfiles } from "@/lib/data/firestore-hooks";
 import { WhatsAppGlyph } from "@/features/repairs/whatsapp";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -237,7 +237,7 @@ export function AdminStaff() {
   const { ready, has } = useReady();
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
-  const state = useLiveCollection<StaffProfile>(ready ? "staffProfiles" : null, [orderBy("createdAt", "desc")], [ready]);
+  const state = useStaffProfiles<StaffProfile>(ready ? "staffProfiles" : null, [orderBy("createdAt", "desc")], [ready]);
   const [inviteModal, setInviteModal] = useState<InviteModalState | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const allStaff = state.data ?? [];
@@ -653,7 +653,7 @@ function SubmissionReview({ sub, onClose }: { sub: DealerSubmissionDoc & { id: s
   const { ready, has } = useReady();
   const manage = has("dealers.manage");
   const canReadStaff = manage && (has("services.assign") || has("staff.view") || has("services.create"));
-  const staff = useLiveCollection<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
+  const staff = useStaffProfiles<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
   const o = useOptions();
   void o;
   return (
@@ -799,7 +799,7 @@ export function AdminAttendance() {
 
   const day = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", "==", date)], [ready, date]);
   const leaves = useLiveCollection<LeaveRequestDoc>(ready ? "leaveRequests" : null, [orderBy("createdAt", "desc")], [ready], 100);
-  const staff = useLiveCollection<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
+  const staff = useStaffProfiles<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
   const sharedPolicy = useAttendancePolicy(ready);
   const policy = sharedPolicy.policy;
 
@@ -808,7 +808,7 @@ export function AdminAttendance() {
       [...(staff.data ?? [])].sort((a, b) => {
         const aActive = a.status === "active" ? 0 : 1;
         const bActive = b.status === "active" ? 0 : 1;
-        return aActive !== bActive ? aActive - bActive : a.name.localeCompare(b.name);
+        return aActive !== bActive ? aActive - bActive : (a.name ?? "").localeCompare(b.name ?? "");
       }),
     [staff.data],
   );
@@ -826,13 +826,13 @@ export function AdminAttendance() {
     for (const s of sortedStaff) {
       if (s.status === "active" || byStaff.has(s.id)) {
         seen.add(s.id);
-        people.push({ id: s.id, name: s.name });
+        people.push({ id: s.id, name: s.name || "Staff member" });
       }
     }
     for (const r of records) {
       if (!seen.has(r.staffId)) {
         seen.add(r.staffId);
-        people.push({ id: r.staffId, name: r.staffName });
+        people.push({ id: r.staffId, name: r.staffName || "Staff member" });
       }
     }
 
@@ -857,7 +857,7 @@ export function AdminAttendance() {
         const order = (s: string) =>
           s === "in_progress" ? 0 : s === "present" ? 1 : s === "half_day" ? 2 : s === "upcoming" ? 3 : s === "leave" ? 4 : s === "absent" ? 5 : 6;
         const diff = order(a.evaluation.status) - order(b.evaluation.status);
-        return diff !== 0 ? diff : a.staffName.localeCompare(b.staffName);
+        return diff !== 0 ? diff : (a.staffName ?? "").localeCompare(b.staffName ?? "");
       });
   }, [day.data, leaves.data, sortedStaff, date, todayKey, policy, currentMinute]);
 

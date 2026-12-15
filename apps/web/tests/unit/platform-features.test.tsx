@@ -63,7 +63,9 @@ describe("website reviews and blog", () => {
     expect(saveBlogPostSchema.safeParse({ ...post, content: "too short" }).success).toBe(false);
     expect(saveBlogPostSchema.safeParse({ ...post, coverImage: "javascript:alert(1)" }).success).toBe(false);
     expect(COMMANDS.deleteBlogPost!.access).toEqual({ kind: "user", roles: ["admin"] });
-    expect(COMMANDS.setBlogPostStatus!.access).toMatchObject({ permission: "settings.manage" });
+    // Any staff member reaches the command; the handler then requires a manager (content.publish /
+    // settings.manage) — see content-workflow.test.ts.
+    expect(COMMANDS.setBlogPostStatus!.access).toMatchObject({ kind: "user" });
   });
   it("renders articles as text — headings, lists, bold and links — never raw HTML", () => {
     const { container } = render(<ArticleBody content={"## Clean the fan\n\nUse **compressed air** and see [our service](/services).\n\n- Switch off\n- Unplug\n\n<script>alert(1)</script>"} />);
@@ -104,7 +106,7 @@ describe("rules and navigation for the new modules", () => {
     // Staff can read their own not-yet-created attendance record (keeps the check-in card live).
     expect(rules).toContain("resource == null && id.matches('^' + uid() + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$')");
     expect(rules).toMatch(/match \/customerReviews\/\{id\} \{\s+allow read: if staffCan\('settings\.manage'\);/);
-    expect(rules).toMatch(/match \/blogPosts\/\{id\} \{\s+allow read: if resource\.data\.status == 'PUBLISHED' \|\| staffCan\('settings\.manage'\);/);
+    expect(rules).toMatch(/match \/blogPosts\/\{id\} \{\s+allow read: if resource\.data\.status == 'PUBLISHED' \|\| staffCan\('settings\.manage'\) \|\| staffCan\('content\.create'\) \|\| staffCan\('content\.publish'\);\s+allow create, update, delete: if false;/);
   });
   it("adds money entries for staff and admins, and the blog for website managers", () => {
     expect(flattenNav(NAVIGATION.staff).some((i) => i.href === "/staff/money")).toBe(true);

@@ -10,7 +10,10 @@ import {
   FileTextIcon,
   FlaskConicalIcon,
   HistoryIcon,
+  ClipboardCheckIcon,
   ImagesIcon,
+  InstagramIcon,
+  MegaphoneIcon,
   IndianRupeeIcon,
   KeyRoundIcon,
   LaptopIcon,
@@ -59,6 +62,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Staff only see items they hold the permission for (usability only — the server enforces). */
   permission?: Permission;
+  /** Alternatively: shown when the user holds any one of these (e.g. content authors or managers). */
+  anyPermission?: Permission[];
   /** Related screens grouped under this item (shown nested in the sidebar). */
   children?: NavItem[];
 }
@@ -68,6 +73,10 @@ export interface NavGroup {
   labelKey: TranslationKey;
   items: NavItem[];
 }
+
+/** Website content (staff authors draft, managers approve) — visible to either. */
+const CONTENT_ROLES: Permission[] = ["content.create", "content.publish", "settings.manage"];
+const c = (id: string, href: string, icon: LucideIcon, children?: NavItem[]): NavItem => ({ ...i(id, href, icon, undefined, children), anyPermission: CONTENT_ROLES });
 
 const g = (key: string, items: NavItem[]): NavGroup => ({ key, labelKey: `nav.groups.${key}` as TranslationKey, items });
 const i = (id: string, href: string, icon: LucideIcon, permission?: Permission, children?: NavItem[]): NavItem => ({
@@ -123,6 +132,8 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
         i("refurbished", "/admin/refurbished", LaptopIcon, "inventory.view"),
         i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
         i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),
+        i("websitePosts", "/admin/posts", MegaphoneIcon, "settings.manage"),
+        i("contentReview", "/admin/content-review", ClipboardCheckIcon, "settings.manage"),
         i("digitalProfile", "/admin/digital-profile", QrCodeIcon, "settings.manage"),
         i("qrStudio", "/admin/qr-studio", ScanQrCodeIcon, "settings.manage"),
       ]),
@@ -145,6 +156,13 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("payments", "/staff/payments", IndianRupeeIcon, "payments.create"),
       i("invoices", "/staff/invoices", ReceiptIcon, "invoices.create"),
       i("attendance", "/staff/attendance", UserCheckIcon),
+      c("websiteContent", "/staff/content", ClipboardCheckIcon, [
+        c("refurbished", "/staff/refurbished", LaptopIcon),
+        c("blog", "/staff/blog", NewspaperIcon),
+        c("websitePosts", "/staff/posts", MegaphoneIcon),
+        c("gallery", "/staff/gallery", ImagesIcon),
+        c("instagramPosts", "/staff/instagram", InstagramIcon),
+      ]),
       i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon)]),
     ]),
   ],
@@ -185,7 +203,9 @@ export function flattenNav(nav: NavGroup[]): NavItem[] {
 
 /** Keep only items the user may open; a parent stays when it or any child is permitted. */
 export function filterNavForPermissions(nav: NavGroup[], permissions?: readonly string[] | null): NavGroup[] {
-  const allowed = (item: NavItem) => !item.permission || !permissions || permissions.includes(item.permission);
+  const allowed = (item: NavItem) =>
+    !permissions ||
+    (item.anyPermission ? item.anyPermission.some((p) => permissions.includes(p)) : !item.permission || permissions.includes(item.permission));
   const filterItem = (item: NavItem): NavItem | null => {
     const children = (item.children ?? []).map(filterItem).filter((c): c is NavItem => !!c);
     if (allowed(item)) return { ...item, children };

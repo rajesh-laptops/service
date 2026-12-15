@@ -353,7 +353,7 @@ service cloud.firestore {
 
     // Published blog posts are public website content; drafts are visible to settings.manage staff only.
     match /blogPosts/{id} {
-      allow read: if resource.data.status == 'PUBLISHED' || staffCan('settings.manage');
+      allow read: if resource.data.status == 'PUBLISHED' || staffCan('settings.manage') || staffCan('content.create') || staffCan('content.publish');
       allow create, update, delete: if false;
     }
 
@@ -395,7 +395,7 @@ service cloud.firestore {
     }
 
     match /refurbishedListings/{id} {
-      allow read: if staffCan('inventory.view') || staffCan('sales.create') || staffCan('sales.view') || (resource.data.status == 'available' && dealerCan('dealer.catalogue.view'));
+      allow read: if staffCan('inventory.view') || staffCan('sales.create') || staffCan('sales.view') || staffCan('content.create') || staffCan('content.publish') || (resource.data.status == 'available' && dealerCan('dealer.catalogue.view'));
       allow create, update, delete: if false;
     }
 
@@ -410,7 +410,13 @@ service cloud.firestore {
     }
 
     match /mediaItems/{id} {
-      allow read: if resource.data.active == true || staffCan('settings.manage');
+      allow read: if resource.data.active == true || staffCan('settings.manage') || staffCan('content.create') || staffCan('content.publish');
+      allow create, update, delete: if false;
+    }
+
+    // Promotional posts (server-written; published ones are public).
+    match /sitePosts/{id} {
+      allow read: if (resource.data.status == 'published' && resource.data.deleted != true) || staffCan('content.create') || staffCan('content.publish') || staffCan('settings.manage');
       allow create, update, delete: if false;
     }
 

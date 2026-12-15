@@ -15,7 +15,7 @@ vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ profile: { u
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/staff/dashboard" }));
 vi.mock("@/lib/data/firestore-hooks", () => ({
   useLiveCollection: () => ({ status: "success", data: [] }),
-  useLiveDoc: () => ({ status: "success", data: null }),
+  useStaffProfiles: () => ({ status: "success", data: [] }), useLiveDoc: () => ({ status: "success", data: null }),
 }));
 vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof ApiClient>()),
@@ -54,6 +54,15 @@ describe("staff dashboard", () => {
     renderWithProviders(<StaffDashboard />);
     for (const gone of [/urgent/i, /overdue/i, /new assignments/i, /^notifications$/i, /my jobs/i]) expect(screen.queryByText(gone)).toBeNull();
     expect(screen.getByTestId("staff-customers").getAttribute("href")).toBe("/staff/customers");
+  });
+
+  it("shows the same Invoices card as the admin dashboard, opening the full invoice module", () => {
+    renderWithProviders(<StaffDashboard />);
+    const card = screen.getByTestId("dashboard-card-invoices");
+    expect(card.getAttribute("href")).toBe("/staff/invoices");
+    expect(card.textContent).toContain("Invoices");
+    // Only once on the page (no duplicate small tile).
+    expect(screen.getAllByTestId("dashboard-card-invoices")).toHaveLength(1);
   });
 });
 

@@ -2,19 +2,20 @@ import { Fragment, type ReactNode } from "react";
 
 /**
  * Safe article renderer for blog posts written as plain text. Supports:
- *   ## Heading / ### Subheading, "- " list items, blank-line paragraphs,
- *   **bold** and [link text](https://example.com).
+ *   ## Heading / ### Subheading, "- " and "1. " list items, blank-line paragraphs,
+ *   **bold**, _italic_ and [link text](https://example.com).
  * Everything becomes React text nodes — no HTML from the database is ever injected.
  */
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g;
+  const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)|(?<![\w])_([^_\n]+)_(?![\w])/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
     if (m[1]) out.push(<strong key={`${key}-b${i}`}>{m[1]}</strong>);
+    else if (m[4]) out.push(<em key={`${key}-i${i}`}>{m[4]}</em>);
     else {
       const href = m[3]!;
       const external = href.startsWith("http");
@@ -47,6 +48,15 @@ export function ArticleBody({ content }: { content: string }) {
                 <li key={li}>{inline(l.replace(/^\s*[-*] /, ""), `${key}-${li}`)}</li>
               ))}
             </ul>
+          );
+        }
+        if (lines.every((l) => /^\s*\d+[.)] /.test(l))) {
+          return (
+            <ol key={key} className="list-decimal space-y-1.5 pl-6">
+              {lines.map((l, li) => (
+                <li key={li}>{inline(l.replace(/^\s*\d+[.)] /, ""), `${key}-${li}`)}</li>
+              ))}
+            </ol>
           );
         }
         return (

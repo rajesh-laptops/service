@@ -14,7 +14,7 @@ vi.mock("@/features/auth/auth-provider", () => ({
 }));
 
 vi.mock("@/lib/data/firestore-hooks", () => ({
-  useLiveDoc: () => ({
+  useStaffProfiles: () => ({ status: "success", data: [] }), useLiveDoc: () => ({
     data: {
       profile: {
         businessName: "Rajesh Laptop Repairs",

@@ -66,8 +66,10 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
     if (can("dealers.manage")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload to this dealer folder.");
   }
-  if (clean.startsWith("blog/")) {
-    if (can("settings.manage")) return;
+  // Website content: staff with "Create website content" may upload; what they upload stays hidden
+  // until a manager approves the item it belongs to.
+  if (clean.startsWith("blog/") || clean.startsWith("posts/")) {
+    if (can("settings.manage") || can("content.create") || can("content.publish")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload blog images.");
   }
   if (clean === "offers") {
@@ -75,11 +77,11 @@ async function authorizeFolder(caller: Caller, folder: string): Promise<void> {
     throw new AppError("FORBIDDEN", "Only the admin can upload offer banners.");
   }
   if (clean.startsWith("gallery/")) {
-    if (can("settings.manage")) return;
+    if (can("settings.manage") || can("content.create") || can("content.publish")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload website media.");
   }
   if (clean.startsWith("refurbished/")) {
-    if (can("inventory.manage")) return;
+    if (can("inventory.manage") || can("content.create") || can("content.publish")) return;
     throw new AppError("FORBIDDEN", "You do not have permission to upload refurbished listing media.");
   }
   // Attendance check-in photo: a staff member (or admin) may only upload their own, for one IST date.

@@ -47,6 +47,8 @@ export default async function RefurbishedDetailsPage({ params }: { params: Promi
     [t("refurbished.ram"), l.ramGb ? `${l.ramGb} GB` : null],
     [t("refurbished.storage"), l.storage],
     [t("refurbished.display"), l.display],
+    ["Graphics", l.graphics ?? null],
+    ["Battery", l.batteryCondition ?? null],
     [t("refurbished.grade"), t(`refurbished.grades.${l.grade}` as TranslationKey)],
     [t("refurbished.warrantyMonths"), l.warrantyMonths ? `${l.warrantyMonths} months` : t("refurbished.noWarranty")],
   ];
@@ -92,6 +94,12 @@ export default async function RefurbishedDetailsPage({ params }: { params: Promi
               </div>
             ))}
           </dl>
+          {l.description ? (
+            <div className="mt-5">
+              <h2 className="text-sm font-semibold">About this laptop</h2>
+              <p className="mt-1 text-sm whitespace-pre-line text-muted-foreground">{l.description}</p>
+            </div>
+          ) : null}
           {l.conditionNotes ? (
             <div>
               <h2 className="text-sm font-semibold">{t("refurbished.conditionNotes")}</h2>

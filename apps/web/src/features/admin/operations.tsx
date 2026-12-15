@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/features/auth/auth-provider";
 import { CustomerPhoneWithActions } from "@/features/customers/customer-contact-actions";
-import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
+import { useLiveCollection, useStaffProfiles, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { LOCALE_NATIVE_NAMES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -86,7 +86,7 @@ function BookingDetailBody({ booking }: { booking: WithId<BookingDoc> }) {
   const canEdit = has("bookings.update");
   const canReadStaff = canEdit || has("services.assign") || has("staff.view");
   const events = useLiveCollection<{ message: string; actor: { name: string }; at?: { toDate(): Date }; internal: boolean }>(ready && booking ? `bookings/${booking.id}/events` : null, [orderBy("at", "asc")], [ready, booking?.id]);
-  const staff = useLiveCollection<StaffProfile>(ready && booking && canReadStaff ? "staffProfiles" : null, [], [ready, !!booking, canReadStaff]);
+  const staff = useStaffProfiles<StaffProfile>(ready && booking && canReadStaff ? "staffProfiles" : null, [], [ready, !!booking, canReadStaff]);
   const b = booking;
   const staffOptions = (staff.data ?? []).filter((s) => s.status === "active").map((s) => ({ value: s.id, label: s.name }));
   const open = ["NEW", "CONFIRMED", "RESCHEDULED", "RESCHEDULE_REQUESTED"].includes(b.status);
@@ -240,7 +240,7 @@ export function WalkInDialog({
   const o = useOptions();
   const { ready, has } = useReady();
   const canReadStaff = has("services.assign") || has("staff.view") || has("bookings.update");
-  const staff = useLiveCollection<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
+  const staff = useStaffProfiles<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
   const makeRequestId = () => (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).replace(/-/g, "");
   const [requestId, setRequestId] = useState(makeRequestId);
   const cond = ["good", "minor_wear", "damaged", "not_working", "not_checked"].map((v) => ({ value: v, label: t(`intake.conditions.${v}` as TranslationKey) }));

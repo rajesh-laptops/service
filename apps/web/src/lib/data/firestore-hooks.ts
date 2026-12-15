@@ -1,7 +1,7 @@
 "use client";
 
 import { collection, doc, limit as qLimit, onSnapshot, query, type DocumentData, type QueryConstraint } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getFirestoreDb } from "@/lib/firebase/firestore";
 import { createLogger } from "@/lib/logging";
 
@@ -152,4 +152,15 @@ export function useLiveDoc<T = DocumentData>(path: string | null, deps: readonly
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deps provided by the caller
   }, [path, ...deps]);
   return state;
+}
+
+/**
+ * Staff profiles, live — without incomplete records. An empty `staffProfiles` document (only a job
+ * counter, no name or status) could be left behind when a repair was assigned to the admin; such a
+ * record is not a staff member and must not appear in, or break, staff and attendance screens.
+ */
+export function useStaffProfiles<T extends { name?: string | null } = { name?: string | null }>(path: "staffProfiles" | null, constraints: QueryConstraint[], deps: readonly unknown[], max = 500): LiveState<(T & { id: string })[]> {
+  const state = useLiveCollection<T>(path, constraints, deps, max);
+  const data = useMemo(() => state.data?.filter((s) => typeof s.name === "string" && s.name.trim().length > 0), [state.data]);
+  return useMemo(() => (state.data ? { ...state, data } : state) as LiveState<(T & { id: string })[]>, [state, data]);
 }

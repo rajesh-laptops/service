@@ -18,7 +18,9 @@ import * as website from "./modules/website";
 import * as expenses from "./modules/expenses";
 import * as finance from "./modules/finance";
 import * as inventory from "./modules/inventory";
+import * as contentWorkflow from "./modules/content-workflow";
 import * as customers from "./modules/customers";
+import * as sitePosts from "./modules/site-posts";
 import * as money from "./modules/money";
 import * as digitalProfile from "./modules/digital-profile";
 import * as qrDesigns from "./modules/qr-designs";
@@ -203,8 +205,14 @@ export const COMMANDS: Record<string, CommandDef> = {
   reviewStaffTransaction: { schema: S.reviewStaffTransactionSchema, access: admin, handler: staffMoney.reviewStaffTransaction as never },
 
   // ---- website content ----
-  saveBlogPost: { schema: S.saveBlogPostSchema, access: staff("settings.manage"), handler: website.saveBlogPost as never },
-  setBlogPostStatus: { schema: S.setBlogPostStatusSchema, access: staff("settings.manage"), handler: website.setBlogPostStatus as never },
+  submitContent: { schema: S.contentRefSchema, access: { kind: "user", roles: STAFF }, handler: contentWorkflow.submitContent as never },
+  reviewContent: { schema: S.reviewContentSchema, access: { kind: "user", roles: STAFF }, handler: contentWorkflow.reviewContent as never },
+  setContentPublished: { schema: S.setContentPublishedSchema, access: { kind: "user", roles: STAFF }, handler: contentWorkflow.setContentPublished as never },
+  listContent: { schema: S.listContentSchema, access: { kind: "user", roles: STAFF }, handler: contentWorkflow.listContent as never },
+  saveSitePost: { schema: S.saveSitePostSchema, access: { kind: "user", roles: STAFF }, handler: sitePosts.saveSitePost as never },
+  deleteSitePost: { schema: S.sitePostRefSchema, access: { kind: "user", roles: STAFF }, handler: sitePosts.deleteSitePost as never },
+  saveBlogPost: { schema: S.saveBlogPostSchema, access: { kind: "user", roles: STAFF }, handler: website.saveBlogPost as never },
+  setBlogPostStatus: { schema: S.setBlogPostStatusSchema, access: { kind: "user", roles: STAFF }, handler: website.setBlogPostStatus as never },
   deleteBlogPost: { schema: S.blogPostRefSchema, access: admin, handler: website.deleteBlogPost as never },
 
   // ---- finance ----
@@ -238,12 +246,12 @@ export const COMMANDS: Record<string, CommandDef> = {
   selectGbpLocation: { schema: S.selectGbpLocationSchema, access: staff("settings.manage"), handler: gbp.selectGbpLocation as never },
   disconnectGbp: { schema: empty, access: staff("settings.manage"), handler: gbp.disconnectGbp as never },
   getReviewSyncStatus: { schema: empty, access: staff("settings.manage"), handler: reviews.getReviewSyncStatus as never },
-  upsertMediaItem: { schema: S.upsertMediaItemSchema, access: staff("settings.manage"), handler: media.upsertMediaItem as never },
-  deleteMediaItem: { schema: S.deleteMediaItemSchema, access: staff("settings.manage"), handler: media.deleteMediaItem as never },
+  upsertMediaItem: { schema: S.upsertMediaItemSchema, access: { kind: "user", roles: STAFF }, handler: media.upsertMediaItem as never },
+  deleteMediaItem: { schema: S.deleteMediaItemSchema, access: { kind: "user", roles: STAFF }, handler: media.deleteMediaItem as never },
   updateEnquiry: { schema: pub.updateEnquirySchema, access: staff("customers.manage"), handler: pub.updateEnquiry as never },
-  upsertRefurbishedListing: { schema: S.refurbishedListingSchema, access: staff("inventory.manage"), handler: refurbished.upsertRefurbishedListing as never },
-  setRefurbishedPublished: { schema: S.refurbishedPublishSchema, access: staff("inventory.manage"), handler: refurbished.setRefurbishedPublished as never },
-  deleteRefurbishedListing: { schema: S.refurbishedRefSchema, access: staff("inventory.manage"), handler: refurbished.deleteRefurbishedListing as never },
+  upsertRefurbishedListing: { schema: S.refurbishedListingSchema, access: { kind: "user", roles: STAFF }, handler: refurbished.upsertRefurbishedListing as never },
+  setRefurbishedPublished: { schema: S.refurbishedPublishSchema, access: { kind: "user", roles: STAFF }, handler: refurbished.setRefurbishedPublished as never },
+  deleteRefurbishedListing: { schema: S.refurbishedRefSchema, access: { kind: "user", roles: STAFF }, handler: refurbished.deleteRefurbishedListing as never },
   createInventoryItem: { schema: S.inventoryItemSchema, access: staff("inventory.manage"), handler: inventory.createInventoryItem as never },
   updateInventoryItem: { schema: S.updateInventoryItemSchema, access: staff("inventory.manage"), handler: inventory.updateInventoryItem as never },
   recordStockMovement: { schema: S.stockMovementSchema, access: staff("inventory.view"), handler: inventory.recordStockMovement as never },
@@ -384,6 +392,7 @@ const NO_SIDE_EFFECTS = new Set<string>([
   "getCustomerHistory",
   "getMoneySummary",
   "listCustomers",
+  "listContent",
   "getCustomerLinks",
   "listOffers",
   "listPromotionRecipients",

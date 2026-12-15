@@ -32,6 +32,11 @@ const CACHE_INVALIDATION: Record<string, string[]> = {
   saveBlogPost: ["public:blog"],
   setBlogPostStatus: ["public:blog"],
   deleteBlogPost: ["public:blog"],
+  // Approval workflow touches any content type, so refresh every public content cache.
+  reviewContent: ["public:blog", "public:media", "public:refurbished", "public:posts"],
+  setContentPublished: ["public:blog", "public:media", "public:refurbished", "public:posts"],
+  saveSitePost: ["public:posts"],
+  deleteSitePost: ["public:posts"],
 };
 
 /**

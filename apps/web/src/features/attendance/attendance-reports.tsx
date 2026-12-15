@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommand } from "@/hooks/use-command";
-import { useLiveCollection, useLiveDoc } from "@/lib/data/firestore-hooks";
+import { useLiveCollection, useStaffProfiles, useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
@@ -190,7 +190,7 @@ export function AttendanceReports({
     [useExternalLeaves, scope, selfId],
     500,
   );
-  const staffList = useLiveCollection<StaffProfile>(
+  const staffList = useStaffProfiles<StaffProfile>(
     useExternalStaff || self ? null : "staffProfiles",
     [],
     [useExternalStaff, scope],
@@ -219,7 +219,7 @@ export function AttendanceReports({
         : activeStaff
             .filter((s) => s.status === "active")
             .map((s) => ({ id: s.id, name: s.name }))
-            .sort((a, b) => a.name.localeCompare(b.name)),
+            .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")),
     [self, selfId, selfName, activeStaff],
   );
 

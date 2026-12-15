@@ -14,6 +14,7 @@ export { DEFAULT_SETTINGS, getSettings, mergeSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";
 export { approvalLinkPath } from "./modules/public";
 export { listPublicMedia } from "./modules/media";
+export { listPublicSitePosts, type PublicSitePost } from "./modules/site-posts";
 export { inviteUrlFor, randomToken, sha256, trackingPathFor, trackingUrlFor } from "./crypto";
 export { buildStaffInvitationEmail, getEmailProviderStatus, sendTransactionalEmail } from "./email/service";
 export { getPublicRefurbished, listPublicRefurbished, type PublicRefurbishedItem } from "./modules/refurbished";
