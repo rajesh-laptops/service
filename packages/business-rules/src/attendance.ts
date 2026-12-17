@@ -168,6 +168,13 @@ export function holidaysBetween(from: string, to: string, policy: AttendancePoli
     .filter((h): h is AttendanceHoliday => !!h);
 }
 
+/**
+ * Check-in closes at 11:00 AM IST on working days. Staff who haven't checked in by then are marked
+ * absent automatically; a late arrival needs a request that the admin approves.
+ */
+export const CHECK_IN_CUTOFF = "11:00";
+export const CHECK_IN_CUTOFF_MIN = 11 * 60;
+
 export function isWorkingDay(date: string, policy: AttendancePolicy): boolean {
   return !policy.weeklyOffDays.includes(weekdayOf(date)) && !holidayOn(date, policy);
 }

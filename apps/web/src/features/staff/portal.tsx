@@ -1,8 +1,8 @@
 "use client";
 
-import { formatClock12, type AttendancePolicy } from "@lsc/business-rules";
+import { CHECK_IN_CUTOFF_MIN, formatClock12, isWorkingDay, type AttendancePolicy } from "@lsc/business-rules";
 import { SUPPORTED_LOCALES, type ServiceStatus } from "@lsc/constants";
-import type { AttendanceDoc, LeaveRequestDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
+import type { AttendanceDoc, LateRequestDoc, LeaveRequestDoc, ServiceJobDoc, StaffProfile } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import {
@@ -93,6 +93,51 @@ function useMinuteClock(): number {
   return nowMs;
 }
 
+/**
+ * After the 11:00 AM cutoff (or once marked absent): ask the admin to accept a late arrival.
+ * Shows the live status of today's request; a rejected request can be sent again.
+ */
+function LateRequestPanel({ uid, date }: { uid: string; date: string }) {
+  const req = useLiveDoc<LateRequestDoc>(`lateRequests/${uid}_${date}`, [uid, date]);
+  if (req.status === "loading") return null;
+  const r = req.status === "success" ? req.data : null;
+  const askButton = (label: string) => (
+    <ActionDialog
+      command="requestLateArrival"
+      title="Request late arrival"
+      description="Tell the admin when you'll arrive and why. If they approve, today's attendance is added from that time."
+      triggerLabel={label}
+      triggerTestId="late-request"
+      schema={S.lateArrivalRequestSchema}
+      success="Late request sent to the admin"
+      fields={[
+        { name: "expectedTime", label: "Arrival time", type: "time", required: true },
+        { name: "reason", label: "Reason", type: "text", required: true },
+      ]}
+    />
+  );
+  if (req.status === "error") return <p role="alert" className="text-xs text-destructive">Couldn&apos;t load your late request. Please refresh.</p>;
+  if (!r) return <div className="flex flex-wrap items-center gap-2">{askButton("Request late arrival")}</div>;
+  if (r.status === "pending") {
+    return (
+      <p className="rounded-xl bg-info-soft px-3 py-2 text-xs text-info-soft-foreground" data-testid="late-request-status">
+        Late request sent — arriving {formatClock12(parseInt(r.expectedTime.slice(0, 2), 10) * 60 + parseInt(r.expectedTime.slice(3), 10))}. Waiting for the admin to approve.
+      </p>
+    );
+  }
+  if (r.status === "approved") {
+    return <p className="rounded-xl bg-success-soft px-3 py-2 text-xs text-success-soft-foreground" data-testid="late-request-status">Late arrival approved — attendance added from {r.approvedCheckIn}.</p>;
+  }
+  return (
+    <div className="space-y-2" data-testid="late-request-status">
+      <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        Late request not approved{r.decisionNote ? `: ${r.decisionNote}` : "."}
+      </p>
+      {askButton("Send a new request")}
+    </div>
+  );
+}
+
 function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy } = {}) {
   const { t } = useI18n();
   const { profile } = useAuth();
@@ -133,7 +178,10 @@ function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy 
   const isHalfDay =
     !isMarkedAbsent &&
     (a?.statusOverride === "half_day" || (Boolean(a?.checkOutAt) && a?.statusOverride !== "present" && workedMin < policy.halfDayBelowMinutes));
-  const canCheckIn = !isMarkedAbsent && (!a?.checkInAt || (a.checkInMethod === "auto" && !a.checkOutAt));
+  // Check-in closes at 11:00 AM on working days (the server enforces the same rule).
+  const checkInClosed = !a?.checkInAt && isWorkingDay(today, policy) && currentMin >= CHECK_IN_CUTOFF_MIN;
+  const canCheckIn = !isMarkedAbsent && !checkInClosed && (!a?.checkInAt || (a.checkInMethod === "auto" && !a.checkOutAt));
+  const offerLateRequest = Boolean(profile) && ((isMarkedAbsent && Boolean(a?.autoAbsent)) || (checkInClosed && !isMarkedAbsent));
   const afterHours = currentMin >= policy.shiftEndMin;
 
   return (
@@ -162,8 +210,17 @@ function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy 
       <CardContent className="space-y-3">
         {isMarkedAbsent ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
-            <p className="font-semibold">Today&apos;s attendance was marked absent by an administrator.</p>
-            {a?.correctionReason ? <p className="mt-0.5 opacity-90">Reason: {a.correctionReason}</p> : null}
+            {a?.autoAbsent ? (
+              <>
+                <p className="font-semibold">Marked absent — you didn&apos;t check in by 11:00 AM.</p>
+                <p className="mt-0.5 opacity-90">Coming late? Send a late request below. If the admin approves, today&apos;s attendance is added.</p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold">Today&apos;s attendance was marked absent by an administrator.</p>
+                {a?.correctionReason ? <p className="mt-0.5 opacity-90">Reason: {a.correctionReason}</p> : null}
+              </>
+            )}
           </div>
         ) : (
           <>
@@ -179,6 +236,12 @@ function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy 
                 {a?.checkOutMethod === "auto" ? <span className="mt-0.5 block text-xs text-muted-foreground">{t("attendance.autoCheckout")}</span> : null}
               </div>
             </div>
+            {checkInClosed ? (
+              <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive" data-testid="checkin-closed">
+                Check-in closed at 11:00 AM — today is marked absent. Coming late? Send a late request.
+              </p>
+            ) : null}
+            {a?.lateApproved ? <p className="rounded-xl bg-success-soft px-3 py-2 text-xs text-success-soft-foreground">Late arrival approved by the admin. Remember to check out when you leave.</p> : null}
             {a?.checkInMethod === "auto" && !a.checkOutAt ? (
               <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">{t("attendance.autoCheckinStaff")}</p>
             ) : null}
@@ -211,6 +274,10 @@ function AttendanceCard({ policy: externalPolicy }: { policy?: AttendancePolicy 
             </div>
           </>
         )}
+        {offerLateRequest && profile ? <LateRequestPanel uid={profile.uid} date={today} /> : null}
+        {!a?.checkInAt && !isMarkedAbsent && !checkInClosed && isWorkingDay(today, policy) ? (
+          <p className="text-xs text-muted-foreground">Check in before 11:00 AM — after that today is marked absent.</p>
+        ) : null}
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t("attendance.autoCheckoutNote", { end: formatClock12(policy.shiftEndMin) })}
         </p>

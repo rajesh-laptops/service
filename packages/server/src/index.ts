@@ -8,7 +8,7 @@ export { loadCaller, verifyIdTokenStrict, bootstrapFirstAdmin, getBootstrapStatu
 export { getInvoicePdf, getAuthorizedInvoicePdf } from "./modules/finance";
 export { isActiveDealerWithPermission } from "./modules/dealers";
 export { rebuildDashboardAggregates } from "./modules/reports";
-export { autoCheckInAttendance, autoCloseAttendance, sendAttendanceReminders } from "./modules/attendance";
+export { autoCheckInAttendance, autoCloseAttendance, autoMarkAbsentAttendance, sendAttendanceReminders } from "./modules/attendance";
 export { deliverPushForNotification } from "./notifications/push";
 export { DEFAULT_SETTINGS, getSettings, mergeSettings } from "./settings";
 export { getPublicBusinessProfile } from "./modules/settings";

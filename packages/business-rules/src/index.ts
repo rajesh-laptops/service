@@ -13,6 +13,7 @@ import {
   type ServiceStatus,
   type SubmissionStatus,
   type UserRole,
+  STAFF_ALWAYS_PERMISSIONS,
 } from "@lsc/constants";
 import { REPAIR_STAGES, repairStageOf, STAGE_STATUS, type RepairStage } from "./whatsapp";
 
@@ -284,6 +285,11 @@ export function can(subject: PermissionSubject | null | undefined, permission: P
   if (subject.role === "admin") return true;
   if (subject.role === "staff") return (subject.permissions ?? []).includes(permission);
   return false;
+}
+
+/** A staff member's stored permissions plus the ones every staff member always has. */
+export function effectiveStaffPermissions(input: readonly string[]): Permission[] {
+  return sanitizePermissions([...input, ...STAFF_ALWAYS_PERMISSIONS]);
 }
 
 export function sanitizePermissions(input: readonly string[]): Permission[] {

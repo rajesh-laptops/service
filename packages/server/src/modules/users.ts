@@ -1,4 +1,4 @@
-import { sanitizePermissions } from "@lsc/business-rules";
+import { effectiveStaffPermissions, sanitizePermissions } from "@lsc/business-rules";
 import { COLLECTIONS, DEFAULT_CURRENCY, DEFAULT_DEALER_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS, DEFAULT_TIMEZONE, PERMISSIONS, type AccountStatus, type Locale, type Permission, type StaffDesignation, type UserRole } from "@lsc/constants";
 import type { DeliveryChannelStatus, UserDoc } from "@lsc/shared-types";
 import {
@@ -70,7 +70,7 @@ export function callerFromUserDoc(d: UserDoc): Caller {
     uid: d.uid,
     role: d.role,
     status: effectiveStatus,
-    permissions: d.role === "staff" ? sanitizePermissions(d.permissions ?? []) : [],
+    permissions: d.role === "staff" ? effectiveStaffPermissions(d.permissions ?? []) : [],
     dealerPermissions,
     displayName: d.displayName,
     email: d.email,

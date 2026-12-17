@@ -651,6 +651,12 @@ export const leaveRequestSchema = z
   .object({ from: dateKeySchema, to: dateKeySchema, reason: requiredText(3, 300) })
   .refine((d) => d.from <= d.to, { message: V.invalidTimeRange, path: ["to"] });
 export const leaveDecisionSchema = z.object({ leaveId: idSchema, decision: z.enum(["approved", "rejected"]), note: optionalText(300) });
+/** Staff: "I'm coming late today" — after the 11:00 AM check-in cutoff. */
+export const lateArrivalRequestSchema = z.object({ expectedTime: timeOfDaySchema, reason: requiredText(3, 300) });
+/** Admin: approve (adds today's attendance from the arrival time) or reject a late arrival request. */
+export const lateArrivalDecisionSchema = z
+  .object({ requestId: idSchema, decision: z.enum(["approved", "rejected"]), checkIn: timeOfDaySchema.optional(), note: optionalText(300) })
+  .refine((d) => d.decision === "approved" || (d.note ?? "").length >= 3, { message: V.required, path: ["note"] });
 
 /* ------------------------------ users & profiles ---------------------------- */
 

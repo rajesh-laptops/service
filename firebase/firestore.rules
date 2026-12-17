@@ -78,8 +78,13 @@ service cloud.firestore {
       let u = activeUserData();
       return isActiveData(u) && (
         u.get('role', '') == 'admin'
-        || (u.get('role', '') == 'staff' && p in u.get('permissions', []))
+        || (u.get('role', '') == 'staff' && (p in u.get('permissions', []) || p in staffAlways()))
       );
+    }
+
+    // Every staff member always has invoice & payment work (STAFF_ALWAYS_PERMISSIONS in the app).
+    function staffAlways() {
+      return ['invoices.view', 'invoices.create', 'payments.view', 'payments.create'];
     }
 
     function staffCanEither(p1, p2) {
@@ -87,7 +92,7 @@ service cloud.firestore {
       return isActiveData(u) && (
         u.get('role', '') == 'admin'
         || (u.get('role', '') == 'staff' && (
-          p1 in u.get('permissions', []) || p2 in u.get('permissions', [])
+          p1 in u.get('permissions', []) || p2 in u.get('permissions', []) || p1 in staffAlways() || p2 in staffAlways()
         ))
       );
     }
@@ -433,6 +438,12 @@ service cloud.firestore {
     }
 
     match /leaveRequests/{id} {
+      allow read: if staffCan('attendance.manage') || (isStaff() && resource.data.staffId == uid());
+      allow create, update, delete: if false;
+    }
+
+    // Late arrival requests: written only by the server (staff request, admin decides).
+    match /lateRequests/{id} {
       allow read: if staffCan('attendance.manage') || (isStaff() && resource.data.staffId == uid());
       allow create, update, delete: if false;
     }

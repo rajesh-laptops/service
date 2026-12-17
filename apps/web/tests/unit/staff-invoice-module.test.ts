@@ -17,7 +17,8 @@ vi.mock("../../../../packages/server/src/firebase", async (orig) => ({ ...(await
 vi.mock("../../../../packages/server/src/modules/users", async (orig) => ({
   ...(await orig<object>()),
   verifyIdTokenStrict: async () => ({ uid: h.caller.uid }),
-  loadCaller: async () => ({ ...h.caller }),
+  // Real caller building (adds the permissions every staff member always has).
+  loadCaller: async () => ((await orig<{ callerFromUserDoc: (d: unknown) => unknown }>()).callerFromUserDoc({ ...h.caller, email: null, phone: null })),
 }));
 vi.mock("../../../../packages/server/src/media-storage", async (orig) => ({
   ...(await orig<object>()),
@@ -98,8 +99,17 @@ describe("staff invoice module", () => {
     await expect(run("createInvoice", input({ dueDate: "31-12-2026" }))).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   });
 
-  it("staff without invoice permission can't create invoices", async () => {
-    as(STAFF_NONE);
-    await expect(run("createInvoice", input())).rejects.toMatchObject({ code: "FORBIDDEN" });
+  it("every staff member has full invoice work without the admin ticking any invoice permission", async () => {
+    as(STAFF_NONE); // only "services.view" is ticked
+    const inv = await run<{ invoiceId: string; balancePaise: number }>("createInvoice", input());
+    const list = await run<{ invoices: { id: string }[]; scope: string }>("listInvoices", {});
+    expect(list.scope).toBe("all"); // sees every invoice, same as admin
+    expect(list.invoices.map((r) => r.id)).toContain(inv.invoiceId);
+    const pay = await run<{ paidPaise: number; paymentStatus: string }>("recordInvoicePayment", { invoiceId: inv.invoiceId, amountPaise: 100_000, paymentMethod: "cash", clientRequestId: rid() });
+    expect(pay.paidPaise).toBe(300_000); // 2,000 advance + 1,000 part payment
+    expect(pay.paymentStatus).toBe("partial");
+    await expect(run("getInvoiceShare", { invoiceId: inv.invoiceId })).resolves.toBeTruthy();
+    // Cancelling stays with the admin.
+    await expect(run("cancelInvoice", { invoiceId: inv.invoiceId, reason: "TEST cancel" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

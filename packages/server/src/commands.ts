@@ -265,6 +265,8 @@ export const COMMANDS: Record<string, CommandDef> = {
   correctAttendance: { schema: S.attendanceCorrectionSchema, access: admin, handler: attendance.correctAttendance as never },
   requestLeave: { schema: S.leaveRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLeave as never },
   decideLeave: { schema: S.leaveDecisionSchema, access: staff("attendance.manage"), handler: attendance.decideLeave as never },
+  requestLateArrival: { schema: S.lateArrivalRequestSchema, access: { kind: "user", roles: STAFF }, handler: attendance.requestLateArrival as never },
+  decideLateArrival: { schema: S.lateArrivalDecisionSchema, access: admin, handler: attendance.decideLateArrival as never },
 
 
   // ---- system ----

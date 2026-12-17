@@ -1,7 +1,7 @@
-import { addDays, computeAttendance, dateKeysBetween, holidayOn, onApprovedLeave, parseClock, resolveAttendancePolicy } from "@lsc/business-rules";
+import { addDays, CHECK_IN_CUTOFF, CHECK_IN_CUTOFF_MIN, computeAttendance, dateKeysBetween, holidayOn, isWorkingDay, onApprovedLeave, parseClock, resolveAttendancePolicy } from "@lsc/business-rules";
 import { COLLECTIONS } from "@lsc/constants";
 import type { AttendanceCorrectionEntry, AttendanceCorrectionSnapshot, AttendancePolicySnapshot, AttendanceStatusOverride, BusinessSettingsDoc } from "@lsc/shared-types";
-import { attendanceAbsentSchema, attendanceCorrectionSchema, checkInSchema, leaveDecisionSchema, leaveRequestSchema, mediaObjectPath, type z } from "@lsc/validation";
+import { attendanceAbsentSchema, attendanceCorrectionSchema, checkInSchema, lateArrivalDecisionSchema, lateArrivalRequestSchema, leaveDecisionSchema, leaveRequestSchema, mediaObjectPath, type z } from "@lsc/validation";
 import { FieldValue, Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
 import { writeAudit, writeAuditNow } from "../audit";
 import { actorOf, SYSTEM_ACTOR, type CommandContext } from "../context";
@@ -97,6 +97,11 @@ export async function checkIn(ctx: CommandContext, input: z.output<typeof checkI
   if (businessMinuteOfDay(now) >= shiftEnd) {
     throw new AppError("BUSINESS_RULE", `Working hours ended at ${shiftEndStr}. Check-in is closed for today.`, { rule: "AFTER_HOURS" });
   }
+  // 11:00 AM cutoff on working days: after that, today is absent unless the admin approves a late request.
+  const policy = resolveAttendancePolicy(settings.attendance, settings.holidays ?? []);
+  if (isWorkingDay(date, policy) && businessMinuteOfDay(now) >= CHECK_IN_CUTOFF_MIN) {
+    throw new AppError("BUSINESS_RULE", "Check-in closed at 11:00 AM and today is marked absent. If you are coming late, send a late request to the admin.", { rule: "CHECK_IN_CLOSED", expose: true });
+  }
   const photoUrl = input?.photoUrl ?? null;
   if (photoUrl && !isOwnAttendancePhoto(photoUrl, c.uid, date)) {
     throw new AppError("VALIDATION_FAILED", "The check-in photo must be taken today on this account.", { rule: "PHOTO_MISMATCH" });
@@ -109,7 +114,11 @@ export async function checkIn(ctx: CommandContext, input: z.output<typeof checkI
   const result = await db().runTransaction(async (tx) => {
     const [snap, prevSnap] = await Promise.all([tx.get(ref), tx.get(yesterdayRef)]);
     if (snap.exists && snap.get("statusOverride") === "absent") {
-      throw new AppError("CONFLICT", "Today's attendance was marked absent by an administrator. Ask an admin to update it.", { rule: "MARKED_ABSENT" });
+      throw new AppError(
+        "CONFLICT",
+        snap.get("autoAbsent") ? "You were marked absent at 11:00 AM. Send a late request to the admin." : "Today's attendance was marked absent by an administrator. Ask an admin to update it.",
+        { rule: "MARKED_ABSENT" },
+      );
     }
     // An automatic 11:00 record is upgraded by the person's own check-in (real time + selfie)
     // instead of blocking it; any other existing check-in is a duplicate.
@@ -455,7 +464,7 @@ export async function sendAttendanceReminders(asOf: Date = new Date()): Promise<
           recipientUid: s.uid,
           recipientRole: null,
           title: "Good morning — please check in",
-          body: `Hi ${s.name.split(" ")[0] || "there"}, please check in for today. If you haven't by 11:00 AM, attendance is recorded automatically at 11:00 for the admin to review.`,
+          body: `Hi ${s.name.split(" ")[0] || "there"}, please check in for today. Check-in closes at 11:00 AM — after that you'll be marked absent for today.`,
           link: "/staff/attendance",
           read: false,
           createdAt: FieldValue.serverTimestamp(),
@@ -472,73 +481,76 @@ export async function sendAttendanceReminders(asOf: Date = new Date()): Promise<
 }
 
 /**
- * 11:00 IST on working days: records attendance automatically for active staff who haven't
- * checked in (and aren't on approved leave) — no app needs to be open. One record per person per
- * day (deterministic id + transaction), never a second one. Marked `checkInMethod: "auto"` so the
- * admin can see and correct it; the person's own later check-in upgrades it to their real time.
+ * 11:00 IST on working days: every active staff member who hasn't checked in (and isn't on approved
+ * leave) is marked ABSENT for the day, and check-in closes. No app needs to be open. One record per
+ * person per day (deterministic id + transaction); anyone who checked in, or whose day the admin
+ * already set, is never touched. A late arrival is handled by a late request the admin approves.
  */
-export async function autoCheckInAttendance(asOf: Date = new Date()): Promise<{ date: string; recorded: number; skipped?: string }> {
+export async function autoMarkAbsentAttendance(asOf: Date = new Date()): Promise<{ date: string; markedAbsent: number; skipped?: string }> {
   const day = await workingDayInfo(asOf);
-  if (!day.working) return { date: day.date, recorded: 0, skipped: day.reason ?? "not a working day" };
-  const at = istInstant(day.date, "11:00");
+  if (!day.working) return { date: day.date, markedAbsent: 0, skipped: day.reason ?? "not a working day" };
+  if (businessMinuteOfDay(asOf) < CHECK_IN_CUTOFF_MIN) return { date: day.date, markedAbsent: 0, skipped: "before 11:00" };
   const [staff, existingSnap] = await Promise.all([
     staffForDay(day.date),
     attendance().where("date", "==", day.date).get(),
   ]);
   const alreadyHandled = new Set(
     existingSnap.docs
-      .filter((d) => Boolean(d.get("checkInAt")) || d.get("statusOverride") === "absent")
+      .filter((d) => Boolean(d.get("checkInAt")) || Boolean(d.get("statusOverride")))
       .map((d) => d.get("staffId") as string),
   );
-  const { late } = computeAttendance(parseClock("11:00"), null, parseClock(day.settings.attendance.shiftStart), day.settings.attendance.graceMinutes);
   const snapshot = policySnapshotOf(day.settings);
-  let recorded = 0;
-  const autoMarked: { uid: string; name: string }[] = [];
-  for (const s of staff) {
-    if (alreadyHandled.has(s.uid)) continue;
-    const ref = attendance().doc(`${s.uid}_${day.date}`);
-    const did = await db().runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (snap.exists && (snap.get("checkInAt") || snap.get("statusOverride") === "absent")) return false;
-      tx.set(ref, {
-        id: ref.id,
-        staffId: s.uid,
-        staffName: s.name,
-        date: day.date,
-        checkInAt: Timestamp.fromDate(at),
-        checkOutAt: null,
-        workedMinutes: 0,
-        late,
-        corrected: false,
-        statusOverride: null,
-        verification: "none",
-        checkInPhotoUrl: null,
-        checkOutMethod: null,
-        checkInMethod: "auto",
-        policySnapshot: snapshot,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-      return true;
-    });
-    if (did) {
-      recorded++;
-      autoMarked.push(s);
-    }
-  }
-  // Personal "please check in" message (in-app + phone) to everyone who was marked automatically.
-  // Deterministic id per person per day, so a re-run never sends it twice.
+  const todo = staff.filter((s) => !alreadyHandled.has(s.uid));
+  // In parallel: each person is a small independent transaction (keeps the job well inside its time limit).
+  const marked = (
+    await Promise.all(
+      todo.map(async (s) => {
+        const ref = attendance().doc(`${s.uid}_${day.date}`);
+        const did = await db()
+          .runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            if (snap.exists && (snap.get("checkInAt") || snap.get("statusOverride"))) return false;
+            tx.set(ref, {
+              id: ref.id,
+              staffId: s.uid,
+              staffName: s.name,
+              date: day.date,
+              checkInAt: null,
+              checkOutAt: null,
+              workedMinutes: 0,
+              late: false,
+              corrected: false,
+              statusOverride: "absent",
+              autoAbsent: true,
+              absentReason: `Not checked in by ${CHECK_IN_CUTOFF} AM`,
+              verification: "none",
+              checkInPhotoUrl: null,
+              checkOutMethod: null,
+              checkInMethod: null,
+              policySnapshot: snapshot,
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+            return true;
+          })
+          .catch(() => false);
+        return did ? s : null;
+      }),
+    )
+  ).filter((x): x is { uid: string; name: string } => !!x);
+
+  // Personal message (in-app + phone) to everyone marked absent. Deterministic id: never sent twice.
   const ids = (
     await Promise.all(
-      autoMarked.map(async (s) => {
-        const ref = db().collection(COLLECTIONS.notifications).doc(`att-auto-${day.date}-${s.uid}`);
+      marked.map(async (s) => {
+        const ref = db().collection(COLLECTIONS.notifications).doc(`att-absent-${day.date}-${s.uid}`);
         const first = s.name.trim().split(/\s+/)[0] || "there";
         const ok = await ref
           .create({
             id: ref.id,
             recipientUid: s.uid,
             recipientRole: null,
-            title: `${first}, please check in`,
-            body: `Hi ${first}, you haven't checked in yet today. Attendance was recorded automatically at 11:00 AM for the admin to review — please open the app and check in now.`,
+            title: `${first}, you're marked absent today`,
+            body: `Hi ${first}, you didn't check in by 11:00 AM, so today is marked absent. Coming late? Open Attendance and send a late request — the admin can approve it.`,
             link: "/staff/attendance",
             read: false,
             createdAt: FieldValue.serverTimestamp(),
@@ -550,8 +562,120 @@ export async function autoCheckInAttendance(asOf: Date = new Date()): Promise<{ 
     )
   ).filter((x): x is string => !!x);
   await withTimeout(Promise.all(ids.map((id) => deliverPushForNotification(id).catch(() => undefined))), 20_000);
-  if (recorded) await writeAuditNow({ action: "attendance.auto_checkin", actor: SYSTEM_ACTOR, targetType: "attendance", targetId: null, summary: `${recorded} staff checked in automatically at 11:00 IST on ${day.date}`, requestId: "system" });
-  return { date: day.date, recorded };
+  if (marked.length) {
+    await writeAuditNow({ action: "attendance.auto_absent", actor: SYSTEM_ACTOR, targetType: "attendance", targetId: null, summary: `${marked.length} staff marked absent (not checked in by 11:00 IST) on ${day.date}: ${marked.map((m) => m.name).join(", ")}`.slice(0, 500), requestId: "system" });
+  }
+  return { date: day.date, markedAbsent: marked.length };
+}
+
+/** Kept for the existing 11:00 schedule (Vercel cron + Cloud Function) — now marks absent. */
+export const autoCheckInAttendance = autoMarkAbsentAttendance;
+
+/* ----------------------------- late arrival requests ----------------------------- */
+
+const lateRequests = () => db().collection(COLLECTIONS.lateRequests);
+
+/**
+ * Staff: after the 11:00 AM cutoff (or once marked absent), ask the admin to accept a late arrival
+ * for today. One request per person per day; a rejected request can be sent again.
+ */
+export async function requestLateArrival(ctx: CommandContext, input: z.output<typeof lateArrivalRequestSchema>) {
+  const c = staffOnly(ctx);
+  const now = new Date();
+  const date = businessDateKey(now);
+  const att = await attendance().doc(`${c.uid}_${date}`).get();
+  if (att.exists && att.get("checkInAt") && att.get("statusOverride") !== "absent") {
+    throw new AppError("CONFLICT", "You have already checked in today.", { rule: "ALREADY_CHECKED_IN", expose: true });
+  }
+  const ref = lateRequests().doc(`${c.uid}_${date}`);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const status = snap.exists ? (snap.get("status") as string) : null;
+    if (status === "pending") throw new AppError("CONFLICT", "Your late request for today is already waiting for the admin.", { rule: "LATE_PENDING", expose: true });
+    if (status === "approved") throw new AppError("CONFLICT", "Your late arrival for today was already approved.", { rule: "LATE_APPROVED", expose: true });
+    tx.set(ref, {
+      id: ref.id,
+      staffId: c.uid,
+      staffName: c.displayName,
+      date,
+      expectedTime: input.expectedTime,
+      reason: input.reason,
+      status: "pending",
+      decisionNote: null,
+      approvedCheckIn: null,
+      decidedBy: null,
+      decidedByName: null,
+      previousDecisionNote: snap.exists ? ((snap.get("decisionNote") as string | null) ?? null) : null,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    const notifRef = db().collection(COLLECTIONS.notifications).doc();
+    tx.set(notifRef, {
+      id: notifRef.id,
+      recipientUid: null,
+      recipientRole: "admin",
+      title: `Late request from ${c.displayName}`,
+      body: `Arriving at ${input.expectedTime} today: ${input.reason}`,
+      link: "/admin/attendance",
+      read: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    writeAudit(tx, { action: "attendance.late_request", actor: actorOf(ctx), targetType: "lateRequest", targetId: ref.id, summary: `${c.displayName} — late arrival ${date} at ${input.expectedTime}`, reason: input.reason, requestId: ctx.requestId });
+  });
+  return { requestId: ref.id };
+}
+
+/**
+ * Admin: approve a late arrival (adds today's attendance from the arrival time, replacing the
+ * automatic absent mark, with the full correction history) or reject it with a note.
+ */
+export async function decideLateArrival(ctx: CommandContext, input: z.output<typeof lateArrivalDecisionSchema>) {
+  const c = ctx.caller!;
+  if (c.role !== "admin") throw forbidden("Only an admin can decide late requests.");
+  const ref = lateRequests().doc(input.requestId);
+  const snap = await ref.get();
+  if (!snap.exists) throw notFound("Late request");
+  if (snap.get("status") !== "pending") throw new AppError("CONFLICT", "This request was already decided.", { expose: true });
+  const staffId = snap.get("staffId") as string;
+  const date = snap.get("date") as string;
+  const staffName = (snap.get("staffName") as string) ?? "";
+  const note = input.note ?? null;
+  const actor = actorOf(ctx);
+  let checkIn: string | null = null;
+
+  if (input.decision === "approved") {
+    checkIn = input.checkIn ?? (snap.get("expectedTime") as string);
+    await correctAttendance(ctx, {
+      staffId,
+      date,
+      checkIn,
+      statusOverride: "auto",
+      reason: `Late arrival approved (${checkIn})${note ? ` — ${note}` : ""}. Staff reason: ${snap.get("reason") as string}`.slice(0, 300),
+    });
+    await attendance().doc(`${staffId}_${date}`).update({ lateRequestId: ref.id, lateApproved: true, autoAbsent: false });
+  }
+
+  await db().runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    if (cur.get("status") !== "pending") throw new AppError("CONFLICT", "This request was already decided.", { expose: true });
+    tx.update(ref, { status: input.decision, decisionNote: note, approvedCheckIn: checkIn, decidedBy: actor.uid, decidedByName: actor.name, decidedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    const notifRef = db().collection(COLLECTIONS.notifications).doc();
+    tx.set(notifRef, {
+      id: notifRef.id,
+      recipientUid: staffId,
+      recipientRole: null,
+      title: input.decision === "approved" ? "Late arrival approved" : "Late request not approved",
+      body:
+        input.decision === "approved"
+          ? `Today's attendance was added from ${checkIn}. Remember to check out when you leave.${note ? ` ${note}` : ""}`
+          : `Today stays marked absent.${note ? ` ${note}` : ""}`,
+      link: "/staff/attendance",
+      read: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    writeAudit(tx, { action: `attendance.late_${input.decision}`, actor, targetType: "lateRequest", targetId: ref.id, summary: `${staffName} ${date}${checkIn ? ` from ${checkIn}` : ""}`, reason: note, requestId: ctx.requestId });
+  });
+  return { requestId: ref.id, status: input.decision, checkIn };
 }
 
 /**

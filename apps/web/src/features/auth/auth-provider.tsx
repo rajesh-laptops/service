@@ -3,6 +3,7 @@
 import type { User } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { effectiveStaffPermissions } from "@lsc/business-rules";
 import type { UserDoc } from "@lsc/shared-types";
 import { runCommand, setAuthTokenProvider } from "@/lib/api/client";
 import { isFirebaseClientConfigured } from "@/lib/firebase/config";
@@ -56,9 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
     if (res.data.claimsUpdated) await u.getIdToken(true);
-    setProfile(res.data.user);
+    // Every staff member always has invoice & payment work (same rule as the server and database rules).
+    const loaded = res.data.user.role === "staff" ? { ...res.data.user, permissions: effectiveStaffPermissions(res.data.user.permissions ?? []) } : res.data.user;
+    setProfile(loaded);
     setStatus("signed_in");
-    return res.data.user;
+    return loaded;
   }, []);
 
   // Uid whose profile is loaded (a ref, so hourly token refreshes don't re-fetch the profile).

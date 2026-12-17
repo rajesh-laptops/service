@@ -671,6 +671,26 @@ export interface AttendancePolicySnapshot {
   halfDayBelowHours: number;
 }
 
+/** Staff "coming late" request for one day (id `${staffId}_${date}`), decided by the admin. */
+export interface LateRequestDoc {
+  id: string;
+  staffId: string;
+  staffName: string;
+  date: string;
+  /** "HH:MM" IST the staff member expects to arrive. */
+  expectedTime: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  decisionNote: string | null;
+  /** Check-in time the admin recorded on approval. */
+  approvedCheckIn: string | null;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  previousDecisionNote?: string | null;
+  createdAt: TimestampLike;
+  updatedAt: TimestampLike;
+}
+
 export interface AttendanceDoc {
   id: string; // `${staffId}_${date}`
   staffId: string;
@@ -692,6 +712,12 @@ export interface AttendanceDoc {
   checkInMethod?: "staff" | "auto" | "admin" | null;
   /** Explicit admin status override (null/omitted means derive from worked hours and current policy). */
   statusOverride?: AttendanceStatusOverride | null;
+  /** Marked absent by the 11:00 AM job (no check-in by the cutoff). */
+  autoAbsent?: boolean;
+  absentReason?: string | null;
+  /** Set when the admin approved a late arrival request and added the attendance. */
+  lateApproved?: boolean;
+  lateRequestId?: string | null;
   /** Latest admin correction reason, actor, and timestamp for direct audit visibility. */
   correctionReason?: string | null;
   correctedBy?: { uid: string; name: string } | null;

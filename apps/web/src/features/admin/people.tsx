@@ -1,8 +1,8 @@
 "use client";
 
 import { evaluateDay, formatClock12, holidayOn, onApprovedLeave, weekdayOf } from "@lsc/business-rules";
-import { DEALER_TXN_TYPES, DEFAULT_STAFF_PERMISSIONS, PERMISSIONS, STAFF_DESIGNATIONS, SUBMISSION_STATUSES, type Permission } from "@lsc/constants";
-import type { AttendanceDoc, DealerProfile, DealerSubmissionDoc, DealerTransactionDoc, DeliveryChannelStatus, LeaveRequestDoc, StaffProfile, UserDoc } from "@lsc/shared-types";
+import { DEALER_TXN_TYPES, DEFAULT_STAFF_PERMISSIONS, PERMISSIONS, STAFF_ALWAYS_PERMISSIONS, STAFF_DESIGNATIONS, SUBMISSION_STATUSES, type Permission } from "@lsc/constants";
+import type { AttendanceDoc, LateRequestDoc, DealerProfile, DealerSubmissionDoc, DealerTransactionDoc, DeliveryChannelStatus, LeaveRequestDoc, StaffProfile, UserDoc } from "@lsc/shared-types";
 import * as S from "@lsc/validation";
 import { orderBy, where } from "firebase/firestore";
 import { CalendarIcon, CopyIcon, KeyRoundIcon, Loader2Icon, MailIcon, PencilIcon, StoreIcon, UserCheckIcon, UserCogIcon, UsersIcon } from "lucide-react";
@@ -564,8 +564,18 @@ export function AdminRolesPermissions() {
                     <legend className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t(`permissionGroups.${group}` as TranslationKey)}</legend>
                     {perms.map((p) => (
                       <label key={p} className="flex items-center gap-2 py-1 text-[13px]">
-                        <Checkbox checked={draft.includes(p)} onCheckedChange={(v) => setDraft((d) => (v ? [...d, p] : d.filter((x) => x !== p)))} />
-                        {t(`permissions.${p.replace(".", "_")}` as TranslationKey)}
+                        {(STAFF_ALWAYS_PERMISSIONS as readonly string[]).includes(p) ? (
+                          <>
+                            <Checkbox checked disabled aria-label="Always on for staff" />
+                            {t(`permissions.${p.replace(".", "_")}` as TranslationKey)}
+                            <span className="text-[11px] text-muted-foreground">· always on for staff</span>
+                          </>
+                        ) : (
+                          <>
+                            <Checkbox checked={draft.includes(p)} onCheckedChange={(v) => setDraft((d) => (v ? [...d, p] : d.filter((x) => x !== p)))} />
+                            {t(`permissions.${p.replace(".", "_")}` as TranslationKey)}
+                          </>
+                        )}
                       </label>
                     ))}
                   </fieldset>
@@ -779,6 +789,81 @@ const DAILY_STATUS_STYLE: Record<string, string> = {
   needs_review: "text-warning font-semibold",
 };
 
+
+const fmtHm = (hm: string | null | undefined) => (hm && /^\d{2}:\d{2}$/.test(hm) ? formatClock12(Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3))) : "—");
+
+/** Late arrival requests: approve (adds today's attendance from the arrival time) or reject. */
+function LateRequestsCard({ state, isAdmin }: { state: { status: string; data?: LateRequestDoc[] | null }; isAdmin: boolean }) {
+  const rows = state.data ?? [];
+  const pending = rows.filter((r) => r.status === "pending");
+  return (
+    <Card data-testid="late-requests">
+      <CardHeader>
+        <CardTitle>
+          Late arrival requests
+          {pending.length ? <span className="ml-2 text-xs font-medium text-warning">({pending.length} pending)</span> : null}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {state.status === "error" ? (
+          <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">Couldn&apos;t load late requests. Please refresh.</p>
+        ) : rows.length === 0 ? (
+          <EmptyState size="compact" icon={UserCheckIcon} title="No late requests" description="Staff who miss the 11:00 AM check-in can send one from their Attendance page." />
+        ) : (
+          <ul className="divide-y divide-border">
+            {rows.map((r) => (
+              <li key={r.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between" data-testid="late-request-row">
+                <div className="min-w-0 flex-1">
+                  <p className="text-foreground">
+                    <span className="font-medium">{r.staffName}</span> · <span className="tabular-nums">{formatDate(r.date)}</span> · arriving <span className="tabular-nums">{fmtHm(r.expectedTime)}</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">{r.reason}</p>
+                  {r.decisionNote ? <p className="text-xs text-muted-foreground">Note: {r.decisionNote}</p> : null}
+                </div>
+                {r.status === "pending" && isAdmin ? (
+                  <div className="flex gap-2">
+                    <ActionDialog
+                      command="decideLateArrival"
+                      title="Approve late arrival"
+                      description={`${r.staffName} · ${formatDate(r.date)}. Today's attendance is added from this check-in time (the absent mark is replaced and kept in the history).`}
+                      triggerLabel="Approve"
+                      triggerSize="sm"
+                      triggerTestId={`late-approve-${r.id}`}
+                      schema={S.lateArrivalDecisionSchema}
+                      extra={{ requestId: r.id, decision: "approved" }}
+                      initial={{ checkIn: r.expectedTime }}
+                      success="Approved — attendance added"
+                      fields={[
+                        { name: "checkIn", label: "Check-in time", type: "time", required: true },
+                        { name: "note", label: "Note (optional)", type: "text" },
+                      ]}
+                    />
+                    <ActionDialog
+                      command="decideLateArrival"
+                      title="Reject late request"
+                      description={`${r.staffName} · ${formatDate(r.date)} stays marked absent.`}
+                      triggerLabel="Reject"
+                      triggerVariant="ghost"
+                      triggerSize="sm"
+                      schema={S.lateArrivalDecisionSchema}
+                      extra={{ requestId: r.id, decision: "rejected" }}
+                      success="Request rejected"
+                      fields={[{ name: "note", label: "Reason", type: "text", required: true }]}
+                    />
+                  </div>
+                ) : (
+                  <Badge tone={r.status === "approved" ? "success" : r.status === "rejected" ? "danger" : "neutral"}>
+                    {r.status === "approved" ? `Approved · from ${fmtHm(r.approvedCheckIn)}` : r.status === "rejected" ? "Rejected" : "Waiting for admin"}
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 export function AdminAttendance() {
   const { t, locale } = useI18n();
   const { ready, has } = useReady();
@@ -799,6 +884,7 @@ export function AdminAttendance() {
 
   const day = useLiveCollection<AttendanceDoc>(ready ? "attendance" : null, [where("date", "==", date)], [ready, date]);
   const leaves = useLiveCollection<LeaveRequestDoc>(ready ? "leaveRequests" : null, [orderBy("createdAt", "desc")], [ready], 100);
+  const lateReqs = useLiveCollection<LateRequestDoc>(ready && canManage ? "lateRequests" : null, [orderBy("createdAt", "desc")], [ready, canManage], 60);
   const staff = useStaffProfiles<StaffProfile>(ready && canReadStaff ? "staffProfiles" : null, [], [ready, canReadStaff]);
   const sharedPolicy = useAttendancePolicy(ready);
   const policy = sharedPolicy.policy;
@@ -1018,6 +1104,8 @@ export function AdminAttendance() {
                           <span aria-hidden="true" className="text-muted-foreground">·</span>
                           <span className={cn("text-xs", DAILY_STATUS_STYLE[ev.status])}>{ev.status === "in_progress" && a?.checkInMethod === "auto" && !a.corrected ? "Auto check-in (not confirmed)" : statusText(ev.status)}</span>
                           {ev.late ? <span className="text-xs font-medium text-warning">· Late ({ev.lateMinutes}m)</span> : null}
+                          {a?.autoAbsent && a.statusOverride === "absent" ? <span className="text-xs text-muted-foreground">· Not checked in by 11:00 AM</span> : null}
+                          {a?.lateApproved ? <span className="text-xs font-medium text-success">· Late arrival approved</span> : null}
                           {ev.earlyDeparture ? <span className="text-xs font-medium text-warning">· Early out ({ev.earlyMinutes}m)</span> : null}
                         </div>
 
@@ -1095,6 +1183,9 @@ export function AdminAttendance() {
         externalPolicy={sharedPolicy.policy}
         externalPolicyLoading={sharedPolicy.loading}
       />
+
+      {/* Late arrival requests (after the 11:00 AM cutoff) — the admin approves and adds attendance */}
+      {canManage ? <LateRequestsCard state={lateReqs} isAdmin={isAdmin} /> : null}
 
       {/* Leave Requests (kept concise) */}
       <Card>

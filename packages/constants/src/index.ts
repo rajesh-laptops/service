@@ -17,6 +17,12 @@ export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 export const STAFF_DESIGNATIONS = ["technician", "senior_technician", "front_desk", "manager"] as const;
 export type StaffDesignation = (typeof STAFF_DESIGNATIONS)[number];
 
+/**
+ * Every staff member always has full invoice work (create, view, edit, payments incl. partial
+ * payments, download/print/share) — no admin grant needed. Cancelling invoices and refunds stay admin-only.
+ */
+export const STAFF_ALWAYS_PERMISSIONS = ["invoices.view", "invoices.create", "payments.view", "payments.create"] as const;
+
 export const PERMISSIONS = [
   "dashboard.view",
   "bookings.view",
@@ -446,6 +452,7 @@ export const COLLECTIONS = {
   partsUsage: "partsUsage",
   attendance: "attendance",
   leaveRequests: "leaveRequests",
+  lateRequests: "lateRequests",
   notifications: "notifications",
   auditLogs: "auditLogs",
   securityEvents: "securityEvents",
