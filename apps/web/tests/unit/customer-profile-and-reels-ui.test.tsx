@@ -56,7 +56,7 @@ describe("customer profile", () => {
     const href = screen.getByTestId("cwa-open").getAttribute("href")!;
     expect(href.startsWith("https://wa.me/919876543210?text=")).toBe(true);
     fireEvent.click(screen.getByTestId("cwa-open"));
-    expect(screen.getByTestId("cwa-opened").textContent).toMatch(/can.t confirm delivery/);
+    expect(screen.getByTestId("cwa-opened-status").textContent).toMatch(/not sent/);
   });
 
   it("staff without 'manage customers' see no archive or delete; admin sees archive and why delete isn't possible", async () => {

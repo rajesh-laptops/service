@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  buildWhatsAppLink,
-  buildWhatsAppWebLink,
   customerStatusText,
   formatIndianMobile,
   GOOGLE_REVIEW_URL,
@@ -23,8 +21,7 @@ import {
 } from "@lsc/business-rules";
 import { problemSummary, SETTINGS_DOC } from "@lsc/constants";
 import type { BusinessSettingsDoc, ServiceJobDoc } from "@lsc/shared-types";
-import { CheckCheckIcon, CopyIcon, Loader2Icon, MonitorIcon, RefreshCwIcon, RotateCcwIcon, SmartphoneIcon } from "lucide-react";
-import { toast } from "sonner";
+import { CheckCheckIcon, Loader2Icon, RefreshCwIcon, RotateCcwIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -35,6 +32,7 @@ import { runCommand } from "@/lib/api/client";
 import { useLiveDoc } from "@/lib/data/firestore-hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
+import { WaSendActions } from "./wa-send";
 
 export const WA_GREEN = "#25D366";
 
@@ -152,9 +150,14 @@ export function WhatsAppComposer({
   useEffect(() => {
     if (!needsBalance) return;
     let live = true;
-    void runCommand<OrderBalance>("getOrderBalance", { serviceId }).then((res) => {
-      if (live) setBalance(res.ok ? { tick, data: res.data, error: null } : { tick, data: null, error: res.error.message });
-    });
+    // One automatic retry for a dropped mobile connection / timeout; then show the real reason.
+    const attempt = (n: number) =>
+      void runCommand<OrderBalance>("getOrderBalance", { serviceId }, undefined, { timeoutMs: 12_000 }).then((res) => {
+        if (!live) return;
+        if (!res.ok && n === 0 && (res.error.rule === "TIMEOUT" || res.error.rule === "NETWORK" || res.error.code === "INTERNAL")) return attempt(1);
+        setBalance(res.ok ? { tick, data: res.data, error: null } : { tick, data: null, error: res.error.message || "Something went wrong." });
+      });
+    attempt(0);
     return () => {
       live = false;
     };
@@ -169,13 +172,31 @@ export function WhatsAppComposer({
   const vars = { ...repairVariables(job, settings.data), ...(balanceVars ?? {}) };
   // Never keep an edited order message after the amounts are refreshed (it could hold old numbers).
   const text = (needsBalance ? undefined : edited[key]) ?? renderWaTemplate(templates[key], vars);
-  const link = blocked ? null : buildWhatsAppLink(job.customerPhone, text);
-  const webLink = blocked ? null : buildWhatsAppWebLink(job.customerPhone, text);
+  // Checked before the message can be sent: mobile, Repair ID, laptop, and (money messages) fresh amounts.
+  const balanceError = needsBalance && balance?.tick === tick && balance.error ? balance.error : null;
+  const repairIdOk = Boolean((job.repairId ?? job.code)?.trim());
+  const laptopOk = Boolean(`${job.laptop?.brand ?? ""} ${job.laptop?.model ?? ""}`.trim());
+  const phoneOk = Boolean(normalizeWaPhone(job.customerPhone));
+  const blockedReason = !phoneOk
+    ? null // WaSendActions explains an invalid mobile number
+    : !repairIdOk
+      ? "This repair has no Repair ID, so the message can't be sent. Reopen the repair and try again."
+      : !laptopOk
+        ? "The laptop brand/model is missing on this repair. Add it with Edit details first."
+        : needsBalance && !balanceReady
+          ? balanceError
+            ? `Couldn't check the latest amounts: ${balanceError} Tap Retry above.`
+            : "Checking the latest amounts…"
+          : needsBalance && !balanceVars
+            ? "No amount on this repair yet. Add the estimate or create the invoice first."
+            : null;
+  const verifiedAmount = needsBalance && balanceReady && balance?.data ? formatRupees(Math.max(0, balance.data.totalPaise - balance.data.receivedPaise)) : null;
   // History entry only — WhatsApp opens; the person still has to press Send there. Repeated clicks
   // within a few seconds are not logged again (the server also ignores repeats within a minute).
   const [opened, setOpened] = useState<{ key: WaTemplateKey; atMs: number; saved: boolean | null } | null>(null);
   const logOpened = () => {
     if (opened && opened.key === key && Date.now() - opened.atMs < 5_000) return;
+    // (Not "sent": WhatsApp only opens. The history says "opened".)
     const at = Date.now();
     setOpened({ key, atMs: at, saved: null });
     void runCommand("logWhatsAppOpened", { serviceId, template: key }).then((res) => setOpened((o) => (o && o.atMs === at ? { ...o, saved: res.ok } : o)));
@@ -229,7 +250,7 @@ export function WhatsAppComposer({
                   <span>
                     {!balanceReady
                       ? balance?.tick === tick && balance.error
-                        ? balance.error
+                        ? `Couldn't check the latest amounts: ${balance.error} Tap Retry.`
                         : "Checking the latest payments…"
                       : !balanceVars
                         ? "No order amount yet. Add the estimate or create the invoice first."
@@ -239,6 +260,7 @@ export function WhatsAppComposer({
                   </span>
                   <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0" onClick={() => setTick((n) => n + 1)} aria-label="Refresh amounts" data-testid="wa-balance-refresh">
                     {!balanceReady && !(balance?.tick === tick && balance.error) ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+                    {balance?.tick === tick && balance.error ? "Retry" : null}
                   </Button>
                 </div>
               ) : null}
@@ -249,46 +271,20 @@ export function WhatsAppComposer({
           <ChatPreview text={text} name={job.customerName} />
         </div>
         <div className="space-y-3 border-t border-border pt-4">
-          <p className={cn("text-xs", link ? "text-muted-foreground" : "font-medium text-destructive")} data-testid="wa-phone-status">
-            {link ? t("wa.manualSend", { phone: formatIndianMobile(job.customerPhone) ?? `+91 ${normalizeWaPhone(job.customerPhone)}` }) : blocked ? "Waiting for the latest amounts…" : t("wa.invalidPhone")}
-          </p>
-          {opened && opened.key === key ? (
-            <p className="rounded-lg border border-[#25D366]/40 px-3 py-2 text-xs" data-testid="wa-opened-status" role="status">
-              Opened in WhatsApp Business at {new Date(opened.atMs).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}. Message is prepared only — press <strong>Send</strong> in WhatsApp Business (the app can&apos;t confirm sending).
-              {opened.saved === false ? <span className="text-destructive"> (Couldn&apos;t save this to the repair history.)</span> : null}
+          {!blockedReason && phoneOk ? (
+            <p className="text-xs text-muted-foreground" data-testid="wa-checks">
+              ✓ Checked: {formatIndianMobile(job.customerPhone)} · {job.repairId ?? job.code} · {`${job.laptop?.brand ?? ""} ${job.laptop?.model ?? ""}`.trim()}
+              {verifiedAmount ? ` · balance ${verifiedAmount === "To be confirmed" ? "Nil" : verifiedAmount}` : ""}
             </p>
           ) : null}
-          <p className="rounded-lg bg-[#25D366]/10 px-3 py-2 text-xs text-foreground" data-testid="wa-account-note">{t("wa.accountNote", { number: resolveBusinessWhatsAppNumber(settings.data?.profile) })}</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr_1fr]">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="h-11"
-              data-testid="wa-copy"
-              onClick={() => void navigator.clipboard?.writeText(text).then(() => toast.success(t("wa.copied")), () => toast.error(t("wa.copyFailed")))}
-            >
-              <CopyIcon /> {t("wa.copy")}
-            </Button>
-            {link ? (
-              <>
-                <Button asChild size="lg" className="press-effect h-11 bg-[#25D366] text-white hover:bg-[#1ebe5b]" data-testid="wa-open">
-                  <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => logOpened()}>
-                    <SmartphoneIcon className="size-4" /> {t("wa.open")}
-                  </a>
-                </Button>
-                <Button asChild size="lg" variant="outline" className="press-effect h-11 border-[#25D366] text-[#128C7E] hover:bg-[#25D366]/10" data-testid="wa-web">
-                  <a href={webLink!} target="_blank" rel="noopener noreferrer" onClick={() => logOpened()}>
-                    <MonitorIcon className="size-4" /> {t("wa.openWeb")}
-                  </a>
-                </Button>
-              </>
-            ) : (
-              <Button size="lg" disabled className="h-11 sm:col-span-2" data-testid="wa-open">
-                <WhatsAppGlyph className="size-5" /> {t("wa.open")}
-              </Button>
-            )}
-          </div>
+          <WaSendActions
+            phone={job.customerPhone}
+            text={text}
+            blockedReason={blockedReason}
+            businessNumber={resolveBusinessWhatsAppNumber(settings.data?.profile)}
+            onOpened={logOpened}
+          />
+          {opened && opened.key === key && opened.saved === false ? <p className="text-xs text-destructive">Couldn&apos;t save this to the repair history.</p> : null}
         </div>
       </DialogContent>
     </Dialog>

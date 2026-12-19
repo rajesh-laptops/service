@@ -121,7 +121,7 @@ export async function logWhatsAppOpened(ctx: CommandContext, input: z.output<typ
     // Same message opened again within a minute (double tap, phone + desktop) → not logged twice.
     const last = job as { lastWhatsAppOpenedAtMs?: number; lastWhatsAppTemplate?: string };
     if (last.lastWhatsAppTemplate === input.template && Date.now() - (last.lastWhatsAppOpenedAtMs ?? 0) < 60_000) return { logged: false, duplicate: true };
-    addTimeline(tx, job, { type: "note", message: `WhatsApp opened by ${actor.name} with the "${TEMPLATE_LABEL[input.template]}" message`, visibility: "internal", actor });
+    addTimeline(tx, job, { type: "note", message: `WhatsApp opened by ${actor.name} with the "${TEMPLATE_LABEL[input.template]}" message (sending is not confirmed)`, visibility: "internal", actor });
     tx.update(db().collection(COLLECTIONS.serviceJobs).doc(job.id), { lastWhatsAppOpenedAt: FieldValue.serverTimestamp(), lastWhatsAppOpenedAtMs: Date.now(), lastWhatsAppTemplate: input.template });
     return { logged: true };
   });
@@ -140,7 +140,14 @@ export async function getOrderBalance(ctx: CommandContext, input: z.output<typeo
   if (!jobSnap.exists || jobSnap.get("deleted")) throw new AppError("NOT_FOUND", "Repair not found.");
   if (jobSnap.get("dealerId")) throw new AppError("BUSINESS_RULE", "Dealer repairs are billed to the dealer account.", { expose: true });
   const eta = jobSnap.get("estimatedDeliveryAt") as { toDate?: () => Date } | null | undefined;
-  const expectedDelivery = eta?.toDate ? eta.toDate().toISOString().slice(0, 10) : null;
+  // A malformed delivery date must never stop the amounts from loading.
+  let expectedDelivery: string | null = null;
+  try {
+    const d = eta?.toDate?.();
+    expectedDelivery = d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : null;
+  } catch {
+    expectedDelivery = null;
+  }
   const base = { expectedDelivery, checkedAtMs: Date.now() };
   const invs = await db().collection("productInvoices").where("serviceId", "==", input.serviceId).limit(20).get();
   const live = invs.docs.filter((d) => d.get("status") !== "cancelled");

@@ -124,6 +124,22 @@ export function buildWhatsAppLink(phone: string | null | undefined, message: str
   return `https://wa.me/91${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }
 
+/** Android package of the WhatsApp Business app. */
+export const WHATSAPP_BUSINESS_ANDROID_PACKAGE = "com.whatsapp.w4b";
+
+/**
+ * Android only: opens the chat in the **WhatsApp Business** app specifically (never personal
+ * WhatsApp), with the message filled in. If WhatsApp Business isn't installed, Android's browser
+ * falls back to the normal wa.me link. Null when the number is not a valid Indian mobile.
+ */
+export function buildWhatsAppBusinessAndroidLink(phone: string | null | undefined, message: string): string | null {
+  const digits = normalizeWaPhone(phone);
+  const fallback = buildWhatsAppLink(phone, message);
+  if (!digits || !fallback) return null;
+  const text = message.trim();
+  return `intent://send/?phone=91${digits}${text ? `&text=${encodeURIComponent(text)}` : ""}#Intent;scheme=whatsapp;package=${WHATSAPP_BUSINESS_ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
+}
+
 /* ------------------------- simple stages for the owner ------------------------ */
 
 /** Dashboard buckets. */

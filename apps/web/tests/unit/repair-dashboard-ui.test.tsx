@@ -154,8 +154,9 @@ describe("WhatsApp composer (Click-to-Chat)", () => {
     fireEvent.click(screen.getByTestId("wa-open"));
     fireEvent.click(screen.getByTestId("wa-open"));
     fireEvent.click(screen.getByTestId("wa-web"));
-    await waitFor(() => expect(screen.getByTestId("wa-opened-status").textContent).toMatch(/Opened in WhatsApp/));
-    expect(screen.getByTestId("wa-opened-status").textContent).not.toMatch(/delivered\b(?! )/i);
+    await waitFor(() => expect(screen.getByTestId("wa-opened-status").textContent).toMatch(/WhatsApp was opened/));
+    expect(screen.getByTestId("wa-opened-status").textContent).toMatch(/not sent/);
+    expect(screen.getByTestId("wa-opened-status").textContent).not.toMatch(/delivered|message sent/i);
     expect(state.commands.filter((c) => c.name === "logWhatsAppOpened")).toHaveLength(1);
   });
 
