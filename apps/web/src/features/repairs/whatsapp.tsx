@@ -4,7 +4,7 @@ import {
   customerStatusText,
   formatIndianMobile,
   GOOGLE_REVIEW_URL,
-  DEFAULT_WA_TEMPLATES,
+  effectiveWaTemplate,
   formatAmountPlain,
   formatRupees,
   normalizeWaPhone,
@@ -53,7 +53,8 @@ export function useBusinessSettings() {
 /** The owner's saved templates (live), falling back to the built-in defaults per key. */
 export function resolveTemplates(settings: BusinessSettingsDoc | null | undefined): Record<WaTemplateKey, string> {
   const saved = settings?.whatsappTemplates ?? {};
-  return Object.fromEntries(WA_TEMPLATE_KEYS.map((k) => [k, saved[k]?.trim() ? saved[k]! : DEFAULT_WA_TEMPLATES[k]])) as Record<WaTemplateKey, string>;
+  // An untouched old built-in wording that was saved is replaced by the current default.
+  return Object.fromEntries(WA_TEMPLATE_KEYS.map((k) => [k, effectiveWaTemplate(k, saved[k])])) as Record<WaTemplateKey, string>;
 }
 
 export function shopVariables(settings: BusinessSettingsDoc | null | undefined) {

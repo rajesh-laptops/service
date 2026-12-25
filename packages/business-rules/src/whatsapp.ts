@@ -40,7 +40,7 @@ const REVIEW = "We hope you are happy with our service! Your feedback helps our 
 
 export const DEFAULT_WA_TEMPLATES: Record<WaTemplateKey, string> = {
   // Owner's wording (25 Dec 2026): service charges notice + approval note in every "received" message.
-  received: `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have successfully received your laptop for service.\n\n*Repair Details*\n• Repair ID: {repairId}\n• Laptop: {laptop}\n• Problem: {problem}\n• Estimated Amount: {estimate}\n• Status: Received\n\n*Service Charges*\n• Basic Inspection & Estimation: ₹1,500\n• Detailed Diagnosis: ₹300 (if repair is declined).\n\n*Note:* Customer approval is mandatory before proceeding with any repair or chargeable service.\n\n*Track Your Repair:*\n{trackingLink}\n\n${WA_SIGNATURE}\n⭐ Share your feedback: {reviewLink}`,
+  received: `*Laptop Service Charges*\n\n• Basic Inspection & Estimation: ₹1,500 (without repair approval).\n• Detailed Diagnosis: ₹300 (if the customer declines repair after diagnosis).\n\n*Customer approval is mandatory before proceeding with any service.*\n\nDear {customerName},\n\nThank you for choosing *{shopName}*. We have successfully received your laptop for service.\n\n*Repair Details*\n• Repair ID: {repairId}\n• Laptop: {laptop}\n• Problem: {problem}\n• Estimated Amount: {estimate}\n• Status: Received\n\n*Service Charges*\n• Basic Inspection & Estimation: ₹1,500\n• Detailed Diagnosis: ₹300 (if repair is declined).\n\n*Note:* Customer approval is mandatory before proceeding with any repair or chargeable service.\n\n*Track Your Repair:*\n{trackingLink}\n\n${WA_SIGNATURE}\n⭐ Share your feedback: {reviewLink}`,
   order_balance: "Hello {{customer_name}},\n\nYour order has been successfully received!\n\nOrder ID: {{order_id}}\nOrder Details: {{order_details}}\nTotal Amount: ₹{{total_amount}}\nAdvance Paid: ₹{{advance_amount}}\nRemaining Balance: ₹{{balance_amount}}{{delivery_line}}\n\nThank you for choosing Rajesh Laptop Repairs!",
   estimate: `Dear {customerName},\n\nThe repair estimate for your laptop is ready.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Work required:* {problem}\n*Estimated amount:* {estimate}\n\nPlease reply *YES* to approve so we can start the repair, or call us for any questions.\nView details: {trackingLink}\n\n${WA_SIGNATURE}`,
   ready: `Dear {customerName},\n\nYour laptop is *ready to collect*.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount payable:* {balance}\n\nShop timings: 10:00 AM – 10:00 PM. Please mention your Repair ID at the counter.\n\n${WA_SIGNATURE}`,
@@ -48,6 +48,31 @@ export const DEFAULT_WA_TEMPLATES: Record<WaTemplateKey, string> = {
   delivered: `Dear {customerName},\n\nYour laptop has been delivered successfully. Thank you for trusting *{shopName}*!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n\nIf you face any issue, simply reply to this chat or call us.\n\n${REVIEW}\n\n${WA_SIGNATURE}`,
   thank_you: `Dear {customerName},\n\nThank you for choosing *{shopName}* for your laptop service (Repair ID {repairId}). It was a pleasure serving you.\n\n${REVIEW}\n\nThank you for choosing Rajesh Laptop Repairs!\n\n${WA_SIGNATURE}`,
 };
+
+/**
+ * Earlier built-in wordings. When the owner's saved copy is exactly one of these (the editor saves
+ * every template together, so an untouched old default can end up saved), the current default is
+ * used instead. A template the owner actually changed is always kept.
+ */
+const OLD_SIGNATURES = ["Regards,\n*{shopName}*\n📞 {shopPhone}\n📍 {shopAddress}", "{shopName}\n📞 {shopPhone}\n📍 {shopAddress}"];
+export const OUTDATED_WA_TEMPLATES: Partial<Record<WaTemplateKey, readonly string[]>> = {
+  received: OLD_SIGNATURES.flatMap((sig) => [
+    `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have received your laptop for service.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair anytime: {trackingLink}\n\n${sig}`,
+    `Hello {customerName},\n\nWe have received your laptop at {shopName}. Thank you for choosing us.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair: {trackingLink}\n\n${sig}`,
+    // The first version of the new wording (25 Dec), before the notice was added at the top.
+    `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have successfully received your laptop for service.\n\n*Repair Details*\n• Repair ID: {repairId}\n• Laptop: {laptop}\n• Problem: {problem}\n• Estimated Amount: {estimate}\n• Status: Received\n\n*Service Charges*\n• Basic Inspection & Estimation: ₹1,500\n• Detailed Diagnosis: ₹300 (if repair is declined).\n\n*Note:* Customer approval is mandatory before proceeding with any repair or chargeable service.\n\n*Track Your Repair:*\n{trackingLink}\n\n${sig}\n⭐ Share your feedback: {reviewLink}`,
+  ]),
+};
+
+const normTpl = (t: string) => t.replace(/\r\n/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
+
+/** The owner's saved template for `key`, or the current default if nothing (or an old default) is saved. */
+export function effectiveWaTemplate(key: WaTemplateKey, saved: string | null | undefined): string {
+  const t = saved?.trim();
+  if (!t) return DEFAULT_WA_TEMPLATES[key];
+  const n = normTpl(t);
+  return (OUTDATED_WA_TEMPLATES[key] ?? []).some((old) => normTpl(old) === n) ? DEFAULT_WA_TEMPLATES[key] : saved!;
+}
 
 /** Templates that ask for a Google review (not every update — only once the job is finished). */
 export const WA_REVIEW_TEMPLATES: readonly WaTemplateKey[] = ["payment", "delivered", "thank_you"];
