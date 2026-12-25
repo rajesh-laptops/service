@@ -96,11 +96,11 @@ describe("message templates", () => {
     expect(renderWaTemplate(DEFAULT_WA_TEMPLATES.received, vars)).toContain("Screen flickers & no charging");
     expect(renderWaTemplate(DEFAULT_WA_TEMPLATES.received, vars)).toContain("₹2,500");
   });
-  it("asks for a Google review only once the repair is finished", () => {
+  it("asks for a Google review once the repair is finished (and as a short feedback line on 'received', owner's wording)", () => {
     expect(GOOGLE_REVIEW_URL).toBe("https://g.page/r/CXcojrqoYpdZEAE/review");
     for (const k of WA_TEMPLATE_KEYS) {
       const out = renderWaTemplate(DEFAULT_WA_TEMPLATES[k], vars);
-      expect(out.includes(GOOGLE_REVIEW_URL)).toBe(WA_REVIEW_TEMPLATES.includes(k));
+      expect(out.includes(GOOGLE_REVIEW_URL)).toBe(WA_REVIEW_TEMPLATES.includes(k) || k === "received");
     }
     expect([...WA_REVIEW_TEMPLATES].sort()).toEqual(["delivered", "payment", "thank_you"]);
   });
