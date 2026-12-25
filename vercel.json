@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "ignoreCommand": "echo 'Skipped: laptoprefix.in deploys from the Vercel project web (Root Directory apps/web).' && exit 0",
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm --filter @lsc/web build",

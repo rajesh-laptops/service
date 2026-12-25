@@ -45,8 +45,18 @@ jobs:
         run: printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-      - name: Deploy rules and indexes
-        run: pnpm exec firebase deploy --only firestore:rules,firestore:indexes,storage,database --project rajesh-laptop-service --non-interactive --force
+      - name: Deploy Firestore rules, indexes and Realtime Database rules
+        run: pnpm exec firebase deploy --only firestore:rules,firestore:indexes,database --project rajesh-laptop-service --non-interactive --force
+      # Storage rules on their own: if Google refuses Storage (e.g. the service account lacks the
+      # "Firebase Admin"/"Storage Admin" role, or billing is closed), the Firestore rules and the
+      # Cloud Functions above/below still deploy. The failure is shown as a warning, not hidden.
+      - name: Deploy Storage rules
+        id: storage
+        continue-on-error: true
+        run: pnpm exec firebase deploy --only storage --project rajesh-laptop-service --non-interactive --force
+      - name: Storage rules not deployed
+        if: steps.storage.outcome == 'failure'
+        run: echo "::warning title=Storage rules not deployed::Google refused the Storage deploy (403 on the default bucket). Give the service account the 'Firebase Admin' or 'Storage Admin' role and check billing in Google Cloud, then re-run this workflow."
       - name: Deploy Cloud Functions
         if: github.event_name == 'push' || inputs.functions
         run: pnpm exec firebase deploy --only functions:onInAppNotificationCreated,functions:attendanceReminder,functions:attendanceAutoCheckIn,functions:storageMaintenance,functions:rebuildAggregates,functions:health --project rajesh-laptop-service --non-interactive --force
