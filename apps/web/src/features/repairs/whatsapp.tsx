@@ -5,6 +5,10 @@ import {
   formatIndianMobile,
   GOOGLE_REVIEW_URL,
   effectiveWaTemplate,
+  hasServiceNote,
+  stripServiceNote,
+  WA_SERVICE_NOTE_DEFAULT,
+  withServiceNote,
   formatAmountPlain,
   formatRupees,
   normalizeWaPhone,
@@ -144,6 +148,9 @@ export function WhatsAppComposer({
   const templates = useMemo(() => resolveTemplates(settings.data), [settings.data]);
   const [key, setKey] = useState<WaTemplateKey>(initialTemplate ?? templateForStatus(job.status));
   const [edited, setEdited] = useState<Record<string, string>>({});
+  // "Add service charges note" — on by default for received/estimate, can be ticked for any message.
+  const [noteFor, setNoteFor] = useState<Partial<Record<WaTemplateKey, boolean>>>({});
+  const noteOn = noteFor[key] ?? WA_SERVICE_NOTE_DEFAULT.includes(key);
   // Order balance: amounts are fetched from the payment records each time this message is chosen or refreshed.
   const needsBalance = WA_MONEY_TEMPLATES.includes(key);
   const [tick, setTick] = useState(0);
@@ -172,7 +179,7 @@ export function WhatsAppComposer({
   const blocked = needsBalance && (!balanceReady || !balanceVars);
   const vars = { ...repairVariables(job, settings.data), ...(balanceVars ?? {}) };
   // Never keep an edited order message after the amounts are refreshed (it could hold old numbers).
-  const text = (needsBalance ? undefined : edited[key]) ?? renderWaTemplate(templates[key], vars);
+  const text = withServiceNote((needsBalance ? undefined : edited[key]) ?? renderWaTemplate(templates[key], vars), noteOn);
   // Checked before the message can be sent: mobile, Repair ID, laptop, and (money messages) fresh amounts.
   const balanceError = needsBalance && balance?.tick === tick && balance.error ? balance.error : null;
   const repairIdOk = Boolean((job.repairId ?? job.code)?.trim());
@@ -246,6 +253,13 @@ export function WhatsAppComposer({
                   </Button>
                 ) : null}
               </div>
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border px-3 py-2 text-xs" data-testid="wa-service-note">
+                <input type="checkbox" className="mt-0.5 size-4 accent-[#25D366]" checked={noteOn} onChange={(e) => setNoteFor((p) => ({ ...p, [key]: e.target.checked }))} />
+                <span>
+                  <span className="font-medium">Add service charges note</span>
+                  <span className="block text-muted-foreground">Inspection &amp; estimation ₹1,500 · Detailed diagnosis ₹300 · approval mandatory — shown at the top of the message.</span>
+                </span>
+              </label>
               {needsBalance ? (
                 <div className={cn("flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs", blocked && balanceReady ? "bg-warning-soft text-foreground" : "bg-muted text-muted-foreground")} data-testid="wa-balance-status">
                   <span>
@@ -265,7 +279,12 @@ export function WhatsAppComposer({
                   </Button>
                 </div>
               ) : null}
-              <Textarea id="wa-text" rows={12} value={text} readOnly={needsBalance} onChange={(e) => setEdited((m) => ({ ...m, [key]: e.target.value }))} data-testid="wa-text" className="font-[inherit] text-sm" />
+              <Textarea id="wa-text" rows={12} value={text} readOnly={needsBalance} onChange={(e) => {
+                  // Typing or deleting the note by hand updates the option too.
+                  const v = e.target.value;
+                  setNoteFor((p) => ({ ...p, [key]: hasServiceNote(v) }));
+                  setEdited((m) => ({ ...m, [key]: stripServiceNote(v) }));
+                }} data-testid="wa-text" className="font-[inherit] text-sm" />
               <p className="text-xs text-muted-foreground">{needsBalance ? "Amounts can't be typed here, so the customer always gets the real balance." : t("wa.editHint")}</p>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { SERVICE_CHARGES_NOTE } from "@lsc/business-rules";
 import type { ServiceJobDoc } from "@lsc/shared-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -164,7 +165,8 @@ describe("WhatsApp composer (Click-to-Chat)", () => {
     state.settings = { ...(state.settings as object), whatsappTemplates: { received: "Namaste {customerName}, ID {repairId}" } };
     renderWithProviders(<WhatsAppComposer job={j} serviceId="101" open onOpenChange={() => undefined} />);
     const box = screen.getByTestId("wa-text") as HTMLTextAreaElement;
-    expect(box.value).toBe("Namaste Ravi Kumar, ID RLR-101");
+    // The service charges note option is on for "received": it sits above the owner's text.
+    expect(box.value).toBe(`${SERVICE_CHARGES_NOTE}\n\nNamaste Ravi Kumar, ID RLR-101`);
     fireEvent.change(box, { target: { value: "Custom text for Ravi" } });
     expect(screen.getByTestId("wa-open").getAttribute("href")).toBe(`https://wa.me/919876543210?text=${encodeURIComponent("Custom text for Ravi")}`);
   });

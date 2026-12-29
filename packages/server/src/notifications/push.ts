@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { COLLECTIONS } from "@lsc/constants";
 import { FieldValue, Timestamp, type DocumentReference, type DocumentSnapshot, type Query } from "firebase-admin/firestore";
-import { getMessaging } from "firebase-admin/messaging";
+import { getMessaging, type Messaging } from "firebase-admin/messaging";
 import type { CommandContext } from "../context";
 import { AppError } from "../errors";
 import { db, getAdminApp } from "../firebase";
@@ -53,6 +53,26 @@ export async function myPushDevices(ctx: CommandContext) {
   return { devices: snap.size };
 }
 
+/**
+ * FCM client on HTTP/1.1. The default HTTP/2 transport keeps a session open after sending, which
+ * on serverless can keep a job running until the platform time limit (the 10 AM attendance
+ * reminder timed out this way); firebase-admin itself marks HTTP/2 as less stable.
+ */
+const MSG_KEY = Symbol.for("lsc.server.messaging");
+function messaging(): Messaging {
+  const g = globalThis as typeof globalThis & { [MSG_KEY]?: Messaging };
+  if (!g[MSG_KEY]) {
+    const m = getMessaging(getAdminApp());
+    try {
+      m.enableLegacyHttpTransport();
+    } catch {
+      /* option removed in a future firebase-admin: default transport is used */
+    }
+    g[MSG_KEY] = m;
+  }
+  return g[MSG_KEY];
+}
+
 async function claim(ref: DocumentReference): Promise<DocumentSnapshot | null> {
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -89,7 +109,7 @@ export async function deliverPushForNotification(notificationId: string): Promis
   const link = rawLink ? (rawLink.startsWith("http") ? rawLink : `${SITE()}${rawLink.startsWith("/") ? "" : "/"}${rawLink}`) : `${SITE()}/`;
 
   const list = tokens.docs.map((d) => ({ ref: d.ref, token: String(d.get("token")) }));
-  const res = await getMessaging(getAdminApp()).sendEachForMulticast({
+  const res = await messaging().sendEachForMulticast({
     tokens: list.map((t) => t.token),
     data: { id: notificationId, title, body, link },
     webpush: {

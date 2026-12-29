@@ -40,7 +40,7 @@ const REVIEW = "We hope you are happy with our service! Your feedback helps our 
 
 export const DEFAULT_WA_TEMPLATES: Record<WaTemplateKey, string> = {
   // Owner's wording (25 Dec 2026): service charges notice + approval note in every "received" message.
-  received: `*Laptop Service Charges*\n\n• Basic Inspection & Estimation: ₹1,500 (without repair approval).\n• Detailed Diagnosis: ₹300 (if the customer declines repair after diagnosis).\n\n*Customer approval is mandatory before proceeding with any service.*\n\nDear {customerName},\n\nThank you for choosing *{shopName}*. We have successfully received your laptop for service.\n\n*Repair Details*\n• Repair ID: {repairId}\n• Laptop: {laptop}\n• Problem: {problem}\n• Estimated Amount: {estimate}\n• Status: Received\n\n*Service Charges*\n• Basic Inspection & Estimation: ₹1,500\n• Detailed Diagnosis: ₹300 (if repair is declined).\n\n*Note:* Customer approval is mandatory before proceeding with any repair or chargeable service.\n\n*Track Your Repair:*\n{trackingLink}\n\n${WA_SIGNATURE}\n⭐ Share your feedback: {reviewLink}`,
+  received: `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have successfully received your laptop for service.\n\n*Repair Details*\n• Repair ID: {repairId}\n• Laptop: {laptop}\n• Problem: {problem}\n• Estimated Amount: {estimate}\n• Status: Received\n\n*Service Charges*\n• Basic Inspection & Estimation: ₹1,500\n• Detailed Diagnosis: ₹300 (if repair is declined).\n\n*Note:* Customer approval is mandatory before proceeding with any repair or chargeable service.\n\n*Track Your Repair:*\n{trackingLink}\n\n${WA_SIGNATURE}\n⭐ Share your feedback: {reviewLink}`,
   order_balance: "Hello {{customer_name}},\n\nYour order has been successfully received!\n\nOrder ID: {{order_id}}\nOrder Details: {{order_details}}\nTotal Amount: ₹{{total_amount}}\nAdvance Paid: ₹{{advance_amount}}\nRemaining Balance: ₹{{balance_amount}}{{delivery_line}}\n\nThank you for choosing Rajesh Laptop Repairs!",
   estimate: `Dear {customerName},\n\nThe repair estimate for your laptop is ready.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Work required:* {problem}\n*Estimated amount:* {estimate}\n\nPlease reply *YES* to approve so we can start the repair, or call us for any questions.\nView details: {trackingLink}\n\n${WA_SIGNATURE}`,
   ready: `Dear {customerName},\n\nYour laptop is *ready to collect*.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Amount payable:* {balance}\n\nShop timings: 10:00 AM – 10:00 PM. Please mention your Repair ID at the counter.\n\n${WA_SIGNATURE}`,
@@ -48,6 +48,36 @@ export const DEFAULT_WA_TEMPLATES: Record<WaTemplateKey, string> = {
   delivered: `Dear {customerName},\n\nYour laptop has been delivered successfully. Thank you for trusting *{shopName}*!\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n\nIf you face any issue, simply reply to this chat or call us.\n\n${REVIEW}\n\n${WA_SIGNATURE}`,
   thank_you: `Dear {customerName},\n\nThank you for choosing *{shopName}* for your laptop service (Repair ID {repairId}). It was a pleasure serving you.\n\n${REVIEW}\n\nThank you for choosing Rajesh Laptop Repairs!\n\n${WA_SIGNATURE}`,
 };
+
+/**
+ * The service charges note, shown at the top of a message when "Add service charges note" is on,
+ * so the customer always sees the prices before approving any work.
+ */
+export const SERVICE_CHARGES_NOTE =
+  "*Laptop Service Charges*\n\n• Basic Inspection & Estimation: ₹1,500 (without repair approval).\n• Detailed Diagnosis: ₹300 (if the customer declines repair after diagnosis).\n\n*Customer approval is mandatory before proceeding with any service.*";
+/** Messages that carry the service charges note unless it's switched off. */
+export const WA_SERVICE_NOTE_DEFAULT: readonly WaTemplateKey[] = ["received", "estimate"];
+const NOTE_HEAD = "*Laptop Service Charges*";
+
+/** True when the message starts with the service charges note. */
+export function hasServiceNote(text: string): boolean {
+  return text.trimStart().startsWith(NOTE_HEAD);
+}
+
+/** The message without a leading service charges note. */
+export function stripServiceNote(text: string): string {
+  const t = text.trimStart();
+  if (!t.startsWith(NOTE_HEAD)) return text;
+  const end = t.indexOf("*Customer approval is mandatory before proceeding with any service.*");
+  if (end < 0) return text;
+  return t.slice(end + "*Customer approval is mandatory before proceeding with any service.*".length).replace(/^\s+/, "");
+}
+
+/** Adds the service charges note at the top (once), or removes it. */
+export function withServiceNote(text: string, on: boolean): string {
+  const body = stripServiceNote(text);
+  return on ? `${SERVICE_CHARGES_NOTE}\n\n${body}` : body;
+}
 
 /**
  * Earlier built-in wordings. When the owner's saved copy is exactly one of these (the editor saves
@@ -59,8 +89,8 @@ export const OUTDATED_WA_TEMPLATES: Partial<Record<WaTemplateKey, readonly strin
   received: OLD_SIGNATURES.flatMap((sig) => [
     `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have received your laptop for service.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair anytime: {trackingLink}\n\n${sig}`,
     `Hello {customerName},\n\nWe have received your laptop at {shopName}. Thank you for choosing us.\n\n*Repair ID:* {repairId}\n*Laptop:* {laptop}\n*Problem:* {problem}\n*Estimated amount:* {estimate}\n*Status:* {status}\n\nTrack your repair: {trackingLink}\n\n${sig}`,
-    // The first version of the new wording (25 Dec), before the notice was added at the top.
-    `Dear {customerName},\n\nThank you for choosing *{shopName}*. We have successfully received your laptop for service.\n\n*Repair Details*\n• Repair ID: {repairId}\n• Laptop: {laptop}\n• Problem: {problem}\n• Estimated Amount: {estimate}\n• Status: Received\n\n*Service Charges*\n• Basic Inspection & Estimation: ₹1,500\n• Detailed Diagnosis: ₹300 (if repair is declined).\n\n*Note:* Customer approval is mandatory before proceeding with any repair or chargeable service.\n\n*Track Your Repair:*\n{trackingLink}\n\n${sig}\n⭐ Share your feedback: {reviewLink}`,
+    // 26 Dec: the service charges note was part of the message (now the "Add service charges note" option).
+    `*Laptop Service Charges*\n\n• Basic Inspection & Estimation: ₹1,500 (without repair approval).\n• Detailed Diagnosis: ₹300 (if the customer declines repair after diagnosis).\n\n*Customer approval is mandatory before proceeding with any service.*\n\nDear {customerName},\n\nThank you for choosing *{shopName}*. We have successfully received your laptop for service.\n\n*Repair Details*\n• Repair ID: {repairId}\n• Laptop: {laptop}\n• Problem: {problem}\n• Estimated Amount: {estimate}\n• Status: Received\n\n*Service Charges*\n• Basic Inspection & Estimation: ₹1,500\n• Detailed Diagnosis: ₹300 (if repair is declined).\n\n*Note:* Customer approval is mandatory before proceeding with any repair or chargeable service.\n\n*Track Your Repair:*\n{trackingLink}\n\n${sig}\n⭐ Share your feedback: {reviewLink}`,
   ]),
 };
 

@@ -152,3 +152,34 @@ describe("details are checked before the message is generated", () => {
     expect(screen.getByTestId("wa-open").getAttribute("href")).toBeNull();
   });
 });
+
+describe("service charges note option", () => {
+  it("is on for 'received', can be switched off, and can be added to any message", async () => {
+    open("received");
+    const box = () => screen.getByTestId("wa-service-note").querySelector("input")! as HTMLInputElement;
+    expect(box().checked).toBe(true);
+    expect(text().startsWith("*Laptop Service Charges*")).toBe(true);
+    expect(text()).toContain("₹1,500 (without repair approval)");
+    expect(text()).toContain("₹300 (if the customer declines repair after diagnosis)");
+    expect(screen.getByTestId("wa-open").getAttribute("href")).toContain(encodeURIComponent("*Laptop Service Charges*"));
+    fireEvent.click(box());
+    expect(box().checked).toBe(false);
+    expect(text()).not.toContain("Laptop Service Charges");
+    expect(text().startsWith("Dear ")).toBe(true);
+    // 'ready' is off by default; ticking it adds the note once.
+    fireEvent.click(screen.getByTestId("wa-template-ready"));
+    await waitFor(() => expect(box().checked).toBe(false));
+    fireEvent.click(box());
+    await waitFor(() => expect(text().match(/Laptop Service Charges/g)).toHaveLength(1));
+  });
+
+  it("deleting the note by hand in the message unticks the option", () => {
+    open("received");
+    const ta = screen.getByTestId("wa-text") as HTMLTextAreaElement;
+    const withoutNote = ta.value.slice(ta.value.indexOf("Dear "));
+    fireEvent.change(ta, { target: { value: withoutNote } });
+    expect((screen.getByTestId("wa-service-note").querySelector("input") as HTMLInputElement).checked).toBe(false);
+    expect(text()).toBe(withoutNote);
+  });
+});
+

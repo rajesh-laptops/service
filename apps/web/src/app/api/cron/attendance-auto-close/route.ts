@@ -1,5 +1,6 @@
 import { autoCloseAttendance } from "@lsc/server";
 import { handleError, newRequestId, ok } from "@/lib/api/server";
+import { withDeadline } from "@/lib/cron/deadline";
 import { verifyCronAuth } from "@/lib/cron/auth";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ async function run(req: Request) {
   const requestId = newRequestId();
   try {
     verifyCronAuth(req);
-    return ok(await autoCloseAttendance(), requestId);
+    return ok(await withDeadline(autoCloseAttendance(), 90_000, "autoCloseAttendance"), requestId);
   } catch (error) {
     return handleError(error, "cron.attendance-auto-close", requestId);
   }
