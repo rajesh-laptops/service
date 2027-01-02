@@ -545,10 +545,8 @@ export function DealerSubmit() {
             { name: "preferredLocale", label: t("fields.language"), type: "select", options: SUPPORTED_LOCALES.map((l) => ({ value: l, label: LOCALE_NATIVE_NAMES[l] })) },
             { name: "notes", label: t("common.notes"), type: "text" },
             { name: "images", label: t("submissions.photos"), type: "files", folder: `dealers/${did}/submissions/${requestId}`, wide: true },
-            { name: "voiceNote", label: t("submissions.voice"), type: "voice", folder: `dealers/${did}/submissions/${requestId}`, wide: true },
             { name: "asDraft", label: t("dealerPortal.saveDraft"), type: "switch", wide: true },
           ]}
-          transform={(i) => ({ ...i, voiceNote: Array.isArray(i.voiceNote) ? (i.voiceNote as string[])[0] : i.voiceNote })}
         />
       </CardContent></Card>
     </PortalPage>

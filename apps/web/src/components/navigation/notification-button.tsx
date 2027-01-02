@@ -11,7 +11,6 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { useCommand } from "@/hooks/use-command";
 import { useNotifications } from "@/features/notifications/use-notifications";
 import { useI18n } from "@/lib/i18n/provider";
-import { pushActiveOnThisDevice, showDeviceNotification } from "@/lib/notifications/device";
 
 /** Real-time in-app notifications for the signed-in user (and the admin team inbox for admins). */
 export function NotificationButton() {
@@ -52,8 +51,6 @@ export function NotificationButton() {
         action: n.link ? { label: t("common.open"), onClick: () => { void markRead.run({ notificationId: n.id }); router.push(n.link!); } } : undefined,
       });
       if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(60);
-      // Tab in the background and no web push on this device: show a system notification instead.
-      if (document.visibilityState === "hidden" && !pushActiveOnThisDevice()) void showDeviceNotification({ id: n.id, title: n.title, body: n.body, link: n.link });
     }
   }, [items, mine.status, team.status, isAdmin, t, router, markRead]);
 

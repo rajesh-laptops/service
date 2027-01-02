@@ -57,10 +57,10 @@ describe("11 AM auto absent", () => {
     expect(note.title).toBe("Ravi, you're marked absent today");
     expect(note.body).toContain("late request");
     expect(note.link).toBe("/staff/attendance");
-    expect(h.pushed.sort()).toEqual([`att-absent-${D}-s1`, `att-absent-${D}-s2`]);
+    expect(h.pushed).toEqual([]);
   });
 
-  it("runs only once per day (Vercel + Firebase backup) and never before 11:00 or on a weekly off", async () => {
+  it("runs only once per day (repeated scheduler invocation) and never before 11:00 or on a weekly off", async () => {
     await autoMarkAbsentAttendance(at("11:00"));
     await autoMarkAbsentAttendance(at("11:05"));
     expect(h.db.all("notifications")).toHaveLength(2);

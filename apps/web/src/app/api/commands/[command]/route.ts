@@ -1,12 +1,11 @@
-import { executeCommand, runCommandSideEffects } from "@lsc/server";
-import { after } from "next/server";
+import { executeCommand } from "@lsc/server";
 import { bearer, clientIp, handleError, newRequestId, ok } from "@/lib/api/server";
 import { createLogger } from "@/lib/logging";
 import { invalidatePublicCache, revalidatePublicRoutes } from "@/lib/public/cache";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-// Room for message delivery that continues after the response (see `after` below).
+// Allow transactional commands to finish; push delivery is disabled.
 export const maxDuration = 60;
 const log = createLogger("command");
 
@@ -50,11 +49,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ command
   const started = Date.now();
   try {
     const body = await req.json().catch(() => ({}));
-    // Respond as soon as the data is saved; WhatsApp + push delivery runs after the response.
-    // (Before, a slow Meta/FCM call could hit the browser's timeout even though the save had
-    // succeeded — the "first click errors, second click works" bug.)
+    // In-app notifications are written transactionally; no background push delivery.
     const data = await executeCommand(command, body, { idToken: bearer(req), ip: clientIp(req), requestId, processNotifications: false });
-    after(() => runCommandSideEffects(command, started));
     const keysToInvalidate = CACHE_INVALIDATION[command];
     if (keysToInvalidate) {
       invalidatePublicCache(keysToInvalidate);

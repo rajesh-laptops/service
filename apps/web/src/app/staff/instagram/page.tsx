@@ -1,5 +1,5 @@
-import { AdminMedia } from "@/features/admin/media";
+import { RetiredFeature } from "@/components/app/retired-feature";
 
 export default function Page() {
-  return <AdminMedia only="instagram" />;
+  return <RetiredFeature title="Instagram management" />;
 }

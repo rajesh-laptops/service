@@ -1,5 +1,5 @@
-import { QrStudio } from "@/features/qr/qr-studio";
+import { RetiredFeature } from "@/components/app/retired-feature";
 
 export default function Page() {
-  return <QrStudio />;
+  return <RetiredFeature title="QR Studio" />;
 }

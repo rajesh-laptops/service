@@ -1,7 +1,7 @@
 "use client";
 
 import * as S from "@lsc/validation";
-import { CheckCircle2Icon, EyeIcon, EyeOffIcon, SendIcon, XCircleIcon } from "lucide-react";
+import { CheckCircle2Icon, EyeIcon, EyeOffIcon, XCircleIcon } from "lucide-react";
 import { ActionDialog, CommandButton } from "@/components/app/action-dialog";
 import { Badge } from "@/components/ui/badge";
 import { useReady } from "@/features/admin/operations";
@@ -37,14 +37,10 @@ export function WorkflowBadge({ doc, live }: { doc: Doc; live: boolean }) {
  * Publish / Unpublish (manager, when approved). The manager's note is shown when changes are needed.
  */
 export function WorkflowActions({ type, doc, live, onDone, compact = false }: { type: ContentType; doc: Doc; live: boolean; onDone?: () => void; compact?: boolean }) {
-  const { uid, canPublish, canAuthor } = useContentRole();
+  const { canPublish } = useContentRole();
   const wf = workflowOf(doc, live);
-  const own = (doc.createdByUid ?? doc.createdBy) === uid;
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid={`wf-actions-${doc.id}`}>
-      {canAuthor && !canPublish && own && (wf === "draft" || wf === "rejected") ? (
-        <CommandButton command="submitContent" input={{ type, id: doc.id }} label={<><SendIcon /> Submit for approval</>} variant="outline" success="Sent to the manager for approval" onDone={onDone} testId={`wf-submit-${doc.id}`} />
-      ) : null}
       {canPublish && wf === "pending" ? (
         <>
           <CommandButton command="reviewContent" input={{ type, id: doc.id, decision: "approve" }} label={<><CheckCircle2Icon /> Approve &amp; publish</>} success="Approved — it's on the website now" onDone={onDone} testId={`wf-approve-${doc.id}`} />

@@ -1,5 +1,5 @@
-import { PostsManager } from "@/features/content/posts";
+import { RetiredFeature } from "@/components/app/retired-feature";
 
 export default function Page() {
-  return <PostsManager />;
+  return <RetiredFeature title="Promotional posts" />;
 }

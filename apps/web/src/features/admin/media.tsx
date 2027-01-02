@@ -33,7 +33,7 @@ const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "ima
 
 const GALLERY_CATEGORIES = ["Workshop", "Repairs", "Before & after", "Refurbished laptops", "Team", "Events"];
 
-function MediaEditorDialog({ existing, defaultType = "instagram" }: { existing?: MediaItemDoc; defaultType?: MediaItemDoc["type"] }) {
+function MediaEditorDialog({ existing, defaultType = "photo" }: { existing?: MediaItemDoc; defaultType?: MediaItemDoc["type"] }) {
   const { t } = useI18n();
   const { canPublish } = useContentRole();
   const [open, setOpen] = useState(false);
@@ -174,7 +174,7 @@ function MediaEditorDialog({ existing, defaultType = "instagram" }: { existing?:
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {MEDIA_ITEM_TYPES.map((mt) => (
+                {MEDIA_ITEM_TYPES.filter((mt) => mt === "photo").map((mt) => (
                   <SelectItem key={mt} value={mt}>
                     {t(`mediaAdmin.types.${mt}` as TranslationKey)}
                   </SelectItem>
@@ -389,7 +389,7 @@ export function AdminMedia({ only }: { only?: "gallery" | "instagram" } = {}) {
             </Link>
           </Button>
           {canManage && only !== "instagram" ? <BulkPhotoUpload /> : null}
-          {canManage ? <MediaEditorDialog defaultType={only === "gallery" ? "photo" : "instagram"} /> : null}
+          {canManage ? <MediaEditorDialog defaultType="photo" /> : null}
         </div>
       }
     >
@@ -460,9 +460,9 @@ export function AdminMedia({ only }: { only?: "gallery" | "instagram" } = {}) {
             id: "actions",
             header: t("common.actions"),
             cell: (m) =>
-              canManage ? (
+              canManage && m.type === "photo" ? (
                 <div className="flex flex-wrap items-center gap-1">
-                  <WorkflowActions type={m.type === "instagram" ? "instagram" : "gallery"} doc={m} live={m.active} compact />
+                  <WorkflowActions type="gallery" doc={m} live={m.active} compact />
                   {canEdit(m) ? <MediaEditorDialog existing={m} /> : null}
                   {canEdit(m) ? <ActionDialog
                     command="deleteMediaItem"

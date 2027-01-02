@@ -1,5 +1,5 @@
-import { OffersPage } from "@/features/offers/offers";
+import { RetiredFeature } from "@/components/app/retired-feature";
 
 export default function Page() {
-  return <OffersPage />;
+  return <RetiredFeature title="Offers" />;
 }

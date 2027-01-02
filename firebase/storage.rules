@@ -4,7 +4,7 @@ rules_version = '2';
 // Rajesh Laptop Repairs — Cloud Storage Security Rules
 //  * Private by default; no public URLs for customer documents.
 //  * Uploads: authenticated, active accounts only, scoped to their own folders,
-//    images ≤ 10 MB (audio ≤ 15 MB for dealer voice notes), allowed content types only.
+//    images ≤ 10 MB, allowed content types only.
 //  * Invoices are server-generated and downloaded through an authorized API route only.
 //  * The app uploads through /api/uploads with the Admin SDK (rules do not apply to it); these
 //    rules guard any direct browser access. Private files (attendance, customers, dealer
@@ -18,8 +18,6 @@ service firebase.storage {
     function isAdmin() { return active() && claim('role', '') == 'admin'; }
     function staffCan(p) { return isAdmin() || (active() && claim('role', '') == 'staff' && p in claim('perms', [])); }
     function isImage() { return request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)') && request.resource.size <= 10 * 1024 * 1024; }
-    function isVideo() { return request.resource.contentType.matches('video/(mp4|webm|quicktime)') && request.resource.size <= 50 * 1024 * 1024; }
-    function isAudio() { return request.resource.contentType.matches('audio/(webm|ogg|mpeg|mp4|aac|wav|x-m4a)') && request.resource.size <= 15 * 1024 * 1024; }
     function noOverwrite() { return resource == null; }
     function isListingImage() { return request.resource.contentType.matches('image/(jpeg|png|webp)') && request.resource.size <= 5 * 1024 * 1024; }
 
@@ -44,7 +42,7 @@ service firebase.storage {
     // Dealer submission images and voice notes — dealer's own folder only.
     match /dealers/{dealerId}/submissions/{key}/{fileName} {
       allow read: if (active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId) || staffCan('dealers.view');
-      allow create: if active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId && (isImage() || isAudio()) && noOverwrite();
+      allow create: if active() && claim('role', '') == 'dealer' && claim('did', '') == dealerId && isImage() && noOverwrite();
     }
 
     // Dealer laptop-listing photos. The owning dealer uploads into the listing's own folder (JPEG/PNG/WebP ≤ 5 MB).
@@ -73,7 +71,7 @@ service firebase.storage {
     // Authorized business gallery photos & videos managed from the Admin Media screen.
     match /gallery/{itemKey}/{fileName} {
       allow read: if true;
-      allow create: if staffCan('settings.manage') && (isImage() || isVideo()) && noOverwrite();
+      allow create: if staffCan('settings.manage') && isImage() && noOverwrite();
     }
 
     // Attendance selfies: written only by the server (/api/uploads) — staff read their own, admins read all.

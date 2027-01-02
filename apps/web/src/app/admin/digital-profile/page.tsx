@@ -1,5 +1,5 @@
-import { DigitalProfileEditor } from "@/features/profile/digital-profile-editor";
+import { RetiredFeature } from "@/components/app/retired-feature";
 
 export default function Page() {
-  return <DigitalProfileEditor />;
+  return <RetiredFeature title="Digital profile editor" />;
 }

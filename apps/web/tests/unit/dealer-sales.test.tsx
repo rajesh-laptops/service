@@ -358,7 +358,7 @@ describe("navigation", () => {
   });
 
   it("staff start with Repair a Laptop; route access still applies to nested screens", () => {
-    expect(NAVIGATION.staff[0]!.items.map((i) => i.href)).toEqual(["/staff/dashboard", "/staff/repair", "/staff/all-repairs", "/staff/customers", "/staff/history", "/staff/payments", "/staff/invoices", "/staff/attendance", "/staff/content", "/staff/profile"]);
+    expect(NAVIGATION.staff[0]!.items.map((i) => i.href)).toEqual(["/staff/dashboard", "/staff/repair", "/staff/all-repairs", "/staff/customers", "/staff/history", "/staff/payments", "/staff/invoices", "/staff/attendance", "/staff/refurbished", "/staff/blog", "/staff/gallery", "/staff/profile"]);
     expect(adminRouteAccess("/admin/payments")).toEqual({ permission: "payments.view" });
     expect(adminRouteAccess("/admin/laptops/pending")).toEqual({ permission: "dealers.manage" });
   });
@@ -376,8 +376,10 @@ describe("website content menu", () => {
   it("shows for content authors and managers only", async () => {
     const { NAVIGATION, filterNavForPermissions } = await import("@/config/navigation");
     const hrefs = (perms: string[]) => filterNavForPermissions(NAVIGATION.staff, perms).flatMap((g) => g.items.map((i) => i.href));
-    expect(hrefs(["content.create"])).toContain("/staff/content");
-    expect(hrefs(["content.publish"])).toContain("/staff/content");
-    expect(hrefs(["services.view"])).not.toContain("/staff/content");
+    expect(hrefs(["content.create"])).toContain("/staff/blog");
+    expect(hrefs(["content.create"])).not.toContain("/staff/content");
+    expect(hrefs(["content.publish"])).toContain("/staff/gallery");
+    expect(hrefs(["content.publish"])).not.toContain("/staff/instagram");
+    expect(hrefs(["services.view"])).not.toContain("/staff/blog");
   });
 });

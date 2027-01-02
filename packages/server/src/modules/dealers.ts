@@ -271,6 +271,7 @@ export async function createDealerSubmission(ctx: CommandContext, input: z.outpu
   return db().runTransaction(async (tx) => {
     const existing = await tx.get(ref);
     if (existing.exists) return { submissionId: ref.id, code: existing.get("code") as string, duplicate: true };
+    if (input.voiceNote) throw new AppError("FORBIDDEN", "New voice notes are disabled.");
     const dealerSnap = await tx.get(dealers().doc(dealerId));
     if (!dealerSnap.exists || dealerSnap.get("status") !== "active") throw forbidden("Your dealer account is not active.");
     if (!hasDealerPermission(dealerSnap.data() as DealerProfile, "dealer.submissions.create")) {
@@ -327,6 +328,7 @@ export async function updateDealerSubmission(ctx: CommandContext, input: z.outpu
     if (!snap.exists || snap.get("dealerId") !== dealerId) throw notFound("Submission");
     const sub = snap.data() as DealerSubmissionDoc & { uploadKey: string };
     if (sub.status !== "DRAFT" && sub.status !== "NEEDS_INFORMATION") throw new AppError("INVALID_TRANSITION", "This submission can no longer be edited.", { rule: "INVALID_TRANSITION" });
+    if (input.voiceNote !== undefined && input.voiceNote !== sub.voiceNote) throw new AppError("FORBIDDEN", "New voice notes are disabled.");
     validateDealerUploads([...(input.images ?? []), ...(input.voiceNote ? [input.voiceNote] : [])], dealerId, sub.uploadKey);
     const { submissionId: _id, submit, laptop, ...rest } = input;
     const patch: Record<string, unknown> = { ...rest, updatedAt: FieldValue.serverTimestamp() };

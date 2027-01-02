@@ -7,7 +7,6 @@ import { writeAudit, writeAuditNow } from "../audit";
 import { actorOf, SYSTEM_ACTOR, type CommandContext } from "../context";
 import { AppError, forbidden, notFound } from "../errors";
 import { db } from "../firebase";
-import { deliverPushForNotification } from "../notifications/push";
 import { getSettings } from "../settings";
 import { businessDateKey, businessMinuteOfDay, istInstant } from "../time";
 
@@ -436,7 +435,7 @@ async function workingDayInfo(asOf: Date) {
 }
 
 /**
- * 10:00 IST on working days: a friendly reminder (in-app + device push) to every active staff
+ * 10:00 IST on working days: a friendly reminder (in-app) to every active staff
  * member who hasn't checked in yet. Deterministic notification ids make re-runs harmless.
  */
 export async function sendAttendanceReminders(asOf: Date = new Date()): Promise<{ date: string; sent: number; skipped?: string }> {
@@ -451,9 +450,8 @@ export async function sendAttendanceReminders(asOf: Date = new Date()): Promise<
       .filter((d) => Boolean(d.get("checkInAt")) || d.get("statusOverride") === "absent")
       .map((d) => d.get("staffId") as string),
   );
-  // Create all reminders at once (deterministic ids: a re-run never duplicates), then try the
-  // phone pushes with a time limit. A slow push service must never hang this job (it used to run
-  // into the 300 s limit); any push not sent here is still delivered by the notification trigger.
+  // Create all reminders at once (deterministic ids: a re-run never duplicates).
+  // Notification records are delivered in-app only.
   const todo = staff.filter((s) => !alreadyHandled.has(s.uid));
   const created = await Promise.all(
     todo.map(async (s) => {
@@ -475,7 +473,6 @@ export async function sendAttendanceReminders(asOf: Date = new Date()): Promise<
     }),
   );
   const ids = created.filter((x): x is string => !!x);
-  await withTimeout(Promise.all(ids.map((id) => deliverPushForNotification(id).catch(() => undefined))), 20_000);
   const sent = ids.length;
   return { date: day.date, sent };
 }
@@ -538,9 +535,8 @@ export async function autoMarkAbsentAttendance(asOf: Date = new Date()): Promise
     )
   ).filter((x): x is { uid: string; name: string } => !!x);
 
-  // Personal message (in-app + phone) to everyone marked absent. Deterministic id: never sent twice.
-  const ids = (
-    await Promise.all(
+  // Personal in-app message to everyone marked absent. Deterministic id: never sent twice.
+  await Promise.all(
       marked.map(async (s) => {
         const ref = db().collection(COLLECTIONS.notifications).doc(`att-absent-${day.date}-${s.uid}`);
         const first = s.name.trim().split(/\s+/)[0] || "there";
@@ -559,16 +555,14 @@ export async function autoMarkAbsentAttendance(asOf: Date = new Date()): Promise
           .catch(() => false);
         return ok ? ref.id : null;
       }),
-    )
-  ).filter((x): x is string => !!x);
-  await withTimeout(Promise.all(ids.map((id) => deliverPushForNotification(id).catch(() => undefined))), 20_000);
+  );
   if (marked.length) {
     await writeAuditNow({ action: "attendance.auto_absent", actor: SYSTEM_ACTOR, targetType: "attendance", targetId: null, summary: `${marked.length} staff marked absent (not checked in by 11:00 IST) on ${day.date}: ${marked.map((m) => m.name).join(", ")}`.slice(0, 500), requestId: "system" });
   }
   return { date: day.date, markedAbsent: marked.length };
 }
 
-/** Kept for the existing 11:00 schedule (Vercel cron + Cloud Function) — now marks absent. */
+/** Kept for the existing 11:00 schedule (Firebase Cloud Function) — now marks absent. */
 export const autoCheckInAttendance = autoMarkAbsentAttendance;
 
 /* ----------------------------- late arrival requests ----------------------------- */
@@ -690,9 +684,4 @@ export async function markAttendanceAbsent(ctx: CommandContext, input: z.output<
     statusOverride: "absent",
     reason: input.reason,
   });
-}
-
-/** Resolve after `ms` even if the promise hasn't (the work may continue in the background). */
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
-  return Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms).unref?.())]);
 }

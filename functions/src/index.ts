@@ -3,29 +3,17 @@
  * served by the Next.js API (`/api/commands/*`); both call the same `@lsc/server` modules.
  */
 import { setGlobalOptions } from "firebase-functions/v2";
-import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
 import {
   autoCheckInAttendance,
   autoCloseAttendance,
-  deliverPushForNotification,
   sendAttendanceReminders,
   ensureMediaLifecycle,
 } from "@lsc/server";
 import { REGION } from "./config";
 
 setGlobalOptions({ region: REGION, maxInstances: 10 });
-
-/**
- * Web push for in-app notifications (admin, staff, dealer devices). Catches notifications created
- * outside the command API (schedules). Claimed per notification, so it never duplicates
- * the push the Next.js command path may already have sent.
- */
-export const onInAppNotificationCreated = onDocumentCreated({ document: "notifications/{id}", retry: false }, async (event) => {
-  const outcome = await deliverPushForNotification(event.params.id);
-  logger.info("push.delivered", { id: event.params.id, ...outcome });
-});
 
 /** 10:00 IST daily: check-in reminder to staff (Sundays, holidays and configured weekly offs are skipped inside). */
 export const attendanceReminder = onSchedule({ schedule: "0 10 * * *", timeZone: "Asia/Kolkata" }, async () => {
@@ -47,7 +35,7 @@ export const attendanceAutoClose = onSchedule({ schedule: "15 22 * * *", timeZon
  *  - rebuildAggregates  → /api/cron/rebuild-aggregates (a full re-count; running it twice doubled the reads)
  *  - syncReviews        → /api/cron/sync-reviews (the Google connection lives in the website settings)
  *  - health             → /api/health on the website
- * The attendance schedules stay here as an on-time backup, because Vercel's free cron may run up to an hour late.
+ * Firebase is the sole attendance scheduler; Vercel duplicate attendance schedules are removed.
  */
 
 /** Daily: keep the Firebase Storage rule that deletes attendance selfies after 30 days. */

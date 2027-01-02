@@ -1,5 +1,5 @@
 import "@/lib/storage/bucket-default";
-import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES } from "@lsc/constants";
+import { MAX_IMAGE_BYTES } from "@lsc/constants";
 import { AppError, isActiveDealerWithPermission, loadCaller, verifyIdTokenStrict, type Caller } from "@lsc/server";
 import { canAccessRepairMedia } from "@/lib/storage/repair-media";
 import { bearer, handleError, newRequestId, ok } from "@/lib/api/server";
@@ -9,10 +9,7 @@ import { getMediaStorageStatus, uploadToConfiguredProvider } from "@/lib/storage
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
-const AUDIO_TYPES = new Set(["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/x-m4a"]);
-const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 
 /** Real image type from the first bytes (JPEG, PNG, WebP, HEIC/HEIF), or null. */
 function sniffImage(b: Buffer): string | null {
@@ -142,30 +139,32 @@ export async function POST(req: Request) {
     const form = await req.formData();
     const file = form.get("file");
     const folder = String(form.get("folder") ?? "").trim();
-    const kind = String(form.get("kind") ?? "image").trim().toLowerCase() as "image" | "audio" | "video";
+    const kind = String(form.get("kind") ?? "image").trim().toLowerCase();
 
     if (!(file instanceof File)) {
       throw new AppError("VALIDATION_FAILED", "No file was provided.");
     }
+    if (kind !== "image") throw new AppError("VALIDATION_FAILED", "Only image uploads are supported.");
+    const cleanFolder = folder.replace(/^\/+|\/+$/g, "");
+    if (cleanFolder.startsWith("posts/") || cleanFolder === "offers") throw new AppError("FORBIDDEN", "This feature is no longer available.");
     await authorizeFolder(caller, folder);
 
-    const allowed = kind === "audio" ? AUDIO_TYPES : kind === "video" ? VIDEO_TYPES : IMAGE_TYPES;
-    const maxBytes = kind === "audio" ? MAX_AUDIO_BYTES : kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    const maxBytes = MAX_IMAGE_BYTES;
     if (file.size <= 0 || file.size > maxBytes) {
       throw new AppError("VALIDATION_FAILED", `File size must be between 1 byte and ${Math.round(maxBytes / (1024 * 1024))} MB.`, { expose: true });
     }
     const bytes = Buffer.from(await file.arrayBuffer());
     // Trust the file's content, not the browser's label: phone cameras often send "", "image/jpg"
     // or "application/octet-stream" for a perfectly normal photo.
-    const contentType = kind === "image" ? sniffImage(bytes) : file.type;
-    if (!contentType || !allowed.has(contentType)) {
-      throw new AppError("VALIDATION_FAILED", kind === "image" ? "This file isn't a supported photo. Use JPG, PNG, WebP or HEIC." : `Unsupported file type (${file.type || "unknown"}).`, { expose: true });
+    const contentType = sniffImage(bytes);
+    if (!contentType || !IMAGE_TYPES.has(contentType)) {
+      throw new AppError("VALIDATION_FAILED", "This file isn't a supported photo. Use JPG, PNG, WebP or HEIC.", { expose: true });
     }
 
     const uploaded = await uploadToConfiguredProvider(bytes, {
       contentType,
       folder,
-      filename: file.name || `upload.${kind === "audio" ? "webm" : kind === "video" ? "mp4" : "jpg"}`,
+      filename: file.name || "upload.jpg",
     });
     return ok({ url: uploaded.url, path: uploaded.url, key: uploaded.key, provider: uploaded.provider }, requestId, 201);
   } catch (error) {

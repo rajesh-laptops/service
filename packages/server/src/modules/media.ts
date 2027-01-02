@@ -5,7 +5,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { assertCanEdit, isPublisher, newWorkflowFields, requireAuthor } from "./content-workflow";
 import { writeAudit } from "../audit";
 import { actorOf, type CommandContext } from "../context";
-import { notFound } from "../errors";
+import { AppError, notFound } from "../errors";
 import { db } from "../firebase";
 
 const media = () => db().collection(COLLECTIONS.mediaItems);
@@ -26,26 +26,27 @@ export async function listPublicMedia(): Promise<MediaItemDoc[]> {
 
 export async function upsertMediaItem(ctx: CommandContext, input: z.output<typeof upsertMediaItemSchema>) {
   requireAuthor(ctx);
+  if (input.type !== "photo") throw new AppError("FORBIDDEN", "Only photo items may be created or edited.");
   const actor = actorOf(ctx);
   const publisher = isPublisher(ctx);
-  const ctype = input.type === "instagram" ? "instagram" : "gallery";
+  const ctype = "gallery";
   return db().runTransaction(async (tx) => {
     const ref = input.mediaId ? media().doc(input.mediaId) : media().doc();
     const existing = input.mediaId ? await tx.get(ref) : null;
     if (input.mediaId && !existing?.exists) throw notFound("Media item");
+    if (existing?.exists && existing.get("type") !== "photo") throw new AppError("FORBIDDEN", "Existing video and Instagram records are read-only.");
     if (existing?.exists) assertCanEdit(ctx, ctype, existing.data()!);
 
-    const cleanInstagramUrl = input.instagramUrl ? input.instagramUrl.split("?")[0]!.replace(/\/?$/, "/") : null;
     const payload = {
       id: ref.id,
       type: input.type,
       title: input.title,
       caption: input.caption ?? null,
-      instagramUrl: input.type === "instagram" ? cleanInstagramUrl : null,
+      instagramUrl: null,
       // Photos/videos: main media. Instagram reels: optional short MP4/WebM hover preview clip.
       storagePath: input.storagePath ?? null,
       // Videos: poster image. Instagram reels: the owner's 9:16 cover image shown on the home page.
-      thumbnailPath: input.type === "video" || input.type === "instagram" ? (input.thumbnailPath ?? null) : null,
+      thumbnailPath: null,
       category: input.category ?? null,
       altText: input.altText ?? null,
       displayOrder: input.displayOrder,
@@ -78,6 +79,7 @@ export async function deleteMediaItem(ctx: CommandContext, input: z.output<typeo
     const ref = media().doc(input.mediaId);
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound("Media item");
+    if (snap.get("type") !== "photo") throw new AppError("FORBIDDEN", "Existing video and Instagram records are read-only.");
     const title = (snap.get("title") as string | undefined) ?? input.mediaId;
     tx.delete(ref);
     writeAudit(tx, {

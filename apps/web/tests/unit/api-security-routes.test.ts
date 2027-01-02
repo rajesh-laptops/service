@@ -167,6 +167,16 @@ describe("HTTP Route Security: Media upload endpoint (/api/uploads)", () => {
     expect(mockState.uploadToConfiguredProvider).not.toHaveBeenCalled();
   });
 
+  it("rejects new audio and video uploads even for an authorized admin", async () => {
+    mockState.verifyIdTokenStrict.mockResolvedValue({ uid: "admin1" });
+    mockState.loadCaller.mockResolvedValue(makeCaller({ uid: "admin1", role: "admin" }));
+    for (const [kind, mime] of [["audio", "audio/webm"], ["video", "video/mp4"]] as const) {
+      const res = await postUploadRoute(makeUploadRequest({ folder: "gallery/shop", token: "tok", kind, mime }));
+      expect(res.status).toBe(422);
+    }
+    expect(mockState.uploadToConfiguredProvider).not.toHaveBeenCalled();
+  });
+
   it("rejects path traversal and unknown folders", async () => {
     mockState.verifyIdTokenStrict.mockResolvedValue({ uid: "admin1" });
     mockState.loadCaller.mockResolvedValue(makeCaller({ uid: "admin1", role: "admin" }));

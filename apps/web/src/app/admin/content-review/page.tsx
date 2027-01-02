@@ -1,5 +1,5 @@
-import { ContentQueue } from "@/features/content/content-queue";
+import { RetiredFeature } from "@/components/app/retired-feature";
 
 export default function Page() {
-  return <ContentQueue base="/admin" />;
+  return <RetiredFeature title="Content approval queue" />;
 }

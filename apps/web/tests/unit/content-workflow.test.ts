@@ -39,86 +39,44 @@ beforeEach(() => {
   h.db = new FakeDb();
 });
 
-describe("staff drafts stay off the website until a manager approves", () => {
-  it("refurbished: draft is hidden, submit → pending, approve → available", async () => {
+describe("simplified content publishing", () => {
+  it("staff drafts stay hidden; only an authorized publisher can publish directly", async () => {
     as(AUTHOR);
     const { listingId } = await run<{ listingId: string }>("upsertRefurbishedListing", { ...listing, status: "available" });
-    let d = await get("refurbishedListings", listingId);
-    expect(d.status).toBe("hidden"); // a staff member cannot put it live by choosing "available"
-    expect(d.workflow).toBe("draft");
-    expect(d.createdByUid).toBe(AUTHOR.uid);
-
-    expect(await code(run("setRefurbishedPublished", { listingId, published: true }))).not.toBe("ok");
-    expect(await code(run("reviewContent", { type: "refurbished", id: listingId, decision: "approve" }))).not.toBe("ok");
-
-    await run("submitContent", { type: "refurbished", id: listingId });
-    expect((await get("refurbishedListings", listingId)).workflow).toBe("pending");
-
+    expect((await get("refurbishedListings", listingId)).status).toBe("hidden");
+    expect(await code(run("submitContent", { type: "refurbished", id: listingId }))).toBe("FORBIDDEN");
+    expect(await code(run("setContentPublished", { type: "refurbished", id: listingId, published: true }))).toBe("FORBIDDEN");
     as(MANAGER);
-    const pending = await run<{ rows: { id: string }[] }>("listContent", { scope: "pending" });
-    expect(pending.rows.map((r) => r.id)).toContain(listingId);
-    await run("reviewContent", { type: "refurbished", id: listingId, decision: "approve" });
-    d = await get("refurbishedListings", listingId);
+    await run("setContentPublished", { type: "refurbished", id: listingId, published: true });
+    const d = await get("refurbishedListings", listingId);
     expect(d.status).toBe("available");
     expect(d.workflow).toBe("approved");
     expect(d.reviewedBy).toBe(MANAGER.uid);
+    expect((await h.db.collection("auditLogs").get()).docs.map(x => x.data()?.action)).toContain("content.publish");
   });
 
-  it("a rejection needs a note, goes back to the author, and the author can fix and resubmit", async () => {
-    as(AUTHOR);
-    const { postId } = await run<{ postId: string }>("saveSitePost", post);
-    await run("submitContent", { type: "post", id: postId });
-    as(MANAGER);
-    expect(await code(run("reviewContent", { type: "post", id: postId, decision: "reject" }))).not.toBe("ok");
-    await run("reviewContent", { type: "post", id: postId, decision: "reject", note: "Please add a photo." });
-    let d = await get("sitePosts", postId);
-    expect(d.workflow).toBe("rejected");
-    expect(d.reviewNote).toBe("Please add a photo.");
-    expect(d.status).toBe("draft");
-
-    as(AUTHOR);
-    await run("saveSitePost", { ...post, postId, caption: "20% off battery replacement — now with photo." });
-    d = await get("sitePosts", postId);
-    expect(d.workflow).toBe("draft");
-    await run("submitContent", { type: "post", id: postId });
-    expect((await get("sitePosts", postId)).workflow).toBe("pending");
+  it("preserves legacy posts and blocks create, modify, publish and delete via direct commands", async () => {
+    const legacy = { ...post, status: "published", workflow: "approved", createdByUid: AUTHOR.uid, displayOrder: 0 };
+    await h.db.collection("sitePosts").doc("legacy").set(legacy);
+    for (const caller of [AUTHOR, AUTHOR2, MANAGER, OTHER]) {
+      as(caller);
+      for (const [name, input] of [
+        ["saveSitePost", post], ["saveSitePost", { ...post, postId: "legacy" }],
+        ["deleteSitePost", { postId: "legacy" }], ["reviewContent", { type: "post", id: "legacy", decision: "approve" }],
+        ["setContentPublished", { type: "post", id: "legacy", published: false }],
+      ] as const) expect(await code(run(name, input))).toBe("FORBIDDEN");
+      expect(await get("sitePosts", "legacy")).toEqual(legacy);
+    }
+    expect((await listPublicSitePosts()).map(p => p.title)).toContain(legacy.title);
   });
 
-  it("staff cannot edit someone else's content or approve their own; people without content access are refused", async () => {
-    as(AUTHOR);
-    const { postId } = await run<{ postId: string }>("saveSitePost", post);
-    as(AUTHOR2);
-    expect(await code(run("saveSitePost", { ...post, postId, title: `${NAME} changed` }))).not.toBe("ok");
-    expect(await code(run("deleteSitePost", { postId }))).not.toBe("ok");
+  it("retired mutations are rejected even for admins; existing permission checks still apply", async () => {
+    as({ ...MANAGER, role: "admin" });
+    for (const name of ["saveDigitalProfile", "saveQrDesign", "deleteQrDesign", "saveOffer", "setOfferActive", "deleteOffer", "registerPushToken", "listPromotionRecipients"]) {
+      expect(await code(run(name, {}))).toBe("FORBIDDEN");
+    }
     as(OTHER);
-    expect(await code(run("saveSitePost", post))).not.toBe("ok");
-    expect(await code(run("listContent", { scope: "mine" }))).not.toBe("ok");
-    as(AUTHOR);
-    expect(await code(run("listContent", { scope: "pending" }))).not.toBe("ok");
-    // The author may delete their own draft.
-    expect(await code(run("deleteSitePost", { postId }))).toBe("ok");
-  });
-
-  it("every step is in the activity log", async () => {
-    as(AUTHOR);
-    const { postId } = await run<{ postId: string }>("saveSitePost", post);
-    await run("submitContent", { type: "post", id: postId });
-    as(MANAGER);
-    await run("reviewContent", { type: "post", id: postId, decision: "approve" });
-    const logs = (await h.db.collection("auditLogs").get()).docs.map((x) => x.data()?.action as string);
-    expect(logs).toEqual(expect.arrayContaining(["post.create", "content.submit", "content.approve"]));
-  });
-});
-
-describe("public posts", () => {
-  it("only approved posts whose time has come appear, newest first", async () => {
-    as(AUTHOR);
-    await run("saveSitePost", { ...post, title: `${NAME} draft` });
-    as(MANAGER);
-    await run("saveSitePost", { ...post, title: `${NAME} live` });
-    await run("saveSitePost", { ...post, title: `${NAME} later`, publishAt: new Date(Date.now() + 86_400_000).toISOString() });
-    const titles = (await listPublicSitePosts()).map((p) => p.title);
-    expect(titles).toEqual([`${NAME} live`]);
+    expect(await code(run("listContent", { scope: "mine" }))).toBe("FORBIDDEN");
   });
 
   it("blog: staff cannot publish; a manager can", async () => {

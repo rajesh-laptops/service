@@ -1,7 +1,4 @@
 import {
-  QrCodeIcon,
-  ScanQrCodeIcon,
-  TagIcon,
   BarChart3Icon,
   BellRingIcon,
   CalendarCheck2Icon,
@@ -10,10 +7,7 @@ import {
   FileTextIcon,
   FlaskConicalIcon,
   HistoryIcon,
-  ClipboardCheckIcon,
   ImagesIcon,
-  InstagramIcon,
-  MegaphoneIcon,
   IndianRupeeIcon,
   KeyRoundIcon,
   LaptopIcon,
@@ -94,7 +88,7 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
     g("main", [
       i("dashboard", "/admin/dashboard", LayoutDashboardIcon, "dashboard.view"),
       // WhatsApp Click-to-Chat: the four message templates the owner sends from each repair.
-      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view", [i("offers", "/admin/offers", TagIcon, "settings.manage")]),
+      i("whatsapp", "/admin/whatsapp", MessageCircleIcon, "whatsapp.view"),
       i("allRepairs", "/admin/services", ClipboardListIcon, "services.viewAll", [
         i("estimates", "/admin/estimates", FileTextIcon, "services.viewAll"),
         i("repairTracking", "/admin/tracking", SearchCheckIcon, "services.viewAll"),
@@ -132,10 +126,6 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
         i("refurbished", "/admin/refurbished", LaptopIcon, "inventory.view"),
         i("mediaGallery", "/admin/media", ImagesIcon, "settings.manage"),
         i("blog", "/admin/blog", NewspaperIcon, "settings.manage"),
-        i("websitePosts", "/admin/posts", MegaphoneIcon, "settings.manage"),
-        i("contentReview", "/admin/content-review", ClipboardCheckIcon, "settings.manage"),
-        i("digitalProfile", "/admin/digital-profile", QrCodeIcon, "settings.manage"),
-        i("qrStudio", "/admin/qr-studio", ScanQrCodeIcon, "settings.manage"),
       ]),
     ]),
   ],
@@ -156,13 +146,9 @@ export const NAVIGATION: Record<Portal, NavGroup[]> = {
       i("payments", "/staff/payments", IndianRupeeIcon, "payments.create"),
       i("invoices", "/staff/invoices", ReceiptIcon, "invoices.create"),
       i("attendance", "/staff/attendance", UserCheckIcon),
-      c("websiteContent", "/staff/content", ClipboardCheckIcon, [
-        c("refurbished", "/staff/refurbished", LaptopIcon),
-        c("blog", "/staff/blog", NewspaperIcon),
-        c("websitePosts", "/staff/posts", MegaphoneIcon),
-        c("gallery", "/staff/gallery", ImagesIcon),
-        c("instagramPosts", "/staff/instagram", InstagramIcon),
-      ]),
+      c("refurbished", "/staff/refurbished", LaptopIcon),
+      c("blog", "/staff/blog", NewspaperIcon),
+      c("gallery", "/staff/gallery", ImagesIcon),
       i("profile", "/staff/profile", UserCircleIcon, undefined, [i("staffMoney", "/staff/money", HandCoinsIcon)]),
     ]),
   ],
@@ -241,6 +227,7 @@ export function adminRouteAccess(pathname: string): { adminOnly?: boolean; permi
   ) {
     return { adminOnly: true };
   }
+  if (["/admin/offers", "/admin/qr-studio", "/admin/digital-profile", "/admin/posts", "/admin/content-review"].some((path) => clean === path || clean.startsWith(path + "/"))) return { permission: "settings.manage" };
   if (clean === "/admin/invoices/new") return { permission: "invoices.create" };
   if (clean === "/admin/services/new") return { permission: "services.create" };
   const item = findActiveNavItem(NAVIGATION.admin, clean);

@@ -33,7 +33,6 @@ import { FaqAccordion } from "@/features/public/faq-accordion";
 import { LiveGoogleReviewsSection } from "@/features/public/reviews";
 import { Section, SectionHeading } from "@/features/public/section";
 import { HeroMedia } from "@/features/public/hero-media";
-import { LandingIntro } from "@/features/public/laptop-intro";
 import { FaqJsonLd } from "@/features/public/seo";
 import { FIREBASE_WEB_DEFAULTS } from "@/config/firebase-web";
 import { clientEnv } from "@/lib/env/client-env";
@@ -123,7 +122,6 @@ export default async function HomePage() {
 
   return (
     <>
-      <LandingIntro />
       <FaqJsonLd faqs={HOME_FAQS} />
 
       {/* 1. HERO */}

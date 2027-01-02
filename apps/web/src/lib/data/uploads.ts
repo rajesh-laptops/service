@@ -1,13 +1,8 @@
 "use client";
 
-import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES } from "@lsc/constants";
 import type { ApiResponse } from "@lsc/shared-types";
 import { currentIdToken } from "@/lib/firebase/token";
 import { prepareImage } from "./image-prep";
-
-const AUDIO_TYPES = ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/x-m4a"];
-const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
 export interface UploadStatus {
   configured: boolean;
@@ -36,18 +31,9 @@ export function getUploadStatus(): Promise<UploadStatus> {
 }
 
 export function validateUpload(file: File, kind: "image" | "audio" | "video"): string | null {
-  const maxBytes = kind === "audio" ? MAX_AUDIO_BYTES : kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-  if (kind === "image") {
-    // Phones often report an empty/odd type for camera photos: the real format is detected from
-    // the file itself in prepareImage(), and big photos are optimised there, so only reject
-    // things that are clearly not images. (Size is checked after optimisation, on the server.)
-    const looksImage = !file.type || file.type.startsWith("image/") || file.type === "application/octet-stream" || /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name);
-    return looksImage ? null : "validation.fileType";
-  }
-  const types = kind === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
-  if (!types.includes(file.type)) return "validation.fileType";
-  if (file.size > maxBytes) return "validation.fileSize";
-  return null;
+  if (kind !== "image") return "validation.fileType";
+  const looksImage = !file.type || file.type.startsWith("image/") || file.type === "application/octet-stream" || /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name);
+  return looksImage ? null : "validation.fileType";
 }
 
 /**
@@ -86,8 +72,9 @@ function postWithProgress(form: FormData, token: string | null, onProgress?: (lo
  * photos optimised) and progress is reported per byte.
  */
 export async function uploadFiles(files: File[], folder: string, kind: "image" | "audio" | "video" = "image", onProgress?: (p: UploadProgress) => void): Promise<string[]> {
+  if (kind !== "image") throw new Error("Only image uploads are supported.");
   const token = await currentIdToken();
-  const prepared = kind === "image" ? await Promise.all(files.map((f) => prepareImage(f))) : files;
+  const prepared = await Promise.all(files.map((f) => prepareImage(f)));
   const urls: string[] = [];
   for (const [i, file] of prepared.entries()) {
     const form = new FormData();

@@ -330,11 +330,17 @@ export interface ExecuteOptions {
   processNotifications?: boolean;
 }
 
+/** Retired write operations remain recognizable but may not mutate data, even via direct API calls. */
+const RETIRED_COMMANDS = new Set([
+  "saveDigitalProfile", "saveQrDesign", "deleteQrDesign", "saveOffer",
+  "setOfferActive", "deleteOffer", "listPromotionRecipients", "saveSitePost",
+  "deleteSitePost", "submitContent", "registerPushToken",
+]);
+
 /** Central command gateway used by the Next.js API and the Cloud Functions callable. */
 export async function executeCommand(name: string, rawInput: unknown, opts: ExecuteOptions): Promise<unknown> {
   const def = Object.prototype.hasOwnProperty.call(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!def) throw new AppError("NOT_FOUND", "Unknown operation.");
-  const started = Date.now();
   let caller: Caller | null = null;
   let token: Awaited<ReturnType<typeof users.verifyIdTokenStrict>> | null = null;
 
@@ -358,57 +364,20 @@ export async function executeCommand(name: string, rawInput: unknown, opts: Exec
     }
   }
 
+  if (RETIRED_COMMANDS.has(name)) throw new AppError("FORBIDDEN", "This feature is no longer available.");
   const parsed = def.schema.safeParse(rawInput ?? {});
   if (!parsed.success) throw new AppError("VALIDATION_FAILED", "Some fields are invalid.", { fieldErrors: toFieldErrors(parsed.error) });
 
+  const input = parsed.data as { type?: string };
+  if ((name === "reviewContent" || name === "setContentPublished") && (input.type === "post" || input.type === "instagram")) {
+    throw new AppError("FORBIDDEN", "This content feature is no longer available.");
+  }
   const ctx: CommandContext = { caller: caller && caller.status === "active" ? caller : null, requestId: opts.requestId, ip: opts.ip, now: new Date() };
   const result = await def.handler(ctx, parsed.data as never, token);
-  // Callers that can't run work after responding (tests, scripts) deliver messages inline.
-  if (opts.processNotifications !== false) await runCommandSideEffects(name, started);
   return result;
 }
 
-/** Read-only / lookup commands never create notifications: skip the delivery sweep for them. */
-const NO_SIDE_EFFECTS = new Set<string>([
-  "trackByRepairId",
-  "listInvoices",
-  "getInvoiceShare",
-  "listRefurbishedSales",
-  "getEstimateByApprovalToken",
-  "getInvitationByToken",
-  "listInvitations",
-  "getSlotAvailability",
-  "getBootstrapStatus",
-  "listPublicMedia",
-  "listPublicProducts",
-  "getPublicProduct",
-  "recordProductEvent",
-  "registerPushToken",
-  "unregisterPushToken",
-  "myPushDevices",
-  "markNotificationRead",
-  "getMyDigitalProfile",
-  "listMyQrDesigns",
-  "listGbpLocations",
-  "searchCustomers",
-  "getCustomerHistory",
-  "getMoneySummary",
-  "listCustomers",
-  "listContent",
-  "getCustomerLinks",
-  "listOffers",
-  "listPromotionRecipients",
-  "getReviewSyncStatus",
-  "logWhatsAppOpened",
-  "getOrderBalance",
-]);
-
-/**
- * Deliver WhatsApp/push for everything a command just created. The HTTP gateway runs this AFTER
- * the response is sent (Next.js `after`), so saving never waits on Meta/FCM network calls.
- * Both steps are claim-based, so running them again (Cloud Function triggers) never duplicates.
- */
-export async function runCommandSideEffects(name: string, sinceMs: number): Promise<void> {
-  if (NO_SIDE_EFFECTS.has(name)) return;
-  await push.deliverRecentPushes(sinceMs).catch(() => undefined);
+/** Compatibility entry point. Notifications are now in-app only. */
+export async function runCommandSideEffects(_name: string, _sinceMs: number): Promise<void> {
+  // No push delivery or database sweep.
 }
